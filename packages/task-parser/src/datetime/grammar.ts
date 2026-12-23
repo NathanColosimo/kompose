@@ -92,6 +92,8 @@ export interface Phrase {
   /** "all day": the whole day, so no time. */
   allDay?: boolean;
   businessShift: number;
+  /** "fri 4pm to mon", "mon until fri 5pm": the clock is one day's alone. */
+  clockOnOneDay?: boolean;
   day?: DaySpec;
   /** "9am mon to 5pm wed": each clock has its own day. */
   dayBetweenClocks?: boolean;
@@ -1482,7 +1484,7 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
   let marker: Marker = null;
   for (let i = 0; i < tokens.length; ) {
     const token = tokens[i];
-    const { day: dayBefore, lastDay: lastDayBefore } = phrase;
+    const before = { ...phrase };
     const dateOnly =
       token?.kind === "date" ||
       (DATE_HEADS.has(word(token) ?? "") && !(repeating && weekdayOf(token)));
@@ -1510,16 +1512,21 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
       }
       i += 1;
     }
-    if (
-      phrase.time &&
-      !phrase.end &&
-      (phrase.day !== dayBefore || phrase.lastDay !== lastDayBefore)
-    ) {
-      phrase.dayBetweenClocks = true;
-    }
+    noteClockOrder(phrase, before);
   }
   endRepeatWithWeek(phrase);
   return phrase;
+}
+
+/** Whose clock it is, by what was read `before` it. */
+function noteClockOrder(phrase: Phrase, before: Phrase) {
+  const { day, end, lastDay, time } = phrase;
+  if (time && !end && (day !== before.day || lastDay !== before.lastDay)) {
+    phrase.dayBetweenClocks = true;
+  }
+  if (time && !before.time && day && !lastDay) {
+    phrase.clockOnOneDay = true;
+  }
 }
 
 /**
@@ -1711,6 +1718,7 @@ function readDayClause(
     // "dec 22 - jan 2", "fri 6pm through sun 6pm": a clock after it ends
     // the range.
     phrase.lastDay ??= day.value;
+    phrase.clockOnOneDay ||= STRETCH_GAPS.has(word(tokens[i - 1]) ?? "");
     return read("range", day.length);
   }
   placeDay(phrase, day.value, marker);

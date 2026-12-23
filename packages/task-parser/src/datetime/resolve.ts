@@ -564,11 +564,16 @@ function resolveDays(
   date: Temporal.PlainDate,
   lastDay: Temporal.PlainDate
 ): When {
-  if (!(time && end)) {
+  if (!(time && (end || !phrase.clockOnOneDay))) {
     return { date, end: null, lastDay, recurrence: null, time };
   }
-  // "mon 9am to wed 5pm", "10pm-6am dec 26-29"
-  if (phrase.dayBetweenClocks || crossesMidnight(phrase)) {
+  // "mon 9am to wed 5pm", one stay ("3pm-11am dec 26-29") or one night
+  if (
+    end &&
+    (phrase.dayBetweenClocks ||
+      crossesMidnight(phrase, 17) ||
+      (crossesMidnight(phrase) && lastDay.equals(date.add({ days: 1 }))))
+  ) {
     return {
       date,
       end: lastDay.toPlainDateTime(end),
@@ -579,7 +584,7 @@ function resolveDays(
   }
   return {
     date,
-    end: date.toPlainDateTime(end),
+    end: rangeEndAt(date, time, end),
     recurrence: { freq: "DAILY", interval: 1, until: lastDay.toString() },
     time,
   };

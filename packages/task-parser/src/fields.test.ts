@@ -388,6 +388,13 @@ describe("whole days and ranges", () => {
     ["[T:work] [S:9-5 today to monday]", "2026-10-23", 480, "2026-10-26"],
     ["[T:webinar] [S:1am-3am GMT nov 9-13]", "2026-11-08", 120, "2026-11-12"],
     ["[T:work] [S:this monday to friday 9-5]", "2026-10-26", 480, "2026-10-30"],
+    [
+      "[T:swim] [S:this monday to friday 7am]",
+      "2026-10-26",
+      null,
+      "2026-10-30",
+    ],
+    ["[T:show] [S:8pm-midnight nov 9-13]", "2026-11-09", 240, "2026-11-13"],
   ])("%s repeats daily until its last day", (marked, start, minutes, until) => {
     const { dueDate, durationMinutes, recurrence, startDate } = fields(marked);
     expect([startDate, durationMinutes, dueDate]).toEqual([
@@ -402,6 +409,7 @@ describe("whole days and ranges", () => {
     ["[T:karaoke] [R:10:30pm til 1am fri]", "22:30:00", 150],
     ["[T:shift] [S:10pm-6am friday to saturday]", "22:00:00", 480],
     ["[T:cabin] [S:3pm-11am friday to sunday]", "15:00:00", 2640],
+    ["[T:trip] [S:friday until sunday 6pm]", "18:00:00", null],
     ["[T:hackathon] [R:fri 6pm through sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm - sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm] - [U:sun 6pm]", "18:00:00", 2880],
