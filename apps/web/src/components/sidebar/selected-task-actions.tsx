@@ -408,7 +408,10 @@ export function RescheduleButton({
       <ScheduleContent
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          focusList();
+          // A click outside gives it to what it opens.
+          if (document.activeElement === document.body) {
+            focusList();
+          }
         }}
         onPick={(date) => {
           setIsOpen(false);
