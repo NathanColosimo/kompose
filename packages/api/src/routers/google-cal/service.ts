@@ -186,6 +186,26 @@ export const createEvent = Effect.fnUntraced(function* (
   );
 });
 
+export const restoreEvent = Effect.fnUntraced(function* (
+  userId: string,
+  input: Input["events"]["restore"]
+) {
+  const link = yield* getGoogleAccount(userId, input.accountId);
+  const google = yield* getGoogleCalendar(link);
+  yield* google.restoreEvent(input.calendarId, input.eventId).pipe(
+    Effect.ensuring(
+      invalidateGoogleCalendarEvents({
+        linkedAccountId: link.id,
+        accountId: input.accountId,
+        calendarIds: [input.calendarId],
+        eventId: input.eventId,
+        userId,
+      })
+    )
+  );
+  return null;
+});
+
 export const deleteEvent = Effect.fnUntraced(function* (
   userId: string,
   input: Input["events"]["delete"]

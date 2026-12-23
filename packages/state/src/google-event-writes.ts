@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { CalendarIdentifier } from "./atoms/visible-calendars";
 import type {
   CreateGoogleEventVariables,
+  RestoreGoogleEventVariables,
   UpdateGoogleEventInput,
 } from "./hooks/use-google-event-mutations";
 
@@ -21,6 +22,20 @@ type GoogleEventChange =
 
 /** A change that waited for a create that failed, which has told the user so. */
 export class NeverCreatedError extends Error {}
+
+/** Whether `write` is a change of the event, alone or with its series. */
+function isWriteOf(
+  write:
+    | CreateGoogleEventVariables
+    | GoogleEventChange
+    | RestoreGoogleEventVariables,
+  eventId: string
+) {
+  if ("removed" in write) {
+    return write.removed.some(({ event }) => event.id === eventId);
+  }
+  return ("eventId" in write ? write.eventId : write.event.id) === eventId;
+}
 
 /** Whether a change to one of the calendar's events is being saved. */
 export function isSavingGoogleEvents(
@@ -49,14 +64,11 @@ export async function afterEarlierWrites(
 ): Promise<void> {
   const writes = queryClient.getMutationCache().findAll({
     mutationKey: GOOGLE_EVENT_WRITE_KEY,
-    predicate: ({ state }) => {
-      const write = state.variables as
-        | CreateGoogleEventVariables
-        | GoogleEventChange;
-      return (
-        ("eventId" in write ? write.eventId : write.event.id) === change.eventId
-      );
-    },
+    predicate: ({ state }) =>
+      isWriteOf(
+        state.variables as Parameters<typeof isWriteOf>[0],
+        change.eventId
+      ),
   });
   const earlier = writes.slice(
     0,

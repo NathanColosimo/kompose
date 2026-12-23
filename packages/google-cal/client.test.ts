@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { Effect } from "effect";
-import { ConflictError } from "./src/api-client";
+import { APIError, ConflictError } from "./src/api-client";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
@@ -221,4 +221,29 @@ test("deleting a series uses the checked occurrence's series ID without another 
 
   expect(retrieve).not.toHaveBeenCalled();
   expect(remove).toHaveBeenCalledWith("series", { calendarId: "primary" });
+});
+
+test("a deleted event comes back by its status alone, unless Google no longer has it", async () => {
+  const failure = (status: number) =>
+    APIError.generate(status, undefined, undefined, new Headers());
+  const patch = spyOn(Events.prototype, "patch")
+    .mockResolvedValueOnce({})
+    .mockRejectedValueOnce(failure(404))
+    .mockRejectedValueOnce(failure(410))
+    .mockRejectedValueOnce(failure(403));
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(google.restoreEvent("primary", "dentist"));
+  expect(patch).toHaveBeenCalledWith("dentist", {
+    calendarId: "primary",
+    status: "confirmed",
+  });
+
+  const restore = Effect.flip(google.restoreEvent("primary", "dentist"));
+  const [notFound, gone, forbidden] = await Effect.runPromise(
+    Effect.all([restore, restore, restore])
+  );
+  expect(notFound._tag).toBe("GoogleEventGoneError");
+  expect(gone._tag).toBe("GoogleEventGoneError");
+  expect(forbidden._tag).toBe("GoogleApiError");
 });

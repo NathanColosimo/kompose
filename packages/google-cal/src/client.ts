@@ -1,6 +1,7 @@
 import { Context, Effect, Schema } from "effect";
 import { z } from "zod";
 import {
+  APIError,
   ConflictError,
   GoogleCalendar as GoogleCalendarClient,
 } from "./api-client";
@@ -276,6 +277,17 @@ export interface GoogleCalendarService {
     scope: RecurrenceScope,
     currentEvent: Event
   ) => Effect.Effect<Event, GoogleApiError | GoogleCalendarZodError>;
+  /**
+   * Brings a deleted event back as Google kept it, with its ID and meeting
+   * link. Also a series, by its own ID, or one occurrence. "On the
+   * organizer's calendar, cancelled events continue to expose event details
+   * […] so that they can be restored", but "will eventually disappear":
+   * https://developers.google.com/workspace/calendar/api/v3/reference/events#status
+   */
+  readonly restoreEvent: (
+    calendarId: string,
+    eventId: string
+  ) => Effect.Effect<void, GoogleApiError | GoogleEventGoneError>;
   readonly stopWatch: (params: {
     channelId: string;
     resourceId: string;
@@ -319,6 +331,12 @@ export class GoogleApiError extends Schema.TaggedError<GoogleApiError>()(
     cause: Schema.Unknown,
     message: Schema.optional(Schema.String),
   }
+) {}
+
+/** Google no longer keeps the deleted event. */
+export class GoogleEventGoneError extends Schema.TaggedError<GoogleEventGoneError>()(
+  "GoogleEventGoneError",
+  { cause: Schema.Unknown }
 ) {}
 
 export class GoogleCalendarZodError extends Schema.TaggedError<GoogleCalendarZodError>()(
@@ -926,6 +944,26 @@ export function makeGoogleCalendarService(
     }
   });
 
+  const restoreEvent = Effect.fn("GoogleCalendar.restoreEvent")(function* (
+    calendarId: string,
+    eventId: string
+  ) {
+    yield* Effect.annotateCurrentSpan("calendarId", calendarId);
+    yield* Effect.annotateCurrentSpan("eventId", eventId);
+    yield* Effect.tryPromise({
+      try: () =>
+        client.calendars.events.patch(eventId, {
+          calendarId,
+          status: "confirmed",
+        }),
+      catch: (cause) =>
+        cause instanceof APIError &&
+        (cause.status === 404 || cause.status === 410)
+          ? new GoogleEventGoneError({ cause })
+          : new GoogleApiError({ cause }),
+    });
+  });
+
   const moveSingleEvent = Effect.fn("GoogleCalendar.moveSingleEvent")(
     function* (
       calendarId: string,
@@ -1116,6 +1154,7 @@ export function makeGoogleCalendarService(
     updateEvent,
     moveEvent,
     deleteEvent,
+    restoreEvent,
     listColors,
     watchCalendarList,
     watchCalendarEvents,

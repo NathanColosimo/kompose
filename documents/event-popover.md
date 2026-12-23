@@ -24,7 +24,7 @@ command bar.
 - **Add Google Meet saves the event,** since Google creates the meeting on
   save ([meeting-links.md](./meeting-links.md)).
 - Failed saves, creates, moves and deletes use the app's normal error
-  toast. A failed recurring delete keeps its scope dialog open.
+  toast. A failed delete of "This and following" keeps its scope dialog open.
 
 ## Repeating events
 

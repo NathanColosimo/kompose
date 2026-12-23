@@ -148,6 +148,23 @@ export const deleteEvent = googleEventEdit
   .input(DeleteEventInputSchema)
   .output(z.null());
 
+export const RestoreEventInputSchema = z.object({
+  accountId: z.string(),
+  calendarId: z.string(),
+  /** A series comes back by its own ID. */
+  eventId: z.string(),
+});
+export type RestoreEventInput = z.infer<typeof RestoreEventInputSchema>;
+
+export const restoreEvent = google
+  .errors({
+    GONE: {
+      message: "Google Calendar no longer has it, so it can't be brought back.",
+    },
+  })
+  .input(RestoreEventInputSchema)
+  .output(z.null());
+
 // --- Colors ---
 
 export const listColors = google
@@ -171,6 +188,7 @@ export const googleCalContract = {
     get: getEvent,
     list: listEvents,
     move: moveEvent,
+    restore: restoreEvent,
     update: updateEvent,
   },
 };
