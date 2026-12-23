@@ -155,7 +155,7 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
       />
       <button
         aria-label={`Open ${title}`}
-        className="focus-visible:ring-ring/50 flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left text-sm outline-none focus-visible:ring-2"
+        className="focus-visible:ring-ring/50 phone:pointer-coarse:text-base flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left text-sm outline-none focus-visible:ring-2"
         onClick={onOpen}
         type="button"
       >
@@ -177,10 +177,11 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
           className="text-muted-foreground size-3.5 shrink-0"
         />
       </button>
+      {/* On a phone it reaches the sheet's edge, as a checklist item's does. */}
       <button
         {...listeners}
         aria-label={`Reorder ${title}`}
-        className="text-muted-foreground hover:text-foreground shrink-0 cursor-grab touch-none rounded-sm p-0.5 active:cursor-grabbing"
+        className="text-muted-foreground hover:text-foreground phone:-mr-5 phone:pl-2 shrink-0 cursor-grab touch-none rounded-sm p-0.5 active:cursor-grabbing"
         ref={setActivatorNodeRef}
         tabIndex={-1}
         title="Drag to reorder"
