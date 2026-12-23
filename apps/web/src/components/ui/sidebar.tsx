@@ -87,22 +87,21 @@ function Sidebar({
           {children}
         </div>
       </div>
-      <button
-        aria-label="Toggle Sidebar"
-        // Beside the panel, not over it, where it would cover the list's scrollbar.
-        className={cn(
-          "hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-2 after:absolute after:inset-y-0 after:w-[2px] sm:flex",
-          side === "left"
-            ? "left-full cursor-w-resize group-data-[state=collapsed]:cursor-e-resize after:-left-px"
-            : "right-full cursor-e-resize group-data-[state=collapsed]:cursor-w-resize after:-right-px"
-        )}
-        data-sidebar="rail"
-        data-slot="sidebar-rail"
-        onClick={onToggle}
-        tabIndex={-1}
-        title="Toggle Sidebar"
-        type="button"
-      />
+      {/* Beside the panel, not over it, where it would cover the list's
+          scrollbar. The right panel has only its button in the header: here
+          one would cover the calendar's scrollbar. */}
+      {side === "left" ? (
+        <button
+          aria-label="Toggle Sidebar"
+          className="hover:after:bg-sidebar-border absolute inset-y-0 left-full z-20 hidden w-2 cursor-w-resize group-data-[state=collapsed]:cursor-e-resize after:absolute after:inset-y-0 after:-left-px after:w-[2px] sm:flex"
+          data-sidebar="rail"
+          data-slot="sidebar-rail"
+          onClick={onToggle}
+          tabIndex={-1}
+          title="Toggle Sidebar"
+          type="button"
+        />
+      ) : null}
     </div>
   );
 }
