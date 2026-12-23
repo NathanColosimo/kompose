@@ -26,17 +26,14 @@ import {
 } from "@kompose/state/month-grid";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import {
-  createEventRequestedAtom,
-  openDayFromMonthAtom,
-} from "@/state/calendar-navigation";
+import { openDayFromMonthAtom } from "@/state/calendar-navigation";
 import { DayItemRow } from "./day-item-row";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
 import { useCreateEventRequest } from "./event-creation/use-create-event-request";
@@ -507,7 +504,6 @@ function DayList({
   timeZone: string;
   today: Temporal.PlainDate;
 }) {
-  const requestCreateEvent = useSetAtom(createEventRequestedAtom);
   const rows = dayItemsInOrder(day.toString(), items);
   const planned =
     rows.length === 0
@@ -544,18 +540,9 @@ function DayList({
           <ChevronRight className="text-muted-foreground size-3.5" />
         </Button>
         <Button
-          aria-label="New event"
-          className="text-muted-foreground ml-auto"
-          onClick={() => requestCreateEvent(Date.now())}
-          size="icon"
-          variant="ghost"
-        >
-          <Plus />
-        </Button>
-        <Button
           aria-keyshortcuts="Escape"
           aria-label="Close the day's list"
-          className="text-muted-foreground"
+          className="text-muted-foreground ml-auto"
           onClick={onClose}
           size="icon"
           variant="ghost"
