@@ -383,6 +383,21 @@ describe("whole days and ranges", () => {
   });
 
   test.each([
+    ["[T:conference] [S:9am-5pm nov 9-13]", "2026-11-09", 480, "2026-11-13"],
+    ["[T:conference] [S:nov 9 to nov 13 9-5]", "2026-11-09", 480, "2026-11-13"],
+    ["[T:work] [S:9-5 today to monday]", "2026-10-23", 480, "2026-10-26"],
+    ["[T:work] [S:this monday to friday 9-5]", "2026-10-26", 480, "2026-10-30"],
+  ])("%s repeats daily until its last day", (marked, start, minutes, until) => {
+    const { dueDate, durationMinutes, recurrence, startDate } = fields(marked);
+    expect([startDate, durationMinutes, dueDate]).toEqual([
+      start,
+      minutes,
+      null,
+    ]);
+    expect(recurrence).toEqual({ freq: "DAILY", interval: 1, until });
+  });
+
+  test.each([
     ["[T:karaoke] [R:10:30pm til 1am fri]", "22:30:00", 150],
     ["[T:shift] [S:10pm-6am friday to saturday]", "22:00:00", 480],
     ["[T:cabin] [S:3pm-11am friday to sunday]", "15:00:00", 2640],

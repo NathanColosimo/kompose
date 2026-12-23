@@ -552,15 +552,37 @@ function resolveOnce(phrase: Phrase, context: Context): When | null {
   }
   const lastDay = phrase.lastDay && resolveDay(phrase.lastDay, date);
   if (lastDay && Temporal.PlainDate.compare(lastDay, date) > 0) {
+    return resolveDays(phrase, context, date, lastDay);
+  }
+  return { date, end: rangeEndAt(date, time, end), recurrence: null, time };
+}
+
+/** A range of days: a daily repeat when its hours are each day's, else one stretch. */
+function resolveDays(
+  phrase: Phrase,
+  { end, time }: Context,
+  date: Temporal.PlainDate,
+  lastDay: Temporal.PlainDate
+): When {
+  if (!(time && end)) {
+    return { date, end: null, lastDay, recurrence: null, time };
+  }
+  // "mon 9am to wed 5pm", "10pm-6am dec 26-29"
+  if (phrase.dayBetweenClocks || crossesMidnight(phrase)) {
     return {
       date,
-      end: time && end ? lastDay.toPlainDateTime(end) : null,
+      end: lastDay.toPlainDateTime(end),
       lastDay,
       recurrence: null,
       time,
     };
   }
-  return { date, end: rangeEndAt(date, time, end), recurrence: null, time };
+  return {
+    date,
+    end: date.toPlainDateTime(end),
+    recurrence: { freq: "DAILY", interval: 1, until: lastDay.toString() },
+    time,
+  };
 }
 
 /** First occurrence on or after `from`. A named year anchors an annual repeat. */
