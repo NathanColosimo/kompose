@@ -1751,6 +1751,8 @@ function EventLocationCombobox({
       </Label>
       {/* Not Base UI's Combobox: it empties the box when nothing is picked. */}
       <Autocomplete
+        filter={null}
+        items={suggestions.map(({ description }) => description)}
         onOpenChange={onOpenChange}
         onValueChange={onValueChange}
         open={locationPopoverOpen}
@@ -2327,13 +2329,18 @@ export function EventEditForm({
     null
   );
   const [locationOpen, setLocationOpen] = useState(false);
+  // What was last typed there, not a saved or picked place: opening an event
+  // or picking a place asks for no search.
+  const [typedLocation, setTypedLocation] = useState("");
 
   const rawWatched = useWatch({ control });
   const watchedValues = resolveWatchedDefaults(rawWatched);
   const locationQuery = watchedValues.location.trim();
-  const locationSearch = useLocationSearch(locationQuery);
+  const locationSearch = useLocationSearch(typedLocation);
   const locationSuggestions = locationSearch.data ?? [];
-  const isLocationSearching = locationSearch.isFetching;
+  // Pending as well: the search starts a moment after the first letters.
+  const isLocationSearching =
+    locationSearch.isPending || locationSearch.isFetching;
 
   const meetingSource = useMemo(
     () => ({
@@ -2361,7 +2368,7 @@ export function EventEditForm({
   const mapsUrl = locationQuery ? getMapsSearchUrl(locationQuery) : null;
   // Closed while a save runs: its suggestions render outside the fieldset.
   const locationPopoverOpen =
-    locationOpen && !isSaving && locationQuery.length >= 2;
+    locationOpen && !isSaving && typedLocation.trim().length >= 2;
 
   const effectiveAccountId = watchedValues.selectedAccountId ?? accountId;
   const effectiveCalendarId = watchedValues.selectedCalendarId ?? calendarId;
@@ -2466,22 +2473,12 @@ export function EventEditForm({
       }
       hasUserEditedRef.current = true;
       setValue("location", value, { shouldDirty: true });
-      setLocationOpen(reason === "input-change" && value.trim().length >= 2);
+      setLocationOpen(reason === "input-change");
+      if (reason !== "item-press") {
+        setTypedLocation(value);
+      }
     },
     [setValue]
-  );
-
-  const handleLocationOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      if (!nextOpen) {
-        setLocationOpen(false);
-        return;
-      }
-      if (locationQuery.length >= 2) {
-        setLocationOpen(true);
-      }
-    },
-    [locationQuery.length]
   );
 
   const handleCreateMeeting = useCallback(() => {
@@ -2574,6 +2571,7 @@ export function EventEditForm({
       setValue("startMoment", undefined, { shouldDirty: true });
       setValue("endMoment", undefined, { shouldDirty: true });
       setValue("location", "", { shouldDirty: true });
+      setTypedLocation("");
       setValue("colorId", undefined, { shouldDirty: true });
       setValue("recurrence", [], { shouldDirty: true });
       titleTimesFromTaskTab(shown, getValues());
@@ -2831,12 +2829,8 @@ export function EventEditForm({
         location={watchedValues.location}
         locationPopoverOpen={locationPopoverOpen}
         mapsUrl={mapsUrl}
-        onFocusInput={() => {
-          if (locationQuery.length >= 2) {
-            setLocationOpen(true);
-          }
-        }}
-        onOpenChange={handleLocationOpenChange}
+        onFocusInput={() => setLocationOpen(true)}
+        onOpenChange={setLocationOpen}
         onValueChange={handleLocationChange}
         suggestions={locationSuggestions}
       />
