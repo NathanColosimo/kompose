@@ -1119,15 +1119,15 @@ export default function CalendarTab() {
     first: pager.date,
     last: pager.date.add({ days: pager.count - 1 }),
   });
-  const inView = pager.days.filter((day) => day.inView);
-  const openingOffset = useOpeningOffset({
+  const daysInView = pager.days.filter((day) => day.inView);
+  const opening = useOpeningOffset({
     gridOffset,
     hasHours: !tasksQuery.isPending,
     hourHeight,
     onSeen: drawnAt,
     rowsHeight:
-      Math.max(0, ...inView.map(({ slot }) => headerHeights[slot] ?? 0)) +
-      Math.max(0, ...inView.map(({ slot }) => allDayHeights[slot] ?? 0)),
+      Math.max(0, ...daysInView.map(({ slot }) => headerHeights[slot] ?? 0)) +
+      Math.max(0, ...daysInView.map(({ slot }) => allDayHeights[slot] ?? 0)),
     showsToday,
   });
   // The chooser is drawn outside the strip, so only on a day in view.
@@ -1418,8 +1418,9 @@ export default function CalendarTab() {
 
             <TimeGrid
               hourHeight={hourHeight}
+              isUnseen={opening.isUnseen}
               key={zooms}
-              offset={openingOffset}
+              offset={opening.offset}
               onScroll={handleScroll}
               onZoom={zoomTo}
               refreshControl={refreshControl()}

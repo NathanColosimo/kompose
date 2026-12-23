@@ -68,5 +68,5 @@ export function useOpeningOffset({
       }
     }, [hasHours, isUnseen, offset, onSeen])
   );
-  return offset;
+  return { isUnseen, offset };
 }
