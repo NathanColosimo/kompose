@@ -105,6 +105,9 @@ function ChipTap({
   press: SharedValue<ChipPress | null>;
 }) {
   const tap = useTapGesture({
+    // A slow tap is a tap too. Past the usual 500 ms the `Pressable` picks the
+    // list instead, without `press` knowing: the page was empty for a frame.
+    maxDuration: 60_000,
     onActivate: () => {
       "worklet";
       const pressed = press.get();
