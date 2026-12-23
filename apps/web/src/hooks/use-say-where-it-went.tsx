@@ -126,7 +126,11 @@ export function useSayWhereItWent() {
         destination.kind === "unmapped" ? null : (
           <Button
             className="ml-auto"
-            onClick={() => {
+            onClick={(event) => {
+              // A notice gives the focus back to where it was as soon as it
+              // loses it. Now, not when the editor takes it: that would move
+              // it out of the editor, which can close it.
+              event.currentTarget.blur();
               toast.dismiss(id);
               selectLocalTask(
                 store,
