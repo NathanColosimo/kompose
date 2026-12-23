@@ -363,7 +363,9 @@ export function SelectedTaskActions() {
   const [isAskingDelete, setIsAskingDelete] = useAtom(askDeleteSelectedAtom);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
-  const repeating = tasks.filter(({ seriesMasterId }) => seriesMasterId);
+  const repeating = tasks.filter(
+    ({ seriesMasterId, startDate }) => seriesMasterId && startDate
+  );
 
   const selectAll = () => setSelected(listedTaskIds());
   // While a task is dragged, Escape only puts it back.

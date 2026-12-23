@@ -440,6 +440,15 @@ test("a day of a series is deleted without an undo", async () => {
   expect(notice).toBeNull();
 });
 
+test("a repeating task taken off its day can be deleted and put back", async () => {
+  const undated = { ...trip, seriesMasterId: "trip", startDate: null };
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [undated]);
+  await settle(() => remove({ id: "trip", offersUndo: true, scope: "this" }));
+  await settle(undoLast);
+  expect(sent.at(-1)).toMatchObject({ tasks: [undated] });
+  expect(list()).toEqual([undated]);
+});
+
 test("a task moved again elsewhere stays there", async () => {
   await settle(() => move(day("2026-12-20")));
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>

@@ -506,8 +506,9 @@ export function useTaskMutations() {
           : tasks.filter((t) => t.id !== id && t.parentTaskId !== id);
       });
       const deleted = change.before?.find((t) => t.id === id);
-      // `tasks.restore` takes none of a series.
-      return offerUndo(change, !deleted?.seriesMasterId && offersUndo);
+      // `tasks.restore` takes no day of a series.
+      const isDay = deleted?.seriesMasterId && deleted.startDate;
+      return offerUndo(change, !isDay && offersUndo);
     },
     onSettled: readAfterLastWrite,
   });

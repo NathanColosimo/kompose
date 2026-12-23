@@ -398,6 +398,25 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(await api.list({})).toEqual(before);
   });
 
+  test("a repeating task without a day comes back into its series", async () => {
+    const api = await newUser();
+    const first = await api.create({
+      recurrence: { count: 3, freq: "DAILY", interval: 1 },
+      startDate: Temporal.PlainDate.from("2026-07-01"),
+      title: "Water the plants",
+    });
+    await api.update({
+      id: first.id,
+      scope: "this",
+      task: { startDate: null },
+    });
+    const before = await api.list({});
+    await api.delete(first.id);
+    await api.restore([byId(before, first.id)]);
+    expect(byId(await api.list({}), first.id)).toEqual(byId(before, first.id));
+    expect(await api.list({})).toHaveLength(3);
+  });
+
   test("a restore puts back nothing when one of the tasks can't be", async () => {
     const api = await newUser();
     const other = await (await newUser()).create({ title: "Someone else's" });
