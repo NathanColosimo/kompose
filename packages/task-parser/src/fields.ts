@@ -644,6 +644,9 @@ function prosePart(
 }
 
 const LUNCH_PATTERN = /\blunch\b/iu;
+/** "Postpone lunch until 2": it starts at 2. */
+const PUT_OFF_PATTERN =
+  /^(?:please )?(?:move|push|postpone|delay|reschedule|shift|bump|defer|put off)\b/iu;
 const LUNCH_END_PATTERN = /(?<=^|\s)(?:until|'?till?)\s+(?<end>.*)$/iu;
 
 /** "Team lunch friday until 2" only says when lunch ends: it starts at noon. */
@@ -658,16 +661,23 @@ function lunchUntil(spans: Span[], now: Temporal.ZonedDateTime, text: string) {
   const at = words.findIndex((each) => LUNCH_END_PATTERN.test(each));
   const until = words[at] ?? "";
   const end = LUNCH_END_PATTERN.exec(until)?.groups?.end ?? "";
+  const range = until.replace(LUNCH_END_PATTERN, "noon to $<end>");
+  const title = spans
+    .flatMap((span) => (span.label === "T" ? [span.text] : []))
+    .join(" ");
   if (
+    // Not "until friday at 1", nor "fridays until march at 1".
+    !readWhen(range).phrase.end ||
+    parsePhrase(readWhen(until).tokens, true).repeat?.until ||
     (resolveWhen(end, { now })?.time?.hour ?? 0) < 12 ||
     words.some(
       (each) => readWhen(each.replace(LUNCH_END_PATTERN, "")).phrase.time
     ) ||
-    !spans.some((span) => span.label === "T" && LUNCH_PATTERN.test(span.text))
+    !LUNCH_PATTERN.test(title) ||
+    PUT_OFF_PATTERN.test(title)
   ) {
     return spans;
   }
-  const range = until.replace(LUNCH_END_PATTERN, "noon to $<end>");
   return spans.flatMap((span, index): Span[] => {
     if (index === at) {
       return [{ ...span, label: span.label === "R" ? "R" : "S", text: range }];
