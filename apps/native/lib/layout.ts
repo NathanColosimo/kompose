@@ -43,6 +43,9 @@ export const SLIDE_MS = 280;
 /** True in the workspace while a page is open in the inspector. */
 export const InspectorOpenContext = createContext(false);
 
+/** True in the workspace while a closed page is still sliding out. */
+export const PageLeavingContext = createContext(false);
+
 /**
  * The calendar's bar height in the workspace, status bar included: an
  * inspector drawn over the calendar starts under it, as iPad's Pages opens

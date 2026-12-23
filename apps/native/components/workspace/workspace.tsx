@@ -55,6 +55,7 @@ import type { WorkspaceRole } from "@/lib/layout";
 import {
   HOVER,
   InspectorOpenContext,
+  PageLeavingContext,
   PaneSizeContext,
   SLIDE_MS,
   WORKSPACE_MIN_WIDTH,
@@ -149,15 +150,19 @@ function useCalendarOffset(left: number, width: number) {
  * to go in the strip.
  */
 export function useLayoutAfterSlide() {
-  const [foot, setFoot] = useState(0);
+  // A page slides out for a moment longer than the columns it made room for,
+  // and stood still if they were laid out before it was gone.
+  const isPageLeaving = use(PageLeavingContext);
+  const [isTaller, setIsTaller] = useState(false);
   return {
-    foot,
-    // Told before the slide's last frame is drawn. Laid out at once, a bar was
-    // still 2 points short of the edge.
-    onSlideEnd: () =>
-      afterDrawn(() =>
-        setFoot((was) => (was === 0 ? StyleSheet.hairlineWidth : 0))
-      ),
+    foot: isTaller === isPageLeaving ? 0 : StyleSheet.hairlineWidth,
+    onSlideEnd: () => {
+      if (!isPageLeaving) {
+        // Told before the slide's last frame is drawn. Laid out at once, a bar
+        // was still 2 points short of the edge.
+        afterDrawn(() => setIsTaller((was) => !was));
+      }
+    },
   };
 }
 

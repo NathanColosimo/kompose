@@ -22,12 +22,14 @@ import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_IN_OUT, EASE_IN_OUT_CSS } from "@/lib/easing";
 import {
   calendarBarHeightAtom,
   InspectorFirstPageContext,
   InspectorOpenContext,
+  PageLeavingContext,
   PaneSizeContext,
   SLIDE_MS,
 } from "@/lib/layout";
@@ -87,15 +89,19 @@ function InspectorContent(
   const offScreen = over ? width + SHADOW_PT : width;
   const slideIn = useMemo(() => shiftFrom(offScreen), [offScreen]);
   const [isLaidOut, setIsLaidOut] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
   if (!page && isLaidOut) {
     setIsLaidOut(false);
+    setIsLeaving(true);
   }
   const { foot, onSlideEnd } = useLayoutAfterSlide();
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
       <InspectorOpenContext value={isLaidOut}>
-        <NativeStack {...props} state={base} />
+        <PageLeavingContext value={isLeaving}>
+          <NativeStack {...props} state={base} />
+        </PageLeavingContext>
       </InspectorOpenContext>
       {page ? (
         <Animated.View
@@ -109,7 +115,12 @@ function InspectorContent(
                     easing: EASE_IN_OUT,
                     transform: [{ translateX: width }],
                   },
-                }).duration(SLIDE_MS)
+                })
+                  .duration(SLIDE_MS)
+                  .withCallback(() => {
+                    "worklet";
+                    scheduleOnRN(setIsLeaving, false);
+                  })
               : undefined
           }
           onCSSAnimationEnd={onSlideEnd}
