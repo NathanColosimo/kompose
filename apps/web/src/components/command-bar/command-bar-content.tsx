@@ -94,7 +94,9 @@ export function CommandBarContent({
       size="lg"
     >
       <CommandInput
-        autoFocus
+        // In the page the dialog does it: taken before the dialog is watching,
+        // the focus stays with an editor that closes for the bar.
+        autoFocus={selectionMode === "desktop-popup"}
         onValueChange={setSearch}
         placeholder={placeholder}
         ref={inputRef}
