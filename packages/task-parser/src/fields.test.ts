@@ -386,6 +386,7 @@ test.each([
     "12:00:00",
     null,
   ],
+  ["[T:Team] [S:lunch tomorrow]", "Team lunch", "2026-10-24", "12:00:00", null],
   // Only a time.
   [
     "[S:tomorrow at lunch] [T:call Bob]",
@@ -409,7 +410,14 @@ test.each([
     null,
   ],
   [
-    "[T:Call Bob] [S:lunch tomorrow]",
+    "[T:Call Bob] [S:tomorrow lunch]",
+    "Call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  [
+    "[T:Call Bob] [S:lunch break tomorrow]",
     "Call Bob",
     "2026-10-24",
     "12:00:00",
