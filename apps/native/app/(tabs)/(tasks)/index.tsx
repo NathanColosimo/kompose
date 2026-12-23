@@ -27,12 +27,14 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { FormChip } from "@/components/form/form";
 import { TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
+import type { ChipPress } from "@/components/tasks/chip-press";
+import { isListHidden, touchChip } from "@/components/tasks/chip-press";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { SelectionBar } from "@/components/tasks/selection-bar";
@@ -87,26 +89,33 @@ const staged = (top: number) =>
 function ChipTap({
   children,
   id,
+  list,
   onLayout,
   onPick,
   onStage,
-  swap,
+  press,
 }: {
   children: React.ReactElement;
   id: string;
+  /** The list React shows. */
+  list: string;
   onLayout: (event: LayoutChangeEvent) => void;
   onPick: (list: string) => void;
   onStage: (list: string | null) => void;
-  swap: SharedValue<string | null>;
+  press: SharedValue<ChipPress | null>;
 }) {
   const tap = useTapGesture({
     onActivate: () => {
       "worklet";
-      swap.set(id);
+      const pressed = press.get();
+      if (pressed?.list === id) {
+        press.set({ ...pressed, isLifted: true });
+      }
       scheduleOnRN(onPick, id);
     },
     onBegin: () => {
       "worklet";
+      press.set(touchChip(press.get(), id, list));
       scheduleOnRN(onStage, id);
     },
     onFinalize: (event) => {
@@ -155,7 +164,7 @@ function ListChips({
   onBottom,
   onPick,
   onStage,
-  swap,
+  press,
   tags,
 }: {
   list: string;
@@ -164,8 +173,7 @@ function ListChips({
   onPick: (list: string) => void;
   /** A finger came down on a chip (the list's ID), or left it (null). */
   onStage: (list: string | null) => void;
-  /** The list a tap is showing, set on the UI thread (`ChipTap`). */
-  swap: SharedValue<string | null>;
+  press: SharedValue<ChipPress | null>;
   tags: TagSelect[];
 }) {
   const scroll = React.useRef<ScrollViewInstance>(null);
@@ -209,10 +217,11 @@ function ListChips({
     return (
       <ChipTap
         id={id}
+        list={list}
         onLayout={chipLayout(id)}
         onPick={onPick}
         onStage={onStage}
-        swap={swap}
+        press={press}
       >
         <FormChip active={list === id} onPress={() => onPick(id)}>
           {label}
@@ -248,10 +257,11 @@ function ListChips({
           <ChipTap
             id={tag.id}
             key={tag.id}
+            list={list}
             onLayout={chipLayout(tag.id)}
             onPick={onPick}
             onStage={onStage}
-            swap={swap}
+            press={press}
           >
             <FormChip
               accessibilityLabel={tag.name}
@@ -428,10 +438,10 @@ function TaskList({
   list,
   listTop,
   onShowButtons,
+  press,
   rows,
   search = "",
   selected,
-  swap,
 }: {
   actions: TaskRowActions;
   completing: ReadonlySet<string>;
@@ -441,12 +451,11 @@ function TaskList({
   /** Where the lists start, while a finger is on this list's chip; else null. */
   listTop: number | null;
   onShowButtons: (row: SwipeableMethods) => void;
+  press: SharedValue<ChipPress | null>;
   rows: number;
   search?: string;
   /** Null when not selecting. */
   selected: ReadonlySet<string> | null;
-  /** The list a chip's tap is showing, ahead of React (`ChipTap`). */
-  swap: SharedValue<string | null>;
 }) {
   const { empty, isTag, items, today } = useListItems(list, search);
 
@@ -457,14 +466,23 @@ function TaskList({
   const source = isShown ? items : laterItems;
 
   const waiting = listTop === null ? OFF_SCREEN : staged(listTop);
-  const isStaged = listTop !== null;
-  const swapStyle = useAnimatedStyle(() => {
-    const to = swap.get();
-    if (to === null) {
-      return { opacity: isStaged && !isShown ? 0 : 1 };
+  const isPlaced = listTop !== null && (laterRows > 0 || source.length === 0);
+  React.useLayoutEffect(() => {
+    if (isPlaced) {
+      scheduleOnUI(() => {
+        // The next frame: this comes just before iOS moves the list.
+        requestAnimationFrame(() => {
+          const pressed = press.get();
+          if (pressed?.list === list) {
+            press.set({ ...pressed, isPlaced: true });
+          }
+        });
+      });
     }
-    return { opacity: to === list ? 1 : 0 };
-  });
+  }, [isPlaced, list, press]);
+  const pressStyle = useAnimatedStyle(() => ({
+    opacity: isListHidden(press.get(), list) ? 0 : 1,
+  }));
 
   return (
     <Animated.View
@@ -473,7 +491,7 @@ function TaskList({
       // showing or hiding the list moves every row to another parent.
       collapsable={false}
       pointerEvents={isShown ? "auto" : "none"}
-      style={[isShown ? undefined : waiting, swapStyle]}
+      style={[isShown ? undefined : waiting, pressStyle]}
     >
       {source.length === 0 ? (
         empty
@@ -635,16 +653,21 @@ export default function TasksScreen() {
   const [picked, setPicked] = useAtom(pickedListAtom);
   const [pressedList, setPressedList] = React.useState<string | null>(null);
   const [listTop, setListTop] = React.useState(0);
-  const swap = useSharedValue<string | null>(null);
+  const press = useSharedValue<ChipPress | null>(null);
   // A tag deleted while its list is open leaves the inbox on screen.
   const list = lists.includes(picked) ? picked : "inbox";
-  const committedList = React.useRef(list);
-  React.useLayoutEffect(() => {
-    if (committedList.current !== list) {
-      committedList.current = list;
-      swap.set(null);
-    }
-  });
+  // Not a layout effect: those reach the UI thread before the lists move, and
+  // the old list would show for a frame.
+  React.useEffect(() => {
+    scheduleOnUI(() => {
+      const pressed = press.get();
+      if (pressed?.list === picked && pressedList === null) {
+        press.set(null);
+      } else if (pressed && pressed.shown !== list) {
+        press.set({ ...pressed, from: list, shown: list });
+      }
+    });
+  }, [list, picked, press, pressedList]);
   const [grown, setGrown] = React.useState({ list, rows: 0 });
   // Another list, picked here or in the workspace's rail, starts with none.
   const moreRows = grown.list === list ? grown.rows : 0;
@@ -915,7 +938,7 @@ export default function TasksScreen() {
               setPressedList(null);
             }}
             onStage={setPressedList}
-            swap={swap}
+            press={press}
             tags={tags}
           />
         )}
@@ -927,10 +950,10 @@ export default function TasksScreen() {
             list={list}
             listTop={null}
             onShowButtons={showRowButtons}
+            press={press}
             rows={KEPT_ROWS + moreRows}
             search={search}
             selected={selected}
-            swap={swap}
           />
         ) : null}
         {lists.map((each, index) => {
@@ -952,9 +975,9 @@ export default function TasksScreen() {
               list={each}
               listTop={pressedList === each ? listTop : null}
               onShowButtons={showRowButtons}
+              press={press}
               rows={rows}
               selected={selected}
-              swap={swap}
             />
           );
         })}
