@@ -212,7 +212,7 @@ export const TaskEvent = memo(function TaskEventInner({
           <span
             className={cn(
               // Held at the top with the title.
-              "sticky top-1 z-10 flex shrink-0 @max-[5.5rem]:hidden",
+              "sticky top-1 z-10 flex shrink-0 rounded-[4px] bg-[var(--block-fill,var(--card))] @max-[5.5rem]:hidden",
               isShort ? null : "mt-px"
             )}
           >

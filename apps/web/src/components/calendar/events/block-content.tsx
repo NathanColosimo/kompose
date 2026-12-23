@@ -152,7 +152,7 @@ export function BlockContent({
 
   if (minutes < 30) {
     return (
-      <div className="@container flex h-full min-w-0">
+      <div className="in-data-on-now:now-behind-words @container flex h-full min-w-0 in-data-on-now:after:-mt-0.5">
         {/* One visible line: the time wraps onto a hidden second line when
             it doesn't fit beside the whole title, so the title wins. */}
         <div
@@ -190,7 +190,7 @@ export function BlockContent({
   // the time shortens to the start ("10:25"). The full range and done are
   // in the editor a click opens.
   return (
-    <div className="@container flex h-full min-w-0">
+    <div className="in-data-on-now:now-behind-words @container flex h-full min-w-0 in-data-on-now:after:-mt-1.5">
       <div className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="held-title grid shrink-0">
           <span

@@ -257,7 +257,40 @@
         inset-block: -0.25rem -0.75rem;
         mask-image: linear-gradient(black calc(100% - 0.75rem), transparent);
       }
+
+      /* So the now line shows beside its words. */
+      @container scroll-state(stuck: none) {
+        display: none;
+      }
     }
+  }
+}
+
+/*
+ * The now line in a block that's on now, --now-top below its top. It runs
+ * behind the words, each with a rim of the block's color, like the name of a
+ * street on a map.
+ */
+@utility now-behind-words {
+  position: relative;
+  -webkit-text-stroke: 3px var(--block-fill, var(--card));
+  isolation: isolate;
+  paint-order: stroke fill;
+
+  & svg {
+    background-color: var(--block-fill, var(--card));
+  }
+
+  /* As wide as the block, which cuts it off. */
+  &::after {
+    position: absolute;
+    inset-inline: -3rem;
+    top: var(--now-top);
+    z-index: -1;
+    height: 2px;
+    content: "";
+    background-color: var(--now);
+    translate: 0 -50%;
   }
 }
 
