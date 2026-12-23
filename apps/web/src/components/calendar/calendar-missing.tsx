@@ -22,7 +22,9 @@ export function CalendarMissing({
   return (
     <div
       className={cn(
-        "pointer-events-none bottom-4 z-20 flex justify-center px-4",
+        // Clear of the connection sign, which lies along the bottom below `xl`,
+        // even in two lines. Always, so it doesn't move when that comes.
+        "pointer-events-none bottom-12 z-20 flex justify-center px-4 xl:bottom-4",
         className
       )}
     >
