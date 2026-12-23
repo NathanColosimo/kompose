@@ -209,6 +209,14 @@
       overscroll-behavior-y: none;
     }
   }
+
+  /* An open menu takes touches off the page. Safari ends its own long press
+     after the finger lifts, finds nothing there and selects the first word. */
+  body:has([data-slot="context-menu-content"]) {
+    @variant pointer-coarse {
+      @apply select-none;
+    }
+  }
 }
 
 /*

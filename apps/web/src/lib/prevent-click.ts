@@ -1,4 +1,4 @@
-/** The finger that's down won't click when it lifts. That ends the signal. */
+/** The finger that's down now won't click when it lifts. */
 export function preventClick() {
   const lifted = new AbortController();
   // A pen lifts without a touchend, and the next tap must click.
@@ -19,5 +19,4 @@ export function preventClick() {
       { capture: true, signal: lifted.signal }
     );
   }
-  return lifted.signal;
 }
