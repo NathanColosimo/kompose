@@ -85,13 +85,15 @@ function ContextMenuTrigger({
     // A second finger on it pinches: only the last timer could be ended.
     endHold();
     const { clientX: x, clientY: y, target } = event;
-    if (
-      event.pointerType === "mouse" ||
-      // A block's hold is dnd-kit's (ownPresses).
-      event.defaultPrevented ||
-      // In a portal: its events reach here through React's tree.
-      !(target instanceof Element && event.currentTarget.contains(target))
-    ) {
+    // A block's hold is dnd-kit's (ownPresses).
+    if (event.pointerType === "mouse" || event.defaultPrevented) {
+      return;
+    }
+    if (!(target instanceof Element && event.currentTarget.contains(target))) {
+      // In the editor, a portal whose events reach here through React's tree.
+      // Radix's hold would put the menu in its place. Only React's event is
+      // marked, or the browser would leave out part of the press.
+      event.defaultPrevented = true;
       return;
     }
     // Turns off Radix's own hold, of 0.7 s. A tap still clicks.
