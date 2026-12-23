@@ -35,7 +35,7 @@ export default function SettingsPageClient() {
       </header>
 
       <div className="relative min-h-0 flex-1 overflow-y-auto">
-        <div className="phone:[&_:is(a,button)]:min-h-11 mx-auto flex max-w-2xl flex-col gap-10 px-6 py-8">
+        <div className="phone:[&_:is(a,button):not([role=switch])]:min-h-11 mx-auto flex max-w-2xl flex-col gap-10 px-6 py-8">
           {isDesktop ? (
             <p className="bg-card text-muted-foreground rounded-lg border px-4 py-3 text-sm">
               Accounts link in your browser. Sign in there with this Kompose
