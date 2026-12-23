@@ -64,28 +64,35 @@ async function readAnswer(body: ReadableStream<Uint8Array>) {
  */
 export function withTimeLimit(fetch: Fetch): Fetch {
   return async (url, init) => {
+    const { signal } = init;
+    signal?.throwIfAborted();
     const limit = new AbortController();
     const giveUp = () => limit.abort();
+    // Not `AbortSignal.any`: Safari forgets the signal it makes once nothing
+    // else holds it, and the request is then never stopped.
+    signal?.addEventListener("abort", giveUp);
+    let isLiveStream = false;
     let stop = afterSilence(SILENCE_LIMIT_S, giveUp, ANSWER_LIMIT_S);
     try {
-      const response = await fetch(url, {
-        ...init,
-        signal: init.signal
-          ? AbortSignal.any([init.signal, limit.signal])
-          : limit.signal,
-      });
+      const response = await fetch(url, { ...init, signal: limit.signal });
       stop();
       heardFromServer();
       const type = response.headers.get("content-type");
-      if (!response.body || type?.startsWith("text/event-stream")) {
+      isLiveStream = Boolean(type?.startsWith("text/event-stream"));
+      if (!response.body || isLiveStream) {
         return response;
       }
       stop = afterSilence(SILENCE_LIMIT_S, giveUp);
       return new Response(await readAnswer(response.body), response);
     } catch (error) {
+      signal?.throwIfAborted();
       throw limit.signal.aborted ? new TypeError("No answer in time") : error;
     } finally {
       stop();
+      // A live stream is still open, and this is how its caller stops it.
+      if (!isLiveStream) {
+        signal?.removeEventListener("abort", giveUp);
+      }
     }
   };
 }
