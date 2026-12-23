@@ -29,6 +29,14 @@ export const dragAtom = atom<Drag | null>(null);
 export const draggedDataAtom = atom((get) => get(dragAtom)?.data);
 
 /**
+ * Whether the dragged item has left its place. A hold that opens the menu
+ * never does, and dnd-kit doesn't report the end of one let go at once.
+ */
+export const isCarryingAtom = atom(
+  (get) => get(dragAtom)?.landing !== undefined
+);
+
+/**
  * The item a finger held last (its key), which has its resize handles out
  * until the next press elsewhere. Its blocks are marked `data-held`.
  */

@@ -8,19 +8,20 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
-import { draggedDataAtom } from "@/components/calendar/dnd/moving-item";
+import { isCarryingAtom } from "@/components/calendar/dnd/moving-item";
 import { cn } from "@/lib/utils";
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
   // On a phone they lie over the last hour in sight, where a block can go.
-  const isDragging = useAtomValue(draggedDataAtom) !== undefined;
+  const isCarrying = useAtomValue(isCarryingAtom);
 
   return (
     <Sonner
       className={cn(
-        "toaster group transition-opacity",
-        isDragging && "max-md:opacity-0"
+        // Against Sonner's own transition, which is in no layer.
+        "toaster group transition-opacity!",
+        isCarrying && "max-md:opacity-0"
       )}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
