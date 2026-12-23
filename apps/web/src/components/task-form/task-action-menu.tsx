@@ -79,7 +79,9 @@ export function TaskActionMenu({
             {isDone ? <Undo2 /> : <Check />}
             {isDone ? "Mark as not done" : "Mark as done"}
           </ContextMenuItem>
-          {canMove && !task.startDate?.equals(today) ? (
+          {canMove &&
+          (!task.startDate?.equals(today) ||
+            changesForDay(task, today, timeZone).startTime === null) ? (
             <ContextMenuItem
               onSelect={() => update(changesForDay(task, today, timeZone))}
             >
