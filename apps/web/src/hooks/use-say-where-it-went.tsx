@@ -12,7 +12,7 @@ import {
 import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { eventKey } from "@kompose/state/day-items";
-import { GOOGLE_EVENTS_QUERY_KEY } from "@kompose/state/google-calendar-query-keys";
+import { getGoogleEventWindowsQueryKey } from "@kompose/state/google-calendar-query-keys";
 import { createCommandBarItemOpenRequest } from "@kompose/state/task-search-routing";
 import {
   formatDayLabel,
@@ -88,21 +88,28 @@ export function useSayWhereItWent() {
   const queryClient = useQueryClient();
   const { push } = useRouter();
 
-  async function say(
-    title: string,
-    itemKey: string,
-    start: Temporal.PlainDate | Temporal.ZonedDateTime | null,
-    destination: TaskSearchDestination
-  ) {
-    // A repeat's days come with the refetch after the save.
-    const refetches = [TASKS_QUERY_KEY, GOOGLE_EVENTS_QUERY_KEY].flatMap(
-      (queryKey) =>
-        queryClient
-          .getQueryCache()
-          .findAll({ fetchStatus: "fetching", queryKey })
-          .map((query) => query.promise)
+  async function say({
+    destination,
+    itemKey,
+    listKey,
+    start,
+    title,
+  }: {
+    destination: TaskSearchDestination;
+    itemKey: string;
+    /** The query key of the lists it's in. */
+    listKey: readonly string[];
+    start: Temporal.PlainDate | Temporal.ZonedDateTime | null;
+    title: string;
+  }) {
+    // A repeat's days come with the refetch after the save. Other calendars'
+    // lists aren't waited for: one that's failing takes seconds to give up.
+    await Promise.allSettled(
+      queryClient
+        .getQueryCache()
+        .findAll({ fetchStatus: "fetching", queryKey: listKey })
+        .map((query) => query.promise)
     );
-    await Promise.allSettled(refetches);
     if (await isInSight(itemKey)) {
       return;
     }
@@ -134,7 +141,10 @@ export function useSayWhereItWent() {
             Open
           </Button>
         ),
-      description: where,
+      description:
+        destination.kind === "unmapped"
+          ? `${where}. ${destination.reason}`
+          : where,
     });
   }
 
@@ -155,14 +165,15 @@ export function useSayWhereItWent() {
             it.accountId === calendar.accountId &&
             it.calendarId === calendar.calendarId
         );
-      say(
-        eventTitle(event),
-        firstKey(calendar, event),
-        span.start,
-        isShown
+      say({
+        destination: isShown
           ? { date, kind: "calendar" }
-          : { kind: "unmapped", reason: "Its calendar isn't shown." }
-      );
+          : { kind: "unmapped", reason: "Its calendar isn't shown." },
+        itemKey: firstKey(calendar, event),
+        listKey: getGoogleEventWindowsQueryKey(calendar),
+        start: span.start,
+        title: eventTitle(event),
+      });
     },
     task(task: Task) {
       const timeZone = store.get(timezoneAtom);
@@ -178,7 +189,13 @@ export function useSayWhereItWent() {
               timeZone,
             })
           : task.startDate;
-      say(task.title, task.id, start, destination);
+      say({
+        destination,
+        itemKey: task.id,
+        listKey: TASKS_QUERY_KEY,
+        start,
+        title: task.title,
+      });
     },
   };
 }
