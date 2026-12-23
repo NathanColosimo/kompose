@@ -77,6 +77,10 @@ function ContextMenuTrigger({
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
   const holdRef = React.useRef({ timer: 0, x: 0, y: 0 });
 
+  function endHold() {
+    window.clearTimeout(holdRef.current.timer);
+  }
+
   function startHold(event: React.PointerEvent) {
     // A second finger on it pinches: only the last timer could be ended.
     endHold();
@@ -100,10 +104,6 @@ function ContextMenuTrigger({
       }
     }, HOLD_MS);
     holdRef.current = { timer, x, y };
-  }
-
-  function endHold() {
-    window.clearTimeout(holdRef.current.timer);
   }
 
   function moveHold({ clientX, clientY }: React.PointerEvent) {
