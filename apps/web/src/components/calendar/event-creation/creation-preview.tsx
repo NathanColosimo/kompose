@@ -2,7 +2,7 @@
 
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
@@ -88,6 +88,13 @@ export const CreationPreview = memo(function CreationPreviewComponent({
     };
   }, [isPopoverPreview, actions]);
 
+  // What was there when the form opened. The event it saves shows before the
+  // form closes, and the slot would slide aside for it.
+  const [there, setThere] = useState(items);
+  if (!isPopoverPreview && there !== items) {
+    setThere(items);
+  }
+
   if (!previewData) {
     return null;
   }
@@ -106,7 +113,7 @@ export const CreationPreview = memo(function CreationPreviewComponent({
   const day = columnDate.toString();
   const isBeside =
     isPopoverPreview &&
-    [items.timed, items.tasks, items.workouts].some((byDay) =>
+    [there.timed, there.tasks, there.workouts].some((byDay) =>
       byDay
         .get(day)
         ?.some(
