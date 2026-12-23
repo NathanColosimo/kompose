@@ -158,6 +158,7 @@ export function TimeGrid({
           className="flex-1"
           contentInset={{ bottom: tabBarHeight }}
           contentOffset={contentOffset}
+          keyboardShouldPersistTaps="handled"
           onScroll={(event) => {
             onScroll(event);
             // iOS scrolls back a grid it first laid out too tall, before
