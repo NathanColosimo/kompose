@@ -54,6 +54,13 @@ test("marks a word of one or two letters only where a word starts", () => {
     plain("ing "),
     match("desk"),
   ]);
+  // Chinese and Japanese have no spaces between words.
+  expect(matchParts("去超市买牛奶", "牛奶 超市")).toEqual([
+    plain("去"),
+    match("超市"),
+    plain("买"),
+    match("牛奶"),
+  ]);
 });
 
 test("a blank search, or one not found, leaves the text whole", () => {

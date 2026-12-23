@@ -5,12 +5,13 @@ export interface TextPart {
   text: string;
 }
 
-const LETTER = /[\p{L}\p{N}]/u;
+/** Not a letter without capitals: Chinese, for one, has no spaces between words. */
+const INSIDE_WORD = /[\p{Lu}\p{Ll}\p{N}]/u;
 
 /** One or two letters count only where a word starts: "e" is in most words. */
 function indexOfWord(text: string, word: string, start: number): number {
   let at = text.indexOf(word, start);
-  while (word.length < 3 && at > 0 && LETTER.test(text.charAt(at - 1))) {
+  while (word.length < 3 && at > 0 && INSIDE_WORD.test(text.charAt(at - 1))) {
     at = text.indexOf(word, at + 1);
   }
   return at;
