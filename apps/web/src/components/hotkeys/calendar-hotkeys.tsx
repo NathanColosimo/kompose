@@ -81,7 +81,13 @@ export function CalendarHotkeys() {
     "meta+k",
     (e) => {
       e.preventDefault(); // Prevent browser's default cmd+k behavior
-      setCommandBarOpen(true);
+      // An open menu or select would stay, over the bar.
+      const isInMenu =
+        e.target instanceof Element &&
+        e.target.closest('[role="menu"], [role="listbox"]') !== null;
+      if (!isInMenu) {
+        setCommandBarOpen(true);
+      }
     },
     { enableOnFormTags: true },
     [setCommandBarOpen]
