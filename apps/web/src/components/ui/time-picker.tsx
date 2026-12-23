@@ -54,13 +54,21 @@ function formatTimeDisplay(value: string): string {
   });
 }
 
+// Not made in the render: a new function would pull a scrolled list back to
+// the active time each time the editor draws again.
+const toCenter = (option: HTMLElement | null) =>
+  option?.scrollIntoView({ block: "center" });
+const toNearest = (option: HTMLElement | null) =>
+  option?.scrollIntoView({ block: "nearest" });
+
 /** Every slot of the day and the time typed, or the one set, in its place. */
 function TimeOptions({
   after,
+  onChange,
   onPick,
   step,
   value,
-}: Required<Pick<TimePickerProps, "after" | "step" | "value">> & {
+}: Required<Pick<TimePickerProps, "after" | "onChange" | "step" | "value">> & {
   onPick: (value: string) => void;
 }) {
   const listId = useId();
@@ -69,10 +77,11 @@ function TimeOptions({
   const [now] = useState(() => Temporal.Now.plainTimeISO());
 
   const slots = generateTimeSlots(step);
+  const typed = text.trim();
   let current: string | undefined;
-  if (text.trim()) {
+  if (typed) {
     current = readTime(
-      text,
+      typed,
       after ? Temporal.PlainTime.from(after) : undefined
     )?.toString({ smallestUnit: "minute" });
   } else {
@@ -80,6 +89,7 @@ function TimeOptions({
       value || slots[nearestSlotMinutes(now.hour * 60 + now.minute, step) / step];
   }
   const active = arrowed ?? current;
+  const scrollToActive = arrowed ? toNearest : toCenter;
   const options =
     current && !slots.includes(current) ? [...slots, current].sort() : slots;
 
@@ -94,22 +104,30 @@ function TimeOptions({
           aria-label="Time"
           autoComplete="off"
           enterKeyHint="done"
+          // A click elsewhere takes a typed time. The popover closes only
+          // after that click, too late for "Save".
+          onBlur={(e) => {
+            const popover = e.target.closest("[data-slot=popover-content]");
+            if (typed && active && !popover?.contains(e.relatedTarget)) {
+              onChange(active);
+            }
+          }}
           onChange={(e) => {
             setText(e.target.value);
             setArrowed(null);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              if (active) {
-                onPick(active);
-              }
-            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              const index = active ? options.indexOf(active) : -1;
-              setArrowed(
-                options[index + (e.key === "ArrowDown" ? 1 : -1)] ?? arrowed
-              );
+            const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+            // Tab takes a typed time too: the field is the only stop here.
+            if (!(by || e.key === "Enter" || (e.key === "Tab" && typed))) {
+              return;
+            }
+            e.preventDefault();
+            // "Not a time" has no list to move in and nothing to pick.
+            if (active && by) {
+              setArrowed(options[options.indexOf(active) + by] ?? active);
+            } else if (active) {
+              onPick(active);
             }
           }}
           placeholder="Type a time"
@@ -117,7 +135,9 @@ function TimeOptions({
           value={text}
         />
       </div>
-      <ScrollArea className="h-[280px]">
+      {/* Shorter where the popover is: it would scroll the field away. The
+          height isn't known yet when the list scrolls to its time. */}
+      <ScrollArea className="h-[min(280px,calc(var(--radix-popover-content-available-height,100vh)-3.5rem))]">
         {current ? (
           <div className="p-1" id={listId} role="listbox">
             {options.map((slot) => (
@@ -125,19 +145,14 @@ function TimeOptions({
                 aria-selected={slot === active}
                 className={cn(
                   "w-full justify-start tabular-nums",
-                  slot === active && slot !== value && "bg-accent"
+                  slot === active && slot !== value && "bg-accent",
+                  slot === active &&
+                    "forced-colors:outline-2 forced-colors:outline-solid"
                 )}
                 id={`${listId}-${slot}`}
                 key={slot}
                 onClick={() => onPick(slot)}
-                ref={
-                  slot === active
-                    ? (option) =>
-                        option?.scrollIntoView({
-                          block: arrowed ? "nearest" : "center",
-                        })
-                    : undefined
-                }
+                ref={slot === active ? scrollToActive : undefined}
                 role="option"
                 size="sm"
                 tabIndex={-1}
@@ -149,7 +164,7 @@ function TimeOptions({
             ))}
           </div>
         ) : (
-          <p className="text-muted-foreground p-3 text-xs">
+          <p className="text-muted-foreground p-3 text-xs" role="alert">
             Not a time. Try 3:10pm or 15:10.
           </p>
         )}
@@ -207,6 +222,7 @@ export function TimePicker({
       >
         <TimeOptions
           after={after}
+          onChange={onChange}
           onPick={(time) => {
             onChange(time);
             setOpen(false);

@@ -18,6 +18,9 @@ test.each([
   ["12am", "00:00"],
   ["noon", "12:00"],
   ["quarter to five", "16:45"],
+  ["10 to 5", "16:50"],
+  ["9,30", "09:30"],
+  ["15 : 10", "15:10"],
 ])("reads %p in a time field", (text, time) => {
   expect(read(text)).toBe(time);
 });
@@ -34,6 +37,13 @@ test("reads a time while its last digit is still to come", () => {
     "15:10",
   ]);
 });
+
+test.each(["9-30", "15:10pm", "25:00", "9:60"])(
+  "doesn't take the half it can read of %p",
+  (text) => {
+    expect(read(text)).toBeNull();
+  }
+);
 
 test.each(["", "abc", "tomorrow", "fri 3pm", "3pm-4pm", "in 2 hours", "99"])(
   "finds no time in %p",

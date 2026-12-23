@@ -46,7 +46,7 @@ export function readWhen(text: string) {
   return { text, tokens, phrase: parsePhrase(tokens) };
 }
 
-const SPACED_DIGITS = /(?<=\d) +(?=\d)/u;
+const BETWEEN_DIGITS = /(?<=\d)\s*[\s,;:]\s*(?=\d)/u;
 const DIGIT_LAST = /\d$/u;
 
 /**
@@ -58,17 +58,34 @@ export function readTime(
   text: string,
   after?: Temporal.PlainTime
 ): Temporal.PlainTime | null {
-  const typed = `at ${text.trim().replace(SPACED_DIGITS, ":")}`;
-  let { phrase } = readWhen(typed);
-  if (!phrase.time && DIGIT_LAST.test(typed)) {
-    ({ phrase } = readWhen(`${typed}0`));
+  const typed = `at ${text.trim().replace(BETWEEN_DIGITS, ":")}`;
+  let when = readWhen(typed);
+  if ((!when.phrase.time || hasNumberLeft(when)) && DIGIT_LAST.test(typed)) {
+    when = readWhen(`${typed}0`);
   }
-  if (!(phrase.time && isClockOnly(phrase)) || phrase.end || phrase.zone) {
+  const { phrase } = when;
+  if (
+    !(phrase.time && isClockOnly(phrase)) ||
+    phrase.end ||
+    phrase.zone ||
+    hasNumberLeft(when)
+  ) {
     return null;
   }
   return after && !phrase.part
     ? after.add({ minutes: minutesUntil(phrase.time, after) })
     : clockOf(phrase.time, phrase.part);
+}
+
+/**
+ * Whether a number was dropped: two that didn't join into one time
+ * ("15:10pm", "9-30"). Only "10 to 5" and "5 past 3" use two.
+ */
+function hasNumberLeft({ phrase, tokens }: ReturnType<typeof readWhen>) {
+  const numbers = tokens.filter(
+    ({ kind }) => kind === "number" || kind === "time"
+  );
+  return numbers.length > (phrase.time?.minuteOffset ? 2 : 1);
 }
 
 /** "until 5" from `start`, in minutes: to the first such time after it. */
