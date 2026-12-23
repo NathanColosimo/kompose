@@ -21,7 +21,10 @@ export interface RecurringDelete {
   calendarId: string;
   defaultScope: RecurrenceScope;
   event: GoogleEvent;
+  /** However it was answered. */
+  onClose: () => void;
   onCloseAutoFocus: (event: Event) => void;
+  onDeleted: () => void;
 }
 
 /**
@@ -49,7 +52,12 @@ export function RecurringDeleteDialog() {
   return (
     <DeleteScopeDialog
       key={ask.id}
-      onOpenChange={(open) => setAsk({ ...ask, open })}
+      onOpenChange={(open) => {
+        setAsk({ ...ask, open });
+        if (!open) {
+          ask.target.onClose();
+        }
+      }}
       open={ask.open}
       target={ask.target}
     />
@@ -81,6 +89,7 @@ function DeleteScopeDialog({
 
       scope,
     });
+    target.onDeleted();
   };
 
   return (
