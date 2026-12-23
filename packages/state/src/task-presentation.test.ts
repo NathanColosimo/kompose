@@ -394,10 +394,15 @@ describe("time boundaries", () => {
     ).toBe(todayCalendar);
   });
 
-  test("moving a task to today drops a time that's over", () => {
+  test("moving a task to today drops a time that's over, unless it repeats", () => {
     setSystemTime(now.epochMilliseconds);
-    const moved = (time: string, day: Temporal.PlainDate) => {
+    const moved = (
+      time: string,
+      day: Temporal.PlainDate,
+      seriesMasterId: string | null = null
+    ) => {
       const task = makeTask({
+        seriesMasterId,
         startDate: past,
         startTime: Temporal.PlainTime.from(time),
       });
@@ -407,6 +412,7 @@ describe("time boundaries", () => {
       deriveTaskPresentation(task, context).section;
     expect(section(moved("10:00", today))).toBe("unplanned");
     expect(section(moved("16:00", today))).toBe("planned");
+    expect(section(moved("10:00", today, "master"))).toBe("overdue");
     expect(String(moved("10:00", future).startTime)).toBe("10:00:00");
     setSystemTime();
   });

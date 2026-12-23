@@ -2,7 +2,7 @@ import { atom } from "jotai";
 import { getStateConfig } from "../config";
 import type { UndoNotice, UndoStep } from "../undo";
 import { describeAction } from "../undo";
-import { todayPlainDateAtom } from "./current-date";
+import { nowZonedDateTimeAtom } from "./current-date";
 
 /** What was done since the app was opened and can be taken back, the latest last. */
 const undoStepsAtom = atom<(UndoNotice & UndoStep)[]>([]);
@@ -32,7 +32,7 @@ export const changeUndoStepAtom = atom(
     const changed = change(old?.changed ?? []);
     if (changed.length > 0) {
       const step = {
-        ...describeAction(changed, get(todayPlainDateAtom)),
+        ...describeAction(changed, get(nowZonedDateTimeAtom)),
         changed,
         id,
         undo: () => undo(step),

@@ -452,8 +452,10 @@ test("a task moved again elsewhere stays there", async () => {
   ]);
 });
 
+const now = Temporal.ZonedDateTime.from("2026-12-22T14:00[America/New_York]");
+const today = now.toPlainDate();
+
 test("the notice says where a task went, and why a late one is still overdue", () => {
-  const today = day("2026-12-22");
   const say = (after: Partial<Task>, before: Partial<Task> = {}) => {
     const { detail, message } = describeAction(
       [
@@ -462,7 +464,7 @@ test("the notice says where a task went, and why a late one is still overdue", (
           before: { ...trip, ...before },
         },
       ],
-      today
+      now
     );
     return detail ? `${message} / ${detail}` : message;
   };
@@ -472,6 +474,16 @@ test("the notice says where a task went, and why a late one is still overdue", (
   expect(
     say({ startDate: today }, { dueDate: today.subtract({ days: 2 }) })
   ).toBe("Moved “Trip” to today / Still overdue: it was due Sun, Dec 20");
+  // A repeating one keeps its time.
+  expect(
+    say(
+      { startDate: today },
+      {
+        startDate: today.subtract({ days: 1 }),
+        startTime: Temporal.PlainTime.from("10:00"),
+      }
+    ).replaceAll("\u202f", " ")
+  ).toBe("Moved “Trip” to today at 10:00 AM / Still overdue: its time is over");
   expect(say({ startDate: null })).toBe("Moved “Trip” to the Inbox");
   expect(
     say({
@@ -493,7 +505,6 @@ test("the notice says where a task went, and why a late one is still overdue", (
 });
 
 test("the notice of several moved names their day, and how many are still overdue", () => {
-  const today = day("2026-12-22");
   const tomorrow = today.add({ days: 1 });
   const moved = [null, "2026-12-20", "2026-12-21"].map((due, at) => {
     const before: Task = {
@@ -504,8 +515,8 @@ test("the notice of several moved names their day, and how many are still overdu
     };
     return { after: { ...before, startDate: tomorrow }, before };
   });
-  expect(describeAction(moved, today)).toEqual({
-    detail: "2 still overdue: past their due date",
+  expect(describeAction(moved, now)).toEqual({
+    detail: "2 still overdue: past their due date or time",
     message: "Moved 3 tasks to tomorrow",
   });
 });
