@@ -100,12 +100,17 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     [showMore]
   );
 
+  // Where the list was put, while it stays at now.
+  const openedAt = useRef<number | null>(0);
   // The toolbar names the month of the top row.
   const store = useStore();
   const topDayAtom = useAtomValue(agendaListAtom);
   const followTop = useCallback(
     (event: UIEvent<HTMLDivElement>) => {
       const list = event.currentTarget;
+      if (list.scrollTop !== openedAt.current) {
+        list.style.overflowAnchor = "";
+      }
       for (const section of list.querySelectorAll<HTMLElement>("[data-day]")) {
         if (section.offsetTop + section.offsetHeight > list.scrollTop) {
           const day = section.dataset.day;
@@ -120,13 +125,11 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
   );
 
   // A list from today opens with now halfway down, or lower to show no more
-  // than today. It's put there again each time items come in, or the browser
-  // would move it to keep other rows still, unless it was scrolled meanwhile.
-  // Today, pressed on it, goes back there. The request is the hours grid's
-  // too, so it's consumed here.
+  // than today. It's put there again each time items come in, until it's
+  // scrolled by hand. Today, pressed on it, goes back there. The request is
+  // the hours grid's too, so it's consumed here.
   const scrollRef = useRef<HTMLDivElement>(null);
   const nowRef = useRef<HTMLLIElement>(null);
-  const openedAt = useRef<number | null>(0);
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
     scrollToNowRequestedAtom
   );
@@ -149,6 +152,9 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
           : 0,
     });
     openedAt.current = isLoading ? list.scrollTop : null;
+    // The browser moves a list to keep its top rows still as others come in
+    // above, which would look like a scroll by hand.
+    list.style.overflowAnchor = isLoading ? "none" : "";
     setScrollToNowRequested(false);
   });
 
