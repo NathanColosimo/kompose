@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { ConflictError } from "./src/api-client";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
-import type { EventChanges } from "./src/schema";
+import type { EventChanges, NewEvent } from "./src/schema";
 
 afterEach(() => {
   mock.restore();
@@ -241,6 +241,7 @@ describe("a weekly series from October, at eight in the evening", () => {
       created: [
         {
           end: at("2026-12-21T21:00:00-05:00"),
+          id: expect.any(String),
           recurrence: series.recurrence,
           start: at("2026-12-21T20:00:00-05:00"),
           summary: "Singing",
@@ -256,6 +257,61 @@ describe("a weekly series from October, at eight in the evening", () => {
         ],
       ],
     });
+  });
+
+  test.each([
+    { ended: false, title: "refuses to end it goes back to one series" },
+    { ended: true, title: "ends without an answer stays split" },
+  ])("that Google $title", async ({ ended }) => {
+    const create = spyOn(Events.prototype, "create").mockResolvedValue(series);
+    const remove = spyOn(Events.prototype, "delete").mockResolvedValue();
+    spyOn(Events.prototype, "patch").mockRejectedValue(new Error("No answer"));
+    spyOn(Events.prototype, "retrieve")
+      .mockResolvedValueOnce(series)
+      .mockResolvedValueOnce({
+        ...series,
+        recurrence: ended
+          ? ["RRULE:FREQ=WEEKLY;UNTIL=20261222T005959Z"]
+          : series.recurrence,
+      });
+    const google = makeGoogleCalendarService("test-token");
+
+    const saved = await Effect.runPromiseExit(
+      google.updateEvent(
+        "primary",
+        moved.id,
+        { summary: "Singing" },
+        "following",
+        moved
+      )
+    );
+
+    expect(Exit.isSuccess(saved)).toBe(ended);
+    const made = create.mock.calls.map(([, event]) => event as NewEvent);
+    expect<unknown>(remove.mock.calls).toEqual(
+      ended ? [] : [[made[0]?.id, { calendarId: "primary" }]]
+    );
+  });
+
+  test("split with a room asks for it once the old one has ended", async () => {
+    const guest = { email: "nia@example.com" };
+    const attendees = [guest, { email: "hall@example.com", resource: true }];
+    const booked = { ...series, attendees };
+    spyOn(Events.prototype, "retrieve").mockResolvedValue(booked);
+    const create = spyOn(Events.prototype, "create").mockResolvedValue(series);
+    const patch = spyOn(Events.prototype, "patch").mockResolvedValue(booked);
+    const google = makeGoogleCalendarService("test-token");
+
+    const saved = await Effect.runPromise(
+      google.updateEvent("primary", moved.id, {}, "following", moved)
+    );
+
+    expect(create.mock.calls[0]?.[1]).toMatchObject({ attendees: [guest] });
+    expect(patch.mock.calls.map(([, changes]) => changes)).toMatchObject([
+      { recurrence: ["RRULE:FREQ=WEEKLY;UNTIL=20261222T005959Z"] },
+      { attendees },
+    ]);
+    expect(saved.attendees).toEqual(attendees);
   });
 
   test("takes a new time on its own first day", async () => {

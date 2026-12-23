@@ -573,6 +573,54 @@ export function makeGoogleCalendarService(
       ...(recurrence?.length ? { recurrence } : {}),
     });
 
+  /**
+   * Starts `rest` as a new series, then ends the old one before `from`. If that
+   * stops half way, the later events show twice. The other way round, not at all.
+   * It goes on when the page that asked is closed.
+   */
+  const splitSeries = (
+    calendarId: string,
+    master: Event,
+    from: Date,
+    rest: Event,
+    restCalendarId = calendarId
+  ) =>
+    Effect.gen(function* () {
+      // An ID of its own: a second try can't make a second series.
+      const id = crypto.randomUUID().replaceAll("-", "");
+      const removeRest = Effect.tryPromise(() =>
+        client.calendars.events.delete(id, { calendarId: restCalendarId })
+      ).pipe(Effect.ignore);
+      // A room declines at once while the old series has it, so it's asked last.
+      const guests = rest.attendees?.filter(({ resource }) => !resource);
+      const created = yield* createEvent(restCalendarId, {
+        ...sanitizeEventPayload(rest),
+        attendees: guests,
+        id,
+      }).pipe(Effect.tapError(() => removeRest));
+      yield* patchEvent(calendarId, master.id, {
+        recurrence: truncateRecurrenceForFollowing(
+          master.recurrence ?? [],
+          from,
+          Boolean(master.start.date)
+        ),
+      }).pipe(
+        Effect.catch((error) =>
+          // It can have ended with only the answer lost: then `rest` stays.
+          getEvent(calendarId, master.id).pipe(
+            Effect.flatMap(({ recurrence }) =>
+              String(recurrence) === String(master.recurrence)
+                ? removeRest.pipe(Effect.andThen(Effect.fail(error)))
+                : Effect.void
+            )
+          )
+        )
+      );
+      return guests?.length === rest.attendees?.length
+        ? created
+        : yield* patchEvent(restCalendarId, id, { attendees: rest.attendees });
+    }).pipe(Effect.uninterruptible);
+
   const updateEventFollowing = (
     calendarId: string,
     changes: EventChanges,
@@ -608,44 +656,18 @@ export function makeGoogleCalendarService(
         return yield* updateEventAll(calendarId, changes, master);
       }
 
-      const recurrence = changes.recurrence?.length
-        ? changes.recurrence
-        : master.recurrence;
-
-      const truncatedRecurrence = truncateRecurrenceForFollowing(
-        master.recurrence,
-        occurrenceStart,
-        Boolean(master.start.date)
-      );
-
-      yield* patchEvent(calendarId, master.id, {
-        recurrence: truncatedRecurrence,
-      });
-
-      const createRequest = createEventRequest(
+      return yield* splitSeries(
         calendarId,
-        sanitizeEventPayload({
-          // The series' own time: this one's may have been moved.
-          ...withChanges(
-            { ...master, ...startingOn(master, seriesStart) },
-            changes
-          ),
-          recurrence,
-        })
-      );
-
-      const restoreMasterRecurrence = patchEvent(calendarId, master.id, {
-        recurrence: master.recurrence,
-      }).pipe(Effect.ignore);
-
-      const createResponse = yield* createRequest.pipe(
-        Effect.catch((createError) =>
-          // Best-effort rollback; keep the create failure even if restoring recurrence fails.
-          restoreMasterRecurrence.pipe(Effect.andThen(Effect.fail(createError)))
+        master,
+        occurrenceStart,
+        // The series' own time: this one's may have been moved.
+        withChanges(
+          { ...master, ...startingOn(master, seriesStart) },
+          changes.recurrence?.length
+            ? changes
+            : { ...changes, recurrence: undefined }
         )
       );
-
-      return yield* parseEventResponse(createResponse);
     });
 
   const updateEvent = Effect.fn("GoogleCalendar.updateEvent")(function* (
@@ -858,43 +880,13 @@ export function makeGoogleCalendarService(
 
       const occurrenceStart = new Date(originalStartIso);
 
-      // 1) Cut off the original series up to the edited occurrence.
-      const truncatedRecurrence = truncateRecurrenceForFollowing(
-        master.recurrence,
+      return yield* splitSeries(
+        calendarId,
+        master,
         occurrenceStart,
-        Boolean(master.start.date)
+        { ...master, ...currentEvent, recurrence: master.recurrence },
+        destinationCalendarId
       );
-
-      yield* patchEvent(calendarId, master.id, {
-        recurrence: truncatedRecurrence,
-      });
-
-      // 2) Create a new series in the destination calendar starting at this occurrence.
-      const newSeriesPayload = sanitizeEventPayload({
-        ...master,
-        ...currentEvent,
-        recurrence: master.recurrence,
-      });
-
-      const restoreMasterRecurrence = patchEvent(calendarId, master.id, {
-        recurrence: master.recurrence,
-      }).pipe(Effect.ignore);
-
-      const createResponse = yield* Effect.tryPromise({
-        try: () =>
-          client.calendars.events.create(
-            destinationCalendarId,
-            newSeriesPayload
-          ),
-        catch: (cause) => new GoogleApiError({ cause }),
-      }).pipe(
-        Effect.catch((createError) =>
-          // Best-effort rollback; keep the create failure even if restoring recurrence fails.
-          restoreMasterRecurrence.pipe(Effect.andThen(Effect.fail(createError)))
-        )
-      );
-
-      return yield* parseEventResponse(createResponse);
     }
 
     return yield* Effect.fail(
