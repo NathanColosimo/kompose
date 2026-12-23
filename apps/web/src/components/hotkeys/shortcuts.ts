@@ -5,8 +5,10 @@ interface Shortcut {
 }
 
 /**
- * Every shortcut, by the heading it has in the dialog "?" opens. The
- * handlers take their keys from here, so the dialog can't leave one out.
+ * The shortcuts, by the heading they have in the dialog "?" opens. The
+ * handlers take their keys from here, so a shortcut and its line can't show
+ * different keys. Only `tick` is just a line: its row in the agenda handles
+ * Space itself.
  */
 export const SHORTCUTS = {
   General: {

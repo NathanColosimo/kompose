@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { useGiveFocusBack } from "@/hooks/use-give-focus-back";
 import { SHORTCUTS } from "./shortcuts";
 
 export const shortcutsOpenAtom = atom(false);
@@ -34,9 +35,11 @@ const MAC_KEY_NAMES: Record<string, string> = {
 /** Opened by "?", the command bar and Settings. */
 export function ShortcutsDialog() {
   const [open, setOpen] = useAtom(shortcutsOpenAtom);
+  const giveFocusBack = useGiveFocusBack();
   return (
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogContent
+        {...giveFocusBack}
         aria-describedby={undefined}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
       >
