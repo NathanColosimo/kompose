@@ -56,14 +56,16 @@ export function createAppQueryClient({
         }
         // The header says when the server is out of reach, and the page when
         // there's no session. The list and the calendar say what they miss.
-        const isSaidElsewhere =
+        // A month that was only passed by isn't missed at all.
+        const needsNoNotice =
+          !query.isActive() ||
           getDefaultStore().get(lostConnectionAtom) !== null ||
           !session.data ||
           (query.state.data === undefined &&
             [TASKS_QUERY_KEY, GOOGLE_EVENTS_QUERY_KEY].some((queryKey) =>
               matchQuery({ queryKey }, query)
             ));
-        if (suppressToasts || isSaidElsewhere) {
+        if (suppressToasts || needsNoNotice) {
           return;
         }
         const message = errorMessage(error);
