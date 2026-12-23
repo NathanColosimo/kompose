@@ -365,15 +365,20 @@ function splitMeal(
   text: string
 ): Span[] {
   const meal = MEAL_PATTERN.exec(span.text);
-  const start = span.start + (meal?.index ?? 0);
   if (
     !(meal && (span.label === "S" || span.label === "R")) ||
-    MEAL_CUE_PATTERN.test(text.slice(0, start))
+    MEAL_CUE_PATTERN.test(text.slice(0, span.start + meal.index))
   ) {
     return [span];
   }
-  const end = start + meal[0].length;
-  const title: Span = { end, label: "T", start, text: meal[0] };
+  const lead = readWhen(span.text.slice(0, meal.index)).phrase;
+  // "[S:Business lunch]": what says no time before it is the title's too.
+  const start =
+    titleBefore || lead.day || lead.repeat || isClockOnly(lead)
+      ? span.start + meal.index
+      : span.start;
+  const end = span.start + meal.index + meal[0].length;
+  const title: Span = { end, label: "T", start, text: text.slice(start, end) };
   // The 1 in "friday lunch 1" would be the title's without its cue.
   const rest = without(span, start, end).map((each) =>
     BARE_NUMBER.test(each.text) && readWhen(`at ${each.text}`).phrase.time
@@ -390,7 +395,7 @@ function splitMeal(
       titleBefore &&
       ONLY_SPACE.test(text.slice(titleBefore.end, start)) &&
       !MEAL_TIME_PATTERN.test(text.slice(end));
-    if (!endsTitle && (titleBefore || !rest.length)) {
+    if (!endsTitle && (titleBefore || meal[0] === span.text)) {
       return [span];
     }
     // Right before the words it's read with: "noon until 2", "noon friday",
