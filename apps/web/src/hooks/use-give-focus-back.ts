@@ -9,6 +9,7 @@ export function useGiveFocusBack() {
   // All of them: an editor opened in the dialog is outside it too, and gone
   // by the time the dialog closes.
   const cameFrom = useRef<HTMLElement[]>([]);
+  const hadRing = useRef<boolean | undefined>(undefined);
   const rememberOutside = (event: FocusEvent<HTMLElement>) => {
     const other = event.relatedTarget;
     if (other instanceof HTMLElement && !event.currentTarget.contains(other)) {
@@ -26,16 +27,17 @@ export function useGiveFocusBack() {
         cameFrom.current
           .findLast((element) => element.isConnected)
           ?.focus({
-            // After a text field the browser draws a ring, also around a
-            // button that was tapped.
-            focusVisible: matchMedia("(pointer: coarse)").matches
-              ? false
-              : undefined,
+            // As it was. After a text field the browser draws a ring, also
+            // around a button that was tapped or clicked.
+            focusVisible: hadRing.current,
             preventScroll: true,
           });
       }
       cameFrom.current = [];
     },
     onFocus: rememberOutside,
+    onOpenAutoFocus: () => {
+      hadRing.current = document.activeElement?.matches(":focus-visible");
+    },
   };
 }
