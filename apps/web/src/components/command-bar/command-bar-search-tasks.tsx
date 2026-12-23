@@ -10,6 +10,7 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { checklistProgress } from "@kompose/state/checklist";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { fold, matchParts } from "@kompose/state/match-parts";
 import { matchedNotes, searchTasks } from "@kompose/state/task-search";
@@ -212,10 +213,11 @@ export function CommandBarSearchTasks({
   search,
   selectionMode = "local",
 }: CommandBarSearchTasksProps) {
-  const { data: tasks, isLoading } = useTasksQuery({
+  const tasksQuery = useTasksQuery({
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
   });
+  const { data: tasks, isLoading } = tasksQuery;
   const today = useAtomValue(todayPlainDateAtom);
   const now = useAtomValue(nowZonedDateTimeAtom);
   const timeZone = useAtomValue(timezoneAtom);
@@ -251,6 +253,10 @@ export function CommandBarSearchTasks({
     },
     [selectionMode, store, pathname, push]
   );
+
+  if (hasFailedToLoad(tasksQuery)) {
+    return <CommandEmpty>Couldn't load your tasks.</CommandEmpty>;
+  }
 
   if (isLoading) {
     return <CommandEmpty>Loading tasks…</CommandEmpty>;
