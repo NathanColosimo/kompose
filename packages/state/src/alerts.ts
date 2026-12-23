@@ -162,8 +162,8 @@ export function alertNotices(
   return [
     {
       alert: null,
-      body: missed
-        .toSorted((a, b) => a.startsAt - b.startsAt)
+      body: [...missed]
+        .sort((a, b) => a.startsAt - b.startsAt)
         .map(
           (alert) =>
             `${formatScheduledAt(startOf(alert), today)} ${alert.title}`
