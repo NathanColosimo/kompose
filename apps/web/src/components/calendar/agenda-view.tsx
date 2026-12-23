@@ -120,9 +120,10 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
   );
 
   // A list from today opens with now halfway down, or lower to show no more
-  // than today, and again once its events are in, unless it was scrolled
-  // meanwhile. Today, pressed on it, goes back there. The request is the
-  // hours grid's too, so it's consumed here.
+  // than today. It's put there again each time items come in, or the browser
+  // would move it to keep other rows still, unless it was scrolled meanwhile.
+  // Today, pressed on it, goes back there. The request is the hours grid's
+  // too, so it's consumed here.
   const scrollRef = useRef<HTMLDivElement>(null);
   const nowRef = useRef<HTMLLIElement>(null);
   const openedAt = useRef<number | null>(0);
@@ -149,7 +150,7 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     });
     openedAt.current = isLoading ? list.scrollTop : null;
     setScrollToNowRequested(false);
-  }, [isLoading, scrollToNowRequested, setScrollToNowRequested, start, today]);
+  });
 
   return (
     <div
