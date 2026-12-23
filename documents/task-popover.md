@@ -4,10 +4,11 @@ The inline task editor, opened from a sidebar row or a calendar task block,
 and the task side of the calendar's create popover. It is
 `apps/web/src/components/task-form/task-edit-popover.tsx`.
 
-- `TaskEditPopover` always has a task. The only task it creates is a
-  subtask of it, in a `TaskCreateForm` with the parent set; any other create
-  goes through the create popover.
-- `TaskCreateForm` also runs in the sidebar dialog. In the Task tab of
+- `TaskEditPopover` always has a task. The only tasks it creates are that
+  task's subtasks, typed on a line under them; any other create goes through
+  the create popover.
+- Words left on that line, or in the checklist's, go with Save and Mark done.
+- `TaskCreateForm` runs in the sidebar dialog. In the Task tab of
   `EventCreationPopover` it has no
   buttons of its own: the create popover's Save calls it through
   `submitRef`, and the two tabs swap title, description, date, time and
