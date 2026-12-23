@@ -315,6 +315,8 @@ function ChecklistRow({
               )
               ?.focus();
           }}
+          // Held, Enter would go down the list and turn every line into one.
+          onKeyDown={(event) => event.repeat && event.preventDefault()}
           title="Make subtask"
           type="button"
         >
