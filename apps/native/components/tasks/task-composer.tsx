@@ -183,7 +183,7 @@ export function TaskComposer({
     startTime: without.has("start") ? null : given.startTime,
     tagIds: given.tagIds.filter((id) => !without.has(id)),
   });
-  const { canSave, draft, save, savedTitle } = useTaskEditor({
+  const { canSave, draft, save, savedTitle, scheduleError } = useTaskEditor({
     editsState,
     initialDraft,
     onClose: () => {
@@ -349,6 +349,14 @@ export function TaskComposer({
           </ComposerChips>
         ) : null}
       </FormTitleReading>
+      {scheduleError ? (
+        <Text
+          accessibilityRole="alert"
+          className="text-destructive pt-2 text-[13px]"
+        >
+          {scheduleError}
+        </Text>
+      ) : null}
       {added ? (
         <View className="flex-row items-center gap-3 pt-2 pb-1">
           <Pressable

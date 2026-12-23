@@ -1,3 +1,4 @@
+import { seriesTooLong } from "@kompose/api/lib/recurrence";
 import type {
   TaskRecurrence,
   UpdateScope,
@@ -261,6 +262,25 @@ export function taskRecurrenceEquals(
     JSON.stringify(normalizeRecurrenceForCompare(a)) ===
     JSON.stringify(normalizeRecurrenceForCompare(b))
   );
+}
+
+/**
+ * Why the server would refuse a repeat, or null. The one a task already has,
+ * `saved`, stays as it is, so it's never too long.
+ */
+export function repeatError(
+  {
+    recurrence,
+    startDate,
+  }: {
+    recurrence: TaskRecurrence | null;
+    startDate: Temporal.PlainDate | null;
+  },
+  saved: TaskRecurrence | null = null
+): string | null {
+  return recurrence && startDate && !taskRecurrenceEquals(recurrence, saved)
+    ? seriesTooLong(recurrence, startDate)
+    : null;
 }
 
 export function haveTaskTagIdsChanged(

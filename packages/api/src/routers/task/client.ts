@@ -12,7 +12,7 @@ import { and, asc, EmptyFilter, eq, gte, inArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { generateOccurrences } from "../../lib/recurrence";
+import { generateOccurrences, seriesTooLong } from "../../lib/recurrence";
 import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
 import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
@@ -684,6 +684,14 @@ const updateSeriesWithScaledDates = Effect.fn("updateSeriesWithScaledDates")(
   }
 );
 
+const checkSeriesLength = (
+  recurrence: TaskRecurrence,
+  startDate: Temporal.PlainDate
+) => {
+  const message = seriesTooLong(recurrence, startDate);
+  return message ? Effect.fail(new InvalidTaskError({ message })) : Effect.void;
+};
+
 /** Convert a non-recurring task to a recurring series */
 const convertToRecurring = Effect.fn("convertToRecurring")(function* (
   userId: string,
@@ -706,6 +714,7 @@ const convertToRecurring = Effect.fn("convertToRecurring")(function* (
     );
   }
 
+  yield* checkSeriesLength(input.recurrence, seriesStartDate);
   const occurrenceDates = generateOccurrences(
     input.recurrence,
     seriesStartDate
@@ -966,6 +975,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       }
 
+      yield* checkSeriesLength(taskInput.recurrence, taskInput.startDate);
       const taskRows = buildRecurringTaskRows(
         userId,
         taskInput,
@@ -1033,9 +1043,11 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       } else if (!task.seriesMasterId && dbInput.recurrence) {
         updatedTasks = yield* convertToRecurring(userId, task, dbInput);
       } else if (hasDbUpdates) {
-        // Edit this task alone, marked as an exception to its series.
+        // Edit this task alone, marked as an exception to its series, whose
+        // pattern isn't this task's to change.
         updatedTasks = yield* dbUpdate(userId, taskId, {
           ...dbInput,
+          recurrence: task.recurrence,
           isException: true,
         });
       } else {

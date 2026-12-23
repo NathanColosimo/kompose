@@ -35,6 +35,7 @@ import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
+  repeatError,
   resolveTaskRecurrenceForEditor,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
@@ -514,7 +515,7 @@ function TaskEditForm({
   const recurrence = useWatch({ control, name: "recurrence" });
   const datesError = parent
     ? outsideParent({ dueDate, startDate }, parent)
-    : null;
+    : repeatError({ recurrence, startDate }, resolvedRecurrence);
   const saveBlocked = Boolean(recurrence && !startDate) || datesError !== null;
   // One level deep, and a repeating task has no subtasks.
   const canHaveSubtasks = !(task.parentTaskId || isRecurring || recurrence);
@@ -844,7 +845,9 @@ export function TaskCreateForm({
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
-  const datesError = parent ? outsideParent(values, parent) : null;
+  const datesError = parent
+    ? outsideParent(values, parent)
+    : repeatError(values);
   const blocked =
     Boolean(values.recurrence && !values.startDate) || datesError !== null;
   const canCreate = Boolean(text || values.links.length) && !blocked;

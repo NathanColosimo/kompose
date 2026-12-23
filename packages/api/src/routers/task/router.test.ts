@@ -28,6 +28,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
   /** Marks a task done at `completedAt`, which no client can choose. */
   let completeAt: (taskId: string, completedAt: string) => Promise<void>;
   let updateFollowing: (id: string, task: TaskChanges) => Promise<Task[]>;
+  let remove: (id: string) => Promise<unknown>;
   let search: (query: string) => Promise<Task[]>;
   let cleanUp: () => Promise<void>;
 
@@ -107,6 +108,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
         { id: taskId, scope: "following", task },
         { context }
       );
+    remove = (taskId) =>
+      call(taskRouter.delete, { id: taskId, scope: "this" }, { context });
     search = (query) =>
       call(taskRouter.list, { params: { query } }, { context });
     cleanUp = async () => {
@@ -248,15 +251,15 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
 
     // The apps read the repeat from the first day. Without it they show none,
     // and send that back with every other edit.
-    test("keeps every day when one is edited after the first lost the repeat", async () => {
+    test("keeps every day when one is edited after the first was deleted", async () => {
       const before = await days();
-      await update(on("2026-12-01", before).id, { recurrence: null });
+      await remove(on("2026-12-01", before).id);
       await updateFollowing(on("2026-12-03", before).id, {
         durationMinutes: 45,
         recurrence: null,
       });
       expect((await days()).map((task) => task.durationMinutes)).toEqual([
-        30, 30, 45, 45, 45,
+        30, 45, 45, 45,
       ]);
     });
 
