@@ -1,5 +1,11 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  createContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -30,6 +36,21 @@ export function furthestScrollTop(
   "worklet";
   return Math.max(0, 24 * hourHeight - viewportHeight + tabBarHeight);
 }
+
+/** `now`, in hours, in the middle of the hours in view, as far as the day's ends let it. */
+export function nowScrollTop(
+  now: number,
+  hourHeight: number,
+  viewportHeight: number,
+  tabBarHeight: number
+): number {
+  const middle = now * hourHeight - (viewportHeight - tabBarHeight) / 2;
+  const end = furthestScrollTop(hourHeight, viewportHeight, tabBarHeight);
+  return Math.min(Math.max(middle, 0), end);
+}
+
+/** More than the bars and the rows over the hours take together. */
+const OPENING_ROOM_PT = 400;
 
 /** A pinch takes an hour's height between these, in points. */
 const MIN_HOUR_HEIGHT_PT = 40;
@@ -79,6 +100,9 @@ export function TimeGrid({
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const contentOffset = useMemo(() => ({ x: 0, y: offset }), [offset]);
   const firstOffset = useRef(offset);
+  // Until it is scrolled by hand. `offset` can be for bars and rows that
+  // aren't laid out yet, and iOS scrolls one past the end back.
+  const [openingRoom, setOpeningRoom] = useState(OPENING_ROOM_PT);
   useScrollOffset(scrollRef, scrollTop);
   // `scrollTop` follows scroll events only. Set here, once this grid has
   // replaced the last one: set sooner, the outgoing grid read the new
@@ -159,9 +183,10 @@ export function TimeGrid({
       >
         <Animated.ScrollView
           className="flex-1"
-          contentInset={{ bottom: tabBarHeight }}
+          contentInset={{ bottom: tabBarHeight + openingRoom }}
           contentOffset={contentOffset}
           onScroll={onScroll}
+          onScrollBeginDrag={() => setOpeningRoom(0)}
           ref={scrollRef}
           refreshControl={refreshControl}
           scrollEnabled={scrollEnabled}
