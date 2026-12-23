@@ -13,6 +13,8 @@ import { isPhoneAtom } from "@/state/sidebar";
 const FULL_SWIPE = 0.4;
 /** How far a finger goes before it swipes. */
 const SLOP_PX = 8;
+/** A finger that starts this near a side of the screen goes Back in Safari. */
+const EDGE_PX = 20;
 /** A finger that rested this long is after the row's menu. */
 const HOLD_MS = 400;
 
@@ -87,13 +89,10 @@ export function SwipeRow({
   function handleDown(event: PointerEvent<HTMLDivElement>) {
     // Not in the row's editor or menu, which React has inside the row.
     const isOnRow = event.currentTarget.contains(event.target as Node);
-    if (isPhone && isOnRow && event.pointerType === "touch" && !swipe) {
-      fingerRef.current = {
-        at: event.timeStamp,
-        swipe: null,
-        x: event.clientX,
-        y: event.clientY,
-      };
+    const { clientX: x, clientY: y, pointerType, timeStamp: at } = event;
+    const isOnEdge = Math.min(x, window.innerWidth - x) < EDGE_PX;
+    if (isPhone && isOnRow && !isOnEdge && pointerType === "touch" && !swipe) {
+      fingerRef.current = { at, swipe: null, x, y };
     }
   }
 
