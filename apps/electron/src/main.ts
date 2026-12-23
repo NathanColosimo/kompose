@@ -206,7 +206,7 @@ app.on("web-contents-created", (_event, contents) => {
   // The page objects to closing, reloading or quitting while it holds a
   // change that isn't saved. Without an answer, nothing would happen.
   contents.on("will-prevent-unload", (event) => {
-    if (asksToLeave()) {
+    if (asksToLeave(contents === commandWindow?.webContents)) {
       event.preventDefault();
     } else {
       quitting = false;
@@ -224,13 +224,22 @@ app.on("web-contents-created", (_event, contents) => {
   );
 });
 
-function asksToLeave() {
+function asksToLeave(fromPopup: boolean) {
   const question: MessageBoxSyncOptions = {
     buttons: ["Stay", "Leave"],
     cancelId: 0,
     defaultId: 0,
-    detail: "If you leave now, they're lost.",
-    message: "Some changes aren't saved yet.",
+    ...(fromPopup
+      ? {
+          // It isn't in the window that shows after Stay.
+          detail:
+            "If you leave now, it's lost. Open the command bar to see what it is.",
+          message: "Something from the command bar isn't saved yet.",
+        }
+      : {
+          detail: "If you leave now, they're lost.",
+          message: "Some changes aren't saved yet.",
+        }),
     noLink: true,
     type: "warning",
   };
