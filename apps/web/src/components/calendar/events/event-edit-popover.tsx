@@ -1751,6 +1751,8 @@ function EventLocationCombobox({
       </Label>
       {/* Not Base UI's Combobox: it empties the box when nothing is picked. */}
       <Autocomplete
+        filter={null}
+        items={suggestions.map(({ description }) => description)}
         onOpenChange={onOpenChange}
         onValueChange={onValueChange}
         open={locationPopoverOpen}
@@ -2336,7 +2338,9 @@ export function EventEditForm({
   const locationQuery = watchedValues.location.trim();
   const locationSearch = useLocationSearch(typedLocation);
   const locationSuggestions = locationSearch.data ?? [];
-  const isLocationSearching = locationSearch.isFetching;
+  // Pending as well: the search starts a moment after the first letters.
+  const isLocationSearching =
+    locationSearch.isPending || locationSearch.isFetching;
 
   const meetingSource = useMemo(
     () => ({
@@ -2567,6 +2571,7 @@ export function EventEditForm({
       setValue("startMoment", undefined, { shouldDirty: true });
       setValue("endMoment", undefined, { shouldDirty: true });
       setValue("location", "", { shouldDirty: true });
+      setTypedLocation("");
       setValue("colorId", undefined, { shouldDirty: true });
       setValue("recurrence", [], { shouldDirty: true });
       titleTimesFromTaskTab(shown, getValues());
