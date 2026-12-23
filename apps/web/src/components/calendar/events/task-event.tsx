@@ -191,6 +191,8 @@ export const TaskEvent = memo(function TaskEventInner({
     >
       <div
         className={cn(
+          // The button's ring, out here as the box inside would clip it.
+          "has-[>div>button:focus-visible]:ring-ring/60 has-[>div>button:focus-visible]:ring-2",
           "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px",
           isDragging || isMoving ? "opacity-0" : "",
           isDone ? "opacity-60" : ""
@@ -233,7 +235,7 @@ export const TaskEvent = memo(function TaskEventInner({
               // button centers its content); a short block centers its own.
               // dnd-kit's drag instructions (set on DndContext).
               aria-describedby={attributes["aria-describedby"]}
-              className="focus-visible:after:ring-ring/60 flex h-full min-w-0 flex-1 cursor-grab flex-col text-left after:absolute after:inset-0 after:rounded-[5px] focus-visible:outline-none focus-visible:after:ring-2"
+              className="flex h-full min-w-0 flex-1 cursor-grab flex-col text-left after:absolute after:inset-0 focus-visible:outline-none"
               ref={editorButtonRef}
               type="button"
             >
