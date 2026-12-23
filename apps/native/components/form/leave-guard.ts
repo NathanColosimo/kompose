@@ -66,7 +66,12 @@ export function useLeaveGuard(hasChanges: boolean) {
       // or was just let go, and goes first. Left open, it was no longer
       // guarded, and "Keep editing" seemed to be about it.
       if (!(isAsking || navigation.isFocused())) {
-        navigation.dispatch(StackActions.popTo(name, params));
+        navigation.dispatch({
+          ...StackActions.popTo(name, params),
+          // This very page: without it the router goes to the top one of this
+          // name, and a subtask over its parent has the same name.
+          target: navigation.getState()?.key,
+        });
       }
       askDiscard(() => {
         setIsLeaving(true);
