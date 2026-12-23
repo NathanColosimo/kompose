@@ -267,6 +267,26 @@ test("editing from the first occurrence reads and updates the series once", asyn
   });
 });
 
+test("deleting one event sends only that it's cancelled, so the rest of it stays", async () => {
+  const review = {
+    end: { dateTime: "2026-12-21T15:00:00Z" },
+    id: "review_20261221T140000Z",
+    recurringEventId: "review",
+    start: { dateTime: "2026-12-21T14:00:00Z" },
+    summary: "Design review",
+  };
+  const patch = spyOn(Events.prototype, "patch").mockResolvedValue(review);
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.deleteEvent("primary", review.id, "this", review)
+  );
+
+  expect(patch.mock.calls).toEqual([
+    [review.id, { calendarId: "primary", status: "cancelled" }],
+  ]);
+});
+
 test("deleting a series uses the checked occurrence's series ID without another read", async () => {
   const retrieve = spyOn(Events.prototype, "retrieve").mockRejectedValue(
     new Error("unexpected read")
