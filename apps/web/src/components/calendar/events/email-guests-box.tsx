@@ -24,24 +24,34 @@ export function EmailGuestsBox({
     return null;
   }
   return (
-    <div className={cn(invisible && "invisible")}>
-      <Label
-        className="cursor-pointer gap-3 text-sm pointer-coarse:min-h-11"
-        htmlFor={id}
-      >
-        <Checkbox
-          aria-describedby={`${id}-always`}
-          checked={value === "all"}
-          id={id}
-          onCheckedChange={(checked) =>
-            onValueChange(checked ? "all" : "externalOnly")
-          }
-        />
-        Email the guests
-      </Label>
-      <p className="text-muted-foreground pl-7 text-xs" id={`${id}-always`}>
-        {ALWAYS_EMAILED}
-      </p>
-    </div>
+    <Label
+      className={cn(
+        "cursor-pointer items-start gap-3 text-sm pointer-coarse:min-h-11",
+        invisible && "invisible"
+      )}
+      htmlFor={id}
+    >
+      <Checkbox
+        aria-describedby={`${id}-always`}
+        aria-labelledby={`${id}-label`}
+        checked={value === "all"}
+        className="mt-0.5"
+        id={id}
+        onCheckedChange={(checked) =>
+          onValueChange(checked ? "all" : "externalOnly")
+        }
+      />
+      <span className="space-y-1">
+        <span className="block" id={`${id}-label`}>
+          Email the guests
+        </span>
+        <span
+          className="text-muted-foreground block text-xs font-normal"
+          id={`${id}-always`}
+        >
+          {ALWAYS_EMAILED}
+        </span>
+      </span>
+    </Label>
   );
 }
