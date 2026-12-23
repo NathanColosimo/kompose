@@ -2,6 +2,7 @@ import type { Temporal } from "temporal-polyfill";
 import {
   hasWeekdayList,
   isElapsedOffset,
+  isWholeWeek,
   parsePhrase,
 } from "./datetime/grammar";
 import { crossesMidnight } from "./datetime/resolve";
@@ -685,7 +686,7 @@ export function resolveFields({
   const repeat = repeatText
     ? resolveRepeat(
         repeatText,
-        startPieces.text,
+        repeatStart(startPieces, text),
         duePieces,
         repeatEndCue(dueSpan, text),
         now
@@ -786,6 +787,16 @@ function rangeMinutes(when: ReturnType<typeof resolveWhen>) {
   return minutes > 0 ? minutes : null;
 }
 
+const FROM_WEEK_PATTERN =
+  /\b(?:start(?:ing|s)?|begin(?:ning|s)?|commencing|from|as of)\s+(?:this|next|following|coming)\s+week\b/iu;
+
+/** Where a repeat starts. "next week" alone is its only week, not its first. */
+function repeatStart({ phrase, text: start }: SchedulePiece, text: string) {
+  return !start || (isWholeWeek(phrase.day) && !FROM_WEEK_PATTERN.test(text))
+    ? start
+    : `starting ${start}`;
+}
+
 /**
  * A repeat with its anchor: "every monday" starting "next week", or "every
  * month" by "the 1st". Falls back to the repeat phrase alone.
@@ -805,7 +816,7 @@ function resolveRepeat(
   const resolve = (text: string) =>
     resolveWhen(text, { now, repeating: true, repeatCutoff });
   return (
-    (startText ? resolve(`${base} starting ${startText}`) : null) ??
+    (startText ? resolve(`${base} ${startText}`) : null) ??
     (!endCue && due.text && !clockDeadline
       ? resolve(`${base} on ${due.text}`)
       : null) ??

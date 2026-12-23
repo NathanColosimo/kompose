@@ -1505,7 +1505,29 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
       i += 1;
     }
   }
+  endRepeatWithWeek(phrase);
   return phrase;
+}
+
+/**
+ * "every evening this week", "mon-fri next week": in that week alone. "Every
+ * friday next week" only starts there.
+ */
+function endRepeatWithWeek({ day, repeat }: Phrase) {
+  if (
+    repeat &&
+    isWholeWeek(day) &&
+    (day.offset === 0 || repeat.freq === "DAILY" || repeat.byDay.length > 1)
+  ) {
+    repeat.until ??= week("end", day.offset);
+  }
+}
+
+/** "this week", "next week": not its start, its end or its weekend. */
+export function isWholeWeek(
+  day: DaySpec | undefined
+): day is Extract<Period, { unit: "week" }> {
+  return day?.type === "period" && day.unit === "week" && day.part === "whole";
 }
 
 const DATE_HEADS = new Set([
@@ -2088,27 +2110,12 @@ function placeDay(phrase: Phrase, day: DaySpec, marker: Marker) {
     phrase.start ??= day;
     return;
   }
-  // "every evening this week": a repeat until the week is out.
-  if (
-    phrase.repeat &&
-    day.type === "period" &&
-    day.unit === "week" &&
-    day.part === "whole"
-  ) {
-    phrase.repeat.until ??= week("end", day.offset);
-    return;
-  }
   if (!phrase.day || phrase.day.type === "endOfDay") {
     phrase.day = day;
     return;
   }
   // "next week tuesday": that weekday in that week.
-  if (
-    phrase.day.type === "period" &&
-    phrase.day.unit === "week" &&
-    phrase.day.part === "whole" &&
-    day.type === "weekday"
-  ) {
+  if (isWholeWeek(phrase.day) && day.type === "weekday") {
     phrase.day = { ...day, weeks: phrase.day.offset };
     return;
   }

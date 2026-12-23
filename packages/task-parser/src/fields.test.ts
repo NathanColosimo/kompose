@@ -331,6 +331,16 @@ describe("whole days and ranges", () => {
     ]);
   });
 
+  test.each([
+    ["[T:gym] [R:mon and wed] [S:next week]", "2026-10-26", "2026-11-01"],
+    ["[T:gym] [S:next week monday and wednesday]", "2026-10-26", "2026-11-01"],
+    ["[T:gym] [R:mon and wed] starting [S:next week]", "2026-10-26", undefined],
+    ["[T:gym] [R:weekly] [S:next week]", "2026-10-26", undefined],
+  ])("%s ends with the week it names", (marked, start, until) => {
+    const { recurrence, startDate } = fields(marked);
+    expect([startDate, recurrence?.until]).toEqual([start, until]);
+  });
+
   test("a repeat keeps the length of its time range", () => {
     const result = fields("[T:team standup] [R:every weekday 9:30-9:45]");
     expect([result.startTime, result.durationMinutes]).toEqual([
