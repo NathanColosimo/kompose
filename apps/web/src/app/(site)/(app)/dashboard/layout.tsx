@@ -81,7 +81,9 @@ export default function DashboardLayout({
   // Keep a live viewport width so day/sidebar capacity can be derived centrally.
   useLayoutEffect(() => {
     const updateWidth = () => {
-      setViewportWidth(window.innerWidth);
+      // Not innerWidth: a touch screen zooms out for a moment to fit the days of
+      // a wider window, and counts that in.
+      setViewportWidth(document.documentElement.clientWidth);
       const layout = getComputedStyle(document.documentElement)
         .getPropertyValue("--phone")
         .trim();
