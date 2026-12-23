@@ -22,27 +22,20 @@ import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
 import { useColorScheme } from "@/lib/color-scheme-context";
-import { EASE_IN_OUT, EASE_IN_OUT_CSS } from "@/lib/easing";
+import { EASE_IN_OUT } from "@/lib/easing";
 import {
   calendarBarHeightAtom,
   InspectorFirstPageContext,
   InspectorOpenContext,
-  PageLeavingContext,
   PaneSizeContext,
   SLIDE_MS,
 } from "@/lib/layout";
+import { SlideView } from "@/modules/slide-view";
 import { CommandBar } from "./command-bar";
 import { replaceInspected, splitRoutes } from "./inspected";
 import { Shortcuts, useShortcuts } from "./shortcuts";
-import {
-  isNarrowWindow,
-  lifted,
-  shiftFrom,
-  sidebarWidth,
-  useLayoutAfterSlide,
-} from "./workspace";
+import { isNarrowWindow, lifted, sidebarWidth } from "./workspace";
 
 const InspectorRouter = extendRouter(StackRouter, ({ baseRouter }) => ({
   getStateForAction(state, action, config) {
@@ -87,25 +80,18 @@ function InspectorContent(
   // calendar's move and the slides: the calendar showed a sidebar's width
   // too far right, then jumped.
   const offScreen = over ? width + SHADOW_PT : width;
-  const slideIn = useMemo(() => shiftFrom(offScreen), [offScreen]);
   const [isLaidOut, setIsLaidOut] = useState(false);
-  const [isLeaving, setIsLeaving] = useState(false);
   if (!page && isLaidOut) {
     setIsLaidOut(false);
-    setIsLeaving(true);
   }
-  const { foot, onSlideEnd } = useLayoutAfterSlide();
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
       <InspectorOpenContext value={isLaidOut}>
-        <PageLeavingContext value={isLeaving}>
-          <NativeStack {...props} state={base} />
-        </PageLeavingContext>
+        <NativeStack {...props} state={base} />
       </InspectorOpenContext>
       {page ? (
         <Animated.View
-          className="border-border bg-background"
           // Closed before it slid in, it was never seen.
           exiting={
             isLaidOut
@@ -115,44 +101,34 @@ function InspectorContent(
                     easing: EASE_IN_OUT,
                     transform: [{ translateX: width }],
                   },
-                })
-                  .duration(SLIDE_MS)
-                  .withCallback(() => {
-                    "worklet";
-                    scheduleOnRN(setIsLeaving, false);
-                  })
+                }).duration(SLIDE_MS)
               : undefined
           }
-          onCSSAnimationEnd={onSlideEnd}
-          onLayout={isLaidOut ? undefined : () => setIsLaidOut(true)}
-          style={[
-            {
-              animationDuration: SLIDE_MS,
-              animationFillMode: "both",
-              animationName: isLaidOut ? slideIn : undefined,
-              animationTimingFunction: EASE_IN_OUT_CSS,
-              borderLeftWidth: StyleSheet.hairlineWidth,
-              bottom: -foot,
-              position: "absolute",
-              right: 0,
-              top,
-              // Where the slide starts, held after it ends (`both`), as
-              // for the sidebar.
-              transform: [{ translateX: offScreen }],
-              width,
-            },
-            over && lifted(isDarkColorScheme, "-6px 0 24px rgba(0,0,0,0.14)"),
-          ]}
+          pointerEvents="box-none"
+          style={{ bottom: 0, position: "absolute", right: 0, top, width }}
         >
-          {/* Another page put in this one's place is drawn afresh, not
+          <SlideView
+            className="border-border bg-background flex-1"
+            onLayout={isLaidOut ? undefined : () => setIsLaidOut(true)}
+            slideMs={SLIDE_MS}
+            style={[
+              {
+                borderLeftWidth: StyleSheet.hairlineWidth,
+                transform: [{ translateX: isLaidOut ? 0 : offScreen }],
+              },
+              over && lifted(isDarkColorScheme, "-6px 0 24px rgba(0,0,0,0.14)"),
+            ]}
+          >
+            {/* Another page put in this one's place is drawn afresh, not
               pushed: pushed, its first frames showed the calendar. */}
-          <InspectorFirstPageContext key={page.key} value={page.key}>
-            <PaneSizeContext
-              value={{ height: window.height - top, width: pageWidth }}
-            >
-              <NativeStack {...props} state={inspected} />
-            </PaneSizeContext>
-          </InspectorFirstPageContext>
+            <InspectorFirstPageContext key={page.key} value={page.key}>
+              <PaneSizeContext
+                value={{ height: window.height - top, width: pageWidth }}
+              >
+                <NativeStack {...props} state={inspected} />
+              </PaneSizeContext>
+            </InspectorFirstPageContext>
+          </SlideView>
         </Animated.View>
       ) : null}
       <CommandBar />

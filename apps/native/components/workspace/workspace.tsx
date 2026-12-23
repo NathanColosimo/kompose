@@ -27,7 +27,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import type { CSSAnimationKeyframes } from "react-native-reanimated";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -51,17 +50,16 @@ import { Text } from "@/components/ui/text";
 import { NoticeHost } from "@/components/ui/undo-notice";
 import { authClient } from "@/lib/auth-client";
 import { useColorScheme } from "@/lib/color-scheme-context";
-import { EASE_IN_OUT_CSS } from "@/lib/easing";
 import type { WorkspaceRole } from "@/lib/layout";
 import {
   HOVER,
   InspectorOpenContext,
-  PageLeavingContext,
   PaneSizeContext,
   SLIDE_MS,
   WORKSPACE_MIN_WIDTH,
   WorkspaceRoleContext,
 } from "@/lib/layout";
+import { SlideView } from "@/modules/slide-view";
 import { CalendarsPopover } from "./bar-popover";
 import { ListRail, RAIL_WIDTH } from "./list-rail";
 import { useShortcuts } from "./shortcuts";
@@ -101,70 +99,19 @@ export function isNarrowWindow(windowWidth: number) {
   return windowWidth - sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
 }
 
-/** A slide from `from` points over to `to`, by default where it is laid out. */
-export function shiftFrom(from: number, to = 0): CSSAnimationKeyframes {
-  return {
-    from: { transform: [{ translateX: from }] },
-    to: { transform: [{ translateX: to }] },
-  };
-}
-
 /**
- * The calendar's offset from the window's left edge. It slides there when
- * it moves over with its width kept (the inspector taking the sidebar's
- * place, or giving it back), with the sidebar and the inspector. A move that
- * changes its width is laid out again at once. An offset, not `left`, as for
- * the sidebar: the slide was drawn a frame before the new `left`, and the
- * calendar showed a sidebar's width out of place.
+ * How long a column takes to a new `place`: it slides there, and is there at
+ * once when its `size` changes too, as iOS moves everything while a window is
+ * resized.
  */
-function useCalendarOffset(left: number, width: number) {
-  const [last, setLast] = useState({ left, width });
-  const [slide, setSlide] = useState<{
-    from: number;
-    keyframes: CSSAnimationKeyframes;
-  }>();
-  let shown = slide;
-  if (last.left !== left || last.width !== width) {
-    shown =
-      last.width === width
-        ? { from: last.left, keyframes: shiftFrom(last.left, left) }
-        : undefined;
-    setLast({ left, width });
-    setSlide(shown);
+function useSlideMs(place: number, size: string) {
+  const [last, setLast] = useState({ place, size, slideMs: 0 });
+  if (last.place === place && last.size === size) {
+    return last.slideMs;
   }
-  return {
-    animationDuration: SLIDE_MS,
-    animationFillMode: "both" as const,
-    animationName: shown?.keyframes,
-    animationTimingFunction: EASE_IN_OUT_CSS,
-    transform: [{ translateX: shown?.from ?? left }],
-  };
-}
-
-/**
- * Has iOS lay a view out once more after it slid: a hairline more or less at
- * its foot. iOS works out what a Duo's strip or a window's own buttons cover,
- * and so where a bar's buttons go, as it lays a view out. A slide only moves
- * the view, and left them where they had been right on the way: under the
- * clock, in the middle of a page, or under the window's buttons. Not a
- * hairline at the side: a bar has to end at the window's edge for its buttons
- * to go in the strip.
- */
-export function useLayoutAfterSlide() {
-  // A page slides out for a moment longer than the columns it made room for,
-  // and stood still if they were laid out before it was gone.
-  const isPageLeaving = use(PageLeavingContext);
-  const [isTaller, setIsTaller] = useState(false);
-  return {
-    foot: isTaller === isPageLeaving ? 0 : StyleSheet.hairlineWidth,
-    onSlideEnd: () => {
-      if (!isPageLeaving) {
-        // Told before the slide's last frame is drawn. Laid out at once, a bar
-        // was still 2 points short of the edge.
-        afterDrawn(() => setIsTaller((was) => !was));
-      }
-    },
-  };
+  const slideMs = last.size === size ? SLIDE_MS : 0;
+  setLast({ place, size, slideMs });
+  return slideMs;
 }
 
 interface WorkspacePane {
@@ -173,7 +120,10 @@ interface WorkspacePane {
   /** Leaves the settings card for the calendar. */
   closeCard: () => void;
   role: WorkspaceRole;
-  /** The sidebar is drawn over the calendar (a narrow window). */
+  /**
+   * The sidebar is drawn over the calendar (a narrow window), or was when it
+   * was last shown: its bar doesn't change while it slides away.
+   */
   sidebarOver: boolean;
   sidebarShown: boolean;
   toggleSidebar: () => void;
@@ -205,8 +155,7 @@ function Pane({
 }) {
   const insets = useSafeAreaInsets();
   const size = useMemo(() => ({ height, width }), [height, width]);
-  const offset = useCalendarOffset(left ?? 0, width);
-  const { foot, onSlideEnd } = useLayoutAfterSlide();
+  const slideMs = useSlideMs(left ?? 0, String(width));
   // Buttons set in a bar that already had its size still folded into one
   // "•••" now and then, and stayed so until the bar's width changed. So a pane
   // is a hairline narrower until its buttons are drawn. Not on a Duo: a bar that
@@ -225,21 +174,24 @@ function Pane({
       <WorkspaceRoleContext value={pane.role}>
         <PaneSizeContext value={size}>
           <SafeAreaInsetsContext value={{ ...insets, right }}>
-            <Animated.View
-              onCSSAnimationEnd={onSlideEnd}
+            <SlideView
+              slideMs={slideMs}
               style={[
                 {
-                  height: height + foot,
+                  height,
                   width:
                     width +
                     right -
                     (buttonsDrawn ? 0 : StyleSheet.hairlineWidth),
                 },
-                left === undefined ? null : [{ position: "absolute" }, offset],
+                left !== undefined && {
+                  position: "absolute",
+                  transform: [{ translateX: left }],
+                },
               ]}
             >
               {children}
-            </Animated.View>
+            </SlideView>
           </SafeAreaInsetsContext>
         </PaneSizeContext>
       </WorkspaceRoleContext>
@@ -368,63 +320,9 @@ function useButtonsSettled(windowWidth: number, contentDrawn: boolean) {
   return settled;
 }
 
-/**
- * Hidden beside the calendar, the sidebar waits this long before it slides
- * out: started at once, the calendar's layout wider under it took the
- * slide's first 130 ms, and it showed as two frames.
- */
-const SLIDE_OUT_DELAY_MS = 120;
-
-/**
- * The sidebar's offset: off screen when hidden, so it isn't undrawn. Shown
- * or hidden, it slides there; as the window resizes it moves at once, as
- * iOS moves everything. A keyframe animation from where it was, started in
- * the same drawing: a style transition skipped the slide out.
- */
-function useSidebarOffset({
-  hidden,
-  overlay,
-  width,
-  window,
-}: {
-  hidden: boolean;
-  overlay: boolean;
-  width: number;
-  window: { height: number; width: number };
-}) {
-  // Over the calendar, its shadow goes off screen too.
-  const target = hidden ? -width - (overlay ? 60 : 0) : 0;
-  const now = { height: window.height, target, width: window.width };
-  const [last, setLast] = useState(now);
-  const [slide, setSlide] = useState<{
-    delay: number;
-    from: number;
-    keyframes: CSSAnimationKeyframes;
-  }>();
-  let shown = slide;
-  const resized = last.width !== now.width || last.height !== now.height;
-  if (resized || last.target !== target) {
-    shown = resized
-      ? undefined
-      : {
-          delay: hidden && !overlay ? SLIDE_OUT_DELAY_MS : 0,
-          from: last.target,
-          keyframes: shiftFrom(last.target, target),
-        };
-    setLast(now);
-    setSlide(shown);
-  }
-  // Where it slides from, with the slide's end held after it (`both`): a
-  // place drawn with the slide was drawn a frame before the slide's first
-  // frame, and showed as a jump.
-  return {
-    animationDelay: shown?.delay ?? 0,
-    animationDuration: SLIDE_MS,
-    animationFillMode: "both" as const,
-    animationName: shown?.keyframes,
-    animationTimingFunction: EASE_IN_OUT_CSS,
-    transform: [{ translateX: shown?.from ?? target }],
-  };
+/** Off screen, so a hidden sidebar isn't undrawn; over the calendar with its shadow. */
+function hiddenSidebarLeft(width: number, overlay: boolean) {
+  return overlay ? -width - 60 : -width;
 }
 
 /**
@@ -456,14 +354,21 @@ function useSidebar(windowWidth: number, inspectorOpen: boolean) {
   const isTaskOver = useAtomValue(sidebarDropAtom) === "over";
   const chosen = isOver ? shownOver : shownBeside;
   const revealed = !chosen && isTaskOver;
+  const overlay = isOver || revealed;
+  const shown = chosen || revealed;
+  const [lastShownOver, setLastShownOver] = useState(overlay);
+  if (shown && lastShownOver !== overlay) {
+    setLastShownOver(overlay);
+  }
   const toggle = useCallback(
     () => (isOver ? setShownOver : setShownBeside)((was) => !was),
     [isOver]
   );
   return {
     dragging,
-    overlay: isOver || revealed,
-    shown: chosen || revealed,
+    lastShownOver,
+    overlay,
+    shown,
     toggle,
   };
 }
@@ -628,12 +533,13 @@ function WorkspaceContent({
   useEffect(() => {
     sidebarRight.set(sidebar.shown ? sideWidth : 0);
   }, [sideWidth, sidebar.shown, sidebarRight]);
-  const sidebarOffset = useSidebarOffset({
-    hidden: !sidebar.shown,
-    overlay: sidebar.overlay,
-    width: sideWidth,
-    window,
-  });
+  const sidebarLeft = sidebar.shown
+    ? 0
+    : hiddenSidebarLeft(sideWidth, sidebar.overlay);
+  const sidebarSlideMs = useSlideMs(
+    sidebarLeft,
+    `${window.width}x${window.height}`
+  );
   const cardWidth = Math.min(CARD_MAX_WIDTH, window.width - coveredRight - 64);
   const cardHeight = Math.min(CARD_MAX_HEIGHT, window.height - 96);
   const noticeWidth = Math.min(NOTICE_MAX_WIDTH, shownWidth);
@@ -647,7 +553,7 @@ function WorkspaceContent({
       buttonsSettled,
       closeCard,
       role,
-      sidebarOver: sidebar.overlay,
+      sidebarOver: sidebar.lastShownOver,
       sidebarShown: sidebar.shown,
       toggleSidebar: sidebar.toggle,
     });
@@ -655,7 +561,7 @@ function WorkspaceContent({
   }, [
     buttonsSettled,
     closeCard,
-    sidebar.overlay,
+    sidebar.lastShownOver,
     sidebar.shown,
     sidebar.toggle,
   ]);
@@ -702,7 +608,7 @@ function WorkspaceContent({
             with no room folds its buttons into its menu for good. A task
             carried out of it keeps it touchable, or the drag would end.
             Over the calendar in dark mode it is raised to the cards' grey. */}
-        <Animated.View
+        <SlideView
           accessibilityElementsHidden={!sidebar.shown}
           className={
             sidebar.overlay && isDarkColorScheme
@@ -710,6 +616,7 @@ function WorkspaceContent({
               : "border-border bg-sidebar"
           }
           pointerEvents={sidebar.shown || sidebar.dragging ? "auto" : "none"}
+          slideMs={sidebarSlideMs}
           style={[
             {
               borderRightWidth: StyleSheet.hairlineWidth,
@@ -717,11 +624,11 @@ function WorkspaceContent({
               left: 0,
               position: "absolute",
               top: 0,
+              transform: [{ translateX: sidebarLeft }],
               width: sideWidth,
             },
             sidebar.overlay &&
               lifted(isDarkColorScheme, "12px 0 40px rgba(0,0,0,0.25)"),
-            sidebarOffset,
           ]}
         >
           {tasksKey ? (
@@ -738,7 +645,7 @@ function WorkspaceContent({
           ) : null}
           <SidebarFooter onPress={() => actions.navigate("(settings)")} />
           <SidebarDropArea />
-        </Animated.View>
+        </SlideView>
         {settingsKey && settingsDrawn ? (
           <SettingsCard
             height={cardHeight}
