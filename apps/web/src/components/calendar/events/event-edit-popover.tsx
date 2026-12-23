@@ -1392,7 +1392,7 @@ function EventColorAndTitleRow({
         onChange={(e) => onSummaryChange(e.target.value)}
         placeholder={isCreateMode ? "Event title (required)" : "Event title"}
         // It would underline "monday" and "8am", which are read as the time.
-        spellCheck={!isCreateMode}
+        spellCheck={isCreateMode ? false : undefined}
         value={summary}
       />
     </div>
