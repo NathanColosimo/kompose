@@ -388,13 +388,12 @@ function createMainWindow() {
       bounds: window.getNormalBounds(),
       maximized: window.isMaximized(),
     });
-    if (isMac && !quitting) {
+    if (!quitting && (isMac || (settings.get("keepRunning") && hasTray()))) {
       event.preventDefault();
       window.hide();
-    } else if (!quitting && settings.get("keepRunning") && hasTray()) {
-      event.preventDefault();
-      window.hide();
-      showTray();
+      if (!isMac) {
+        showTray();
+      }
     }
   });
   window.on("closed", () => {

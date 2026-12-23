@@ -48,7 +48,7 @@ export function AlertSettings() {
           </span>
           <span className="text-muted-foreground text-xs">
             {isDesktopRuntime()
-              ? "While Kompose is running, even with its window closed."
+              ? "While Kompose is running."
               : details[permission]}
           </span>
         </span>
