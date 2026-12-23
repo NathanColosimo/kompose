@@ -411,9 +411,11 @@
   }
 }
 
-/* What a finger hits in an editor, a picker or a menu is at least 44px. */
+/* What a finger hits in an editor, a question, a picker or a menu is at least
+   44px. A radio button's whole row is its label. */
 :is(
     .phone-sheet,
+    [data-slot$="dialog-content"],
     [data-slot="popover-content"],
     [data-slot="combobox-content"],
     [data-slot="command"],
@@ -427,10 +429,11 @@
     [data-slot="input-group"],
     [role="option"],
     [role^="menuitem"]
-  ):not([role="checkbox"], [role="tab"]) {
+  ):not([role="checkbox"], [role="radio"], [role="tab"]) {
   @variant phone {
-    /* A date picker's days and arrows are narrower where 7 of 44px don't fit. */
-    min-width: min(2.75rem, 100%, var(--cell-size, 100%));
+    /* A date picker's days and arrows are narrower where 7 of 44px don't fit.
+       No %: it counts as 0 in a group's own width, and they'd stick out. */
+    min-width: min(2.75rem, var(--cell-size, 2.75rem));
     min-height: 2.75rem;
   }
 }
