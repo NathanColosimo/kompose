@@ -65,16 +65,14 @@ interface BlockContentProps {
 
 /**
  * Title lines by height. A narrow block (under 5.5rem) gives the title one
- * more line from an hour, with its start time under it from 45 minutes. From
- * then the narrowest has room for a task's title under its checkbox.
+ * more line from an hour, with its start time under it from 45 minutes.
  */
 function titleClampClass(isTall: boolean, hasTwoTitleLines: boolean) {
-  const underCheckbox = "@max-[4rem]/task:pt-4 @max-[4rem]/task:indent-0";
   if (isTall) {
-    return cn("line-clamp-2 @max-[5.5rem]:line-clamp-3", underCheckbox);
+    return "@max-[5.5rem]:line-clamp-3 line-clamp-2";
   }
   if (hasTwoTitleLines) {
-    return cn("line-clamp-2", underCheckbox);
+    return "line-clamp-2";
   }
   return "@max-[5.5rem]:line-clamp-2 truncate @max-[5.5rem]:whitespace-normal";
 }
@@ -212,7 +210,9 @@ export function BlockContent({
             // split ordinary words like "re-view"). A word that still can't
             // fit breaks anywhere rather than being clipped.
             "[overflow-wrap:break-word] hyphens-manual",
+            // The narrowest has no room beside a task's checkbox.
             "@max-[5.5rem]/task:indent-5",
+            "@max-[4rem]/task:pt-4 @max-[4rem]/task:indent-0",
             titleClampClass(isTall, hasTwoTitleLines)
           )}
         >
