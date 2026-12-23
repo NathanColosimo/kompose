@@ -4,7 +4,7 @@ import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { scheduleDays } from "@kompose/state/schedule-days";
 import { useAtomValue } from "jotai";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -38,6 +38,8 @@ export function DatePicker({
   value: Temporal.PlainDate | null;
 }) {
   const [open, setOpen] = useState(false);
+  // Where the picker was last pressed; null after a key.
+  const pressedRef = useRef<{ x: number; y: number } | null>(null);
   const today = useAtomValue(todayPlainDateAtom);
   const days = scheduleDays(today).filter(({ date }) =>
     date
@@ -52,15 +54,22 @@ export function DatePicker({
     }
     setOpen(false);
     // A double click's second press lands beside the picker that has closed. It
-    // would close the editor under it, or start an event in the grid.
-    const signal = AbortSignal.timeout(500);
+    // would close the editor under it, or start an event in the grid. Presses
+    // elsewhere are meant.
+    const pressed = pressedRef.current;
+    if (!pressed) {
+      return;
+    }
+    const signal = AbortSignal.timeout(700);
     for (const type of ["pointerdown", "mousedown", "click"] as const) {
       window.addEventListener(
         type,
         (event) => {
           if (
             event.target instanceof Element &&
-            !event.target.closest('[role="dialog"]')
+            !event.target.closest('[role="dialog"]') &&
+            Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <
+              24
           ) {
             event.stopPropagation();
             if (type === "mousedown") {
@@ -91,6 +100,12 @@ export function DatePicker({
       <PopoverContent
         align="start"
         className="max-h-(--radix-popover-content-available-height) w-auto gap-0 overflow-y-auto p-0"
+        onKeyDownCapture={() => {
+          pressedRef.current = null;
+        }}
+        onPointerDownCapture={(event) => {
+          pressedRef.current = { x: event.clientX, y: event.clientY };
+        }}
       >
         <DayChoices
           days={days}
