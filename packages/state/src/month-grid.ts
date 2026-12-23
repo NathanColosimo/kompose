@@ -1,5 +1,5 @@
 import { Temporal } from "temporal-polyfill";
-import { itemKey } from "./agenda-rows";
+import { currentItems, itemKey } from "./agenda-rows";
 import type { DayItem, ItemsByDay } from "./day-items";
 import { dayItemsInOrder } from "./day-items";
 import { weekOf } from "./temporal-utils";
@@ -141,13 +141,18 @@ function weekLines(byColumn: Map<string, MonthBar>[]) {
  * `lines` is how many bars a cell has room for; a day with more gives its
  * last line to the "+N". A bar is cut where the page's `month` ends.
  * Workouts are not counted: they are loaded for one month only.
+ *
+ * With `current`, bars keep the places `items` gives them, but hold their
+ * items as they are now (`currentItems`).
  */
 export function weekBars(
   week: Temporal.PlainDate[],
   items: ItemsByDay,
   lines: number,
-  month: Temporal.PlainYearMonth
+  month: Temporal.PlainYearMonth,
+  current?: ItemsByDay
 ): { bars: WeekBar[]; days: WeekDay[] } {
+  const live = current && currentItems(current);
   const byColumn = week.map((day) => dayBars(day, items));
   const saturday = week.at(-1);
   // The day after the row, to know which items run on past it.
@@ -191,7 +196,7 @@ export function weekBars(
       const isOutside = date.month !== month.month;
       if (open?.isOutside !== isOutside) {
         open = {
-          bar,
+          bar: live?.(key, date.toString()) ?? bar,
           column,
           continuesAfter: false,
           continuesBefore: firstDayKey(bar) < date.toString(),

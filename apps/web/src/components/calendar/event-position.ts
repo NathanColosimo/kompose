@@ -117,6 +117,3 @@ export function blockStyle(
     width: `calc(${area} * ${columnSpan / totalColumns} - 2px)`,
   };
 }
-
-/** Resize grips are pointer-only. Times are keyboard editable in the editor. */
-export const GRIP_PROPS = { "aria-hidden": true, tabIndex: -1 } as const;

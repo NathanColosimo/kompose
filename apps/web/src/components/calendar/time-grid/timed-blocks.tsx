@@ -71,7 +71,7 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     const { id, layout, row } = block;
     return (
       <div
-        className="pointer-events-auto absolute z-(--block-z) rounded-md has-[:focus-visible]:z-(--front-z) has-[[aria-expanded=true]]:z-(--front-z) has-[[data-state=open]]:z-(--front-z)"
+        className="pointer-events-auto absolute z-(--block-z) rounded-md has-data-held:z-(--front-z) has-[:focus-visible]:z-(--front-z) has-[[aria-expanded=true]]:z-(--front-z) has-[[data-state=open]]:z-(--front-z)"
         key={id}
         style={blockStyle(layout, row.item, front)}
       >

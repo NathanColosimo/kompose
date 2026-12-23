@@ -284,7 +284,11 @@ export function TaskEditPopover({
           }
         }}
         onInteractOutside={(e) => {
-          e.preventDefault();
+          // Focus that moved elsewhere stays there: Radix takes it back when
+          // that's prevented.
+          if (e.detail.originalEvent.type !== "focusin") {
+            e.preventDefault();
+          }
           handleCancel();
         }}
         onOpenAutoFocus={handleOpenAutoFocus}

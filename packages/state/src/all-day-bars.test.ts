@@ -2,7 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { allDayLayout } from "./all-day-bars";
+import { allDayLayout, allDayRowLabel } from "./all-day-bars";
 import type { AllDayGoogleEvent, ByDay } from "./day-items";
 
 const FIRST = Temporal.PlainDate.from("2026-12-02");
@@ -97,4 +97,32 @@ test("events past the second row are counted, on each of their days", () => {
   expect(layout.hidden).toEqual({ 0: 2, 1: 0, 2: 0 });
   // The event over two days is the first, and so is shown.
   expect(layout.rows).toEqual({ 0: 4, 1: 1, 2: 0 });
+});
+
+test("one event too many gets the row its count would have", () => {
+  const layout = layoutOf(3, ["a", 0, 1], ["b", 0, 1], ["c", 0, 1]);
+  expect(summary(layout)).toContain("c@0+1 lane 2");
+  expect(layout.hidden).toEqual({ 0: 0, 1: 0, 2: 0 });
+});
+
+test("one event too many stays counted if another of its days has more", () => {
+  const layout = layoutOf(
+    3,
+    ["a", 0, 3],
+    ["b", 0, 3],
+    ["c", 0, 2],
+    ["d", 1, 1]
+  );
+  expect(summary(layout)).toEqual(["a@0+3 lane 0", "b@0+3 lane 1"]);
+  expect(layout.hidden).toEqual({ 0: 1, 1: 2, 2: 0 });
+});
+
+test("the row's label names tasks only on days that show them", () => {
+  const items = {
+    allDay: new Map([["Mon", []]]),
+    allDayTasks: new Map([["Tue", []]]),
+  };
+  expect(allDayRowLabel(["Mon"], items)).toBe("All day");
+  expect(allDayRowLabel(["Tue"], items)).toBe("Tasks");
+  expect(allDayRowLabel(["Mon", "Tue"], items)).toBe("All day\n+ tasks");
 });

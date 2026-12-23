@@ -25,6 +25,12 @@ import {
 import { memo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
+import {
+  PICKED_UP,
+  taskItemKey,
+  useIsItemMoving,
+} from "@/components/calendar/dnd/moving-item";
+import type { DragData } from "@/components/calendar/dnd/types";
 import { onSpace, useToggleDone } from "@/hooks/use-toggle-done";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
@@ -51,11 +57,13 @@ export const TaskItem = memo(function TaskItemInner({
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     data: {
+      isRow: true,
       task,
       type: "task",
-    },
+    } satisfies DragData,
     id: `task-${task.id}`,
   });
+  const isMoving = useIsItemMoving(taskItemKey(task.id));
 
   const toggleDone = useToggleDone();
   const takeSpace = onSpace(() => toggleDone(task));
@@ -88,14 +96,14 @@ export const TaskItem = memo(function TaskItemInner({
     >
       <div
         className={cn(
-          "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
+          "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors select-none",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           "data-[selected=true]:bg-primary/15 data-[selected=true]:hover:bg-primary/20",
           // An edge too: a row under the pointer has nearly the same color,
           // and forced colors show no background.
           "data-[selected=true]:outline-primary/60 -outline-offset-1 data-[selected=true]:outline-1",
-          // Hide original when dragging - DragOverlay shows the preview
-          isDragging ? "opacity-0" : ""
+          isDragging ? PICKED_UP : "",
+          isDragging && isMoving ? "opacity-0" : ""
         )}
         data-list-row={task.id}
         data-selected={isSelected}

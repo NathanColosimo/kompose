@@ -3,8 +3,8 @@
 import { expect, test } from "bun:test";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
-import { agendaRows } from "./agenda-rows";
-import { googleEventsByDay, tasksByDay } from "./day-items";
+import { agendaRows, currentItems, itemKey } from "./agenda-rows";
+import { dayItemsInOrder, googleEventsByDay, tasksByDay } from "./day-items";
 
 const TIME_ZONE = "America/New_York";
 const start = Temporal.PlainDate.from("2026-12-02");
@@ -18,21 +18,21 @@ function task(id: string, startDate: string, startTime: string) {
   } as Task;
 }
 
-function week(
-  tasks: Task[],
-  events: Parameters<typeof googleEventsByDay>[0] = [],
-  today = start
-) {
-  const { allDay, timed } = googleEventsByDay(events, [], TIME_ZONE);
+type Events = Parameters<typeof googleEventsByDay>[0];
+
+function itemsOf(tasks: Task[], events: Events = []) {
+  return {
+    ...googleEventsByDay(events, [], TIME_ZONE),
+    allDayTasks: tasksByDay(tasks, TIME_ZONE).allDay,
+    tasks: tasksByDay(tasks, TIME_ZONE).timed,
+    workouts: new Map(),
+  };
+}
+
+function week(tasks: Task[], events: Events = [], today = start) {
   return agendaRows({
     earlier: 0,
-    items: {
-      allDay,
-      allDayTasks: tasksByDay(tasks, TIME_ZONE).allDay,
-      tasks: tasksByDay(tasks, TIME_ZONE).timed,
-      timed,
-      workouts: new Map(),
-    },
+    items: itemsOf(tasks, events),
     later: 7,
     start,
     today,
@@ -152,4 +152,34 @@ test("a day lists its all-day events, then the rest by start time", () => {
     "event timed",
     "task late",
   ]);
+});
+
+test("an item kept over midnight has each day's own part, and its first day's once it moved", () => {
+  const night = (day: string, nextDay: string) =>
+    itemsOf(
+      [{ ...task("pack", day, "23:30"), durationMinutes: 90 }],
+      [
+        {
+          accountId: "a",
+          calendarId: "c",
+          event: {
+            end: { dateTime: `${nextDay}T01:00:00-05:00` },
+            id: "train",
+            start: { dateTime: `${day}T22:00:00-05:00` },
+          },
+        },
+      ]
+    );
+  const items = night("2026-12-02", "2026-12-03");
+  const same = currentItems(items);
+  const later = night("2026-12-05", "2026-12-06");
+  const moved = currentItems(later);
+  for (const day of ["2026-12-02", "2026-12-03"]) {
+    const drawn = dayItemsInOrder(day, items);
+    expect(drawn).toHaveLength(2);
+    expect<unknown>(drawn.map((row) => same(itemKey(row), day))).toEqual(drawn);
+    expect<unknown>(
+      new Set(drawn.map((row) => moved(itemKey(row), day)))
+    ).toEqual(new Set(dayItemsInOrder("2026-12-05", later)));
+  }
 });

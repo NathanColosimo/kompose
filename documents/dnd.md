@@ -17,23 +17,25 @@ Each day column registers one droppable (`day-column-<date>`) covering its
 672 for a week, which dnd-kit registers in quadratic time on every
 navigation and re-renders on every hovered-slot change.
 
-The slot under a drag is worked out from geometry in
-`dnd/day-column-slots.ts`, reproducing what a droppable per slot gave:
+`calendarCollisionDetection` works the slot out from geometry
+(`dnd/day-column-slots.ts`) and puts it on the column's collision as
+`data.slot`; `getDropSlot(collisions)` reads it back.
 
-- `calendarCollisionDetection` runs dnd-kit's `rectIntersection`, falling
-  back to `closestCenter`, with each column measured as the slot that would
-  win inside it. So columns compete with the sidebar droppable as the slots
-  did.
-- The chosen slot is on the column's collision as `data.slot` (`DropSlot`);
-  `getDropSlot(collisions)` reads the winner's, and `slotDateTime(slot)`
-  gives its `ZonedDateTime`. Timed moves and resizes follow the dragged rect.
-- Only an event move can land on the all-day row. Use the pointer for
-  that row and for bars entering the hours. A bar can span several days,
-  so its center may be days away from the date under the pointer.
-- Picking the slot in closed form ignores dnd-kit's 4-decimal rounding of
-  intersection ratios, so an edge within about 0.01px of a slot boundary
-  can land on the later of two near-tied slots, where per-slot droppables
-  picked the earlier.
+- **The pointer picks the day.** A block can be narrower than its column or
+  as wide as the task list, so its own middle can be a day away.
+- **The nearest slot line to a moved block's top, or to a dragged edge, picks
+  the time,** so a slip of a few pixels changes nothing, whichever way it
+  goes. A task from the list and an item in the all-day row have no place in
+  the hours yet: they land on the slot under the pointer.
+- The all-day row takes any move. A task gets the day under the pointer and
+  loses its time; an event shifts by the days the pointer crossed.
+- A day of the month takes any move. An item shifts by the days between the
+  one grabbed and the one under the pointer, and keeps its time. So does a row
+  of the list, which gets the day under the pointer. The month never turns
+  mid-drag, so only the weeks in sight are in reach.
+- Only a task on the calendar can land on the task list, where it loses its
+  time. A row dropped back on its own list, often a click that slipped, keeps
+  it.
 
 ## Moving and resizing
 
@@ -44,27 +46,50 @@ The slot under a drag is worked out from geometry in
   Control-click doesn't drag either: on a Mac it's a right-click with the
   primary button, and it opens the task's menu. dnd-kit already ignores
   the other buttons.
+- **A finger drags by a hold of 400 ms,** as in the iPhone app (`carry.ts`).
+  Sooner, a move is a scroll, and the browser cancels the pointer events once
+  a scroll has begun. So a hold goes through dnd-kit's `TouchSensor`, which
+  can still stop the scroll when it fires.
+- **The menu opens when a held item is let go where it was,** as on iPad.
+  Radix and Android both open it during the hold, under a finger that may be
+  about to move, so `ownPresses` turns both off.
+- **A finger gets resize handles only on the item it held last** (`heldAtom`),
+  until the next press elsewhere or in its menu. No scroll can start from a
+  handle, and one reaches 18 px past its block, so on any other block it would
+  swallow scrolls, and taps on its neighbours. Focus can't stand in for the
+  atom: a block that was only tapped has it too, once its editor closes.
 - A move within a row or within the hours keeps the duration. As on iPad,
-  dropping into the hours makes a one-hour event. Dropping into the row
-  keeps every date the event touches, with an exclusive end.
+  dropping an event into the hours makes it an hour long. Dropping it into the
+  row keeps every date it touches, with an exclusive end. A task keeps its
+  length either way.
 - A resize is at least 15 minutes and stays on the edge's own day
   (`resizedRange`): an end at midnight belongs to the day before, so an
   overnight item's end can be dragged on its second day. A target on
   another day is no resize.
-- An end handle snaps to the bottom of the hovered slot (one step added).
 
 ## Preview
 
-- `handleDragMove` (dnd-kit's `onDragMove`) reads the slot from the top
-  collision and builds the preview (`computePreviewForDrag`). It skips
-  moves whose slot and column rect are unchanged. `onDragOver` isn't used:
-  it fires only when the hovered column changes.
-- The hovered slot is written to `dropSlotAtom`, and each column draws one
-  highlight that re-renders only when its own slot changes.
-- The preview follows the same snapping and clamping as the drop.
+- `dragAtom` (`dnd/moving-item.ts`) holds the drag and its `landing`: what a
+  drop right now would save. The preview draws it and the drop saves it, so
+  the two can't differ. It's set in `onDragMove`, since `onDragOver` fires
+  only when the hovered column changes.
+- **dnd-kit can report one more move after the drag has ended:** it does so
+  in an effect, which a cancel can overtake. A move with no drag in the atom
+  is ignored.
+- Over the hours the item is drawn in place of its block, as wide as the
+  column, so its time fits even when the block shares the day. While it's
+  dragged, a one-line block gives its time room before its title.
+- In the month the bar itself follows the pointer and the day under it is
+  lit. The bars of a week share its lines, so drawing the item in its new day
+  would move the others at every step.
+- An edge over another day changes nothing, so the block goes back to its
+  own times.
 
 ## Scrolling at the grid's edges
 
+- It starts with the drag's first move, not with the drag: dnd-kit never
+  reports the end of a drag let go within a frame of its start, and the grid
+  went on scrolling by itself.
 - A drag held within 64px of the hours grid's top or bottom scrolls it, at
   the phone's speeds (`edgeScrollSpeed` in `@kompose/state/edge-scroll`),
   once the pointer has moved 12px toward that edge (`isHeadedTo`), so a
@@ -74,12 +99,8 @@ The slot under a drag is worked out from geometry in
   scrollers above the hovered column, so a scroll re-runs collisions and
   fires `onDragMove`. Its droppable rects follow their scroller (its `Rect`
   adjusts by the scroll since it measured), while the dragged rect (the
-  overlay, or a resize handle's rect from the drag's start plus the
-  pointer's travel) stays under the pointer.
-- **A drop saves the slot the drawn preview shows,** not its own
-  collisions. The preview is drawn on the next frame, and while the grid
-  scrolls the drop's collisions can already be a slot further on: about
-  four in ten releases mid-scroll saved 15 minutes past the preview.
+  block's or handle's from the drag's start plus the pointer's travel) stays
+  under the pointer.
 
 ## Saving a drop
 

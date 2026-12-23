@@ -50,13 +50,16 @@ export function ListRowBody({
           <span className="w-1 rounded-full bg-(--event)" style={bar} />
         ) : null}
       </span>
-      <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
+      <span
+        className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums"
+        data-slot="row-time"
+      >
         {time}
       </span>
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            "block truncate",
+            "line-clamp-2",
             struck && "text-muted-foreground line-through"
           )}
         >
@@ -120,20 +123,23 @@ export function EventListRow({
   );
 }
 
-/** Where the editor opens a listed event: its own times, or its days if all day. */
-export function editorTimes(row: EventListItem, timeZone: string) {
+/** The whole event's times, or its days if all day, not the drawn day's part. */
+export function eventRange(row: EventListItem, timeZone: string) {
   if (row.type === "event") {
-    return {
-      end: zonedDateTimeToDate(row.item.end),
-      start: zonedDateTimeToDate(row.item.start),
-    };
+    return { end: row.item.end, start: row.item.start };
   }
   const { event } = row.item.source;
   const endDate = event.end.date
     ? Temporal.PlainDate.from(event.end.date)
     : row.item.date.add({ days: 1 });
   return {
-    end: zonedDateTimeToDate(startOfDayZoned(endDate, timeZone)),
-    start: zonedDateTimeToDate(startOfDayZoned(row.item.date, timeZone)),
+    end: startOfDayZoned(endDate, timeZone),
+    start: startOfDayZoned(row.item.date, timeZone),
   };
+}
+
+/** Where the editor opens a listed event. */
+export function editorTimes(row: EventListItem, timeZone: string) {
+  const { end, start } = eventRange(row, timeZone);
+  return { end: zonedDateTimeToDate(end), start: zonedDateTimeToDate(start) };
 }

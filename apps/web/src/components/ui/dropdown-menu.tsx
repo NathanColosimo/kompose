@@ -1,6 +1,7 @@
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import type * as React from "react";
+import { preventClick } from "@/lib/prevent-click";
 import { cn } from "@/lib/utils";
 
 function DropdownMenu({
@@ -43,6 +44,12 @@ function DropdownMenuContent({
           className
         )}
         data-slot="dropdown-menu-content"
+        // As in ContextMenuContent.
+        onPointerDownOutside={({ detail: { originalEvent } }) => {
+          if (originalEvent.pointerType === "touch") {
+            preventClick();
+          }
+        }}
         sideOffset={sideOffset}
         {...props}
       />
