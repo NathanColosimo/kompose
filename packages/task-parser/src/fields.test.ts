@@ -405,10 +405,15 @@ describe("English words in the shipped parser", () => {
 
   test.each([
     ["Task for Sam to review", "Task for Sam to review"],
+    ["Task for Sam tomorrow", "Task for Sam"],
+    ["Task that needs two people", "Task that needs two people"],
     ["Task to buy milk", "Buy milk"],
+    ["Reminder for me to call mom", "Call mom"],
+    ["Reminder that the plumber comes tomorrow", "The plumber comes"],
+    ["Reminder from the dentist: floss", "Floss"],
     [
-      "A task with a name that goes on past the end of the line and has to be cut",
-      "A task with a name that goes on past the end of the line and has to be cut",
+      "A task with a really long name that goes on past the end of the first line and then keeps going to a third one so it has to be cut",
+      "A task with a really long name that goes on past the end of the first line and then keeps going to a third one so it has to be cut",
     ],
     [
       "buy spare school leggings Ava navy size 6 Mia navy size 6 before Monday",
