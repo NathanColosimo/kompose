@@ -131,14 +131,9 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
   );
   useLayoutEffect(() => {
     const list = scrollRef.current;
-    if (!list) {
-      return;
-    }
-    // Within a pixel, as a zoomed page rounds the position after it's read.
-    const isWhereItOpened =
-      openedAt.current !== null &&
-      Math.abs(list.scrollTop - openedAt.current) < 1;
-    if (!(scrollToNowRequested || isWhereItOpened)) {
+    if (
+      !(list && (scrollToNowRequested || list.scrollTop === openedAt.current))
+    ) {
       return;
     }
     const now = start.equals(today) ? nowRef.current : null;
