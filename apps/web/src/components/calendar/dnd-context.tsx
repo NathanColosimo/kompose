@@ -21,6 +21,7 @@ import type {
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { tasksByIdAtom } from "@kompose/state/atoms/kept-rows";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
@@ -41,10 +42,13 @@ import { useCallback, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
+import { useUpdateTogether } from "@/components/sidebar/selected-task-actions";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
 import { openContextMenu } from "@/components/ui/context-menu";
+import { listedTaskIds } from "@/hooks/use-list-keys";
 import { preventClick } from "@/lib/prevent-click";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
+import { selectedTaskIdsAtom } from "@/state/task-selection";
 import {
   calendarCollisionDetection,
   getDropSlot,
@@ -62,6 +66,8 @@ import {
   draggedRange,
   googleDropScopes,
   movedByDays,
+  movedTogether,
+  oneAfterAnother,
 } from "./dnd/drop-handlers";
 import { RepeatDragMove } from "./dnd/drop-target-change";
 import { startEdgeScroll } from "./dnd/edge-scroll";
@@ -125,7 +131,8 @@ interface SidebarDropData {
 function landingOn(
   data: DragData,
   collisions: Collision[] | null,
-  press: Event
+  press: Event,
+  tasks: Task[] | undefined
 ): Landing | null | undefined {
   // Empty once the item's block is gone: it moved elsewhere during the drag.
   if (!("type" in data)) {
@@ -134,6 +141,10 @@ function landingOn(
   const slot = getDropSlot(collisions);
   if (slot) {
     const start = slotDateTime(slot);
+    if (tasks) {
+      const end = oneAfterAnother(tasks, start).at(-1)?.end ?? start;
+      return { type: "hours", end, start };
+    }
     // An end edge takes in the slot it's on.
     const target =
       "direction" in data && data.direction === "end"
@@ -162,6 +173,9 @@ function landingOn(
   // Whole columns between the press and the pointer, even on a clipped bar.
   const days = -Math.floor((from.x - rect.left) / rect.width);
   if (over.type === "month-day") {
+    if (tasks) {
+      return { type: "own-times", first: over.date, last: over.date };
+    }
     const weeks = -Math.floor((from.y - rect.top) / rect.height);
     return movedByDays(data, days + weeks * 7, over);
   }
@@ -247,6 +261,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const { updateTask, updateTaskOrAsk } = useTaskMutations();
+  const updateTogether = useUpdateTogether();
   const { updateEvent: updateGoogleEventMutation } = useGoogleEventMutations();
 
   const endDrag = useCallback(() => {
@@ -342,7 +357,22 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const handleDragStart = useCallback(
     ({ activatorEvent, active }: DragStartEvent) => {
-      store.set(dragAtom, { data: active.data.current as DragData });
+      const data = active.data.current as DragData;
+      const selected = store.get(selectedTaskIdsAtom);
+      let tasks: Task[] | undefined;
+      if ("isRow" in data && selected.has(data.task.id)) {
+        const byId = store.get(tasksByIdAtom);
+        // What is done stays on its day, unless it's the one in the hand.
+        tasks = listedTaskIds()
+          .filter((id) => selected.has(id))
+          .flatMap((id) => byId.get(id) ?? [])
+          .filter(({ id, status }) => status !== "done" || id === data.task.id);
+      }
+      store.set(dragAtom, {
+        data,
+        // One task is asked about its series, and more of them aren't.
+        tasks: tasks && tasks.length > 1 ? tasks : undefined,
+      });
       if (isHold(activatorEvent)) {
         // It would open the editor under the menu. dnd-kit stops only one
         // that comes within 50 ms.
@@ -352,21 +382,21 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     [store]
   );
 
-  const handleSlotDrop = useCallback(
-    (data: DragData, landing: TimeRange) => {
-      switch (data.type) {
-        case "task":
-          handleTaskMoveDrop(data.task, landing.start);
-          return;
-        case "task-resize":
+  const handleLanding = useCallback(
+    (data: DragData, landing: Landing) => {
+      if (data.type === "task") {
+        handleTaskMoveDrop(
+          data.task,
+          "start" in landing ? landing.start : landing.first
+        );
+      } else if ("start" in landing) {
+        if (data.type === "task-resize") {
           handleTaskResizeDrop(data, landing);
-          return;
-        case "google-event":
-        case "google-event-resize":
+        } else {
           saveGoogleDrop(data, buildGoogleTimedUpdate(data, landing));
-          return;
-        default:
-          return;
+        }
+      } else if (data.type === "google-event") {
+        saveGoogleDrop(data, buildAllDayUpdate(data, landing));
       }
     },
     [saveGoogleDrop, handleTaskMoveDrop, handleTaskResizeDrop]
@@ -389,9 +419,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       if (!drag || drag.place === place) {
         return;
       }
-      const { data } = drag;
-      const landing = landingOn(data, collisions, activatorEvent);
-      store.set(dragAtom, { data, landing, place });
+      const { data, tasks } = drag;
+      const landing = landingOn(data, collisions, activatorEvent, tasks);
+      store.set(dragAtom, { data, landing, place, tasks });
       // Not at the drag's start, whose end can go unreported (dnd.md).
       const press = getEventCoordinates(activatorEvent);
       // `??=` would keep the React Compiler from compiling the provider.
@@ -421,29 +451,33 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       }
       // As it is now, with what changed elsewhere since the drag began.
       const data = active.data.current as DragData;
-      const landing = landingOn(data, collisions, activatorEvent);
-      if (!landing) {
-        if (
-          over?.id === SIDEBAR_TASK_LIST_DROPPABLE_ID &&
-          data.type === "task"
-        ) {
-          handleTaskUnschedule(data.task, over.data.current as SidebarDropData);
+      const byId = store.get(tasksByIdAtom);
+      const tasks = drag.tasks?.flatMap(({ id }) => byId.get(id) ?? []);
+      const landing = landingOn(data, collisions, activatorEvent, tasks);
+      if (landing && tasks) {
+        const moved = movedTogether(tasks, landing, timeZone);
+        if (moved.length > 0) {
+          updateTogether("move", moved, ({ startDate, startTime }) => ({
+            startDate,
+            startTime,
+          }));
         }
-      } else if (landing.type !== "all-day") {
-        handleSlotDrop(data, landing);
-      } else if (data.type === "task") {
-        handleTaskMoveDrop(data.task, landing.first);
-      } else if (data.type === "google-event") {
-        saveGoogleDrop(data, buildAllDayUpdate(data, landing));
+      } else if (landing) {
+        handleLanding(data, landing);
+      } else if (
+        over?.id === SIDEBAR_TASK_LIST_DROPPABLE_ID &&
+        data.type === "task"
+      ) {
+        handleTaskUnschedule(data.task, over.data.current as SidebarDropData);
       }
     },
     [
       endDrag,
-      handleSlotDrop,
-      handleTaskMoveDrop,
+      handleLanding,
       handleTaskUnschedule,
-      saveGoogleDrop,
       store,
+      timeZone,
+      updateTogether,
     ]
   );
 

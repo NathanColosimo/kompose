@@ -37,6 +37,18 @@ navigation and re-renders on every hovered-slot change.
   time. A row dropped back on its own list, often a click that slipped, keeps
   it.
 
+## Several selected tasks
+
+- Dragging the row of a selected task takes the other selected ones along,
+  except those that are done. A block on the calendar moves alone.
+- **Among the hours they follow one another** in the list's order, each from
+  the next quarter hour. All at the same time would leave each a sliver of
+  the column. They don't go around what's planned there; one task doesn't
+  either.
+- A drop saves as Schedule in the list's heading does (`useUpdateTogether`):
+  one notice, one Undo, only this day of a repeating task, and no question
+  about subtasks.
+
 ## Moving and resizing
 
 - **A task's row and block drag only for a press that starts on them**

@@ -150,33 +150,28 @@ async function saveAll(
   }
 }
 
-function useSelectedTaskActions() {
+const focusList = () => focusTaskList({ preventScroll: true });
+
+/** Saves a change of several selected tasks, which ends the selection. */
+export function useUpdateTogether() {
   const { notifyError } = useStateConfig();
-  const { deleteTask, updateTask } = useTaskMutations();
-  const { data: allTasks = [] } = useTasksQuery();
-  const [selectedIds, setSelected] = useAtom(selectedTaskIdsAtom);
-  const dropRows = useSetAtom(dropRowsAtom);
-  const keepRows = useSetAtom(keepRowsAtom);
-  const timeZone = useAtomValue(timezoneAtom);
+  const { updateTask } = useTaskMutations();
+  const setSelected = useSetAtom(selectedTaskIdsAtom);
 
-  const tasks = allTasks.filter(({ id }) => selectedIds.has(id));
-  const todo = tasks.filter(({ status }) => status !== "done");
-  const isAllDone = todo.length === 0;
-
-  const focusList = () => focusTaskList({ preventScroll: true });
-  const end = () => {
-    setSelected([]);
-    focusList();
-  };
-
-  function updateAll(
+  return (
     verb: string,
     changing: Task[],
     changesOf: (task: Task) => TaskChanges
-  ) {
-    end();
+  ) => {
+    setSelected([]);
+    focusList();
     const together = uuidv7();
-    saveAll(notifyError, verb, changing, (task) =>
+    // Subtasks last: each has to fit inside its task's new dates.
+    const inOrder = changing.toSorted(
+      (a, b) =>
+        Number(a.parentTaskId !== null) - Number(b.parentTaskId !== null)
+    );
+    saveAll(notifyError, verb, inOrder, (task) =>
       updateTask.mutateAsync({
         failureMessage: null,
         id: task.id,
@@ -187,7 +182,27 @@ function useSelectedTaskActions() {
         task: changesOf(task),
       })
     );
-  }
+  };
+}
+
+function useSelectedTaskActions() {
+  const { notifyError } = useStateConfig();
+  const { deleteTask } = useTaskMutations();
+  const updateAll = useUpdateTogether();
+  const { data: allTasks = [] } = useTasksQuery();
+  const [selectedIds, setSelected] = useAtom(selectedTaskIdsAtom);
+  const dropRows = useSetAtom(dropRowsAtom);
+  const keepRows = useSetAtom(keepRowsAtom);
+  const timeZone = useAtomValue(timezoneAtom);
+
+  const tasks = allTasks.filter(({ id }) => selectedIds.has(id));
+  const todo = tasks.filter(({ status }) => status !== "done");
+  const isAllDone = todo.length === 0;
+
+  const end = () => {
+    setSelected([]);
+    focusList();
+  };
 
   function toggleDone() {
     const changing = isAllDone ? tasks : todo;
@@ -201,14 +216,7 @@ function useSelectedTaskActions() {
 
   /** What is done stays on its day. */
   function schedule(startDate: Temporal.PlainDate | null) {
-    // Subtasks last: each has to fit inside its task's new dates.
-    const inOrder = todo.toSorted(
-      (a, b) =>
-        Number(a.parentTaskId !== null) - Number(b.parentTaskId !== null)
-    );
-    updateAll("move", inOrder, (task) =>
-      changesForDay(task, startDate, timeZone)
-    );
+    updateAll("move", todo, (task) => changesForDay(task, startDate, timeZone));
   }
 
   const isOnAll = (tagId: string) =>
@@ -257,7 +265,6 @@ function useSelectedTaskActions() {
   return {
     deleteAll,
     end,
-    focusList,
     haveOtherSubtasks,
     isAllDone,
     isOnAll,
@@ -390,7 +397,7 @@ export function RescheduleButton({
   onOpen,
   ...props
 }: { onOpen: () => void } & ComponentProps<typeof Button>) {
-  const { focusList, schedule } = useSelectedTaskActions();
+  const { schedule } = useSelectedTaskActions();
   const [isOpen, setIsOpen] = useState(false);
   return (
     <Popover
@@ -427,7 +434,6 @@ export function SelectedTaskActions() {
   const {
     deleteAll,
     end,
-    focusList,
     haveOtherSubtasks,
     isAllDone,
     isOnAll,

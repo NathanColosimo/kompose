@@ -63,7 +63,7 @@ export const TaskItem = memo(function TaskItemInner({
     } satisfies DragData,
     id: `task-${task.id}`,
   });
-  const isMoving = useIsItemMoving(taskItemKey(task.id));
+  const isMoving = useIsItemMoving(taskItemKey(task.id), true);
 
   const toggleDone = useToggleDone();
   const takeSpace = onSpace(() => toggleDone(task));
@@ -103,7 +103,7 @@ export const TaskItem = memo(function TaskItemInner({
           // and forced colors show no background.
           "data-[selected=true]:outline-primary/60 -outline-offset-1 data-[selected=true]:outline-1",
           isDragging ? PICKED_UP : "",
-          isDragging && isMoving ? "opacity-0" : ""
+          isMoving ? "opacity-0" : ""
         )}
         data-list-row={task.id}
         data-selected={isSelected}
