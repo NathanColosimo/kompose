@@ -24,6 +24,10 @@ const NOTICE =
  * over and no list or calendar has a button in. So a notice is as low as the
  * header, and more of them lie behind each other until the pointer is there. A
  * phone has no header; its notices are above its bar.
+ *
+ * They lie over what a person works in (z-50): a dialog, a sheet, and a popover
+ * that opens an editor or a question of its own. What was just opened to pick
+ * from (z-70), a menu or a date, lies over them.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const isPhone = useAtomValue(isPhoneAtom);
@@ -38,7 +42,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // On a phone they stand on its bar or, if that's higher, its keyboard.
       // Safari tells its height in one step, once it has moved, so they glide.
       // On its side a keyboard leaves no room for a notice.
-      className="md:desktop-app:ml-(--window-controls-width)! phone:mb-[max(--spacing(14),100dvh-var(--visible-height,100dvh))]! phone-sideways:mb-0! motion-safe:[transition:margin-bottom_300ms]! phone-sideways:ml-14! md:desktop-app:[--width:clamp(16rem,50vw-18rem-var(--window-controls-width),24rem)]! phone:[--width:24rem]! [--width:clamp(16rem,50vw-18rem,24rem)]!"
+      className="md:desktop-app:ml-(--window-controls-width)! phone:mb-[max(--spacing(14),100dvh-var(--visible-height,100dvh))]! phone-sideways:mb-0! motion-safe:[transition:margin-bottom_300ms]! phone-sideways:ml-14! z-60! md:desktop-app:[--width:clamp(16rem,50vw-18rem-var(--window-controls-width),24rem)]! phone:[--width:24rem]! [--width:clamp(16rem,50vw-18rem,24rem)]!"
       gap={6}
       icons={{
         success: <CircleCheckIcon className="size-4" />,

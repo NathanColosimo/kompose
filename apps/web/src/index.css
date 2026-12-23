@@ -253,6 +253,8 @@
  * which take `!important` to override.
  */
 .phone-sheet {
+  /* Under a notice, as a dialog; other popovers are over it. */
+  z-index: 50;
   /* Or a popover would stretch to its place as the window goes wide. */
   transition: none;
   @variant phone {

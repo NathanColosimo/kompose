@@ -180,7 +180,7 @@ function MoreBlocks({
         </PopoverTrigger>
       </div>
       <PopoverContent
-        className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-16px)] gap-0 overflow-y-auto p-1"
+        className="z-50 max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-16px)] gap-0 overflow-y-auto p-1"
         onOpenAutoFocus={() => {
           if (requested) {
             // The task editor scrolls its portaled row, outside the hours grid.
