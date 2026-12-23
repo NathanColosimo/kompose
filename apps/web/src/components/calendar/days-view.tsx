@@ -53,7 +53,7 @@ import { TimeGutter } from "./time-grid/time-gutter";
 import { TimedBlocks } from "./time-grid/timed-blocks";
 import { useDayItems } from "./use-day-items";
 
-/** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
+/** Where days without today open (7am), to show mornings' sleep and workouts. */
 const DEFAULT_SCROLL_HOUR = 7;
 /** Pixels above the default hour line, enough to show its whole label. */
 const HOUR_LABEL_CLEARANCE = 12;
@@ -104,10 +104,9 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   // Event creation context for click-and-drag
   const { actions } = useEventCreation();
 
-  // Scroll vertically to 7am on the first mount for a sensible default
-  // view; coming back from another page or view keeps the earlier scroll. Hour
-  // labels sit centered on their line, so stop a little above it to show
-  // the whole "7 AM" label.
+  // Coming back from another page or view keeps the earlier scroll. The first
+  // time it's 7am: hour labels sit centered on their line, so stop a little
+  // above it to show the whole "7 AM" label.
   useLayoutEffect(() => {
     const grid = scrollRef.current;
     if (!grid) {
@@ -126,12 +125,16 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     if (!(grid && scrollToNowRequested)) {
       return;
     }
-    const now = Temporal.Now.zonedDateTimeISO(timeZone);
-    const position = (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
-    // Instant for both the toolbar and keyboard; keep time visible near the center.
-    grid.scrollTop = Math.max(0, position - grid.clientHeight / 2);
     setScrollToNowRequested(false);
-  }, [scrollToNowRequested, setScrollToNowRequested, timeZone]);
+    // A link can open the app on days without today. Not `visibleDays`: an
+    // open editor can still hold the days Today was pressed from.
+    if (days.some((day) => day.equals(today))) {
+      const now = Temporal.Now.zonedDateTimeISO(timeZone);
+      const position = (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
+      // Instant for both the toolbar and keyboard; keep time visible near the center.
+      grid.scrollTop = Math.max(0, position - grid.clientHeight / 2);
+    }
+  }, [days, scrollToNowRequested, setScrollToNowRequested, timeZone, today]);
 
   // Keyboard and command-bar path to a new event; slots are mouse-only.
   const [createEventRequested, setCreateEventRequested] = useAtom(
