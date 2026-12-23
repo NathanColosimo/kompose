@@ -67,6 +67,7 @@ describe("readEventTitle", () => {
       "Lunch with Sam"
     );
     expect(reading("[T:mom's birthday]").title).toBe("Mom's birthday");
+    expect(reading("[T:q3 planning] [S:friday]").title).toBe("Q3 planning");
     expect(reading("[T:iPhone repair] [S:friday]").title).toBe("iPhone repair");
     expect(reading("[T:https://example.com] [S:friday]").title).toBe(
       "https://example.com"

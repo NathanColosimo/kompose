@@ -245,8 +245,8 @@ function endOf(
     : start.add(slot);
 }
 
-/** The first letter of a name, unless its word is a link or like "iPhone". */
-const LOWER_START_PATTERN = /^\p{Ll}(?=[\p{Ll}\p{M}'’-]*[,:;.!?]?(?:\s|$))/u;
+/** The first letter of a name, unless its word is an address or like "iPhone". */
+const LOWER_START_PATTERN = /^\p{Ll}(?!\S*(?:\p{Lu}|:\/\/|\.\p{L}))/u;
 
 /**
  * `initial` with the day, time, length and repeat read from its title, and
