@@ -140,6 +140,7 @@ export function draftFromEvent(
     eventId: event.id,
     location: event.location ?? "",
     mode: "edit",
+    readAt: Date.now(),
     recurrence: event.recurrence ?? [],
     sourceCalendar: calendar,
     sourceEvent: event,
@@ -191,8 +192,12 @@ export function useLatestDraft(draft: EventDraft | null) {
   const timeZone = useAtomValue(timezoneAtom);
   const opened = draft?.mode === "edit" ? draft : null;
   const event = useQueries({
+    // The newest copy, if it's newer than `draft`: a month that's no longer
+    // shown isn't read again, and can still list the event as it was.
     combine: (months) =>
       months
+        .filter(({ dataUpdatedAt }) => dataUpdatedAt >= (opened?.readAt ?? 0))
+        .sort((a, b) => b.dataUpdatedAt - a.dataUpdatedAt)
         .flatMap(({ data = [] }) => data)
         .find(({ id }) => id === opened?.eventId),
     // The months around its own too, as it can move over a month's end.
@@ -284,7 +289,13 @@ export function useEventEditor({
         return mergeEventEdits(current, changedFields(shown, next));
       }
       // Against the event, so what's put back follows it again.
-      const changed = changedFields(untouched, next);
+      const changed = changedFields(
+        untouched,
+        // All day off and on again leaves times that nothing shows.
+        untouched.allDay && next.allDay
+          ? { ...next, endTime: null, startTime: null }
+          : next
+      );
       // The time is one field: a start that moved elsewhere could come after
       // an edited end.
       const { allDay, endDate, endTime, startDate, startTime } = next;

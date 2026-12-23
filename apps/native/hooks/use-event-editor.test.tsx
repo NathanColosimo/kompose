@@ -140,10 +140,17 @@ function OpenPage() {
 
 test("an open event takes what changes elsewhere, and keeps what was edited", async () => {
   const client = new QueryClient();
-  const [november] = monthWindows(opened.startDate, opened.startDate, "UTC");
-  const show = (now: GoogleEvent) =>
-    client.setQueryData(getGoogleEventsQueryKey(source, november), [now]);
-  show(lunch);
+  const [october, november] = monthWindows(
+    opened.startDate.subtract({ months: 1 }),
+    opened.startDate,
+    "UTC"
+  );
+  const show = (now: GoogleEvent, month = november, updatedAt = Date.now()) =>
+    client.setQueryData(getGoogleEventsQueryKey(source, month), [now], {
+      updatedAt,
+    });
+  // Moved here from October, which was read before and still lists it.
+  show({ ...lunch, summary: "Old lunch" }, october, opened.readAt - 1);
   const requests: string[] = [];
   const store = createStore();
   store.set(timezoneAtom, "UTC");
@@ -173,6 +180,7 @@ test("an open event takes what changes elsewhere, and keeps what was edited", as
       </Provider>
     )
   );
+  expect(editor?.draft.summary).toBe("Lunch");
   await edit({ endTime: Temporal.PlainTime.from("12:30"), location: "Cafe" });
   await edit({ summary: "Lunch with" });
   await edit({ summary: "Lunch" });

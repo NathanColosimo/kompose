@@ -39,6 +39,8 @@ export interface CreateEventDraft extends EventDraftBase {
 export interface EditEventDraft extends EventDraftBase {
   eventId: string;
   mode: "edit";
+  /** When `sourceEvent` was the event as the calendar showed it. */
+  readAt: number;
   sourceCalendar: CalendarIdentifier;
   sourceEvent: GoogleEvent;
 }
