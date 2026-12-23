@@ -1,13 +1,16 @@
 /// <reference types="bun" />
 
 import { describe, expect, test } from "bun:test";
-import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import type {
+  Event as GoogleEvent,
+  RecurrenceScope,
+} from "@kompose/google-cal/schema";
 import { eventSaveDisabledScopes } from "@kompose/state/recurrence-scope-options";
 import { Temporal } from "temporal-polyfill";
 import {
+  asksToEmailGuests,
   buildTemporalPayload,
   eventForScope,
-  guestsSeeSave,
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
@@ -111,7 +114,7 @@ describe("eventForScope", () => {
   });
 });
 
-test("guests see every change but the color", () => {
+test("a save asks about emailing the guests for all they can see, so not for a color", () => {
   // As the form sends them back: the same moments in UTC, texts never missing.
   const unchanged = {
     ...onSlot,
@@ -120,8 +123,11 @@ test("guests see every change but the color", () => {
     location: "",
     start: { ...onSlot.start, dateTime: "2026-11-16T15:00:00.000Z" },
   };
-  const seen = (edits: Partial<GoogleEvent>, add: string[] = []) =>
-    guestsSeeSave(
+  const asks = (
+    edits: Partial<GoogleEvent>,
+    { add = [] as string[], scope = "this" as RecurrenceScope } = {}
+  ) =>
+    asksToEmailGuests(
       {
         patternChanged: false,
         variables: {
@@ -129,16 +135,20 @@ test("guests see every change but the color", () => {
           guests: { add, remove: [], sendUpdates: "none" },
         },
       },
-      onSlot
+      onSlot,
+      scope
     );
 
-  expect(seen({ colorId: "5" })).toBe(false);
-  expect(seen({ colorId: "5" }, ["leo@example.com"])).toBe(true);
-  expect(seen({ summary: "Planning" })).toBe(true);
-  expect(seen({ location: "Room 2" })).toBe(true);
-  expect(seen({ end: at("2026-11-16T11:00:00-05:00") })).toBe(true);
+  expect(asks({ colorId: "5" })).toBe(false);
+  expect(asks({ colorId: "5" }, { scope: "all" })).toBe(false);
+  // A new series, so a new invitation.
+  expect(asks({ colorId: "5" }, { scope: "following" })).toBe(true);
+  expect(asks({ colorId: "5" }, { add: ["leo@example.com"] })).toBe(true);
+  expect(asks({ summary: "Planning" })).toBe(true);
+  expect(asks({ location: "Room 2" })).toBe(true);
+  expect(asks({ end: at("2026-11-16T11:00:00-05:00") })).toBe(true);
   expect(
-    seen({ end: { date: "2026-11-17" }, start: { date: "2026-11-16" } })
+    asks({ end: { date: "2026-11-17" }, start: { date: "2026-11-16" } })
   ).toBe(true);
 });
 

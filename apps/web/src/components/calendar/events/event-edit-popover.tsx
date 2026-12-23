@@ -17,6 +17,7 @@ import type {
   Event as GoogleEvent,
   GuestChanges,
   RecurrenceScope,
+  SendUpdates,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
@@ -146,14 +147,15 @@ import type {
   CalendarCreateSharedFields,
 } from "../event-creation/create-form-shared";
 import { BlockMenuTrigger } from "./block-menu-trigger";
+import { EmailGuestsBox } from "./email-guests-box";
 import type { EventFormValues } from "./event-edit-utils";
 import {
+  asksToEmailGuests,
   buildTemporalPayload,
   eventForScope,
   eventScopeSubject,
   eventStartDay,
   eventWhen,
-  guestsSeeSave,
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
@@ -652,6 +654,8 @@ interface EventEditDialogState {
   scopeDialogOpen: boolean;
   /** The user's own pick in the scope dialog; null until they pick. */
   selectedScope: RecurrenceScope | null;
+  /** The answer about emails in the scope dialog: all, each time it opens. */
+  sendUpdates: SendUpdates;
   simpleDeleteConfirmOpen: boolean;
 }
 
@@ -663,12 +667,14 @@ type EventEditDialogAction =
       pendingSave: EventEditDialogState["pendingSave"];
     }
   | { type: "set-scope-dialog-open"; value: boolean }
-  | { type: "set-selected-scope"; value: RecurrenceScope };
+  | { type: "set-selected-scope"; value: RecurrenceScope }
+  | { type: "set-send-updates"; value: SendUpdates };
 
 const eventEditDialogInitialState: EventEditDialogState = {
   pendingSave: null,
   scopeDialogOpen: false,
   selectedScope: null,
+  sendUpdates: "all",
   simpleDeleteConfirmOpen: false,
 };
 
@@ -687,11 +693,14 @@ function eventEditDialogReducer(
         pendingSave: action.pendingSave,
         scopeDialogOpen: true,
         selectedScope: null,
+        sendUpdates: "all",
       };
     case "set-scope-dialog-open":
       return { ...state, scopeDialogOpen: action.value };
     case "set-selected-scope":
       return { ...state, selectedScope: action.value };
+    case "set-send-updates":
+      return { ...state, sendUpdates: action.value };
     default:
       return action satisfies never;
   }
@@ -745,6 +754,7 @@ export function EventEditPopover({
     scopeDialogOpen,
     pendingSave,
     selectedScope,
+    sendUpdates,
   } = dialogState;
 
   // The form and scope dialog share the series query.
@@ -792,18 +802,24 @@ export function EventEditPopover({
     [setOpen]
   );
 
-  /** Write the edits, then the calendar move, both with `scope`. */
+  /** Write the edits, then the calendar move, both with `scope` and `emails`. */
   const saveEdits = useCallback(
     async (
       edits: Pick<
         PendingSave,
         "calendarChanged" | "hasDataEdits" | "variables"
       >,
-      scope: RecurrenceScope
+      scope: RecurrenceScope,
+      emails: SendUpdates
     ) => {
+      const guests = edits.variables.guests && {
+        ...edits.variables.guests,
+        sendUpdates: emails,
+      };
       if (edits.hasDataEdits) {
         await updateEvent.mutateAsync({
           ...edits.variables,
+          guests,
           // Leave unchanged occurrence details out of series updates.
           event: eventForScope({
             edited: edits.variables.event,
@@ -825,7 +841,7 @@ export function EventEditPopover({
             ? SAVED_NOT_MOVED_MESSAGE
             : SAVE_FAILURE_MESSAGE,
           scope,
-          sendUpdates: edits.variables.guests?.sendUpdates,
+          sendUpdates: guests?.sendUpdates,
         });
       }
     },
@@ -858,15 +874,18 @@ export function EventEditPopover({
     pendingSave?.defaultScope ?? "this",
     saveDialog.disabled
   );
+  const saveEmails = asksToEmailGuests(pendingSave, event, saveScope)
+    ? sendUpdates
+    : undefined;
   const commitPendingSave = useCallback(() => {
     if (!pendingSave) {
       return;
     }
-    const save = saveEdits(pendingSave, saveScope);
+    const save = saveEdits(pendingSave, saveScope, saveEmails ?? "none");
     // The save stays pending until the next one replaces it, so the
     // dialog's words don't change as it fades.
     holdForSave(save);
-  }, [holdForSave, pendingSave, saveEdits, saveScope]);
+  }, [holdForSave, pendingSave, saveEdits, saveEmails, saveScope]);
 
   const restoreTriggerFocus = useCallback((e: Event) => {
     e.preventDefault();
@@ -952,14 +971,6 @@ export function EventEditPopover({
       return;
     }
 
-    const { guests } = request.variables;
-    if (guests && event && guestsSeeSave(request, event)) {
-      const sendUpdates = await askToSend();
-      if (!sendUpdates) {
-        return;
-      }
-      guests.sendUpdates = sendUpdates;
-    }
     // A recurring event asks for the scope over the editor, which stays
     // open: Cancel goes back to it with the edits.
     if (request.isRecurring) {
@@ -978,7 +989,12 @@ export function EventEditPopover({
       return;
     }
 
-    holdForSave(saveEdits(request, "this"));
+    const emails = asksToEmailGuests(request, event, "this")
+      ? await askToSend()
+      : "none";
+    if (emails) {
+      holdForSave(saveEdits(request, "this", emails));
+    }
   }, [askToSend, createEvent, event, holdForSave, saveEdits, setOpen]);
 
   /** The question which meetings an answer is for; its words stay as it fades. */
@@ -1159,7 +1175,14 @@ export function EventEditPopover({
         )}
         title={SCOPE_DIALOG_COPY.saveEvent.title}
         value={saveScope}
-      />
+      >
+        <EmailGuestsBox
+          onValueChange={(value) =>
+            dispatchDialog({ type: "set-send-updates", value })
+          }
+          value={saveEmails}
+        />
+      </RecurrenceScopeDialog>
 
       <RecurrenceScopeDialog
         description={SCOPE_DIALOG_COPY.answerEvent.description(
@@ -1258,8 +1281,8 @@ function guestChanges(
   { add, remove }: GuestEdit,
   event: GoogleEvent | undefined
 ): GuestChanges | undefined {
-  if (add.length || (event && hasGuestsToEmail(event))) {
-    // "none" until the user says.
+  if (add.length || hasGuestsToEmail(event)) {
+    // "none" until the user is asked, which a color alone doesn't do.
     return { add, remove, sendUpdates: "none" };
   }
 }

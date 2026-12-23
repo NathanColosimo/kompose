@@ -201,19 +201,25 @@ export function eventForScope({
   };
 }
 
-/** A color is the user's own; guests see everything else a save changes. */
-export function guestsSeeSave(
-  {
-    calendarChanged,
-    patternChanged,
-    variables: { event: edited, guests },
-  }: {
+/**
+ * Whether a save of an event with guests asks about emailing them. A color is
+ * the user's own; guests see everything else. "This and following" makes a new
+ * series, which guests get as a new invitation, also for a color.
+ */
+export function asksToEmailGuests(
+  save: {
     calendarChanged?: object;
     patternChanged: boolean;
     variables: Pick<UpdateGoogleEventInput, "event" | "guests">;
-  },
-  event: GoogleEvent
+  } | null,
+  event: GoogleEvent | undefined,
+  scope: RecurrenceScope
 ) {
+  const guests = save?.variables.guests;
+  if (!(save && event && guests)) {
+    return false;
+  }
+  const { event: edited } = save.variables;
   const {
     colorId: _color,
     end,
@@ -226,9 +232,11 @@ export function guestsSeeSave(
   const at = ({ date, dateTime }: GoogleEvent["start"]) =>
     date ?? Date.parse(dateTime ?? "");
   return (
-    calendarChanged !== undefined ||
-    patternChanged ||
-    Boolean(guests?.add.length || guests?.remove.length) ||
+    scope === "following" ||
+    save.calendarChanged !== undefined ||
+    save.patternChanged ||
+    guests.add.length > 0 ||
+    guests.remove.length > 0 ||
     at(start) !== at(event.start) ||
     at(end) !== at(event.end) ||
     Object.values(details).some((detail) => detail !== undefined)

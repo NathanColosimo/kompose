@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ALWAYS_EMAILED } from "./email-guests-box";
 
 /** Asks whether Google emails the guests about a save; undefined is Cancel. */
 export function useSendInvitations(editor: RefObject<HTMLElement | null>) {
@@ -42,12 +43,16 @@ export function useSendInvitations(editor: RefObject<HTMLElement | null>) {
         <AlertDialogHeader>
           <AlertDialogTitle>Email the guests?</AlertDialogTitle>
           <AlertDialogDescription>
-            Google Calendar can email the guests about this change.
+            Google Calendar can email the guests about this change.{" "}
+            {ALWAYS_EMAILED}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel variant="ghost">Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => reply?.("none")} variant="outline">
+          <AlertDialogAction
+            onClick={() => reply?.("externalOnly")}
+            variant="outline"
+          >
             Don't send
           </AlertDialogAction>
           <AlertDialogAction onClick={() => reply?.("all")}>

@@ -197,8 +197,11 @@ export const CreateEventInputSchema = EventSchema.omit({
 
 export type CreateEvent = z.infer<typeof CreateEventInputSchema>;
 
-/** Whether Google emails the guests about a change. */
-export const SendUpdatesSchema = z.enum(["all", "none"]);
+/**
+ * Whom Google emails about a change. `externalOnly`, its default, is those who
+ * don't use Google Calendar: nothing else tells them.
+ */
+export const SendUpdatesSchema = z.enum(["all", "externalOnly", "none"]);
 
 export type SendUpdates = z.infer<typeof SendUpdatesSchema>;
 

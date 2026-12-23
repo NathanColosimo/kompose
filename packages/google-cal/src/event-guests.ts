@@ -141,10 +141,10 @@ export function eventPeople(attendees: GoogleEvent["attendees"]): EventGuest[] {
 
 /** The user's own event, with someone else invited. */
 export function hasGuestsToEmail(
-  event: Pick<GoogleEvent, "attendees" | "organizer">
+  event: Pick<GoogleEvent, "attendees" | "organizer"> | undefined
 ): boolean {
   return (
-    event.organizer?.self === true &&
+    event?.organizer?.self === true &&
     eventPeople(event.attendees).some((guest) => !guest.self)
   );
 }
