@@ -556,7 +556,14 @@ function deliverSelection() {
 const shownAlerts = new Set<Notification>();
 /** macOS asks for permission at the first one, and drops that one. */
 function showAlert({ body, opens, title }: DesktopAlert) {
-  const notice = new Notification({ body, title });
+  const notice = new Notification({
+    // Linux draws a notification's body as markup.
+    body:
+      process.platform === "linux"
+        ? body.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+        : body,
+    title,
+  });
   shownAlerts.add(notice);
   notice.on("click", () => {
     shownAlerts.delete(notice);
