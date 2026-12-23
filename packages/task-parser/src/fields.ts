@@ -345,8 +345,11 @@ function joinRanges(spans: Span[], text: string) {
 }
 
 const MEAL_PATTERN = /\b(?:breakfast|brunch|lunch|dinner|supper)\b/iu;
-const MEAL_CUE_PATTERN =
-  /\b(?:at|by|before|b4|after|over|during|from|until|till?)\s+$/iu;
+const MEAL_CUE_PATTERN = new RegExp(
+  `(?:^|\\s)(?:${CLOCK_CUE}|b4|with|over|during|until|'?till?)\\s*$`,
+  "iu"
+);
+const ENDING_PATTERN = /(?:^|\s)(?:until|'?till?|to)\s.*$/iu;
 
 /**
  * "Lunch friday" in one start: the meal is the title. Lunch says noon too,
@@ -364,17 +367,22 @@ function splitMeal(span: Span, hasTitle: boolean, text: string): Span[] {
   }
   const end = start + meal[0].length;
   const title: Span = { end, label: "T", start, text: meal[0] };
-  const rest = without(span, start, end);
-  const whole = readWhen(span.text).phrase;
-  const other = rest
-    .map((each) => readWhen(each.text).phrase)
-    .find(({ time }) => time);
-  // "until 2pm" alone says when it starts, but after lunch when it ends.
-  if (whole.time && (!other || (whole.end && !other.end))) {
+  // The 1 in "friday lunch 1" would be the title's without its cue.
+  const rest = without(span, start, end).map((each) =>
+    BARE_NUMBER.test(each.text) && readWhen(`at ${each.text}`).phrase.time
+      ? { ...each, text: `at ${each.text}` }
+      : each
+  );
+  const saysStart = rest.some(
+    (each) => readWhen(each.text.replace(ENDING_PATTERN, "")).phrase.time
+  );
+  if (readWhen(meal[0]).phrase.time && !saysStart) {
     if (hasTitle || !rest.length) {
       return [span];
     }
-    rest.push({ end, label: "S", start: end, text: "noon" });
+    // Right before the words it's read with: "noon until 2", "noon friday".
+    const at = end < span.end ? end : span.start;
+    rest.unshift({ end: at, label: "S", start: at, text: "noon" });
   }
   return [title, ...rest].sort((a, b) => a.start - b.start);
 }
