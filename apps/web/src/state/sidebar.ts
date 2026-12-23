@@ -1,3 +1,4 @@
+import { steadyTasks } from "@kompose/state/atoms/tasks";
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
 
@@ -166,6 +167,8 @@ export const sidebarLeftViewSelectionAtom =
     undefined,
     { getOnInit: false }
   );
+
+export const steadyTasksAtom = steadyTasks(sidebarLeftViewSelectionAtom);
 
 // The right sidebar has no content yet, so it starts closed.
 export const sidebarRightDockRequestedAtom = atomWithStorage<boolean>(

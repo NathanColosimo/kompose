@@ -1,4 +1,6 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import type { Task } from "@kompose/api/routers/task/contract";
+import type { Atom } from "jotai";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
@@ -19,6 +21,38 @@ export function tasksQueryOptions(orpc: AppRouterClient) {
 export const tasksQueryAtom = atomWithQuery((get) =>
   tasksQueryOptions(getStateConfig(get).orpc)
 );
+
+/**
+ * The tasks as the open list places them, while `openListAtom` stays the same.
+ * Lists put the last changed first, so a task that's edited keeps the time of
+ * its change before: its row stays where it is until another list is opened.
+ * One that gets another day, or none, is new to its list and goes by its own.
+ */
+export const steadyTasks = (openListAtom: Atom<unknown>) =>
+  selectAtom(
+    atom((get) => ({
+      list: get(openListAtom),
+      tasks: get(tasksQueryAtom).data ?? [],
+    })),
+    ({ list, tasks }, before?: { list: unknown; tasks: Task[] }) => {
+      const placed = new Map(
+        before && before.list === list
+          ? before.tasks.map((task) => [task.id, task])
+          : []
+      );
+      return {
+        list,
+        tasks: tasks.map((task) => {
+          const was = placed.get(task.id);
+          return was &&
+            !was.updatedAt.equals(task.updatedAt) &&
+            String(was.startDate) === String(task.startDate)
+            ? { ...task, updatedAt: was.updatedAt }
+            : task;
+        }),
+      };
+    }
+  );
 
 /** What a task's row or block shows of subtasks. */
 export interface SubtaskFacts {

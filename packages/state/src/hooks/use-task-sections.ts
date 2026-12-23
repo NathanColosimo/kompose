@@ -48,6 +48,8 @@ export function getTaskSections(
 
 interface UseTaskSectionsOptions {
   targetDate?: Temporal.PlainDate;
+  /** Instead of the loaded ones, for a list that keeps its order. */
+  tasks?: readonly Task[];
 }
 
 /**
@@ -58,18 +60,19 @@ export function useTaskSections(options: UseTaskSectionsOptions = {}) {
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const targetDate = options.targetDate ?? today;
+  const tasks = options.tasks ?? tasksQuery.data;
   const nowZdt = useAtomValue(nowZonedDateTimeAtom);
 
   const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
     useMemo(
       () =>
-        getTaskSections(tasksQuery.data ?? [], {
+        getTaskSections(tasks ?? [], {
           now: nowZdt,
           targetDate,
           timeZone,
           today,
         }),
-      [tasksQuery.data, timeZone, targetDate, today, nowZdt]
+      [tasks, timeZone, targetDate, today, nowZdt]
     );
 
   return {

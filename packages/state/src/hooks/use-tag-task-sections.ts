@@ -133,19 +133,24 @@ export function getTagTaskSections(
   };
 }
 
-export function useTagTaskSections(tagId: string | null) {
+/** `steadyTasks` instead of the loaded ones, for a list that keeps its order. */
+export function useTagTaskSections(
+  tagId: string | null,
+  steadyTasks?: readonly Task[]
+) {
   const tasksQuery = useTasksQuery();
+  const tasks = steadyTasks ?? tasksQuery.data;
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const nowZdt = useAtomValue(nowZonedDateTimeAtom);
 
   return useMemo(
     () =>
-      getTagTaskSections(tasksQuery.data ?? [], tagId, {
+      getTagTaskSections(tasks ?? [], tagId, {
         now: nowZdt,
         timeZone,
         today,
       }),
-    [nowZdt, tagId, tasksQuery.data, timeZone, today]
+    [nowZdt, tagId, tasks, timeZone, today]
   );
 }
