@@ -4,7 +4,7 @@ import { EVENT_CREATE_FAILURE_MESSAGE } from "@kompose/state/held-save";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { useAtomValue } from "jotai";
-import { useCallback, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
@@ -75,7 +75,8 @@ function CreationChooser({
     ReturnType<typeof useEventCreation>["popoverTimes"]
   >;
 }) {
-  const { state, actions, eventUnavailableReason } = useEventCreation();
+  const { state, actions, eventUnavailableReason, isSaving, startSaving } =
+    useEventCreation();
   const { createEvent } = useGoogleEventMutations();
   const isNarrow = useAtomValue(isNarrowViewportAtom);
   // With no calendar to write to on opening, it shows Task (the Event tab
@@ -152,9 +153,8 @@ function CreationChooser({
   };
 
   // The popover stays open ("Saving…") until the create succeeds, so a
-  // failed one keeps the draft. Escape and outside clicks wait too.
+  // failed one keeps the draft. Escape and clicks outside wait too.
   const contentRef = useRef<HTMLDivElement>(null);
-  const [isSaving, startSaving] = useTransition();
   const eventBlocked = shownMode === "event" && eventUnavailableReason !== null;
 
   const handleCancel = useCallback(() => {
@@ -204,7 +204,15 @@ function CreationChooser({
         actions.closePopover();
       }
     });
-  }, [actions, createEvent, eventBlocked, isPicking, isSaving, shownMode]);
+  }, [
+    actions,
+    createEvent,
+    eventBlocked,
+    isPicking,
+    isSaving,
+    shownMode,
+    startSaving,
+  ]);
 
   // Typing goes to the title, or the search, the first thing to fill in.
   const focusFirstField = () =>
