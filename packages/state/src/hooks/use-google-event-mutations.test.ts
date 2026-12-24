@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
+import type {
+  CreateEventInput,
+  RespondToEventInput,
+} from "@kompose/api/routers/google-cal/contract";
+import type { EventAnswer } from "@kompose/google-cal/event-guests";
+import { eventReply } from "@kompose/google-cal/event-guests";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
 import {
@@ -17,6 +22,7 @@ import type { UpdateGoogleEventVariables } from "./use-google-event-mutations";
 import {
   createGoogleEventMutationOptions,
   deleteGoogleEventMutationOptions,
+  respondToGoogleEventMutationOptions,
   updateGoogleEventMutationOptions,
 } from "./use-google-event-mutations";
 
@@ -36,7 +42,7 @@ const standup: Event = {
   summary: "Standup",
 };
 
-type Route = "create" | "delete" | "update";
+type Route = "create" | "delete" | "respond" | "update";
 
 /**
  * A client whose one route answers with `answer`, after `meanwhile` (the
@@ -393,6 +399,168 @@ test("a repeating create shows no stand-in: its meetings come with the refetch",
   expect(whileSent).toEqual([[{ id: "other" }]]);
 });
 
+// --- an answer to an invitation ---
+
+const invitation = (
+  id: string,
+  responseStatus: string,
+  recurringEventId?: string
+): Event => ({
+  ...standup,
+  attendees: [
+    { email: "maya@example.com", organizer: true, responseStatus: "accepted" },
+    { email: "me@example.com", responseStatus, self: true },
+  ],
+  id,
+  recurringEventId,
+});
+
+/** The user's answers in November's list. */
+const repliesIn = (events: unknown) =>
+  (events as Event[]).map((event) => `${event.id} ${eventReply(event)}`);
+
+/**
+ * An answer to one meeting of a series, which the server answers with
+ * `answer` after `meanwhile`; and November's answers while it was sent, and
+ * after.
+ */
+async function respond(params: {
+  answer: () => Promise<unknown>;
+  meanwhile?: (queryClient: QueryClient) => void;
+  scope: RespondToEventInput["scope"];
+}) {
+  const told: Error[] = [];
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(november, [
+    invitation("review-1", "needsAction", "review"),
+    invitation("review-2", "needsAction", "review"),
+    invitation("review-3", "tentative", "review"),
+    invitation("dinner", "needsAction"),
+  ]);
+  // The series, which its editor has loaded.
+  queryClient.setQueryData(
+    [...getGoogleEventMastersByCalendarQueryKey(calendar), "review"],
+    invitation("review", "needsAction")
+  );
+  const server = stubbedServer(queryClient, "respond", params.answer, () =>
+    params.meanwhile?.(queryClient)
+  );
+  const observer = new MutationObserver(
+    queryClient,
+    respondToGoogleEventMutationOptions(queryClient, {
+      notifyError: (error) => told.push(error),
+      orpc: server.orpc,
+    })
+  );
+  await observer
+    .mutate({
+      ...calendar,
+      eventId: "review-1",
+      response: "declined",
+      scope: params.scope,
+    })
+    .catch(() => undefined);
+  return {
+    after: repliesIn(queryClient.getQueryData(november)),
+    told: told.map((error) => error.message),
+    whileSent: repliesIn(server.whileSent[0]),
+  };
+}
+
+const unanswered = [
+  "review-1 needsAction",
+  "review-2 needsAction",
+  "review-3 tentative",
+  "dinner needsAction",
+];
+
+test("an answer shows at once, and goes back if it fails", async () => {
+  expect(await respond({ answer: failed, scope: "this" })).toEqual({
+    after: unanswered,
+    told: ["Couldn't save your answer to the invitation."],
+    whileSent: ["review-1 declined", ...unanswered.slice(1)],
+  });
+});
+
+test("an answer for the series shows on its meetings, except one answered on its own", async () => {
+  const { after, whileSent } = await respond({ answer: failed, scope: "all" });
+  expect(whileSent).toEqual([
+    "review-1 declined",
+    "review-2 declined",
+    "review-3 tentative",
+    "dinner needsAction",
+  ]);
+  expect(after).toEqual(unanswered);
+});
+
+test("a failed answer keeps the one given elsewhere meanwhile", async () => {
+  const { after } = await respond({
+    answer: failed,
+    meanwhile: (queryClient) =>
+      queryClient.setQueryData(november, [invitation("review-1", "accepted")]),
+    scope: "this",
+  });
+  expect(after).toEqual(["review-1 accepted"]);
+});
+
+/** Answers one after the other, before the first is saved. */
+async function changeOfMind(
+  answers: { response: EventAnswer; server: () => Promise<unknown> }[]
+) {
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(november, [invitation("dinner", "needsAction")]);
+  const servers = answers.map(({ server }) => server);
+  const { orpc, whileSent } = stubbedServer(queryClient, "respond", async () =>
+    servers.shift()?.()
+  );
+  const options = respondToGoogleEventMutationOptions(queryClient, {
+    notifyError: () => undefined,
+    orpc,
+  });
+  await Promise.allSettled(
+    answers.map(({ response }) =>
+      new MutationObserver(queryClient, options).mutate({
+        ...calendar,
+        eventId: "dinner",
+        response,
+        scope: "this",
+      })
+    )
+  );
+  return {
+    after: repliesIn(queryClient.getQueryData(november)),
+    whileSent: whileSent.map(repliesIn),
+  };
+}
+
+const saved = (): Promise<unknown> => Promise.resolve({});
+
+test("a second answer that fails goes back to the last one Google took", async () => {
+  const yesThenNo = async (yes: typeof saved, no: typeof saved) => {
+    const { after } = await changeOfMind([
+      { response: "accepted", server: yes },
+      { response: "declined", server: no },
+    ]);
+    return after;
+  };
+  expect(await yesThenNo(failed, failed)).toEqual(["dinner needsAction"]);
+  expect(await yesThenNo(saved, failed)).toEqual(["dinner accepted"]);
+  expect(await yesThenNo(failed, saved)).toEqual(["dinner declined"]);
+});
+
+test("a refused answer that is given again meanwhile stays on screen", async () => {
+  const { whileSent } = await changeOfMind([
+    { response: "accepted", server: failed },
+    { response: "tentative", server: saved },
+    { response: "accepted", server: saved },
+  ]);
+  expect(whileSent).toEqual([
+    ["dinner accepted"],
+    ["dinner accepted"],
+    ["dinner accepted"],
+  ]);
+});
+
 // --- every write ---
 
 test("every write marks the calendar's events and series stale, saved or failed", async () => {
@@ -420,6 +588,16 @@ test("every write marks the calendar's events and series stale, saved or failed"
         queryClient,
         deleteGoogleEventMutationOptions(queryClient, config(orpc))
       ).mutate(removal),
+    respond: (queryClient, orpc) =>
+      new MutationObserver(
+        queryClient,
+        respondToGoogleEventMutationOptions(queryClient, config(orpc))
+      ).mutate({
+        ...calendar,
+        eventId: "event",
+        response: "accepted",
+        scope: "this",
+      }),
     update: (queryClient, orpc) =>
       new MutationObserver(
         queryClient,

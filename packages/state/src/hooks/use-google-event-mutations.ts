@@ -3,7 +3,10 @@
 import type {
   CreateEventInput,
   DeleteEventInput,
+  RespondToEventInput,
 } from "@kompose/api/routers/google-cal/contract";
+import type { EventReply } from "@kompose/google-cal/event-guests";
+import { eventReply, withEventReply } from "@kompose/google-cal/event-guests";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
 import type { QueryClient } from "@tanstack/react-query";
@@ -14,9 +17,11 @@ import {
 } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import {
+  getGoogleEventMastersByCalendarQueryKey,
   getGoogleEventsByCalendarQueryKey,
   getGoogleEventWindowsQueryKey,
   invalidateGoogleEventQueries,
@@ -26,6 +31,7 @@ import {
   recurrenceEndDay,
   recurrenceUntilValue,
 } from "../google-event-recurrence";
+import { GOOGLE_EVENT_WRITE_KEY } from "../google-event-writes";
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
 
@@ -68,7 +74,11 @@ export function useGoogleEventMutations() {
     deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc })
   );
 
-  return { createEvent, updateEvent, deleteEvent };
+  const respondToEvent = useMutation(
+    respondToGoogleEventMutationOptions(queryClient, { notifyError, orpc })
+  );
+
+  return { createEvent, updateEvent, deleteEvent, respondToEvent };
 }
 
 /**
@@ -368,6 +378,118 @@ export function deleteGoogleEventMutationOptions(
       invalidateGoogleEventQueries(queryClient, [
         { accountId: variables.accountId, calendarId: variables.calendarId },
       ]);
+    },
+  };
+}
+
+/** Each cached copy of a calendar's events, a loaded series too, through `edit`. */
+function editCachedCopies(
+  queryClient: QueryClient,
+  calendar: CalendarIdentifier,
+  edit: (event: Event) => Event
+): void {
+  editCachedEvents(
+    queryClient,
+    getGoogleEventsByCalendarQueryKey(calendar),
+    (events) => events.map(edit)
+  );
+  queryClient.setQueriesData<Event>(
+    { queryKey: getGoogleEventMastersByCalendarQueryKey(calendar) },
+    (series) => series && edit(series)
+  );
+}
+
+/** What each event an answer changed showed before it, by event id. */
+interface AnswerContext {
+  before: Map<string, EventReply>;
+}
+
+/**
+ * An answer to an invitation, or to its whole series: it shows at once, and
+ * on failure the old answer comes back where it still shows. Failures use
+ * the app's error toast.
+ */
+export function respondToGoogleEventMutationOptions(
+  queryClient: QueryClient,
+  { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
+) {
+  return {
+    mutationKey: GOOGLE_EVENT_WRITE_KEY,
+    networkMode: HELD_WRITE_NETWORK_MODE,
+    // In order: a second thought has to reach Google last.
+    scope: { id: "google-event-answer" },
+    mutationFn: (answer: RespondToEventInput) =>
+      orpc.googleCal.events.respond(answer),
+    onMutate: async (answer: RespondToEventInput) => {
+      const queryKey = getGoogleEventsByCalendarQueryKey(answer);
+      await queryClient.cancelQueries({ queryKey });
+
+      const seriesId =
+        answer.scope === "all"
+          ? cachedCopies(queryClient, queryKey, answer.eventId)[0]?.event
+              .recurringEventId
+          : undefined;
+      const series = seriesId
+        ? queryClient.getQueryData<Event>([
+            ...getGoogleEventMastersByCalendarQueryKey(answer),
+            seriesId,
+          ])
+        : undefined;
+      const before = new Map<string, EventReply>();
+      editCachedCopies(queryClient, answer, (event) => {
+        const reply = eventReply(event);
+        const inSeries =
+          seriesId !== undefined &&
+          (event.id === seriesId || event.recurringEventId === seriesId);
+        // One answered on its own may keep that answer: the refetch says.
+        const followsSeries =
+          inSeries && (!series || reply === eventReply(series));
+        if (!(reply && (event.id === answer.eventId || followsSeries))) {
+          return event;
+        }
+        before.set(event.id, reply);
+        return withEventReply(event, answer.response);
+      });
+
+      return { before };
+    },
+    onError: (
+      err: Error,
+      answer: RespondToEventInput,
+      context: AnswerContext | undefined
+    ) => {
+      reportHeldSaveFailure(notifyError, err, {
+        failureMessage: "Couldn't save your answer to the invitation.",
+      });
+      const later = queryClient
+        .getMutationCache()
+        .findAll({ mutationKey: GOOGLE_EVENT_WRITE_KEY, status: "pending" })
+        .flatMap(({ state }) => {
+          const waiting = state.context as Partial<AnswerContext> | undefined;
+          return waiting?.before && waiting !== context ? [waiting.before] : [];
+        });
+      const before = new Map(context?.before);
+      for (const [eventId, reply] of before) {
+        // One given since stays on screen, and goes back to this if it fails.
+        const next = later.find((waiting) => waiting.has(eventId));
+        if (next) {
+          next.set(eventId, reply);
+          before.delete(eventId);
+        }
+      }
+      editCachedCopies(queryClient, answer, (event) => {
+        const reply = before.get(event.id);
+        return reply && eventReply(event) === answer.response
+          ? withEventReply(event, reply)
+          : event;
+      });
+    },
+    onSettled: (
+      _data: unknown,
+      _error: Error | null,
+      { accountId, calendarId }: RespondToEventInput
+    ) => {
+      invalidateGoogleEventQueries(queryClient, [{ accountId, calendarId }]);
     },
   };
 }

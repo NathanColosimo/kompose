@@ -2,9 +2,18 @@ import type { Event as GoogleEvent } from "./schema";
 
 export type EventGuest = NonNullable<GoogleEvent["attendees"]>[number];
 
-const ANSWERS = ["accepted", "declined", "tentative"] as const;
+/** What an invitation can be answered with, in Google's words. */
+export const EVENT_ANSWERS = ["accepted", "tentative", "declined"] as const;
 
-export type EventReply = (typeof ANSWERS)[number] | "needsAction";
+export type EventAnswer = (typeof EVENT_ANSWERS)[number];
+export type EventReply = EventAnswer | "needsAction";
+
+/** What the user answers with. A guest's answer reads "Going" (`guestAnswer`). */
+export const ANSWER_WORDS: Record<EventAnswer, string> = {
+  accepted: "Yes",
+  declined: "No",
+  tentative: "Maybe",
+};
 
 /**
  * Null when the user isn't a guest. Google lists an event's organizer among
@@ -19,8 +28,22 @@ export function eventReply(
   }
   // Google's API types the answer as a plain string.
   return (
-    ANSWERS.find((answer) => answer === self.responseStatus) ?? "needsAction"
+    EVENT_ANSWERS.find((answer) => answer === self.responseStatus) ??
+    "needsAction"
   );
+}
+
+/** The event with the user's own answer changed. */
+export function withEventReply(
+  event: GoogleEvent,
+  reply: EventReply
+): GoogleEvent {
+  return {
+    ...event,
+    attendees: event.attendees?.map((guest) =>
+      guest.self ? { ...guest, responseStatus: reply } : guest
+    ),
+  };
 }
 
 export function isInvitation(

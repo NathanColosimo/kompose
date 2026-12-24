@@ -278,6 +278,30 @@ export const moveEvent = Effect.fnUntraced(function* (
   return event;
 });
 
+export const respondToEvent = Effect.fnUntraced(function* (
+  userId: string,
+  input: Input["events"]["respond"]
+) {
+  const link = yield* getGoogleAccount(userId, input.accountId);
+  const google = yield* getGoogleCalendar(link);
+  const event = yield* google.getEvent(input.calendarId, input.eventId);
+
+  return yield* google
+    .respondToEvent(input.calendarId, event, input.response, input.scope)
+    .pipe(
+      Effect.ensuring(
+        invalidateGoogleCalendarEvents({
+          linkedAccountId: link.id,
+          accountId: input.accountId,
+          calendarIds: [input.calendarId],
+          recurringEventId: event.recurringEventId,
+          eventId: input.eventId,
+          userId,
+        })
+      )
+    );
+});
+
 export const updateEvent = Effect.fnUntraced(function* (
   userId: string,
   input: Input["events"]["update"]

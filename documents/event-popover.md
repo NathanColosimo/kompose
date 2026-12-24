@@ -26,6 +26,15 @@ command bar.
 - Failed saves, creates, moves and deletes use the app's normal error
   toast. A failed recurring delete keeps its scope dialog open.
 
+## Invitations
+
+- **An answer is its own write, `events.respond`,** apart from the form's
+  Save. Google gets only the user's own entry, with `attendeesOmitted: true`:
+  it changes that guest's answer and keeps the others, so an old copy here
+  can't undo what the organizer changed.
+- **`sendUpdates: "all"`, always,** so Google tells the organizer, as its own
+  apps do. Its default emails only guests who don't use Google Calendar.
+
 ## Repeating events
 
 Save on a repeating event asks for the scope in a dialog over the editor:

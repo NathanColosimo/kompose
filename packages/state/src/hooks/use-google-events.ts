@@ -1,7 +1,10 @@
 "use client";
 
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import type { UseQueryResult } from "@tanstack/react-query";
+import type {
+  QueryFunctionContext,
+  UseQueryResult,
+} from "@tanstack/react-query";
 import { useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { GoogleEventWithSource } from "../atoms/google-data";
@@ -9,6 +12,7 @@ import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import { useStateConfig } from "../config";
 import type { GoogleEventsWindow } from "../google-calendar-query-keys";
 import { getGoogleEventsQueryKey } from "../google-calendar-query-keys";
+import { isSavingGoogleEvents } from "../google-event-writes";
 
 /**
  * Fetch Google events for each selected calendar in each of `windows`
@@ -56,15 +60,21 @@ export function useGoogleEvents({
   const { byQuery, isLoading } = useQueries({
     combine,
     queries: sources.map(({ calendar, window }) => ({
-      queryFn: async () =>
-        await orpc.googleCal.events.list({
+      queryFn: async ({ client, queryKey }: QueryFunctionContext) => {
+        const listed = await orpc.googleCal.events.list({
           accountId: calendar.accountId,
           calendarId: calendar.calendarId,
           params: {
             timeMax: window.timeMax,
             timeMin: window.timeMin,
           },
-        }),
+        });
+        // It can be from before a change that's still being saved, and would
+        // undo it on screen. Every change reads the list again once saved.
+        return isSavingGoogleEvents(client, calendar)
+          ? (client.getQueryData<GoogleEvent[]>(queryKey) ?? listed)
+          : listed;
+      },
       queryKey: getGoogleEventsQueryKey(calendar, window),
       staleTime: 60_000,
     })),

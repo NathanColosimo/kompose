@@ -1,6 +1,8 @@
 import { Context, Effect, Schema } from "effect";
 import { z } from "zod";
 import { GoogleCalendar as GoogleCalendarClient } from "./api-client";
+import type { EventAnswer } from "./event-guests";
+import { eventReply } from "./event-guests";
 import {
   sanitizeEventPayload,
   truncateRecurrenceForFollowing,
@@ -271,6 +273,16 @@ export interface GoogleCalendarService {
     destinationCalendarId: string,
     scope: RecurrenceScope,
     currentEvent: Event
+  ) => Effect.Effect<Event, GoogleApiError | GoogleCalendarZodError>;
+  /**
+   * Answers the account's invitation to an event, or to its whole series.
+   * Fails if the account isn't a guest.
+   */
+  readonly respondToEvent: (
+    calendarId: string,
+    event: Event,
+    response: EventAnswer,
+    scope: "this" | "all"
   ) => Effect.Effect<Event, GoogleApiError | GoogleCalendarZodError>;
   readonly stopWatch: (params: {
     channelId: string;
@@ -812,6 +824,47 @@ export function makeGoogleCalendarService(
     }
   });
 
+  const respondToEvent = Effect.fn("GoogleCalendar.respondToEvent")(function* (
+    calendarId: string,
+    event: Event,
+    response: EventAnswer,
+    scope: "this" | "all"
+  ) {
+    yield* Effect.annotateCurrentSpan("calendarId", calendarId);
+    yield* Effect.annotateCurrentSpan("eventId", event.id);
+    yield* Effect.annotateCurrentSpan("scope", scope);
+    const email = event.attendees?.find((guest) => guest.self)?.email;
+    if (!email) {
+      return yield* Effect.fail(
+        new GoogleApiError({
+          cause: new Error("The account is not a guest of this event"),
+        })
+      );
+    }
+    const answer = (eventId: string) =>
+      Effect.tryPromise({
+        try: () =>
+          client.calendars.events.patch(eventId, {
+            attendees: [{ email, responseStatus: response }],
+            // Google then changes this guest's answer and keeps the others.
+            attendeesOmitted: true,
+            calendarId,
+            sendUpdates: "all",
+          }),
+        catch: (cause) => new GoogleApiError({ cause }),
+      }).pipe(Effect.flatMap(parseEventResponse));
+
+    let meeting = event;
+    if (scope === "all" && event.recurringEventId) {
+      yield* answer(event.recurringEventId);
+      // One answered on its own before can keep that answer, and this is the
+      // one the user answered from.
+      meeting = yield* getEvent(calendarId, event.id);
+    }
+    // The answer it already has would only email the organizer again.
+    return eventReply(meeting) === response ? meeting : yield* answer(event.id);
+  });
+
   const requireRecurringEvent = (event: Event) => {
     if (event.recurringEventId || event.recurrence?.length) {
       return Effect.void;
@@ -1107,6 +1160,7 @@ export function makeGoogleCalendarService(
     updateEvent,
     moveEvent,
     deleteEvent,
+    respondToEvent,
     listColors,
     watchCalendarList,
     watchCalendarEvents,

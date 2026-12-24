@@ -1,3 +1,4 @@
+import { EVENT_ANSWERS } from "@kompose/google-cal/event-guests";
 import {
   CalendarSchema,
   ColorsSchema,
@@ -147,6 +148,21 @@ export const deleteEvent = googleEventEdit
   .input(DeleteEventInputSchema)
   .output(z.null());
 
+export const RespondToEventInputSchema = z.object({
+  accountId: z.string(),
+  calendarId: z.string(),
+  eventId: z.string(),
+  response: z.enum(EVENT_ANSWERS),
+  scope: RecurrenceScopeSchema.extract(["this", "all"]),
+});
+
+export type RespondToEventInput = z.infer<typeof RespondToEventInputSchema>;
+
+/** Changes the account's own answer to an invitation, and nothing else. */
+export const respondToEvent = google
+  .input(RespondToEventInputSchema)
+  .output(EventSchema);
+
 // --- Colors ---
 
 export const listColors = google
@@ -170,6 +186,7 @@ export const googleCalContract = {
     get: getEvent,
     list: listEvents,
     move: moveEvent,
+    respond: respondToEvent,
     update: updateEvent,
   },
 };
