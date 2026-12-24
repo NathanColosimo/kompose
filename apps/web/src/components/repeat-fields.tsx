@@ -6,11 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /**
- * The panel's size. On a phone it has room for every row from the start: a
- * sheet grows upward, and a second tap would hit what moved under the finger.
+ * The panel's size, with room for every row from the start: a press on Weekly
+ * mustn't move what's under it. On a phone, where a sheet grows upward, it's
+ * that high already. Elsewhere it opens as much higher as is missing below its
+ * button. (Before Radix has measured that, it counts as no room at all, or the
+ * panel would go above the button and grow upward too.)
  */
 export const REPEAT_PANEL =
-  "w-[360px] max-w-[calc(100vw-1rem)] max-md:min-h-[min(27rem,var(--radix-popover-content-available-height))]";
+  "[--lift:min(0px,var(--radix-popover-content-available-height,0px)-min(22rem,100vh-1rem))] max-md:[--lift:0px] mt-(--lift) max-h-[calc(var(--radix-popover-content-available-height)-var(--lift))] w-[360px] max-w-[calc(100vw-1rem)] overflow-y-auto max-md:min-h-[min(27rem,var(--radix-popover-content-available-height))]";
 
 const NON_DIGITS = /\D/gu;
 

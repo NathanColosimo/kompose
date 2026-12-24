@@ -61,10 +61,7 @@ export function RecurrenceEditor(props: RecurrenceEditorProps) {
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className={cn(
-          REPEAT_PANEL,
-          "max-h-(--radix-popover-content-available-height) overflow-y-auto p-4"
-        )}
+        className={cn(REPEAT_PANEL, "p-4")}
         collisionPadding={8}
       >
         <RecurrenceForm {...props} />
