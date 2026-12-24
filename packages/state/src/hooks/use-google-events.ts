@@ -4,6 +4,7 @@ import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
+import { googleColorsQuery } from "../atoms/google-colors";
 import type {
   CalendarWithSource,
   GoogleEventWithSource,
@@ -50,6 +51,15 @@ export function useGoogleEvents({
     queries: accountIds.map((accountId) =>
       googleCalendarsQuery(orpc, accountId)
     ),
+  });
+
+  // Asked for by the first event drawn, the colors that single events can
+  // have came after it, and the event changed color.
+  useQueries({
+    queries: accountIds.map((accountId) => ({
+      ...googleColorsQuery(orpc, accountId),
+      notifyOnChangeProps: [],
+    })),
   });
 
   const sources = useMemo(
