@@ -90,6 +90,20 @@ export function readGuestEmails(text: string) {
   return { emails: [...emails], rest: rest.join(", ") };
 }
 
+export const ENDS_ADDRESS = /[,;]\s*$/u;
+export const SEVERAL_WORDS = /[\s,;]/u;
+/** In an address, not in a name beside it. */
+const NOT_ASCII = /[^ -~](?=\S*@)|(?<=@\S*)[^ -~]/u;
+
+export function guestProblem(text: string) {
+  const { rest } = readGuestEmails(text);
+  const letter = NOT_ASCII.exec(rest);
+  if (letter) {
+    return `Can't use “${letter[0]}” in an address: ${rest}`;
+  }
+  return rest && `Not an email address: ${rest}`;
+}
+
 /** The guests as changed in a form that isn't saved yet. */
 export interface GuestEdit extends Pick<GuestChanges, "add" | "remove"> {
   /** Typed but not entered. */
@@ -147,6 +161,20 @@ export function hasGuestsToEmail(
     event?.organizer?.self === true &&
     eventPeople(event.attendees).some((guest) => !guest.self)
   );
+}
+
+/**
+ * Sent when there is anyone to email, also with nobody added or removed: with
+ * no `sendUpdates`, Google emails the guests who don't use Google Calendar.
+ */
+export function guestChanges(
+  { add, remove }: GuestEdit,
+  event: GoogleEvent | undefined
+): GuestChanges | undefined {
+  if (add.length || hasGuestsToEmail(event)) {
+    // "none" until the user is asked, which a color alone doesn't do.
+    return { add, remove, sendUpdates: "none" };
+  }
 }
 
 /** Google's `responseStatus` values, in words. */

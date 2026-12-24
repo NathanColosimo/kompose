@@ -1,12 +1,9 @@
 import type { SendUpdates } from "@kompose/google-cal/schema";
+import { ALWAYS_EMAILED } from "@kompose/state/recurrence-scope-options";
 import { useId } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-
-/** True for both answers: the quieter one is Google's `externalOnly`. */
-export const ALWAYS_EMAILED =
-  "Guests who don't use Google Calendar are always emailed.";
 
 /** Whether Google emails all the guests. Nothing without a `value`. */
 export function EmailGuestsBox({

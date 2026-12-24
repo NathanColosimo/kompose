@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { savedSeriesRecurrence, seriesEditFields } from "./series-edit";
+import type {
+  Event as GoogleEvent,
+  RecurrenceScope,
+} from "@kompose/google-cal/schema";
+import {
+  asksToEmailGuests,
+  savedSeriesRecurrence,
+  seriesEditFields,
+} from "./series-edit";
 
 const zone = "America/New_York";
 
@@ -103,4 +111,54 @@ describe("savedSeriesRecurrence", () => {
     expect(savedSeriesRecurrence({ recurrence: [] }, undefined)).toEqual([]);
     expect(savedSeriesRecurrence({}, null)).toEqual([]);
   });
+});
+
+const at = (dateTime: string) => ({ dateTime, timeZone: zone });
+
+// An occurrence on its own slot, as loaded.
+const onSlot: GoogleEvent = {
+  end: at("2026-11-16T10:30:00-05:00"),
+  id: "sync_20261116T150000Z",
+  originalStartTime: at("2026-11-16T10:00:00-05:00"),
+  recurringEventId: "sync",
+  start: at("2026-11-16T10:00:00-05:00"),
+  summary: "Weekly sync",
+};
+
+test("a save asks about emailing the guests for all they can see, so not for a color", () => {
+  // As the form sends them back: the same moments in UTC, texts never missing.
+  const unchanged = {
+    ...onSlot,
+    description: "",
+    end: { ...onSlot.end, dateTime: "2026-11-16T15:30:00.000Z" },
+    location: "",
+    start: { ...onSlot.start, dateTime: "2026-11-16T15:00:00.000Z" },
+  };
+  const asks = (
+    edits: Partial<GoogleEvent>,
+    { add = [] as string[], scope = "this" as RecurrenceScope } = {}
+  ) =>
+    asksToEmailGuests(
+      {
+        patternChanged: false,
+        variables: {
+          event: { ...unchanged, ...edits },
+          guests: { add, remove: [], sendUpdates: "none" },
+        },
+      },
+      onSlot,
+      scope
+    );
+
+  expect(asks({ colorId: "5" })).toBe(false);
+  expect(asks({ colorId: "5" }, { scope: "all" })).toBe(false);
+  // A new series, so a new invitation.
+  expect(asks({ colorId: "5" }, { scope: "following" })).toBe(true);
+  expect(asks({ colorId: "5" }, { add: ["leo@example.com"] })).toBe(true);
+  expect(asks({ summary: "Planning" })).toBe(true);
+  expect(asks({ location: "Room 2" })).toBe(true);
+  expect(asks({ end: at("2026-11-16T11:00:00-05:00") })).toBe(true);
+  expect(
+    asks({ end: { date: "2026-11-17" }, start: { date: "2026-11-16" } })
+  ).toBe(true);
 });
