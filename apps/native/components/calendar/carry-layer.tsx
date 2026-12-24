@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import type { AnimatedRef } from "react-native-reanimated";
-import Animated from "react-native-reanimated";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import { carriedSegment } from "./block-drag";
 import {
@@ -37,6 +37,30 @@ const noop = () => undefined;
 interface CardShape extends ReturnType<typeof blockFrame> {
   lifted: boolean;
   width: number;
+}
+
+/** The card from the grid's top down, so its title shows and the all-day row does. */
+function CardInGrid({
+  children,
+  shift,
+}: {
+  children: ReactNode;
+  /** How far under the block's place the card is drawn. */
+  shift: number;
+}) {
+  const { carriedAbove } = useGridDrag();
+  const style = useAnimatedStyle(() => ({
+    top: Math.max(carriedAbove.get() - shift, 0),
+  }));
+  return (
+    // A block's ring in the page colour, as on the grid.
+    <Animated.View
+      className="bg-background absolute right-0 bottom-0 left-0 rounded-md p-px"
+      style={style}
+    >
+      {children}
+    </Animated.View>
+  );
 }
 
 function CarriedShape({
@@ -88,10 +112,9 @@ function CarriedShape({
       className="absolute right-0 left-0"
       style={{ top: shift, bottom: hours.height - height - shift }}
     >
-      {/* A block's ring in the page colour, as on the grid. */}
-      <View className="bg-background h-full rounded-md p-px">
+      <CardInGrid shift={shift}>
         {block({ ...frame, height, lifted, width: hours.width })}
-      </View>
+      </CardInGrid>
       <TimeTag
         blockHeight={height}
         label={formatTimeRange(piece.start, piece.end)}
