@@ -102,10 +102,11 @@ export function taskDetails(
  * title's first line, which starts after it (`/task` in BlockContent). There
  * Safari on an iPhone can paint the title's background over it, unless it has a
  * layer of its own. With no room for a word beside it, the title has its place;
- * the editor and the block's menu still mark the task done.
+ * the editor and the block's menu still mark the task done. Large text doesn't
+ * make it higher than a block of 15 minutes, which stays 18px.
  */
 const CHECKBOX =
-  "relative z-10 flex shrink-0 @max-[2.75rem]/task:hidden @max-[5.5rem]/task:-mr-5 @max-[5.5rem]/task:supports-[-webkit-touch-callout:none]:will-change-transform";
+  "relative z-10 flex shrink-0 [@container_task_(height<24px)]:[--spacing:min(0.25rem,4px)] @max-[2.75rem]/task:hidden @max-[5.5rem]/task:-mr-[1.25rem] @max-[5.5rem]/task:supports-[-webkit-touch-callout:none]:will-change-transform";
 
 export const TaskEvent = memo(function TaskEventInner({
   task,
