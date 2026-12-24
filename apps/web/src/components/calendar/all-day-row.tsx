@@ -98,7 +98,7 @@ export function AllDayRow({
               className="min-w-0"
               key={`${allDayKey(bar.item)}-${bar.slot}`}
               // Same edges as the timed blocks below (blockStyle),
-              // except where the event goes on past the days shown.
+              // except where the event goes on past the bar.
               style={{
                 gridColumn: `${bar.slot + 1} / span ${bar.days}`,
                 gridRow: bar.lane + 1,
@@ -110,6 +110,7 @@ export function AllDayRow({
                 <AllDayTaskChip task={row.item.task} />
               ) : (
                 <AllDayEventChip
+                  barId={`bar-${allDayKey(bar.item)}-${days[bar.slot]}`}
                   continuesAfter={bar.continuesAfter}
                   continuesBefore={bar.continuesBefore}
                   row={row}
@@ -225,18 +226,17 @@ function AllDayTaskChip({ task }: { task: Task }) {
     >
       <div
         className={cn(
-          "@container relative flex items-center gap-1.5 rounded-[4px] py-0.5 pr-1.5",
+          "relative flex items-center gap-1.5 rounded-[4px] py-0.5 pr-1.5",
           surface.className,
           isDone && "opacity-60"
         )}
         style={surface.style}
         title={task.title}
       >
-        {/* Narrow days give its room to the title; the editor has Done too. */}
         <Checkbox
           aria-label={`Done: ${task.title}`}
           checked={isDone}
-          className="border-foreground/60 z-10 size-3.5 cursor-pointer @max-[5.5rem]:hidden"
+          className="border-foreground/60 z-10 size-3.5 cursor-pointer"
           onCheckedChange={() =>
             updateTaskOrAsk({
               id: task.id,
@@ -263,14 +263,17 @@ function AllDayTaskChip({ task }: { task: Task }) {
 }
 
 function AllDayEventChip({
+  barId,
   continuesAfter,
   continuesBefore,
   row,
   timeZone,
 }: {
-  /** The event goes on past the last day shown: its right end is open. */
+  /** Its own for each bar: an event can have more than one. */
+  barId: string;
+  /** The event goes on past the bar's last day: its right end is open. */
   continuesAfter: boolean;
-  /** The event started before the first day shown: its left end is open. */
+  /** The event started before the bar's first day: its left end is open. */
   continuesBefore: boolean;
   row: EventListItem;
   timeZone: string;
@@ -297,7 +300,7 @@ function AllDayEventChip({
   const key = googleItemKey(accountId, calendarId, event.id);
   const moving = useIsItemMoving(key);
   const { setNodeRef, listeners, attributes } = useDraggable({
-    id: `bar-${key}`,
+    id: barId,
     disabled: readOnlyReason !== null,
     data: {
       type: "google-event",

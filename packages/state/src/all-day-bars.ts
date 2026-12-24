@@ -28,7 +28,7 @@ export function allDayRowLabel(
   return days.some((day) => allDay.has(day)) ? "All day\n+ tasks" : "Tasks";
 }
 
-/** An all-day item's part on one page: one bar over the days it covers there. */
+/** An all-day item's days on one page, or some of them (`allDayLayout`). */
 interface AllDayBar<T extends AllDayItem = AllDayItem> {
   continuesAfter: boolean;
   continuesBefore: boolean;
@@ -43,9 +43,9 @@ interface AllDayBar<T extends AllDayItem = AllDayItem> {
 export interface AllDayLayout<T extends AllDayItem = AllDayItem> {
   /** Those that have a row. */
   bars: AllDayBar<T>[];
-  /** By slot: how many of the day's events have no row. */
+  /** By slot: how many of the day's items have no row. */
   hidden: Record<number, number>;
-  /** By slot: the rows the day's bars reach down to, for `allDayRowHeight`. */
+  /** By slot: the rows the day takes, for `allDayRowHeight`. */
   rows: Record<number, number>;
 }
 
@@ -113,54 +113,92 @@ function pageBars<T extends AllDayItem>({
   return bars;
 }
 
+/** By slot, the rows still free. */
+type FreeRows = Map<number, Set<number>>;
+
+/** How many of `days` days have the row free, from `slot` to the first without. */
+function roomIn(free: FreeRows, lane: number, slot: number, days: number) {
+  let room = 0;
+  while (room < days && free.get(slot + room)?.has(lane)) {
+    room += 1;
+  }
+  return room;
+}
+
+/** A bar no row has room for, on just the days that have one free. */
+function partsOf<T extends AllDayItem>(bar: AllDayBar<T>, free: FreeRows) {
+  const parts: AllDayBar<T>[] = [];
+  const end = bar.slot + bar.days;
+  let { slot } = bar;
+  while (slot < end) {
+    const [lane] = free.get(slot) ?? [];
+    const days = lane === undefined ? 1 : roomIn(free, lane, slot, end - slot);
+    if (lane !== undefined) {
+      parts.push({
+        continuesAfter: bar.continuesAfter || slot + days < end,
+        continuesBefore: bar.continuesBefore || slot > bar.slot,
+        days,
+        item: bar.item,
+        lane,
+        slot,
+      });
+    }
+    slot += days;
+  }
+  return parts;
+}
+
 /**
- * One bar per item per page (`count` slots from `firstSlot`). A bar takes
- * the first row free on all of its days: the earlier, then the longer item
- * first, then in the order a day lists them, its events before its tasks.
+ * One bar per item per page (`count` slots from `firstSlot`), in the first row
+ * free on all of its days: the earlier, then the longer item first, then in
+ * the order a day lists them, its events before its tasks. An item no row has
+ * room for shows on those of its days that have one free.
  */
 export function allDayLayout<T extends AllDayItem>(
   strip: Strip<T>
 ): AllDayLayout<T> {
-  const taken = new Map<number, Set<number>>();
+  const free: FreeRows = new Map();
   const hidden: Record<number, number> = {};
   const rows: Record<number, number> = {};
-  for (const day of strip.days) {
-    hidden[day.slot] = 0;
-    rows[day.slot] = 0;
+  for (const { key, slot } of strip.days) {
+    const items = strip.byDay.get(key)?.length ?? 0;
+    // The last row is a third item's, or "+N more".
+    const hasMore = items > MAX_ALL_DAY_LANES + 1;
+    const lanes = hasMore ? MAX_ALL_DAY_LANES : MAX_ALL_DAY_LANES + 1;
+    free.set(slot, new Set(Array.from({ length: lanes }, (_, lane) => lane)));
+    hidden[slot] = items;
+    rows[slot] = hasMore ? MAX_ALL_DAY_LANES + 1 : 0;
   }
+  const bars: AllDayBar<T>[] = [];
+  const place = (bar: AllDayBar<T>) => {
+    for (let { slot } = bar; slot < bar.slot + bar.days; slot += 1) {
+      free.get(slot)?.delete(bar.lane);
+      hidden[slot] = (hidden[slot] ?? 0) - 1;
+      rows[slot] = Math.max(rows[slot] ?? 0, bar.lane + 1);
+    }
+    bars.push(bar);
+  };
+
   // An event's days on the page, and one more for each side it goes on past.
   const reach = (bar: AllDayBar<T>) =>
     bar.days + Number(bar.continuesBefore) + Number(bar.continuesAfter);
-  const bars = pageBars(strip).sort(
+  const split: AllDayBar<T>[] = [];
+  for (const bar of pageBars(strip).sort(
     (a, b) => a.slot - b.slot || reach(b) - reach(a)
-  );
-  const slotsOf = (bar: AllDayBar<T>) =>
-    Array.from({ length: bar.days }, (_, day) => bar.slot + day);
-  for (const bar of bars) {
-    const slots = slotsOf(bar);
-    while (slots.some((slot) => taken.get(slot)?.has(bar.lane))) {
-      bar.lane += 1;
-    }
-    for (const slot of slots) {
-      taken.set(slot, (taken.get(slot) ?? new Set()).add(bar.lane));
-      if (bar.lane >= MAX_ALL_DAY_LANES) {
-        hidden[slot] = (hidden[slot] ?? 0) + 1;
-      }
-      rows[slot] = Math.max(rows[slot] ?? 0, bar.lane + 1);
+  )) {
+    const lane = [...(free.get(bar.slot) ?? [])].find(
+      (row) => roomIn(free, row, bar.slot, bar.days) === bar.days
+    );
+    if (lane === undefined) {
+      split.push(bar);
+    } else {
+      place({ ...bar, lane });
     }
   }
-  const drawn = bars.filter(
-    (bar) =>
-      bar.lane < MAX_ALL_DAY_LANES ||
-      // A day's only hidden item goes where "+1 more" would.
-      slotsOf(bar).every((slot) => hidden[slot] === 1)
-  );
-  for (const bar of drawn) {
-    if (bar.lane === MAX_ALL_DAY_LANES) {
-      for (const slot of slotsOf(bar)) {
-        hidden[slot] = 0;
-      }
+  for (const bar of split) {
+    for (const part of partsOf(bar, free)) {
+      place(part);
     }
   }
-  return { bars: drawn, hidden, rows };
+  return { bars: bars.sort((a, b) => a.slot - b.slot), hidden, rows };
 }

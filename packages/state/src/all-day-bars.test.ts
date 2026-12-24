@@ -96,7 +96,7 @@ test("events past the second row are counted, on each of their days", () => {
   );
   expect(layout.hidden).toEqual({ 0: 2, 1: 0, 2: 0 });
   // The event over two days is the first, and so is shown.
-  expect(layout.rows).toEqual({ 0: 4, 1: 1, 2: 0 });
+  expect(layout.rows).toEqual({ 0: 3, 1: 1, 2: 0 });
 });
 
 test("one event too many gets the row its count would have", () => {
@@ -105,16 +105,21 @@ test("one event too many gets the row its count would have", () => {
   expect(layout.hidden).toEqual({ 0: 0, 1: 0, 2: 0 });
 });
 
-test("one event too many stays counted if another of its days has more", () => {
-  const layout = layoutOf(
+test("an event is counted only on its days that have no row free", () => {
+  const before = layoutOf(
     3,
     ["a", 0, 3],
     ["b", 0, 3],
     ["c", 0, 2],
     ["d", 1, 1]
   );
-  expect(summary(layout)).toEqual(["a@0+3 lane 0", "b@0+3 lane 1"]);
-  expect(layout.hidden).toEqual({ 0: 1, 1: 2, 2: 0 });
+  expect(summary(before)).toContain("c@0+1 lane 2 >");
+  expect(before.hidden).toEqual({ 0: 0, 1: 2, 2: 0 });
+
+  const after = layoutOf(3, ["a", 0, 2], ["b", 0, 2], ["c", 1, 2], ["d", 1, 1]);
+  expect(summary(after)).toContain("c@2+1 lane 0 <");
+  expect(after.hidden).toEqual({ 0: 0, 1: 2, 2: 0 });
+  expect(after.rows).toEqual({ 0: 2, 1: 3, 2: 1 });
 });
 
 test("the row's label names tasks only on days that show them", () => {
