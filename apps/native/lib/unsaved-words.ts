@@ -86,17 +86,17 @@ function forget() {
 }
 
 function read(userId: string): Saved | null {
-  const text = getItem(KEY);
-  if (!text) {
-    return null;
-  }
   try {
+    const text = getItem(KEY);
+    if (!text) {
+      return null;
+    }
     const saved = rpcSerializer.deserialize(JSON.parse(text)) as Saved;
     if (saved.userId === userId && Date.now() - saved.at < MAX_AGE_MS) {
       return saved;
     }
   } catch {
-    // Not a copy this version can read.
+    // Not a copy this version, or this phone, can read.
   }
   forget();
   return null;

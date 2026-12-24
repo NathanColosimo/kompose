@@ -1,4 +1,4 @@
-import { isRefused } from "@kompose/state/errors";
+import { isLockedOut } from "@kompose/state/errors";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { resolveTaskRecurrenceForEditor } from "@kompose/state/task-recurrence";
 import { useLocalSearchParams } from "expo-router";
@@ -12,7 +12,7 @@ export default function EditTaskScreen() {
   const tasksQuery = useTasksQuery({
     // A page that came back without a connection has nothing to pull.
     refetchInterval: ({ state }) =>
-      state.data || isRefused(state.error) ? false : 3000,
+      state.data || isLockedOut(state.error) ? false : 3000,
   });
   const tasks = tasksQuery.data ?? [];
   const found = tasks.find((candidate) => candidate.id === id);

@@ -74,17 +74,20 @@ function InspectorContent(
   // the calendar, and slides in with the calendar making room once it is
   // laid out. Built in the same drawing, its ~250 ms came between the
   // calendar's move and the slides: the calendar showed a sidebar's width
-  // too far right, then jumped.
+  // too far right, then jumped. A page open before the inspector is, at a
+  // start or as the window grows, is in its place from the first drawing.
   const offScreen = over ? width + SHADOW_PT : width;
   const slideIn = useMemo(() => shiftFrom(offScreen), [offScreen]);
-  const [isLaidOut, setIsLaidOut] = useState(false);
-  if (!page && isLaidOut) {
-    setIsLaidOut(false);
+  const [shown, setShown] = useState<"at once" | "sliding" | null>(
+    page ? "at once" : null
+  );
+  if (!page && shown) {
+    setShown(null);
   }
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
-      <InspectorOpenContext value={isLaidOut}>
+      <InspectorOpenContext value={shown !== null}>
         <NativeStack {...props} state={base} />
       </InspectorOpenContext>
       {page ? (
@@ -92,7 +95,7 @@ function InspectorContent(
           className="border-border bg-background"
           // Closed before it slid in, it was never seen.
           exiting={
-            isLaidOut
+            shown
               ? new Keyframe({
                   0: { transform: [{ translateX: 0 }] },
                   100: {
@@ -102,12 +105,12 @@ function InspectorContent(
                 }).duration(SLIDE_MS)
               : undefined
           }
-          onLayout={isLaidOut ? undefined : () => setIsLaidOut(true)}
+          onLayout={shown ? undefined : () => setShown("sliding")}
           style={[
             {
               animationDuration: SLIDE_MS,
               animationFillMode: "both",
-              animationName: isLaidOut ? slideIn : undefined,
+              animationName: shown === "sliding" ? slideIn : undefined,
               animationTimingFunction: EASE_IN_OUT_CSS,
               borderLeftWidth: StyleSheet.hairlineWidth,
               bottom: 0,
@@ -116,7 +119,7 @@ function InspectorContent(
               top,
               // Where the slide starts, held after it ends (`both`), as
               // for the sidebar.
-              transform: [{ translateX: offScreen }],
+              transform: [{ translateX: shown === "at once" ? 0 : offScreen }],
               width,
             },
             over && lifted(isDarkColorScheme, "-6px 0 24px rgba(0,0,0,0.14)"),

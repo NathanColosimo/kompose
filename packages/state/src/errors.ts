@@ -32,7 +32,7 @@ export function isUnauthorized(error: Error): boolean {
  * Whether asking again brings the same answer: signed out, or no access to
  * the linked account. Anything else can pass, as Google's own failures do.
  */
-export function isRefused(error: unknown): boolean {
+export function isLockedOut(error: unknown): boolean {
   return (
     error instanceof ORPCError &&
     (error.code === "UNAUTHORIZED" || error.code === "PRECONDITION_FAILED")

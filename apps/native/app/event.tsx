@@ -1,6 +1,6 @@
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
-import { errorMessage, isRefused } from "@kompose/state/errors";
+import { errorMessage, isLockedOut } from "@kompose/state/errors";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRoute } from "expo-router";
 import { useAtomValue } from "jotai";
@@ -40,7 +40,7 @@ function useDraftAgain(source: EventSource | null) {
     queryKey: ["event-again", source],
     // Without a connection, or while Google fails, the page waits.
     refetchInterval: ({ state }) =>
-      state.data || isRefused(state.error) ? false : 3000,
+      state.data || isLockedOut(state.error) ? false : 3000,
   });
   if (source?.mode !== "edit") {
     return { draft: source, isLate: false, problem: null };
@@ -49,7 +49,7 @@ function useDraftAgain(source: EventSource | null) {
     const draft = draftFromEvent({ ...source, event }, timeZone);
     return { draft, isLate: false, problem: null };
   }
-  const refused = isRefused(error) ? errorMessage(error) : null;
+  const refused = isLockedOut(error) ? errorMessage(error) : null;
   return {
     draft: null,
     isLate: isFetched,
