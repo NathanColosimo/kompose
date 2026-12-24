@@ -40,7 +40,6 @@ export function ownPresses(
  */
 export function ignoreRelease() {
   const released = new AbortController();
-  const options = { capture: true, signal: released.signal };
   // Not on window: an open editor (Radix) must hear that the press outside it
   // is over. Until then it doesn't notice Cmd+K taking the focus, and what was
   // typed in it goes without a question.
@@ -52,15 +51,14 @@ export function ignoreRelease() {
         event.stopPropagation();
       }
     },
-    options
+    { capture: true, signal: released.signal }
   );
   // The click follows the release at once. A lost release ends with a press.
   for (const type of ["pointerup", "pointerdown"]) {
-    window.addEventListener(
-      type,
-      () => setTimeout(() => released.abort()),
-      options
-    );
+    window.addEventListener(type, () => setTimeout(() => released.abort()), {
+      capture: true,
+      signal: released.signal,
+    });
   }
 }
 
