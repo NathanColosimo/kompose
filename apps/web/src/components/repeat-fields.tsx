@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
  * sheet grows upward, and a second tap would hit what moved under the finger.
  */
 export const REPEAT_PANEL =
-  "w-[360px] max-w-[calc(100vw-1rem)] max-md:min-h-[min(25rem,var(--radix-popover-content-available-height))]";
+  "w-[360px] max-w-[calc(100vw-1rem)] max-md:min-h-[min(27rem,var(--radix-popover-content-available-height))]";
 
 const NON_DIGITS = /\D/gu;
 
