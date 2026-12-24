@@ -445,6 +445,7 @@ function useSidebar(windowWidth: number, inspectorOpen: boolean) {
   return {
     dragging,
     overlay: isOver || revealed,
+    setShownOver,
     shown: chosen || revealed,
     toggle,
   };
@@ -560,6 +561,8 @@ function WorkspaceContent({
   // workspace, not the phone's layout held at the new size.
   const listDrawn = useDeferredValue(true, false);
   const window = useWindowDimensions();
+  const inspectorOpen = use(InspectorOpenContext);
+  const sidebar = useSidebar(window.width, inspectorOpen);
   const keyOf = (name: string) =>
     state.routes.find((route) => route.name === name)?.key;
   // Each column's screen, drawn again only when the navigator's are.
@@ -585,10 +588,16 @@ function WorkspaceContent({
       jumpTo(column);
     }
   };
+  const leaveList = () => {
+    bringToFront("(calendar)");
+    if (!sidebar.overlay) {
+      sidebar.setShownOver(false);
+    }
+  };
   // ✕ takes the search's field away without a blur (the sidebar's `onBlur`).
   const onSearchChange = useEffectEvent(() => {
     if (store.get(taskSearchAtom) === null) {
-      bringToFront("(calendar)");
+      leaveList();
     }
   });
   useEffect(() => store.sub(taskSearchAtom, () => onSearchChange()), [store]);
@@ -613,8 +622,6 @@ function WorkspaceContent({
 
   const { isDarkColorScheme } = useColorScheme();
   const sideWidth = sidebarWidth(window.width);
-  const inspectorOpen = use(InspectorOpenContext);
-  const sidebar = useSidebar(window.width, inspectorOpen);
   const buttonsSettled = useButtonsSettled(window.width, listDrawn);
   const besideWidth = sidebar.shown && !sidebar.overlay ? sideWidth : 0;
   const inspectorWidth = inspectorOpen ? sideWidth : 0;
@@ -732,16 +739,14 @@ function WorkspaceContent({
                 height={window.height - FOOTER_HEIGHT}
                 onBlur={() => {
                   if (!store.get(taskSearchAtom)) {
-                    bringToFront("(calendar)");
+                    leaveList();
                   }
                 }}
                 onFocus={() => {
                   bringToFront("(tasks)");
-                  // Built again with its keyboard, the field may be in a
-                  // sidebar this window starts hidden.
-                  if (!sidebar.shown) {
-                    sidebar.toggle();
-                  }
+                  // Also in a window too narrow for both: hidden, its field
+                  // would lose the keyboard, and the card would close.
+                  sidebar.setShownOver(true);
                 }}
                 pane={panes.sidebar}
                 width={sideWidth - RAIL_WIDTH}
