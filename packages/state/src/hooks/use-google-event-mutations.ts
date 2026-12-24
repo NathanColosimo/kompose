@@ -102,13 +102,17 @@ export function useGoogleEventMutations() {
     const save = updateEvent
       .mutateAsync({ ...update, failureMessage: null })
       .catch((error) => {
+        const isNeverCreated = error instanceof NeverCreatedError;
         // Google can have it, with only the answer lost. The undo decides.
-        if (isUndone && !isRefused(error)) {
+        if (isUndone && !(isNeverCreated || isRefused(error))) {
           return;
         }
         isSaved = false;
         store.set(withdrawUndoStepAtom, id);
-        notifyError?.(error);
+        // The create has said that it failed.
+        if (!isNeverCreated) {
+          notifyError?.(error);
+        }
         throw error;
       });
     // Not every caller waits for it.

@@ -427,3 +427,19 @@ test("a drag that isn't saved can't be undone, and an undo that isn't can be tri
   await undo();
   expect(events).toMatchObject([lunch]);
 });
+
+test("a drag of an event Google never made says nothing after the create has, undone or not", async () => {
+  const { answer, notice, told, undo } = await render();
+  await make();
+  await drag(at("15:00", "15:30"));
+  await answer("refused");
+  expect(told).toEqual(["Google is down"]);
+  expect(notice()).toBeNull();
+
+  await make();
+  await drag(at("15:00", "15:30"));
+  await undo();
+  await answer("refused");
+  expect(told).toEqual(["Google is down", "Google is down"]);
+  expect(notice()).toStartWith("Undone: ");
+});
