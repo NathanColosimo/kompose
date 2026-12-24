@@ -75,6 +75,12 @@ function ContextMenuTrigger({
       data-slot="context-menu-trigger"
       onKeyDown={openFromKeyboard}
       {...props}
+      // Safari also sends a click when a Control-click has opened the menu.
+      onClickCapture={(event) => {
+        if (event.ctrlKey && event.currentTarget.dataset.state === "open") {
+          event.stopPropagation();
+        }
+      }}
     />
   );
 }
