@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { electronClient } from "@better-auth/electron/client";
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline";
 import type {
   DesktopBridge,
   DesktopCommandBarShortcutPresetId,
@@ -215,13 +216,14 @@ app.on("web-contents-created", (_event, contents) => {
 function offlinePage(retryURL: string, reason: string) {
   const html = `<!doctype html><meta charset="utf-8"><title>Kompose</title>
 <style>
+  @font-face { font-family: Geist; font-weight: 100 900; src: url(${geist}) }
   :root { color-scheme: light dark }
   body {
     margin: 0;
     display: grid;
     place-items: center;
     min-height: 100vh;
-    font: 14px/1.5 system-ui, sans-serif;
+    font: 14px/1.5 Geist, sans-serif;
     letter-spacing: -.012em;
     text-align: center;
     color: light-dark(#151515, #f7f7f7);

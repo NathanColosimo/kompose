@@ -79,7 +79,7 @@ export function DesktopShortcutSettings() {
               />
               <Check className={cn("size-4", isSelected ? "" : "invisible")} />
               <span className="flex-1">{preset.label}</span>
-              <span className="text-muted-foreground font-mono text-xs">
+              <span className="text-muted-foreground text-xs">
                 {preset.accelerator}
               </span>
             </label>

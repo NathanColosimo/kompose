@@ -7,7 +7,7 @@
   --content: 1160px;
   min-height: 100svh;
   font:
-    430 16px / 1.5 "Geist Variable",
+    400 16px / 1.5 "Geist Variable",
     sans-serif;
   color: var(--text);
   letter-spacing: -0.018em;
@@ -43,7 +43,7 @@
   }
   h1,
   h2 {
-    font-weight: 620;
+    font-weight: 600;
     line-height: 1.04;
     letter-spacing: -0.048em;
   }
@@ -71,7 +71,7 @@
   header,
   footer {
     font-size: 14px;
-    font-weight: 480;
+    font-weight: 500;
     color: var(--sub);
   }
   header .wrap,
@@ -112,7 +112,7 @@
     gap: 9px;
     margin-right: auto;
     font-size: 22px;
-    font-weight: 630;
+    font-weight: 600;
     color: var(--text);
     letter-spacing: -0.054em;
   }
@@ -141,7 +141,7 @@
     justify-content: center;
     min-height: 42px;
     font-size: 15px;
-    font-weight: 530;
+    font-weight: 500;
     white-space: nowrap;
   }
   .btn {
@@ -151,7 +151,7 @@
     min-height: 51px;
     padding: 0 23px;
     font-size: 16px;
-    font-weight: 610;
+    font-weight: 500;
     color: var(--paper);
     background: var(--text);
     border-radius: 10px;
@@ -165,7 +165,7 @@
   .btn small {
     display: block;
     font-size: 12px;
-    font-weight: 460;
+    font-weight: 400;
     letter-spacing: normal;
   }
   .btn:active {

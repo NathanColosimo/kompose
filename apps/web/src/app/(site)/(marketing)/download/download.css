@@ -23,7 +23,7 @@
     color: var(--sub);
   }
   .platforms a {
-    font-weight: 550;
+    font-weight: 500;
     color: var(--text);
     text-decoration: underline;
     text-underline-offset: 4px;

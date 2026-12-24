@@ -1,5 +1,4 @@
 @import "../../index.css";
-@import "@fontsource-variable/dm-sans";
 @import "fumadocs-ui/css/shadcn.css";
 @import "fumadocs-ui/css/preset.css";
 
@@ -13,7 +12,6 @@
   --accent: #eaeaea;
   --border: #e3e3e3;
 
-  --font-sans: "DM Sans Variable", sans-serif;
   --primary: var(--foreground);
   --primary-foreground: var(--background);
   --card-foreground: var(--foreground);
@@ -42,11 +40,6 @@
   --border: #353535;
 }
 
-body {
-  font-family: var(--font-sans);
-  letter-spacing: normal;
-}
-
 #nd-docs-layout {
   --fd-layout-width: 100vw;
 }
@@ -68,9 +61,8 @@ body {
 }
 
 #nd-page h1 {
-  @apply font-sans;
   font-size: clamp(2.25rem, 3.6vw, 3.125rem);
-  font-weight: 450;
+  font-weight: 600;
   line-height: 1.12;
   letter-spacing: -0.045em;
 }
@@ -91,7 +83,7 @@ body {
 }
 
 #nd-page .prose :is(p, li) a {
-  font-weight: 550;
+  font-weight: 500;
   text-decoration-color: var(--muted-foreground);
   text-underline-offset: 0.2em;
 }
