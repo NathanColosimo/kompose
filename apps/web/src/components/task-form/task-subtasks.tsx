@@ -24,6 +24,7 @@ import { subtaskTotals, subtaskWhen } from "@kompose/state/subtasks";
 import { useAtomValue } from "jotai";
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { sortAnnouncements } from "@/lib/drag-announcements";
 import { cn } from "@/lib/utils";
 
 /**
@@ -81,6 +82,14 @@ export function TaskSubtasks({
         ) : null}
       </h3>
       <DndContext
+        accessibility={{
+          announcements: sortAnnouncements(
+            subtasks.map(({ id, title }) => ({
+              id,
+              name: title || "(No title)",
+            }))
+          ),
+        }}
         collisionDetection={closestCenter}
         onDragEnd={handleDragEnd}
         sensors={sensors}

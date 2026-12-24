@@ -38,6 +38,7 @@ import { Temporal } from "temporal-polyfill";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
+import { calendarAnnouncements } from "@/lib/drag-announcements";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import { PIXELS_PER_HOUR } from "./constants";
@@ -776,6 +777,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
           screenReaderInstructions: {
             draggable: "Press Enter to open. Drag with a pointer to move.",
           },
+          announcements: calendarAnnouncements,
         }}
         autoScroll={false}
         collisionDetection={calendarCollisionDetection}

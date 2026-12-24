@@ -27,6 +27,7 @@ import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
+import { sortAnnouncements } from "@/lib/drag-announcements";
 import { cn } from "@/lib/utils";
 
 /** An item's row. Its key stays with it while rows above come and go. */
@@ -151,6 +152,11 @@ export function TaskChecklist({
         </h3>
       ) : null}
       <DndContext
+        accessibility={{
+          announcements: sortAnnouncements(
+            rows.map(({ key, text }) => ({ id: key, name: text }))
+          ),
+        }}
         collisionDetection={closestCenter}
         modifiers={[alongTheList]}
         onDragEnd={handleDragEnd}
