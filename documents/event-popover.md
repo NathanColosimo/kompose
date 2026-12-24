@@ -54,6 +54,8 @@ command bar.
   change without an email; for all others the email is the only way to hear of
   it. With "none" they'd come at the old time. It's Google's default too, so
   drags and the phone, which don't ask, leave it out.
+- **Suggested guests come only from events in memory.** Google's contacts would
+  need one more permission, and nobody's address is kept on the device.
 
 ## Repeating events
 
