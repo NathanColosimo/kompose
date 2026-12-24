@@ -22,8 +22,6 @@ import { TagIconPicker } from "./tag-icon-picker";
 
 type TagDraft = Pick<TagSelect, "color" | "icon" | "name">;
 
-const NEW_TAG: TagDraft = { color: null, icon: "Tag", name: "" };
-
 function TagTasksRow({ tagId }: { tagId: string }) {
   const router = useRouter();
   const { overdueTasks, todoTasks } = useTagTaskSections(tagId);
@@ -69,7 +67,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
 
   // Only what was edited here: the rest can change on another device meanwhile.
   const [edits, setEdits] = React.useState<Partial<TagDraft>>({});
-  const saved = tag ?? NEW_TAG;
+  const saved = tag ?? { color: null, icon: "Tag", name: "" };
   const draft: TagDraft = { ...saved, ...edits };
   const name = draft.name.trim();
   const hasChanges =
