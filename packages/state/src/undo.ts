@@ -298,8 +298,10 @@ export function describeEventDrag(
     ? Temporal.Instant.from(dateTime).toZonedDateTimeISO(timeZone)
     : null;
   const day = start?.toPlainDate() ?? Temporal.PlainDate.from(date ?? "");
+  // The day alone reads as if it kept its time.
+  const isNowAllDay = !start && before.start.dateTime;
   return {
-    message: `Moved ${what} to ${whenLabel(day, start?.toPlainTime() ?? null, today)}`,
+    message: `Moved ${what} to ${whenLabel(day, start?.toPlainTime() ?? null, today)}${isNowAllDay ? ", all day" : ""}`,
   };
 }
 
