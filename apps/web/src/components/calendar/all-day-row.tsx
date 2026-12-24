@@ -54,11 +54,13 @@ export function AllDayRow({
   );
   const request = useAtomValue(commandBarItemOpenRequestAtom);
   // An event without a bar has its editor in its day's full list.
-  const isBarless = bars.some(
-    (bar) =>
-      bar.lane >= MAX_ALL_DAY_LANES &&
-      eventKey(bar.item.source) === request?.itemKey
-  );
+  const isBarless =
+    request?.target === "calendar" &&
+    bars.some(
+      (bar) =>
+        bar.lane >= MAX_ALL_DAY_LANES &&
+        eventKey(bar.item.source) === request.itemKey
+    );
 
   return (
     <div className="border-border bg-background/80 relative border-t">
