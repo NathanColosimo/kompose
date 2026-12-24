@@ -253,7 +253,7 @@ function WeekRow({
       {lines > 0
         ? bars.map((bar) => (
             <div
-              className={cn("absolute", bar.isOutside && "opacity-40")}
+              className="absolute"
               key={bar.key}
               style={{
                 height: BAR_PX,
@@ -272,7 +272,7 @@ function WeekRow({
             <div
               className={cn(
                 "absolute flex justify-center gap-[3px]",
-                week[column]?.month !== month.month && "opacity-40"
+                week[column]?.month !== month.month && "opacity-70"
               )}
               key={week[column]?.toString()}
               style={{
@@ -290,10 +290,7 @@ function WeekRow({
         ? days.map(({ more, moreLine }, column) =>
             more > 0 ? (
               <span
-                className={cn(
-                  "text-muted-foreground absolute pl-1.5 text-[11px] leading-[18px]",
-                  week[column]?.month !== month.month && "opacity-40"
-                )}
+                className="text-muted-foreground absolute pl-1.5 text-[11px] leading-[18px]"
                 key={week[column]?.toString()}
                 style={{ left: daysWide(column), top: lineTop(moreLine) }}
               >
@@ -327,7 +324,7 @@ function WeekRow({
               className={cn(
                 "hover:bg-accent/40 focus-visible:ring-ring/60 flex size-full justify-center pt-1 outline-none focus-visible:ring-2 focus-visible:ring-inset",
                 isSelected && "bg-accent/60",
-                day.month !== month.month && "opacity-40"
+                day.month !== month.month && "text-muted-foreground"
               )}
               onClick={() => onPick(day)}
               onKeyDown={onMove}
@@ -378,26 +375,41 @@ const BAR_CLASS =
 function MonthBar({ bar }: { bar: WeekBar }) {
   const ends = cn(
     bar.continuesBefore && "rounded-l-none",
-    bar.continuesAfter && "rounded-r-none"
+    bar.continuesAfter && "rounded-r-none",
+    bar.isOutside && "opacity-70"
   );
   if ("task" in bar.bar.item) {
     const { task } = bar.bar.item;
     const swatch = taskMarkSwatch(task);
     const ink = tagInk(swatch);
     const isDone = task.status === "done";
+    // Outside the month its color fades as the others do, but not its title:
+    // struck and muted is faint enough.
+    const isFaded = isDone && bar.isOutside;
     return (
       <span
         className={cn(
           BAR_CLASS,
           "event-surface pl-1",
           ends,
-          isDone && "line-through opacity-60"
+          isDone && "text-muted-foreground line-through opacity-100"
         )}
-        style={{ ...eventColor(swatch), ...openEnds(bar), boxShadow: "none" }}
+        style={{
+          ...eventColor(
+            isFaded
+              ? `color-mix(in oklab, ${swatch} 70%, var(--background))`
+              : swatch
+          ),
+          ...openEnds(bar),
+          boxShadow: "none",
+        }}
       >
         <span
           aria-hidden
-          className="mr-1 inline-block size-2 rounded-[2px] border"
+          className={cn(
+            "mr-1 inline-block size-2 rounded-[2px] border",
+            isFaded && "opacity-70"
+          )}
           style={{
             backgroundColor: isDone ? ink : undefined,
             borderColor: ink,

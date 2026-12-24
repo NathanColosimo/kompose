@@ -39,8 +39,9 @@
   --sidebar-ring: hsl(0 0% 22%);
   --sleep: hsl(245 40% 62%);
   --sleep-foreground: hsl(245 45% 50%);
-  /* The current time: the now line and its time in the gutter (Tailwind's red-500). */
-  --now: oklch(63.7% 0.237 25.331);
+  /* The current time: the now line and its time in the gutter (Tailwind's
+     red-600: white on red-500 is 3.8:1). */
+  --now: oklch(57.7% 0.245 27.325);
   --now-foreground: hsl(0 0% 100%);
   --workout: hsl(178 45% 38%);
   /* How much of a tag's pastel its icons keep; the rest is ink, so icons reach 3:1 on the paper. */
@@ -106,7 +107,7 @@
   --sidebar-ring: hsl(0 0% 82%);
   --sleep: hsl(245 40% 65%);
   --sleep-foreground: hsl(245 40% 72%);
-  --now: oklch(63.7% 0.237 25.331);
+  --now: oklch(57.7% 0.245 27.325);
   --now-foreground: hsl(0 0% 100%);
   --workout: hsl(176 45% 50%);
   --tag-ink-mix: 100%;

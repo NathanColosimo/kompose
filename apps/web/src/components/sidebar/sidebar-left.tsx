@@ -180,10 +180,10 @@ function renderSidebarLoadingContent() {
     <div aria-hidden className="flex flex-col gap-0.5 px-2 pt-2">
       {loadingKeys.map((key) => (
         <div className="flex items-start gap-3 px-2 py-2.5" key={key}>
-          <div className="bg-muted/60 mt-0.5 size-4 shrink-0 rounded-full" />
+          <div className="bg-foreground/10 mt-0.5 size-4 shrink-0 rounded-full" />
           <div className="flex flex-1 flex-col gap-1.5">
-            <div className="bg-muted/60 h-3.5 w-3/4 rounded-sm" />
-            <div className="bg-muted/40 h-3 w-1/3 rounded-sm" />
+            <div className="bg-foreground/10 h-3.5 w-3/4 rounded-sm" />
+            <div className="bg-foreground/10 h-3 w-1/3 rounded-sm" />
           </div>
         </div>
       ))}
@@ -228,7 +228,12 @@ function renderTaskSections({
             <span className="font-normal tabular-nums">{tasks.length}</span>
           </h3>
           {tasks.map((task) => (
-            <TaskItem hiddenTagId={hiddenTagId} key={task.id} task={task} />
+            <TaskItem
+              hiddenTagId={hiddenTagId}
+              isOverdue={tone === "overdue"}
+              key={task.id}
+              task={task}
+            />
           ))}
         </section>
       ))}

@@ -36,11 +36,14 @@ import { Checkbox } from "../ui/checkbox";
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
   hiddenTagId?: string;
+  /** Whether the list has it under Overdue, for its due date or its plan. */
+  isOverdue?: boolean;
   task: Task;
 }
 
 export const TaskItem = memo(function TaskItemInner({
   hiddenTagId,
+  isOverdue = false,
   task,
 }: TaskItemProps) {
   const timeZone = useAtomValue(timezoneAtom);
@@ -94,6 +97,11 @@ export const TaskItem = memo(function TaskItemInner({
     !isDone &&
     task.dueDate !== null &&
     Temporal.PlainDate.compare(task.dueDate, today) < 0;
+  // A plan for today is late only if the due date isn't what makes it overdue.
+  const isPlanPast =
+    isOverdue &&
+    task.startDate !== null &&
+    (!isPastDue || Temporal.PlainDate.compare(task.startDate, today) < 0);
 
   // The row drags (pointer only); its checkbox and the button that opens
   // the editor sit side by side, so neither control holds the other. The
@@ -156,7 +164,12 @@ export const TaskItem = memo(function TaskItemInner({
               </span>
 
               {scheduledZdt ? (
-                <span className="flex items-center gap-1">
+                <span
+                  className={cn(
+                    "flex items-center gap-1",
+                    isPlanPast ? "text-destructive" : ""
+                  )}
+                >
                   <CalendarClock className="size-3" />
                   {formatScheduledAt(scheduledZdt, today)}
                 </span>

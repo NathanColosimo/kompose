@@ -192,8 +192,7 @@ export const TaskEvent = memo(function TaskEventInner({
       <div
         className={cn(
           "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px",
-          isDragging || isMoving ? "opacity-0" : "",
-          isDone ? "opacity-60" : ""
+          isDragging || isMoving ? "opacity-0" : ""
         )}
         ref={setNodeRef}
         title={task.title}
