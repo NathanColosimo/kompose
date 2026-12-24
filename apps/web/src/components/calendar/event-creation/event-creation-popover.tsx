@@ -76,7 +76,12 @@ function CreationChooser({
 }) {
   const { state, actions, eventUnavailableReason } = useEventCreation();
   const { createEvent } = useGoogleEventMutations();
-  const { block, content } = useEditorPlace(true, () => state.previewElement);
+  const { block, content } = useEditorPlace(
+    true,
+    () => state.previewElement,
+    // A day typed in the title ("friday") is a later one, to the right.
+    true
+  );
   // With no calendar to write to on opening, it shows Task (the Event tab
   // says why) without changing the user's pick. A calendar that loads
   // later doesn't switch tabs.
