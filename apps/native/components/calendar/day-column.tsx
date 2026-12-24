@@ -1171,6 +1171,7 @@ export const DayColumn = memo(function DayColumnInner({
                     )
                   : undefined
               }
+              item={block.id}
               // With its times, so a dragged event is a new block; see
               // `BlockDrag.onEnd`.
               key={`${block.id}-${event.start.epochMilliseconds}-${event.end.epochMilliseconds}`}
@@ -1192,6 +1193,7 @@ export const DayColumn = memo(function DayColumnInner({
             <EventBlock
               color={workoutColor}
               details={workoutDetails(workout.details)}
+              item={workout.id}
               key={workout.id}
               onPress={() => onOpenWorkout(workout)}
               title={blockTitle(block)}
@@ -1218,6 +1220,7 @@ export const DayColumn = memo(function DayColumnInner({
                 (change, putBack) => onDragTask(segment, change, putBack),
                 { task }
               )}
+              item={task.id}
               key={`${task.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
               onPress={() => onOpenTask(task)}
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
