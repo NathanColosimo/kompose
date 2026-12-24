@@ -99,9 +99,12 @@ export function taskDetails(
 
 /**
  * The checkbox's place, beside the title. In a narrow block it lies over the
- * title's first line, which starts after it (`/task` in BlockContent).
+ * title's first line, which starts after it (`/task` in BlockContent). There
+ * Safari on an iPhone can paint the title's background over it, unless it has a
+ * layer of its own.
  */
-const CHECKBOX = "relative z-10 flex shrink-0 @max-[5.5rem]/task:-mr-5";
+const CHECKBOX =
+  "relative z-10 flex shrink-0 @max-[5.5rem]/task:-mr-5 @max-[5.5rem]/task:supports-[-webkit-touch-callout:none]:will-change-transform";
 
 export const TaskEvent = memo(function TaskEventInner({
   task,
