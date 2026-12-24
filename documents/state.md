@@ -122,9 +122,11 @@ change at midnight or as time passes (overdue, the now line).
 
 ## Realtime
 
-`use-realtime-sync.ts` is the shared SSE hook. The first connection needs no
-catch-up. On the first event of each replacement stream the client refreshes
-tasks, calendars and day data to cover missed changes. See
+`use-realtime-sync.ts` is the shared SSE hook. On the first event of any
+stream the client tries again whatever failed to load, as an app opened
+offline has nothing. The first stream needs no other catch-up; on each
+replacement the client also refreshes tasks, calendars and day data to cover
+missed changes. See
 [the connection lifecycle](./services.md#sse-realtime-sync).
 
 ## Subtasks

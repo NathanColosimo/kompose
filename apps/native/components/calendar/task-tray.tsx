@@ -55,7 +55,7 @@ const FIRST_CHIPS = 12;
 const MORE_CHIPS = 30;
 /** The tray's gap to the tab bar under it, and to the screen's sides. */
 const TRAY_MARGIN_PT = 8;
-const MAX_TRAY_TEXT_SCALE = 1.3;
+export const MAX_TRAY_TEXT_SCALE = 1.3;
 /** While a chip's task is over the hours, the chip is its faint place. */
 const CARRIED_AWAY_OPACITY = 0.35;
 /** The tray while an event is carried, which it doesn't take. */
@@ -325,6 +325,7 @@ function TrayChip({
 function TrayCard({
   dragging,
   grid,
+  hasFailed,
   height,
   onOpen,
   tasks,
@@ -333,6 +334,8 @@ function TrayCard({
   /** Something is being dragged, so the row holds still. */
   dragging: boolean;
   grid: TrayGrid;
+  /** The tasks couldn't load, so having none says nothing. */
+  hasFailed: boolean;
   height: SharedValue<number>;
   onOpen: (task: Task) => void;
   tasks: Task[];
@@ -415,7 +418,9 @@ function TrayCard({
           className="text-muted-foreground px-3 pb-3 text-[13px]"
           maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
         >
-          Every task still to do has a time.
+          {hasFailed
+            ? "Couldn't load your tasks."
+            : "Every task still to do has a time."}
         </Text>
       )}
       {/* A task over it: a drop here takes its day and time away. */}
