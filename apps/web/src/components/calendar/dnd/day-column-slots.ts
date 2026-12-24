@@ -1,6 +1,5 @@
 import type { ClientRect, Collision, CollisionDetection } from "@dnd-kit/core";
 import { pointerWithin } from "@dnd-kit/core";
-import { atom } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import { SLOT_HEIGHT } from "../constants";
 import { MINUTES_STEP } from "./helpers";
@@ -13,14 +12,9 @@ const HOUR_LABELS_WIDTH = 64;
 /** The 15-minute slot a drag targets within a day column droppable. */
 export interface DropSlot {
   column: DayColumnDropData;
-  /** The column droppable's measured rect; dnd-kit keeps it scroll-adjusted. */
-  columnRect: ClientRect;
   /** 0 = midnight. */
   index: number;
 }
-
-/** The slot under the current calendar drag, for the column highlight. */
-export const dropSlotAtom = atom<DropSlot | null>(null);
 
 /** Where a drag points, for the slot it lands on. */
 function aim(
@@ -59,18 +53,19 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
   }
   const ofType = (type: string | undefined) =>
     args.droppableContainers.filter((c) => c.data.current?.type === type);
-  const allDay = data.type === "google-event" ? ofType("all-day") : [];
+  const allDay = ofType("all-day");
   const list =
     data.type === "task" && data.grabOffsetMinutes !== undefined
       ? ofType(undefined)
       : [];
   const over = pointerWithin({
     ...args,
-    droppableContainers: [...list, ...allDay],
+    droppableContainers: data.type === "google-event" ? allDay : list,
   });
   // Above the hours, a miss must not snap to a slot behind the header.
   const header = allDay[0] && args.droppableRects.get(allDay[0].id);
-  if (over.length > 0 || (header && pointer.y < header.bottom)) {
+  const isAbove = header && pointer.y < header.bottom;
+  if (over.length > 0 || (isAbove && !("direction" in data))) {
     return over;
   }
 
@@ -89,7 +84,6 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
     const index = Math.floor((y - rect.top) / SLOT_HEIGHT);
     const slot: DropSlot = {
       column: column.data.current as DayColumnDropData,
-      columnRect: rect,
       index: Math.min(Math.max(index, 0), SLOTS_PER_DAY - 1),
     };
     distance = away;

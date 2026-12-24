@@ -6,12 +6,14 @@ import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
-import type { PositionedGoogleEvent } from "@kompose/state/day-items";
+import type {
+  GoogleEventSource,
+  PositionedGoogleEvent,
+} from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin, Video } from "lucide-react";
 import { memo, useMemo } from "react";
-import type { Temporal } from "temporal-polyfill";
 import {
   Tooltip,
   TooltipContent,
@@ -20,7 +22,6 @@ import {
 import { openOnEnterOrSpace } from "@/lib/keyboard";
 import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
 import { googleItemKey, useIsItemMoving } from "../dnd/moving-item";
 import { GRIP_PROPS } from "../event-position";
@@ -68,7 +69,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   const isMoving = useIsItemMoving(
     googleItemKey(accountId, calendarId, event.id)
   );
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef } = useDraggable({
     attributes: { roleDescription: "event" },
     data: {
       accountId,
@@ -139,7 +140,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
         "group pointer-events-auto relative rounded-md pt-px",
         "focus-visible:ring-ring/60 h-full focus-visible:ring-2 focus-visible:outline-none",
         isEditable ? "cursor-grab" : "cursor-default opacity-90",
-        isDragging || isMoving ? "opacity-0" : ""
+        isMoving ? "opacity-0" : ""
       )}
       ref={setNodeRef}
       title={event.summary || "(No title)"}
@@ -219,59 +220,50 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   );
 });
 
-export const GoogleCalendarEventPreview = memo(
-  function GoogleCalendarEventPreviewInner({
-    event,
-    start,
-    end,
-    accountId,
-    calendarId,
-  }: {
-    event: GoogleEvent;
-    start: Temporal.ZonedDateTime;
-    end: Temporal.ZonedDateTime;
-    accountId: string;
-    calendarId: string;
-  }) {
-    const normalizedPalette = useAtomValue(
-      normalizedGoogleColorsAtomFamily(accountId)
-    );
-    const calendars = useAtomValue(googleCalendarsDataAtom);
-    const calendar = calendars.find(
-      (c) => c.accountId === accountId && c.calendar.id === calendarId
-    );
-    const { background: backgroundColor } = resolveGoogleEventColors({
-      calendarBackgroundColor: calendar?.calendar.backgroundColor,
-      calendarForegroundColor: calendar?.calendar.foregroundColor,
-      colorId: event.colorId,
-      palette: normalizedPalette?.event,
-    });
-    const durationMinutes = Math.max(
-      1,
-      Math.round(end.since(start).total({ unit: "minutes" }))
-    );
-    const isShortEvent = durationMinutes <= 15;
-    const shortEventHeight = (15 / 60) * PIXELS_PER_HOUR;
-
-    return (
+/** The dragged event (DragPreview), looking as its block does at rest. */
+export function GoogleCalendarEventPreview({
+  accountId,
+  calendarId,
+  end,
+  event,
+  segmentEnd,
+  segmentStart,
+  start,
+}: Omit<PositionedGoogleEvent, "source"> &
+  Pick<GoogleEventSource, "accountId" | "calendarId" | "event">) {
+  const normalizedPalette = useAtomValue(
+    normalizedGoogleColorsAtomFamily(accountId)
+  );
+  const calendars = useAtomValue(googleCalendarsDataAtom);
+  const calendar = calendars.find(
+    (c) => c.accountId === accountId && c.calendar.id === calendarId
+  );
+  const { background: backgroundColor } = resolveGoogleEventColors({
+    calendarBackgroundColor: calendar?.calendar.backgroundColor,
+    calendarForegroundColor: calendar?.calendar.foregroundColor,
+    colorId: event.colorId,
+    palette: normalizedPalette?.event,
+  });
+  const isShort =
+    segmentEnd.since(segmentStart).total({ unit: "minutes" }) < 30;
+  return (
+    <div className="h-full pt-px">
       <div
-        className="w-48 cursor-grabbing rounded-md shadow-lg"
-        style={isShortEvent ? { height: shortEventHeight } : undefined}
+        className={cn(
+          "event-surface h-full overflow-clip rounded-[5px] pr-1.5 pl-2",
+          isShort ? "py-0" : "py-1"
+        )}
+        style={eventColor(backgroundColor)}
       >
-        <div
-          className={cn(
-            "event-surface rounded-[5px] pr-1.5 pl-2",
-            isShortEvent ? "h-full py-0" : "py-1"
-          )}
-          style={eventColor(backgroundColor)}
-        >
-          <BlockContent
-            end={end}
-            start={start}
-            title={event.summary || "(No title)"}
-          />
-        </div>
+        <BlockContent
+          details={eventDetails(event)}
+          end={segmentEnd}
+          shownEnd={end}
+          shownStart={start}
+          start={segmentStart}
+          title={event.summary || "(No title)"}
+        />
       </div>
-    );
-  }
-);
+    </div>
+  );
+}

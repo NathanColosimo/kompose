@@ -2,7 +2,7 @@ import type { DraggableSyntheticListeners } from "@dnd-kit/core";
 import type { SyntheticEvent } from "react";
 import { Temporal } from "temporal-polyfill";
 import { clampZonedDateTime, getDayBoundsZoned } from "@/lib/temporal-utils";
-import type { DragDirection } from "./types";
+import type { DragDirection, TimeRange } from "./types";
 
 export const MINUTES_STEP = 15;
 
@@ -61,7 +61,7 @@ export function resizedRange({
   end: Temporal.ZonedDateTime;
   start: Temporal.ZonedDateTime;
   target: Temporal.ZonedDateTime;
-}): { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } | null {
+}): TimeRange | null {
   const day = edgeDay(direction, start, end);
   // An end target at midnight (dropped on 11:45 PM) belongs to the day before.
   if (!edgeDay(direction, target, target).equals(day)) {
@@ -83,18 +83,6 @@ export function resizedRange({
       dayEnd
     ),
     start,
-  };
-}
-
-/** The part of a range inside one day, for drawing it in that day's column. */
-export function clipToDay(
-  range: { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime },
-  day: Temporal.PlainDate
-): { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } {
-  const { dayEnd, dayStart } = getDayBoundsZoned(day, range.start.timeZoneId);
-  return {
-    end: clampZonedDateTime(range.end, dayStart, dayEnd),
-    start: clampZonedDateTime(range.start, dayStart, dayEnd),
   };
 }
 

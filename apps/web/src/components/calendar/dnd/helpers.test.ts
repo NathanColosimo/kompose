@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { clipToDay, ownPresses, resizedRange } from "./helpers";
+import { ownPresses, resizedRange } from "./helpers";
 
 const zone = "America/New_York";
 const at = (date: string, time: string) =>
@@ -115,23 +115,6 @@ test("extends an item's end to midnight", () => {
       target: midnight,
     })?.end.toString()
   ).toBe(midnight.toString());
-});
-
-describe("clipToDay", () => {
-  test("keeps the part of a range on one day", () => {
-    const range = {
-      end: at("2026-11-10", "07:45"),
-      start: at("2026-11-09", "23:00"),
-    };
-    expect(
-      times(clipToDay(range, Temporal.PlainDate.from("2026-11-10")))
-    ).toEqual(
-      times({
-        end: at("2026-11-10", "07:45"),
-        start: at("2026-11-10", "00:00"),
-      })
-    );
-  });
 });
 
 describe("ownPresses", () => {

@@ -4,17 +4,15 @@ import type { Temporal } from "temporal-polyfill";
 
 export type DragDirection = "start" | "end";
 
+export interface TimeRange {
+  end: Temporal.ZonedDateTime;
+  start: Temporal.ZonedDateTime;
+}
+
 export interface DayColumnDropData {
   date: Temporal.PlainDate;
   timeZone: string;
   type: "day-column";
-}
-
-export interface PreviewRect {
-  height: number;
-  left: number;
-  top: number;
-  width: number;
 }
 
 export type DragData =
@@ -31,6 +29,8 @@ export type DragData =
   | {
       type: "task-resize";
       task: Task;
+      start: Temporal.ZonedDateTime;
+      end: Temporal.ZonedDateTime;
       direction: DragDirection;
     }
   | {
