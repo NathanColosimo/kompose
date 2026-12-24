@@ -311,11 +311,13 @@ const WeekRow = memo(function WeekRowInner({
   const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>
     underNumber + BAR_GAP_PT + line * (barHeight + BAR_GAP_PT);
-  // Up by its own height, whatever that is, not by one worked out from the
+  // Down by its own height, whatever that is, not by one worked out from the
   // bars' heights: at a start those are first guesses, and the weeks jumped.
+  // Every week is laid out at the top, so all get the same height: one under
+  // another, each is rounded to pixels by itself, and they drift apart.
   const rowStyle = useAnimatedStyle(() => ({
     transform: [
-      { translateY: `${-100 * index * open.get()}%` },
+      { translateY: `${100 * index * (1 - open.get())}%` },
       { translateY: index * smallHeight * open.get() },
     ],
   }));
@@ -324,8 +326,14 @@ const WeekRow = memo(function WeekRowInner({
   return (
     <Animated.View
       // Its background covers the bars of the week it moves up over.
-      className="border-border bg-background flex-1 flex-row border-t"
-      style={[{ paddingHorizontal: ROW_INSET_PT }, rowStyle]}
+      className="border-border bg-background absolute inset-x-0 top-0 flex-row border-t"
+      style={[
+        {
+          height: `${100 / MONTH_WEEKS}%`,
+          paddingHorizontal: ROW_INSET_PT,
+        },
+        rowStyle,
+      ]}
     >
       {week.map((day, column) => (
         <DayNumber
@@ -811,11 +819,11 @@ export function MonthView({
                 return (
                   <View
                     accessibilityElementsHidden={slot !== inView}
-                    className="absolute top-0 bottom-0"
+                    className="absolute top-0"
                     key={page}
                     style={{
+                      bottom: tabBarHeight,
                       left: slot * width,
-                      paddingBottom: tabBarHeight,
                       width,
                     }}
                   >
