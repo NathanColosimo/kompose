@@ -21,10 +21,14 @@ const LARGE_TEXT_BUTTON_WIDTH = 58;
 const LARGE_TEXT_PANE_BUTTON_WIDTH = 55;
 /** And for the workspace's sidebar button, before the title. */
 const SIDEBAR_BUTTON_WIDTH = 60;
+/** Of a small iPad window's own buttons: the sidebar's rail is under the rest. */
+const WINDOW_BUTTONS_PAST_RAIL_WIDTH = 16;
 /** And for each of `leading` (Today, ‹ and › are about 200 pt). */
 const LEADING_ITEM_WIDTH = 67;
 /** About a title's width per letter, to tell whether `leading` fits. */
 const TITLE_LETTER_WIDTH = 11;
+/** A list's name shrinks to about this per letter (14 pt), and is then cut. */
+const MIN_LETTER_WIDTH = 8;
 /** In less, "Upcoming" would be under about 12 pt, a tag's long name far less. */
 const MIN_TITLE_WIDTH = 60;
 
@@ -46,12 +50,16 @@ export function useTitleFit({
 }) {
   const { width } = usePaneSize();
   const { fontScale } = useWindowDimensions();
-  const windowButtonsWidth = useWindowButtonsWidth();
+  const allWindowButtonsWidth = useWindowButtonsWidth();
   const pane = useWorkspacePane();
+  const windowButtonsWidth =
+    pane?.role === "sidebar" && !pane.sidebarOver
+      ? Math.min(allWindowButtonsWidth, WINDOW_BUTTONS_PAST_RAIL_WIDTH)
+      : allWindowButtonsWidth;
   const isAtWindowButtons =
     !pane ||
-    (pane.role !== "card" && pane.sidebarOver) ||
-    (pane.role === "main" && !pane.sidebarShown);
+    pane.role === "sidebar" ||
+    (pane.role === "main" && (pane.sidebarOver || !pane.sidebarShown));
   const largeButtonWidth = pane
     ? LARGE_TEXT_PANE_BUTTON_WIDTH
     : LARGE_TEXT_BUTTON_WIDTH;
@@ -117,8 +125,12 @@ export function TabTitle({
             <Text
               accessibilityRole="header"
               // The calendar's month shrinks to stay whole. The sidebar's title
-              // is a list's name: a long one, shrunk, was too small to read.
-              adjustsFontSizeToFit={pane?.role !== "sidebar"}
+              // is a list's name: a long one, shrunk, was too small to read,
+              // and iOS ignores `minimumFontScale`.
+              adjustsFontSizeToFit={
+                pane?.role !== "sidebar" ||
+                children.length * MIN_LETTER_WIDTH <= titleWidth
+              }
               // No `text-xl`: it keeps its line height as the title shrinks,
               // which set the title lower than the buttons.
               className="font-sans-medium text-[20px]"
