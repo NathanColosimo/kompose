@@ -8,6 +8,8 @@ import {
   chooseDayCountAtom,
   goToTodayAtom,
   moveDayAtom,
+  showAgendaAtom,
+  showMonthAtom,
   turnPageAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
@@ -49,6 +51,8 @@ export function CalendarHotkeys() {
   const sidebarRightView = useAtomValue(sidebarRightViewAtom);
   const toggleSidebarRight = useSetAtom(toggleSidebarRightAtom);
   const chooseDayCount = useSetAtom(chooseDayCountAtom);
+  const showMonth = useSetAtom(showMonthAtom);
+  const showAgenda = useSetAtom(showAgendaAtom);
   const turnPage = useSetAtom(turnPageAtom);
   const moveDay = useSetAtom(moveDayAtom);
   const setSidebarLeftViewSelection = useSetAtom(sidebarLeftViewSelectionAtom);
@@ -96,6 +100,12 @@ export function CalendarHotkeys() {
     hotkeyOptions,
     [chooseDayCount]
   );
+  useHotkeys(SHORTCUTS.Calendar.month.keys, showMonth, hotkeyOptions, [
+    showMonth,
+  ]);
+  useHotkeys(SHORTCUTS.Calendar.agenda.keys, showAgenda, hotkeyOptions, [
+    showAgenda,
+  ]);
 
   useHotkeys(
     SHORTCUTS.Calendar.today.keys,

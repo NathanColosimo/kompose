@@ -27,6 +27,8 @@ export const SHORTCUTS = {
       keys: ["1", "2", "3", "4", "5", "6"],
     },
     week: { does: "Show the week", keys: ["7", "w"] },
+    month: { does: "Show the month", keys: ["m"] },
+    agenda: { does: "Show the agenda", keys: ["a"] },
   },
   Tasks: {
     inbox: { does: "Show the Inbox", keys: ["i"] },

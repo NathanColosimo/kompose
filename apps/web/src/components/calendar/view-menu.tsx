@@ -78,9 +78,14 @@ export function ViewMenu() {
             </DropdownMenuRadioItem>
           ))}
           <DropdownMenuSeparator />
-          {/* No keys, as on the iPad. */}
-          <DropdownMenuRadioItem value={AGENDA}>Agenda</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value={MONTH}>Month</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value={AGENDA}>
+            Agenda
+            <Kbd className="ml-auto">A</Kbd>
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value={MONTH}>
+            Month
+            <Kbd className="ml-auto">M</Kbd>
+          </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>

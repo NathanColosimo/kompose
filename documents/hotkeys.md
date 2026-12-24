@@ -13,6 +13,8 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `?`       | Show these shortcuts; also in the command bar and Settings |
 | `1` - `6` | Show 1 to 6 days from the selected date (also leaves the agenda or month) |
 | `7`, `w`  | Week, Sunday to Saturday around the selected date |
+| `m`       | The month of the selected date |
+| `a`       | The agenda |
 | `t`       | Go to today and switch sidebar to Today |
 | `i`       | Switch sidebar to Inbox                |
 | `u`       | Switch sidebar to Upcoming             |
@@ -42,6 +44,7 @@ web:
   larger count.
 - `←` and `→` turn a page of the view shown (a month in Month, nothing in
   the agenda).
+- `m` and `a` do nothing.
 - `Esc` closes the task or event composer as a tap outside it does, then
   the open page, Settings or the Calendars popover. `⌘↩` adds from a
   composer too.
