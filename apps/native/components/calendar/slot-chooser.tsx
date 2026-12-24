@@ -14,7 +14,10 @@ import { Text } from "@/components/ui/text";
 import { EASE_OUT } from "@/lib/easing";
 import { usePaneSize } from "@/lib/layout";
 import { endPagePress } from "@/lib/page-prefetch";
-import { MAX_CALENDAR_TEXT_SCALE } from "./calendar-blocks";
+import {
+  MAX_CALENDAR_TEXT_SCALE,
+  useCalendarTextScale,
+} from "./calendar-blocks";
 import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
 import { chooserBarPlace } from "./slot-placement";
 
@@ -25,13 +28,17 @@ const BAR_WIDTH_PT = 296;
 /** The part for a task there already, whose words are the longest. */
 const EXISTING_WIDTH_PT = 128;
 const BAR_HEIGHT_PT = 44;
-/** A row of the column the three take, one under another, in one day's width. */
+/** At a larger text size than this the bar is too narrow for its words. */
+const MAX_BAR_TEXT_SCALE = 1.2;
+/**
+ * A row of the column the three take, one under another, in one day's width.
+ * The column's sizes are at the default text size: it grows with its words.
+ */
 const COLUMN_ROW_PT = 36;
 /** Holds "Pick a task" beside its icon: in the week, the column is wider than the slot's day. */
 const COLUMN_MIN_PT = 116;
 /** A day narrower than this (the week's) has its ghost block fill it. */
 const NARROW_DAY_PT = 72;
-const COLUMN_HEIGHT_PT = 3 * COLUMN_ROW_PT;
 const BAR_GAP_PT = 6;
 /** The bar and the ghost block keep this far from the edges of the days' area. */
 const SCREEN_MARGIN_PT = 16;
@@ -50,6 +57,8 @@ const DISMISSED = FadeOut.duration(100);
 const CHOSEN = FadeOut.delay(300).duration(100);
 
 type Choice = "event" | "existing" | "task";
+
+const useColumnScale = () => Math.max(1, useCalendarTextScale());
 
 /** A word beside its icon: three icons alone didn't say what they did. */
 function BarPart({
@@ -77,6 +86,7 @@ function BarPart({
   /** Its width where it isn't a share of the bar. */
   width?: number;
 }) {
+  const columnScale = useColumnScale();
   return (
     <Pressable
       accessibilityHint={accessibilityHint}
@@ -86,13 +96,18 @@ function BarPart({
       onPress={onPress}
       onPressIn={onPressIn}
       onPressOut={onPressIn ? endPagePress : undefined}
-      style={inColumn ? { height: COLUMN_ROW_PT } : { width }}
+      style={inColumn ? { height: COLUMN_ROW_PT * columnScale } : { width }}
     >
-      <Icon as={icon} className="text-foreground" size={inColumn ? 15 : 16} />
+      <Icon
+        as={icon}
+        className="text-foreground"
+        size={inColumn ? 15 * columnScale : 16}
+      />
       <Text
         className={`font-sans-medium ${inColumn ? "text-[13px]" : "text-[15px]"}`}
-        // A day's width holds "Pick a task" at this size, and no larger.
-        maxFontSizeMultiplier={inColumn ? 1 : 1.2}
+        maxFontSizeMultiplier={
+          inColumn ? MAX_CALENDAR_TEXT_SCALE : MAX_BAR_TEXT_SCALE
+        }
         numberOfLines={1}
       >
         {label}
@@ -150,6 +165,8 @@ export function SlotChooser({
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const [chosen, setChosen] = useState<Choice | null>(null);
+  const columnScale = useColumnScale();
+  const columnHeight = 3 * COLUMN_ROW_PT * columnScale;
   const top = (minutes / 60) * hourHeight;
   const height = (GHOST_MINUTES / 60) * hourHeight;
   // The ghost block's place: the last day's column ends at the screen's edge.
@@ -178,7 +195,7 @@ export function SlotChooser({
       column < segments.length - 1 ? dayWidth - 3 : slotWidth,
       BAR_WIDTH_PT
     ),
-    COLUMN_MIN_PT
+    COLUMN_MIN_PT * columnScale
   );
   const narrow = {
     left: Math.min(slotLeft, screenWidth - narrowWidth - SCREEN_MARGIN_PT),
@@ -194,20 +211,23 @@ export function SlotChooser({
         bottom: (segmentEndMinutes(segment) / 60) * hourHeight,
         top: (minutesFromMidnight(segment.segmentStart) / 60) * hourHeight,
       }));
+  const row = { blocks: blocksUnder(wide), height: BAR_HEIGHT_PT + BAR_GAP_PT };
+  const stacked = {
+    blocks: blocksUnder(narrow),
+    height: columnHeight + BAR_GAP_PT,
+  };
+  const rowFits = columnScale <= MAX_BAR_TEXT_SCALE;
   const place = chooserBarPlace({
-    forms: [
-      { blocks: blocksUnder(wide), height: BAR_HEIGHT_PT + BAR_GAP_PT },
-      { blocks: blocksUnder(narrow), height: COLUMN_HEIGHT_PT + BAR_GAP_PT },
-    ],
+    forms: rowFits ? [row, stacked] : [stacked],
     slot: { bottom: top + height, top },
     visible: {
       bottom: scrollTop + viewportHeight - tabBarHeight,
       top: scrollTop,
     },
   });
-  const inColumn = place.form === 1;
+  const inColumn = !rowFits || place.form === 1;
   const bar = inColumn ? narrow : wide;
-  const barHeight = inColumn ? COLUMN_HEIGHT_PT : BAR_HEIGHT_PT;
+  const barHeight = inColumn ? columnHeight : BAR_HEIGHT_PT;
   const barPosition =
     place.side === "above"
       ? { top: top - BAR_GAP_PT - barHeight, transformOrigin: "bottom" }
