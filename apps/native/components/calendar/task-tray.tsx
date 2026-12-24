@@ -13,9 +13,9 @@ import { taskMinutes } from "@kompose/state/day-items";
 import { trayTasks } from "@kompose/state/slot-tasks";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { atom, useAtomValue } from "jotai";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { memo, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
 import Animated, {
@@ -320,6 +320,25 @@ const TrayChip = memo(function TrayChipInner({
   );
 });
 
+/**
+ * Once a page has been opened over the calendar, iOS fades the tray's list too,
+ * for the tab bar near it, which blurred the dates. Android has no such fade,
+ * and there the marker throws: it takes only a list that scrolls up and down.
+ */
+function TrayRow({ children }: { children: ReactElement }) {
+  if (Platform.OS !== "ios") {
+    return children;
+  }
+  return (
+    <ScrollViewMarker
+      scrollEdgeEffects={{ bottom: "hidden" }}
+      style={{ flexShrink: 1 }}
+    >
+      {children}
+    </ScrollViewMarker>
+  );
+}
+
 /** Sets `height` to the room it covers over the tab bar, where a drag doesn't drop. */
 function TrayCard({
   dragging,
@@ -380,12 +399,7 @@ function TrayCard({
         ) : null}
       </View>
       {tasks.length > 0 ? (
-        // Once a page has been opened over the calendar, iOS fades this list
-        // too, for the tab bar near it, which blurred the dates.
-        <ScrollViewMarker
-          scrollEdgeEffects={{ bottom: "hidden" }}
-          style={{ flexShrink: 1 }}
-        >
+        <TrayRow>
           <ScrollView
             contentContainerClassName="gap-2 px-3 pb-3"
             horizontal
@@ -415,7 +429,7 @@ function TrayCard({
               />
             ))}
           </ScrollView>
-        </ScrollViewMarker>
+        </TrayRow>
       ) : (
         <Text
           className="text-muted-foreground px-3 pb-3 text-[13px]"
