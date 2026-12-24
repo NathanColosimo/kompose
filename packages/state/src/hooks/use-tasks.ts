@@ -17,20 +17,55 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { atom, useSetAtom } from "jotai";
+import { atom, useSetAtom, useStore } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY, tagsMade } from "../atoms/tags";
-import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
+import {
+  TASK_CREATE_KEY,
+  TASK_WRITE_KEY,
+  TASKS_QUERY_KEY,
+  tasksQueryOptions,
+} from "../atoms/tasks";
+import { changeUndoStepAtom } from "../atoms/undo";
 import { useStateConfig } from "../config";
+import { isRefused } from "../errors";
+import type { HeldSave } from "../held-save";
+import { keepUnchanged } from "../keep-unchanged";
+import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
-
-const TASK_UPDATE_KEY = ["tasks", "update"] as const;
+import type { UndoNotice, UndoStep } from "../undo";
+import { changedTasks, undoDeletes, undoUpdates } from "../undo";
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
+
+/**
+ * One at a time, in order: each sends a whole description or a whole order,
+ * so two landing the other way round would drop the later one.
+ */
+const IN_ORDER = { id: "task-update" };
+
+/** What a write does to the task list, and the list it did it to. */
+interface ListChange {
+  before: Task[] | undefined;
+  edit: (tasks: Task[]) => Task[];
+  /** What Undo offers to take back of it. */
+  undoable?: UndoStep;
+}
+
+/**
+ * A new task comes with its ID, so it can be changed before the server has
+ * it, and sending it again never makes a second one.
+ */
+type CreateTaskVariables = CreateTaskInput & HeldSave & { id: string };
+
+type DeleteTaskVariables = HeldSave &
+  Pick<TaskUpdateVariables, "id" | "offersUndo"> & {
+    scope: DeleteScope;
+  };
 
 interface SubtaskOrder {
   parentTaskId: string;
@@ -39,6 +74,7 @@ interface SubtaskOrder {
 }
 
 interface UseTasksQueryOptions<T> {
+  enabled?: boolean;
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
   /**
@@ -65,27 +101,94 @@ export function useTasksQuery<T = Task[]>(
  */
 export function useTaskMutations() {
   const queryClient = useQueryClient();
-  const { orpc, notifyError } = useStateConfig();
+  const { orpc, notifyError, undoNotice } = useStateConfig();
   const setQuestion = useSetAtom(taskQuestionAtom);
+  const store = useStore();
+
+  /** Shows a write in the list before the server answers. */
+  const changeList = (edit: ListChange["edit"]): ListChange => {
+    const before = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
+    queryClient.setQueryData<Task[]>(
+      TASKS_QUERY_KEY,
+      (tasks) => tasks && edit(tasks)
+    );
+    return { before, edit };
+  };
+
+  /**
+   * Has a write do `edit` instead, by default nothing: the list from before
+   * it, with this and every later write made again. No list from the server
+   * can have landed since, so nothing else is lost.
+   */
+  const redo = (change: ListChange | undefined, edit?: ListChange["edit"]) => {
+    if (!change) {
+      return;
+    }
+    // Not a default of the argument: React Compiler skips the hook over it.
+    change.edit = edit ?? ((listed) => listed);
+    if (!change.before) {
+      // An add joins the first load once that lands, doing this.
+      return;
+    }
+    const changes = queryClient
+      .getMutationCache()
+      .findAll({ mutationKey: TASK_WRITE_KEY })
+      .flatMap(({ state }) => (state.context as ListChange | undefined) ?? []);
+    let tasks = change.before;
+    for (const later of changes.slice(changes.indexOf(change))) {
+      later.before = tasks;
+      tasks = later.edit(tasks);
+    }
+    queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, tasks);
+  };
+
+  // Returns nothing: TanStack would wait for a returned read before it calls
+  // the write finished, and the list drops an answer that lands during one.
+  const readAfterLastWrite = () => {
+    if (queryClient.isMutating({ mutationKey: TASK_WRITE_KEY }) === 1) {
+      refreshQueries(queryClient, TASKS_QUERY_KEY);
+    }
+  };
+
+  /** The server can't change a task, or add to it, before it has made it. */
+  const tasksMade = (ids: (string | null | undefined)[]) =>
+    Promise.allSettled(
+      queryClient
+        .getMutationCache()
+        .findAll({
+          mutationKey: TASK_CREATE_KEY,
+          predicate: ({ state }) =>
+            ids.includes((state.variables as CreateTaskVariables).id),
+          status: "pending",
+        })
+        .map((making) => making.continue())
+    );
 
   const createTask = useMutation({
-    mutationFn: async (task: CreateTaskInput) => {
+    mutationKey: TASK_CREATE_KEY,
+    mutationFn: async ({
+      failureMessage: _failureMessage,
+      ...task
+    }: CreateTaskVariables) => {
+      await tasksMade([task.parentTaskId]);
       await tagsMade(queryClient, task.tagIds);
       return await orpc.tasks.create(task);
     },
-    onError: (err, _variables, context) => {
-      notifyError?.(err);
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
+    onError: (err, variables, context) => {
+      const { description, failureMessage, title } = variables;
+      if (failureMessage !== null) {
+        notifyError?.(err, {
+          notes: description,
+          title: failureMessage ?? `Couldn't add “${title}”`,
+          tryAgain: () => createTask.mutate(variables),
+        });
       }
+      redo(context);
     },
-    onMutate: async (task: CreateTaskInput) => {
+    onMutate: (task: CreateTaskVariables) => {
       if (task.recurrence) {
-        return { optimisticId: undefined, previousTasks: undefined };
+        return changeList((tasks) => tasks);
       }
-
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
@@ -94,14 +197,13 @@ export function useTaskMutations() {
           ? tags.filter((tag) => task.tagIds?.includes(tag.id))
           : [];
 
-      const optimisticId = uuidv7();
       const optimisticTask: Task = {
         completedAt: task.status === "done" ? now : null,
         createdAt: now,
         description: task.description ?? null,
         dueDate: task.dueDate ?? null,
         durationMinutes: task.durationMinutes ?? 30,
-        id: optimisticId,
+        id: task.id,
         isException: false,
         links: task.links ?? [],
         parentTaskId: task.parentTaskId ?? null,
@@ -119,79 +221,186 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => [
-        ...(old ?? []),
-        optimisticTask,
-      ]);
-
-      return { optimisticId, previousTasks };
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-    },
-    onSuccess: (createdTasks, _variables, context) => {
-      if (!context?.optimisticId) {
-        return;
-      }
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => {
-        if (!old) {
-          return createdTasks;
-        }
-        const withoutOptimistic = old.filter(
-          (t) => t.id !== context.optimisticId
+      const change = changeList((tasks) =>
+        // Sent again, it can be there already: only an answer was lost.
+        tasks.some(({ id }) => id === task.id)
+          ? tasks
+          : [optimisticTask, ...tasks]
+      );
+      if (!change.before) {
+        // A list of only this task would pass for all of them, so the row joins
+        // the first load. The save ends that load, so it can't join too late.
+        queryClient.query(tasksQueryOptions(orpc)).then(
+          () => Object.assign(change, changeList(change.edit)),
+          () => undefined
         );
-        return [...withoutOptimistic, ...createdTasks];
-      });
+      }
+      return change;
+    },
+    onSettled: readAfterLastWrite,
+    onSuccess: (created, _variables, change) => {
+      const ids = new Set(created.map(({ id }) => id));
+      redo(change, (tasks) => [
+        ...created,
+        ...tasks.filter(({ id }) => !ids.has(id)),
+      ]);
     },
   });
 
+  const listedTasks = () =>
+    queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [];
+
+  /** Takes a step back, except for a task that has changed since. */
+  const undo = (step: UndoNotice & UndoStep) => {
+    const updates = undoUpdates(step, listedTasks());
+    const deleted = undoDeletes(step, listedTasks());
+    if (updates.length + deleted.length > 0) {
+      undoNotice?.show({ message: `Undone: ${step.message}` });
+    }
+    changeUndoStep(step.id, () => []);
+    // By ID: a step can have two changes of one task.
+    const kept = new Map(
+      step.changed
+        .filter(
+          ({ after }) => after && !updates.some(({ id }) => id === after.id)
+        )
+        .map(({ before }) => [before.id, before.title])
+    );
+    if (kept.size > 0) {
+      const [title] = kept.values();
+      notifyError?.(
+        new Error(
+          kept.size === 1
+            ? `“${title}” has changed since, so it stays as it is.`
+            : `“${title}” and ${kept.size - 1} more have changed since, so they stay as they are.`
+        )
+      );
+    }
+    if (deleted.length > 0) {
+      restoreTasks.mutate({ changed: deleted, id: step.id });
+    }
+    for (const update of updates) {
+      updateTask.mutate(update);
+    }
+  };
+
+  const changeUndoStep = (
+    id: string,
+    change: (changed: UndoStep["changed"]) => UndoStep["changed"]
+  ) => store.set(changeUndoStepAtom, { change, id, undo });
+
+  /** Adds what a write did to a step. */
+  const offerUndo = (
+    change: ListChange,
+    offersUndo: TaskUpdateVariables["offersUndo"]
+  ) => {
+    if (offersUndo) {
+      const changed = changedTasks(change.before ?? [], listedTasks());
+      const id = offersUndo === true ? uuidv7() : offersUndo;
+      change.undoable = { changed, id };
+      changeUndoStep(id, (earlier) => [...earlier, ...changed]);
+    }
+    return change;
+  };
+
+  /** For a write that failed. */
+  const withdrawUndo = (change: ListChange | undefined) => {
+    const undoable = change?.undoable;
+    if (undoable) {
+      changeUndoStep(undoable.id, (changed) =>
+        changed.filter((each) => !undoable.changed.includes(each))
+      );
+    }
+  };
+
   const updateTask = useMutation({
-    // One at a time, in order: each sends a whole description, so two quick
-    // checklist ticks landing out of order would drop the first.
-    mutationKey: TASK_UPDATE_KEY,
-    scope: { id: "task-update" },
-    mutationFn: async (input: TaskUpdateVariables) => {
+    mutationKey: TASK_WRITE_KEY,
+    scope: IN_ORDER,
+    mutationFn: async ({
+      failureMessage: _failureMessage,
+      offersUndo: _offersUndo,
+      undoes: _undoes,
+      ...input
+    }: TaskUpdateVariables) => {
+      await tasksMade([input.id]);
       await tagsMade(queryClient, input.task.tagIds);
       return await orpc.tasks.update(input);
     },
-    onError: (err, _variables, context) => {
-      notifyError?.(err);
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
+    onError: (err, variables, context) => {
+      redo(context);
+      const { failureMessage, id, task, undoes } = variables;
+      withdrawUndo(context);
+      // Not when refused: it would stand before the older steps for good. And
+      // when the action wasn't saved either, there's nothing left to undo.
+      if (
+        undoes &&
+        !isRefused(err) &&
+        undoUpdates(undoes, listedTasks()).length > 0
+      ) {
+        changeUndoStep(undoes.id, (left) => [...left, ...undoes.changed]);
       }
+      if (failureMessage === null) {
+        return;
+      }
+      /** What the list holds of everything the edit would write. */
+      const written = (tasks: Task[] = []) => {
+        const current: Record<string, unknown> | undefined = tasks.find(
+          (other) => other.id === id
+        );
+        return Object.keys(task).map(
+          (key) => current?.[key === "tagIds" ? "tags" : key]
+        );
+      };
+      const before = written(
+        context?.before ?? queryClient.getQueryData(TASKS_QUERY_KEY)
+      );
+      notifyError?.(
+        err,
+        // Only an editor's save has one; a tick or a move is soon done again.
+        failureMessage
+          ? {
+              hasChanged: (tasks) =>
+                keepUnchanged(before, written(tasks)) !== before,
+              notes: task.description,
+              title: failureMessage,
+              tryAgain: () => updateTask.mutate(variables),
+            }
+          : undefined
+      );
     },
-    onMutate: async ({
+    onMutate: ({
       completeOpenSubtasks,
       id,
       moveSubtasksInside,
+      offersUndo,
       task,
       scope,
     }: TaskUpdateVariables) => {
-      // Only optimistic update for scope="this" (single task)
-      if (scope !== "this") {
-        return { previousTasks: undefined };
+      const { status } = task;
+      if (scope !== "this" && !status) {
+        return;
       }
-
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
+      // "This and following" shows once the server has made the other days,
+      // except a tick, which is this day's alone.
+      const { tagIds, ...fields }: TaskUpdateVariables["task"] =
+        scope === "this" ? task : { status };
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => {
-        const before = old?.find((t) => t.id === id);
-        if (!(old && before)) {
+      const change = changeList((old) => {
+        const before = old.find((t) => t.id === id);
+        if (!before) {
           return old;
         }
         const updated: Task = {
           ...before,
-          ...task,
-          ...completedAtChange(before.status, task.status, now),
+          ...completedAtChange(before.status, fields.status, now),
+          ...fields,
           createdAt: before.createdAt,
-          tags:
-            task.tagIds === undefined
-              ? before.tags
-              : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id)),
-          updatedAt: task.updatedAt ?? now,
+          tags: tagIds
+            ? tags.filter((tag) => tagIds.includes(tag.id))
+            : before.tags,
+          updatedAt: fields.updatedAt ?? now,
         };
         return old.map((t) => {
           if (t.id === id) {
@@ -212,15 +421,13 @@ export function useTaskMutations() {
             : moved;
         });
       });
-
-      return { previousTasks };
+      return offerUndo(
+        change,
+        // With another repeat the server makes this day again, under a new ID.
+        (scope === "this" || task.recurrence === undefined) && offersUndo
+      );
     },
-    onSettled: () => {
-      // A refetch before the last queued save lands would undo its tick.
-      if (queryClient.isMutating({ mutationKey: TASK_UPDATE_KEY }) === 1) {
-        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-      }
-    },
+    onSettled: readAfterLastWrite,
   });
 
   /**
@@ -231,6 +438,10 @@ export function useTaskMutations() {
   const { mutate: sendUpdate } = updateTask;
   const updateTaskOrAsk = useCallback(
     (update: TaskUpdateVariables) => {
+      if (Object.keys(update.task).length === 0) {
+        // Saved from an editor with nothing edited.
+        return;
+      }
       const question = questionBeforeUpdate(
         queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [],
         update
@@ -246,61 +457,91 @@ export function useTaskMutations() {
 
   /** Puts a parent's subtasks in the order of `subtaskIds`. */
   const reorderSubtasks = useMutation({
-    mutationFn: (input: SubtaskOrder) => orpc.tasks.reorderSubtasks(input),
+    mutationKey: TASK_WRITE_KEY,
+    scope: IN_ORDER,
+    mutationFn: async (input: SubtaskOrder) => {
+      await tasksMade(input.subtaskIds);
+      return await orpc.tasks.reorderSubtasks(input);
+    },
     onError: (err, _variables, context) => {
       notifyError?.(err);
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
-      }
+      redo(context);
     },
-    onMutate: async ({ subtaskIds }: SubtaskOrder) => {
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
-        old?.map((task) => {
+    onMutate: ({ subtaskIds }: SubtaskOrder) =>
+      changeList((tasks) =>
+        tasks.map((task) => {
           const index = subtaskIds.indexOf(task.id);
           return index === -1
             ? task
             : // The positions the server writes.
               { ...task, subtaskPosition: index - subtaskIds.length };
         })
-      );
-      return { previousTasks };
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-    },
+      ),
+    onSettled: readAfterLastWrite,
   });
 
   const deleteTask = useMutation({
-    mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) =>
-      await orpc.tasks.delete({ id, scope }),
-    onError: (err, _variables, context) => {
+    mutationKey: TASK_WRITE_KEY,
+    // Or a restore could be saved before the delete it takes back.
+    scope: IN_ORDER,
+    mutationFn: async ({ id, scope }: DeleteTaskVariables) => {
+      await tasksMade([id]);
+      return await orpc.tasks.delete({ id, scope });
+    },
+    onError: (err, { failureMessage }, context) => {
+      if (failureMessage !== null) {
+        notifyError?.(err);
+      }
+      redo(context);
+      withdrawUndo(context);
+    },
+    // What the server deletes.
+    onMutate: ({ id, offersUndo, scope }: DeleteTaskVariables) => {
+      const change = changeList((tasks) => {
+        const deleted = tasks.find((t) => t.id === id);
+        const from = deleted?.startDate;
+        return scope === "following" && deleted?.seriesMasterId && from
+          ? tasks.filter(
+              (t) =>
+                t.seriesMasterId !== deleted.seriesMasterId ||
+                !t.startDate ||
+                Temporal.PlainDate.compare(t.startDate, from) < 0
+            )
+          : tasks.filter((t) => t.id !== id && t.parentTaskId !== id);
+      });
+      const deleted = change.before?.find((t) => t.id === id);
+      // `tasks.restore` takes none of a series.
+      return offerUndo(change, !deleted?.seriesMasterId && offersUndo);
+    },
+    onSettled: readAfterLastWrite,
+  });
+
+  const restoreTasks = useMutation({
+    mutationKey: TASK_WRITE_KEY,
+    scope: IN_ORDER,
+    mutationFn: ({ changed }: UndoStep) =>
+      orpc.tasks.restore({ tasks: changed.map(({ before }) => before) }),
+    onError: (err, step, context) => {
       notifyError?.(err);
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
+      redo(context);
+      if (!isRefused(err)) {
+        const deleted = undoDeletes(step, listedTasks());
+        changeUndoStep(step.id, (left) => [...left, ...deleted]);
       }
     },
-    onMutate: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
-      // Only optimistic update for scope="this" (single task)
-      if (scope !== "this") {
-        return { previousTasks: undefined };
-      }
-
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
-
-      queryClient.setQueryData<Task[]>(
-        TASKS_QUERY_KEY,
-        // The server deletes a task's subtasks with it.
-        (old) => old?.filter((t) => t.id !== id && t.parentTaskId !== id)
-      );
-
-      return { previousTasks };
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-    },
+    onMutate: (step: UndoStep) =>
+      changeList((tasks) =>
+        // In the order the server lists them.
+        [
+          ...tasks,
+          ...undoDeletes(step, tasks).map(({ before }) => before),
+        ].sort(
+          (a, b) =>
+            Temporal.Instant.compare(b.createdAt, a.createdAt) ||
+            a.id.localeCompare(b.id)
+        )
+      ),
+    onSettled: readAfterLastWrite,
   });
 
   const parseLink = useMutation({

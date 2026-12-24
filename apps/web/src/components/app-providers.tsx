@@ -1,6 +1,7 @@
 "use client";
 
 import { clientEnv } from "@kompose/env/client";
+import type { FailedSave } from "@kompose/state/config";
 import { errorMessage } from "@kompose/state/errors";
 import type { SubscribeToResume } from "@kompose/state/hooks/use-today-tick";
 import { StateProvider } from "@kompose/state/state-provider";
@@ -9,11 +10,14 @@ import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
+import { DismissableLayer } from "radix-ui/internal";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { createAppQueryClient, orpc } from "@/utils/orpc";
 import { DesktopAuth } from "./desktop-auth";
+import { FailedSaveNotice } from "./failed-save-notice";
 import { Toaster } from "./ui/sonner";
+import { undoNotice } from "./undo-notice";
 
 /** Web resume subscriber: refreshes today/now atoms on tab visibility and window focus. */
 const webSubscribeToResume: SubscribeToResume = (refresh) => {
@@ -63,19 +67,43 @@ export default function AppProviders({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  // The desktop command bar window never renders or emits toasts.
+  // The desktop command bar window has no toasts. It shows a failed save
+  // under the bar.
   const isCommandBarRoute = pathname === "/desktop/command-bar";
-  const queryClient = getQueryClient({ suppressToasts: isCommandBarRoute });
+  const queryClient = getQueryClient({ isCommandBarWindow: isCommandBarRoute });
   const config = useMemo(
     () => ({
-      notifyError: (error: Error) => {
-        if (isCommandBarRoute) {
-          return;
+      notifyError: (error: Error, failed?: FailedSave) => {
+        if (failed) {
+          toast.custom(
+            (id) => (
+              <FailedSaveNotice
+                error={error}
+                failed={failed}
+                onClose={() => {
+                  toast.dismiss(id);
+                  // Elsewhere Sonner hands it back.
+                  if (isCommandBarRoute) {
+                    document
+                      .querySelector<HTMLInputElement>("[cmdk-input]")
+                      ?.focus();
+                  }
+                }}
+              />
+            ),
+            // Not even a swipe drops it: it holds what was typed.
+            {
+              className: "w-(--width)",
+              dismissible: false,
+              duration: Number.POSITIVE_INFINITY,
+            }
+          );
+        } else if (!isCommandBarRoute) {
+          toast.error(errorMessage(error));
         }
-
-        toast.error(errorMessage(error));
       },
       orpc,
+      undoNotice: isCommandBarRoute ? undefined : undoNotice,
     }),
     [isCommandBarRoute]
   );
@@ -93,7 +121,14 @@ export default function AppProviders({
         {children}
       </StateProvider>
       {showReactQueryDevtools ? <ReactQueryDevtools /> : null}
-      {isCommandBarRoute ? null : <Toaster />}
+      {isCommandBarRoute ? null : (
+        // Radix would take a press on a toast for one outside an open editor
+        // and close it, and would ignore one while the command bar is open.
+        <DismissableLayer.Branch className="pointer-events-auto">
+          {/* All of them, one under another: none may cover a notice's words. */}
+          <Toaster expand visibleToasts={Number.POSITIVE_INFINITY} />
+        </DismissableLayer.Branch>
+      )}
     </QueryClientProvider>
   );
 }

@@ -4,12 +4,8 @@ import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
-import {
-  nowZonedDateTimeAtom,
-  timezoneAtom,
-  todayPlainDateAtom,
-} from "../atoms/current-date";
-import { useTasksQuery } from "./use-tasks";
+import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
+import { listedNowAtom, listedTasksAtom } from "../atoms/kept-rows";
 
 const isTagged = (task: Task, tagId: string): boolean =>
   task.tags.some((tag) => tag.id === tagId);
@@ -134,18 +130,18 @@ export function getTagTaskSections(
 }
 
 export function useTagTaskSections(tagId: string | null) {
-  const tasksQuery = useTasksQuery();
+  const tasks = useAtomValue(listedTasksAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
-  const nowZdt = useAtomValue(nowZonedDateTimeAtom);
+  const nowZdt = useAtomValue(listedNowAtom);
 
   return useMemo(
     () =>
-      getTagTaskSections(tasksQuery.data ?? [], tagId, {
+      getTagTaskSections(tasks, tagId, {
         now: nowZdt,
         timeZone,
         today,
       }),
-    [nowZdt, tagId, tasksQuery.data, timeZone, today]
+    [nowZdt, tagId, tasks, timeZone, today]
   );
 }

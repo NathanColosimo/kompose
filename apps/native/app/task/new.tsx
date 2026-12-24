@@ -17,6 +17,7 @@ export default function NewTaskScreen() {
   const startDate = dayFromLink(params.startDate);
   return (
     <NewTaskEditor
+      edits={params.title ? { title: params.title } : {}}
       initialDraft={newTaskDraft({
         dueDate: dayFromLink(params.dueDate),
         startDate,
@@ -27,7 +28,6 @@ export default function NewTaskScreen() {
       // press-in) with the push's params: the editor starts again from them.
       key={JSON.stringify(params)}
       parentTaskId={params.parentId ?? null}
-      title={params.title}
       without={new Set(params.without?.split(","))}
     />
   );

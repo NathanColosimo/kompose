@@ -10,6 +10,11 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { outsideParent } from "@kompose/state/subtasks";
+import {
+  changedFields,
+  editedFields,
+  writtenFields,
+} from "@kompose/state/task-edits";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -21,6 +26,8 @@ import {
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
+import { useAskFailedAdd } from "@/lib/failed-add";
 import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 
 export interface TaskDraft extends TaskFormValues {
@@ -55,20 +62,6 @@ export function draftFromTask(task: Task): TaskDraft {
   };
 }
 
-function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
-  return {
-    description: draft.description.trim() || null,
-    dueDate: draft.dueDate,
-    durationMinutes: draft.durationMinutes,
-    links: draft.links,
-    recurrence: draft.recurrence,
-    startDate: draft.startDate,
-    startTime: draft.startTime,
-    tagIds: draft.tagIds,
-    title: resolvedTitle(draft, read),
-  };
-}
-
 function scopeDecisionFor(draft: TaskDraft, task: Task) {
   const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
     next: draft,
@@ -96,28 +89,13 @@ function scopeDecisionFor(draft: TaskDraft, task: Task) {
 /** Only what the user has set by hand. */
 export type TaskEdits = Partial<TaskDraft>;
 
-/**
- * Compared by value, because a change can rebuild what it leaves the same:
- * moving an event's day makes new objects for its unchanged times.
- */
-export function changedFields<Draft extends object>(
-  shown: Draft,
-  next: Draft
-): Partial<Draft> {
-  // Object.entries and fromEntries widen the draft's keys to string.
-  return Object.fromEntries(
-    Object.entries(next).filter(
-      ([key, value]) =>
-        JSON.stringify(value) !== JSON.stringify(shown[key as keyof Draft])
-    )
-  ) as Partial<Draft>;
-}
-
 export interface TitleReading {
   /** Titles and durations of the links read so far, by address. */
   linkMeta: Record<string, LinkMeta>;
   parse: MagicParse;
   resolve: () => Promise<ParsedTask | null>;
+  /** The parts of the reading taken off it (`readingWithout`). */
+  without: ReadonlySet<string>;
 }
 
 export function useTaskEditor({
@@ -134,11 +112,12 @@ export function useTaskEditor({
   onClose: () => void;
   /**
    * `created` resolves to what the server made: one task, or every occurrence
-   * of one that repeats.
+   * of one that repeats. After `takeBack`, a failure is no news.
    */
   onCreate?: (
     task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
-    created: Promise<Task[]>
+    created: Promise<Task[]>,
+    takeBack: () => void
   ) => void;
   /** The task's parent; for a new task, the one it's added to. */
   parentTaskId?: string | null;
@@ -149,6 +128,7 @@ export function useTaskEditor({
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
     useTaskMutations();
   const askDeleteTask = useAskDeleteTask();
+  const askFailedAdd = useAskFailedAdd();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -205,16 +185,18 @@ export function useTaskEditor({
     nextDraft: TaskDraft,
     scope: UpdateScope
   ) {
+    const edited = editedFields(draftFromTask(target), nextDraft);
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
     // A question it has to ask first (`TaskQuestionAlerts`) outlives the page.
     updateTaskOrAsk({
+      ...edited,
       id: target.id,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields(nextDraft, null),
+        ...edited.task,
       },
     });
     onClose();
@@ -229,22 +211,44 @@ export function useTaskEditor({
     askTaskSaveScope((scope) => commitUpdate(target, nextDraft, scope));
   }
 
-  function create(finalRead: ParsedTask | null) {
+  // React Compiler skips the hook if this is a `function`, as it names itself.
+  const create = (finalRead: ParsedTask | null, id: string) => {
     const final = {
       ...withReading(initialDraft, finalRead, linkMeta),
       ...edits,
     };
+    const fields = writtenFields(final, finalRead);
     const created = createTask.mutateAsync({
-      ...writtenFields(final, finalRead),
+      ...fields,
+      failureMessage: null,
+      id,
       isException: false,
       parentTaskId,
       seriesMasterId: null,
       status: "todo",
     });
-    // A failed add has shown its alert (`useTaskMutations`).
-    created.catch(() => undefined);
-    onCreate?.(final, created);
-  }
+    let isTakenBack = false;
+    created.catch((error) => {
+      if (isTakenBack) {
+        return;
+      }
+      askFailedAdd({
+        error,
+        onRetry: () => create(finalRead, id),
+        title: fields.title,
+        typed: {
+          edits,
+          initialDraft,
+          kind: "task",
+          parentTaskId,
+          without: reading?.without ?? new Set(),
+        },
+      });
+    });
+    onCreate?.(final, created, () => {
+      isTakenBack = true;
+    });
+  };
 
   function save() {
     if (!canSave) {
@@ -256,11 +260,11 @@ export function useTaskEditor({
     }
     onClose();
     if (!reading || reading.parse.status === "done") {
-      create(read);
+      create(read, uuidv7());
       return;
     }
     // ✓ can beat the model's first load; wait for its reading of the title.
-    reading.resolve().then(create);
+    reading.resolve().then((finalRead) => create(finalRead, uuidv7()));
   }
 
   function toggleDone() {
@@ -308,6 +312,7 @@ export function useTaskEditor({
     makeSubtask: canNest
       ? (item: ChecklistItem) =>
           createTask.mutate({
+            id: uuidv7(),
             parentTaskId: task.id,
             status: item.done ? "done" : "todo",
             title: item.text,

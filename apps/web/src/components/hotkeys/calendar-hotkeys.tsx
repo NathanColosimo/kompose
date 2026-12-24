@@ -1,9 +1,12 @@
 "use client";
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
+import { undoLastAtom } from "@kompose/state/atoms/undo";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { flushSync } from "react-dom";
 import { useHotkeys } from "react-hotkeys-hook";
 import { openEditor } from "@/hooks/use-discard-question";
+import { focusTaskList } from "@/hooks/use-list-keys";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
 import {
   chooseDayCountAtom,
@@ -12,6 +15,7 @@ import {
   turnPageAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
+import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
@@ -39,7 +43,7 @@ function isForAnotherControl(e: KeyboardEvent): boolean {
   );
 }
 
-const hotkeyOptions = {
+export const hotkeyOptions = {
   enableOnFormTags: false,
   ignoreEventWhen: isForAnotherControl,
 } as const;
@@ -59,6 +63,31 @@ export function CalendarHotkeys() {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const goToToday = useSetAtom(goToTodayAtom);
   const requestCreateEvent = useRequestCreateEvent();
+  const undoLast = useSetAtom(undoLastAtom);
+
+  useHotkeys(
+    "mod+z",
+    (event) => {
+      // There's no redo, so holding the key takes back one.
+      if (!event.repeat) {
+        undoLast();
+      }
+    },
+    {
+      ...hotkeyOptions,
+      // The browser's own would change the last field typed in.
+      preventDefault: true,
+      // By its letter: a German keyboard has Z where a US one has Y.
+      useKey: true,
+    },
+    [undoLast]
+  );
+
+  const showList = (id: SidebarLeftBaseViewId) => {
+    // Drawn at once, so the list is there to take the focus.
+    flushSync(() => setSidebarLeftViewSelection({ id, type: "base" }));
+    focusTaskList();
+  };
 
   useHotkeys(
     "meta+k",
@@ -96,24 +125,30 @@ export function CalendarHotkeys() {
     "t",
     () => {
       goToToday();
-      setSidebarLeftViewSelection({ id: "today", type: "base" });
+      showList("today");
     },
     hotkeyOptions,
-    [goToToday, setSidebarLeftViewSelection]
+    [goToToday, showList]
   );
 
   useHotkeys(
     "i",
-    () => setSidebarLeftViewSelection({ id: "inbox", type: "base" }),
+    () => {
+      setSidebarLeftOpen(true);
+      showList("inbox");
+    },
     hotkeyOptions,
-    [setSidebarLeftViewSelection]
+    [setSidebarLeftOpen, showList]
   );
 
   useHotkeys(
     "u",
-    () => setSidebarLeftViewSelection({ id: "upcoming", type: "base" }),
+    () => {
+      setSidebarLeftOpen(true);
+      showList("upcoming");
+    },
     hotkeyOptions,
-    [setSidebarLeftViewSelection]
+    [setSidebarLeftOpen, showList]
   );
 
   useHotkeys("l", () => setSidebarLeftOpen((prev) => !prev), hotkeyOptions, [

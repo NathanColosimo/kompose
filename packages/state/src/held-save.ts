@@ -1,11 +1,12 @@
 /**
- * Saves an editor holds open for: it stays open until the save succeeds, so
- * a failure keeps the draft. The failure shows a friendly message, with the
- * server's error kept as its cause for logs and debugging.
+ * What a save says when it fails. An event's editor stays open until its
+ * save succeeds, so a failure keeps the draft, and this message replaces the
+ * server's error, kept as its cause. A new task's form has closed by then:
+ * the message heads the notice with its words, above the server's error.
  */
 export interface HeldSave {
-  /** Shown instead of the server's error when the save fails. */
-  failureMessage?: string;
+  /** Null shows nothing: the caller says it. */
+  failureMessage?: string | null;
 }
 
 /**
@@ -27,6 +28,9 @@ export function reportHeldSaveFailure(
   error: Error,
   { failureMessage }: HeldSave
 ): void {
+  if (failureMessage === null) {
+    return;
+  }
   notifyError?.(
     failureMessage ? new Error(failureMessage, { cause: error }) : error
   );

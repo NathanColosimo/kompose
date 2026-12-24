@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useGiveFocusBack } from "@/hooks/use-give-focus-back";
 import { cn } from "@/lib/utils";
 
 /** A moved event and its new time: "Retro" → "Mon, Nov 9 · 4 – 4:45 PM". */
@@ -67,6 +68,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   options: readonly RecurrenceScopeOption<S>[];
 }) {
   const idBase = useId();
+  const focusBack = useGiveFocusBack();
   // One confirm at a time: a held Cmd+Enter or a double click on Delete
   // would otherwise send the change twice while the first is running.
   const pendingRef = useRef(false);
@@ -100,7 +102,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
       <DialogContent
         // Taller than the screen at large text, it scrolls.
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-105"
-        onCloseAutoFocus={onCloseAutoFocus}
+        {...focusBack}
+        onCloseAutoFocus={onCloseAutoFocus ?? focusBack.onCloseAutoFocus}
         // Cmd+Enter confirms the choice, as it saves the editor behind.
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {

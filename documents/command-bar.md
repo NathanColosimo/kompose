@@ -96,7 +96,7 @@ and then, so the rule is applied to its labels (`isTitleNumber` in
   Temporal objects. Every window and tab of a deploy shares one worker and one
   loaded model. If the worker's script can't load, its `error` event fails the
   load, and the command bar creates plain tasks.
-- Enter clears the submitted input immediately and creates the task optimistically. If the model has no parse yet, creation waits for it. Clearing the input blocks a second submit; save completion never clears newer typing.
+- Enter clears the submitted input immediately and creates the task optimistically. If the model has no parse yet, creation waits for it. Clearing the input blocks a second submit; save completion never clears newer typing. If the save fails, the typed text goes to a notice with **Try again**, not back into the input, which can hold the next task by then. The desktop popup shows it under the bar, since that window has no toasts.
 
 ### On the phone
 

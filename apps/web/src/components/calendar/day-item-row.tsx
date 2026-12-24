@@ -10,16 +10,15 @@ import type {
   TaskSegment,
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
-import type { KeyboardEvent } from "react";
 import { useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
 import { Checkbox } from "@/components/ui/checkbox";
+import { onSpace, useToggleDone } from "@/hooks/use-toggle-done";
 import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import type { BlockDetail } from "./events/block-content";
@@ -150,26 +149,11 @@ function TaskItem({
   task: Task;
 }) {
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-  const { updateTaskOrAsk } = useTaskMutations();
+  const toggleDone = useToggleDone();
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isDone = task.status === "done";
   const ink = tagInk(taskMarkSwatch(task));
-  const toggle = () =>
-    updateTaskOrAsk({
-      id: task.id,
-      scope: "this",
-      task: { status: isDone ? "todo" : "done" },
-    });
-  // A button's Space clicks it on keyup, which would open the editor too.
-  const takeSpace = (event: KeyboardEvent) => {
-    if (event.key !== " ") {
-      return;
-    }
-    event.preventDefault();
-    if (event.type === "keydown" && !event.repeat) {
-      toggle();
-    }
-  };
+  const takeSpace = onSpace(() => toggleDone(task));
   return (
     <TaskActionMenu
       editorButtonRef={editorButtonRef}
@@ -211,7 +195,7 @@ function TaskItem({
           aria-label={`Done: ${task.title}`}
           checked={isDone}
           className="absolute top-1/2 left-3 -translate-y-1/2"
-          onCheckedChange={toggle}
+          onCheckedChange={() => toggleDone(task)}
           style={{
             backgroundColor: isDone ? ink : undefined,
             borderColor: ink,

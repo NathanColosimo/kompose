@@ -1,16 +1,26 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import type { QueryFunctionContext } from "@tanstack/react-query";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
 
+export const TASK_WRITE_KEY = ["tasks"] as const;
+export const TASK_CREATE_KEY = [...TASK_WRITE_KEY, "create"] as const;
 export const TASKS_QUERY_KEY = ["tasks", "list"] as const;
 
 /** Tasks query shared by the atom below and `useTasksQuery`. */
 export function tasksQueryOptions(orpc: AppRouterClient) {
   return {
-    queryFn: () => orpc.tasks.list(),
+    queryFn: async ({ client }: QueryFunctionContext) => {
+      const tasks = await orpc.tasks.list();
+      // A refetch can finish between queued saves. Keep the pending edits
+      // until the last save refreshes the list.
+      return client.isMutating({ mutationKey: TASK_WRITE_KEY })
+        ? (client.getQueryData<typeof tasks>(TASKS_QUERY_KEY) ?? tasks)
+        : tasks;
+    },
     queryKey: TASKS_QUERY_KEY,
     staleTime: 1000 * 60 * 5,
   };

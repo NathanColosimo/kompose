@@ -14,16 +14,24 @@ export function errorMessage(error: unknown): string {
       ? UNEXPECTED_MESSAGE
       : error.message;
   }
-  // fetch rejects with a TypeError when the network request itself fails.
-  if (error instanceof TypeError) {
+  const message = error instanceof Error ? error.message : "";
+  // When the network request itself fails, fetch rejects with a TypeError,
+  // and Expo's fetch with an Error whose message starts this way.
+  if (error instanceof TypeError || message.startsWith("fetch failed")) {
     return OFFLINE_MESSAGE;
   }
-  return error instanceof Error && error.message
-    ? error.message
-    : UNEXPECTED_MESSAGE;
+  return message || UNEXPECTED_MESSAGE;
 }
 
 /** Whether the server rejected a request as signed out. */
 export function isUnauthorized(error: Error): boolean {
   return error instanceof ORPCError && error.code === "UNAUTHORIZED";
+}
+
+/**
+ * Whether the server refused a change of a task, as it would each time: those
+ * are all the errors its contract declares. Google's has some that pass.
+ */
+export function isRefused(error: Error): boolean {
+  return error instanceof ORPCError && error.defined;
 }

@@ -13,7 +13,12 @@ import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
-import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
+import type {
+  DeleteScope,
+  RestoredTask,
+  TaskListParams,
+  UpdateScope,
+} from "./contract";
 import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
 import { isSubtaskInsideParent, moveSubtaskInsideParent } from "./subtasks";
@@ -123,6 +128,18 @@ const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
     return yield* db.query.taskTable
       .findMany({
         where: { id: { in: taskIds }, userId },
+        with: { tags: true },
+      })
+      .pipe(Effect.orDie);
+  });
+
+/** What a create with this ID made: the task, or every one of its series. */
+const dbSelectMade = (userId: string, taskId: string) =>
+  Effect.gen(function* () {
+    const db = yield* Database;
+    return yield* db.query.taskTable
+      .findMany({
+        where: { OR: [{ id: taskId }, { seriesMasterId: taskId }], userId },
         with: { tags: true },
       })
       .pipe(Effect.orDie);
@@ -548,15 +565,14 @@ function buildSeriesOccurrenceUpdate(
 /** Build task rows for a recurring series */
 function buildRecurringTaskRows(
   userId: string,
-  input: TaskInsert,
+  input: TaskInsertRow,
   recurrence: TaskRecurrence,
   startDate: Temporal.PlainDate
 ): TaskInsertRow[] {
-  const masterId = uuidv7();
   const occurrenceDates = generateOccurrences(recurrence, startDate);
 
   return occurrenceDates.map((date, index) => {
-    const id = index === 0 ? masterId : uuidv7();
+    const id = index === 0 ? input.id : uuidv7();
     return {
       ...input,
       // Keep the due date offset aligned with each occurrence's start date.
@@ -568,7 +584,7 @@ function buildRecurringTaskRows(
       id,
       isException: false,
       recurrence: index === 0 ? recurrence : null,
-      seriesMasterId: masterId,
+      seriesMasterId: input.id,
       startDate: date,
       userId,
     };
@@ -929,9 +945,15 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       input: TaskInsertInput
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
-      const { tagIds, ...unsafeTaskInput } = input;
+      const { id = uuidv7(), tagIds, ...unsafeTaskInput } = input;
+      const made = yield* dbSelectMade(userId, id);
+      if (made.length > 0) {
+        // Sent again, after its answer was lost.
+        return made;
+      }
       const taskInput = {
         ...stripSystemManagedTaskFields(unsafeTaskInput),
+        id,
         completedAt: input.status === "done" ? Temporal.Now.instant() : null,
       };
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
@@ -944,45 +966,36 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         });
       }
 
-      // Non-recurring task: simple insert
-      if (!taskInput.recurrence) {
-        const masterId = uuidv7();
-        const tasks = yield* dbInsert([{ ...taskInput, id: masterId, userId }]);
-        if (normalizedTagIds) {
-          yield* insertTaskTagsForTasks([masterId], normalizedTagIds);
+      let rows: TaskInsertRow[] = [{ ...taskInput, userId }];
+      if (taskInput.recurrence) {
+        if (!taskInput.startDate) {
+          return yield* Effect.fail(
+            new InvalidTaskError({
+              message: "Recurring tasks require a startDate",
+            })
+          );
         }
-        return yield* dbSelectByIdsWithTags(
+        rows = buildRecurringTaskRows(
           userId,
-          tasks.map((task) => task.id)
+          taskInput,
+          taskInput.recurrence,
+          taskInput.startDate
         );
       }
 
-      // Recurring task: validate and generate occurrences
-      if (!taskInput.startDate) {
-        return yield* Effect.fail(
-          new InvalidTaskError({
-            message: "Recurring tasks require a startDate",
-          })
-        );
-      }
-
-      const taskRows = buildRecurringTaskRows(
-        userId,
-        taskInput,
-        taskInput.recurrence,
-        taskInput.startDate
-      );
-      const tasks = yield* dbInsert(taskRows);
-      if (normalizedTagIds) {
-        yield* insertTaskTagsForTasks(
-          tasks.map((task) => task.id),
-          normalizedTagIds
-        );
-      }
-      return yield* dbSelectByIdsWithTags(
-        userId,
-        tasks.map((task) => task.id)
-      );
+      const db = yield* Database;
+      const ids = rows.map((row) => row.id);
+      // Together, as a create sent again returns the tasks it finds. Queries
+      // made inside a transaction's effect join it.
+      yield* db
+        .transaction(() =>
+          Effect.andThen(
+            dbInsert(rows),
+            insertTaskTagsForTasks(ids, normalizedTagIds ?? [])
+          )
+        )
+        .pipe(Effect.orDie);
+      return yield* dbSelectByIdsWithTags(userId, ids);
     });
 
     const updateTask = Effect.fn("TaskService.updateTask")(function* (
@@ -1007,10 +1020,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
 
       const { createdAt: _createdAt, tagIds, ...rest } = input;
       const dbInput = {
-        ...rest,
         ...completedAtChange(task.status, rest.status, Temporal.Now.instant()),
+        ...rest,
       };
-      const hasDbUpdates = Object.keys(dbInput).length > 0;
+      // New tags count too, though they're in a table of their own.
+      const isEdited = Object.values(input).some(
+        (value) => value !== undefined
+      );
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const recurrenceChanged =
         scope === "following" &&
@@ -1032,7 +1048,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       } else if (!task.seriesMasterId && dbInput.recurrence) {
         updatedTasks = yield* convertToRecurring(userId, task, dbInput);
-      } else if (hasDbUpdates) {
+      } else if (isEdited) {
         // Edit this task alone, marked as an exception to its series.
         updatedTasks = yield* dbUpdate(userId, taskId, {
           ...dbInput,
@@ -1078,20 +1094,60 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         return;
       }
 
-      // Non-recurring or scope=this: delete single task
-      if (!task.seriesMasterId || scope === "this") {
+      // Nothing follows an occurrence with no date.
+      if (!(task.seriesMasterId && task.startDate) || scope === "this") {
         yield* dbDelete(userId, taskId);
         return;
       }
 
       // scope=following: delete this task and all future tasks in series
-      if (scope === "following" && task.startDate) {
-        yield* dbDeleteBySeriesFrom(
-          userId,
-          task.seriesMasterId,
-          task.startDate
+      yield* dbDeleteBySeriesFrom(userId, task.seriesMasterId, task.startDate);
+    });
+
+    /**
+     * Puts deleted tasks back as they were: all that aren't there, or none.
+     * One is there when this is sent again after its answer was lost, or when
+     * its delete wasn't saved.
+     */
+    const restoreTasks = Effect.fn("TaskService.restoreTasks")(function* (
+      userId: string,
+      tasks: readonly RestoredTask[]
+    ) {
+      yield* Effect.annotateCurrentSpan("userId", userId);
+      const there = yield* dbSelectByIdsWithTags(
+        userId,
+        tasks.map(({ id }) => id)
+      );
+      // A task before its subtasks.
+      const inOrder = tasks
+        .filter(({ id }) => !there.some((task) => task.id === id))
+        .sort(
+          (a, b) =>
+            Number(a.parentTaskId !== null) - Number(b.parentTaskId !== null)
         );
-      }
+      const db = yield* Database;
+      yield* db
+        .transaction(() =>
+          Effect.gen(function* () {
+            for (const { tags, ...task } of inOrder) {
+              if (task.parentTaskId) {
+                // Its parent can be gone since, or have other dates.
+                yield* checkSubtask(userId, task.parentTaskId, {
+                  ...task,
+                  hasSubtasks: false,
+                  repeats: false,
+                });
+              }
+              yield* dbInsert([{ ...task, userId }]);
+              const tagIds = yield* resolveTagIdsForUser(
+                userId,
+                tags.map(({ id }) => id)
+              );
+              yield* insertTaskTagsForTasks([task.id], tagIds ?? []);
+            }
+          })
+        )
+        .pipe(Effect.catchTag("SqlError", Effect.die));
     });
 
     /** Puts the parent's subtasks in the order of `subtaskIds`. */
@@ -1130,6 +1186,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       getTask,
       listTasks,
       reorderSubtasks,
+      restoreTasks,
       updateTask,
     };
   }),

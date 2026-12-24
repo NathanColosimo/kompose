@@ -24,6 +24,7 @@ type ListParams = z.input<typeof listTasksParamsSchema>;
 describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
   let create: (task: CreateTaskInput) => Promise<Task>;
   let update: (id: string, task: TaskChanges) => Promise<Task>;
+  let deleteFollowing: (id: string) => Promise<unknown>;
   let list: (params: ListParams) => Promise<string[]>;
   /** Marks a task done at `completedAt`, which no client can choose. */
   let completeAt: (taskId: string, completedAt: string) => Promise<void>;
@@ -88,6 +89,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
       }
       return updated;
     };
+    deleteFollowing = (taskId) =>
+      call(taskRouter.delete, { id: taskId, scope: "following" }, { context });
     list = async (params) =>
       (await call(taskRouter.list, { params }, { context })).map(
         (task) => task.title
@@ -128,9 +131,12 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
       updatedAt: before.updatedAt,
     });
     expect(undone.updatedAt.equals(before.updatedAt)).toBe(true);
+
+    const tagged = await update(before.id, { tagIds: [] });
+    expect(tagged.updatedAt.equals(before.updatedAt)).toBe(false);
   });
 
-  test("completedAt follows status changes and nothing else", async () => {
+  test("completedAt follows status changes, unless the update gives one", async () => {
     const task = await create({ title: "File taxes" });
     expect(task.completedAt).toBeNull();
 
@@ -149,11 +155,29 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
 
     const reopened = await update(task.id, { status: "todo" });
     expect(reopened.completedAt).toBeNull();
+
+    // Undo: the time the client read comes back exactly as it was stored.
+    const undone = await update(task.id, { completedAt, status: "done" });
+    expect(undone.completedAt?.equals(completedAt)).toBe(true);
   });
 
   test("a task created done is stamped", async () => {
     const done = await create({ status: "done", title: "Already done" });
     expect(done.completedAt).not.toBeNull();
+  });
+
+  test("deleting an occurrence with no date and what follows it deletes only it", async () => {
+    const first = await create({
+      recurrence: { count: 3, freq: "DAILY", interval: 1 },
+      startDate: Temporal.PlainDate.from("2026-12-21"),
+      title: "Water the plants",
+    });
+    await update(first.id, { startDate: null, title: "Water them some day" });
+    await deleteFollowing(first.id);
+    expect(await list({ query: "Water" })).toEqual([
+      "Water the plants",
+      "Water the plants",
+    ]);
   });
 
   test("completedAtMin and completedAtMax bound completion inclusively, at any offset", async () => {

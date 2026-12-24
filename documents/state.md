@@ -129,6 +129,40 @@ catch-up. On the first event of each replacement stream the client refreshes
 tasks, calendars and day data to cover missed changes. See
 [the connection lifecycle](./services.md#sse-realtime-sync).
 
+Such a refresh can land while a task is still being saved, and hold it as it
+was before. So the task query drops an answer that lands during any write
+with `TASK_WRITE_KEY`, and the last of those writes to finish reads the list
+again. A new mutation that edits the cached task list has to do both, and to
+edit it through `changeList`: when a write fails, the list goes back to what
+it was before, and every later write in it is made again.
+
+A new task shows, and can be changed, before the server has it, so a change
+by ID waits for that task's create (`tasksMade`). A new mutation that
+changes a task has to do that too.
+
+## Undo
+
+An update sent with `offersUndo: true` says what it did (`undoNotice` in the
+app's `StateConfig`) and can be taken back, the latest first
+(`undoLastAtom`). What to write back is worked out from the cached list
+before and after the update, so a new action needs no code of its own.
+
+- It writes only what the action changed, with the old `updatedAt` and
+  `completedAt`, as ordinary updates in the same line. Words typed in the
+  same save stay.
+- A task that no longer has what the action gave it is left alone: a late
+  undo would overwrite what another device did since.
+- The same action on several tasks is one step when each update has the same
+  ID as its `offersUndo`. One that isn't saved leaves the step.
+- Of a Done saved with other edits, only the tick is undone, as the notice
+  names only that.
+- Of "This and following" only a tick can be undone: the list doesn't show
+  the rest until the server answers. With another repeat not even that, as the
+  server makes the day again under a new ID.
+- A deleted task comes back through `tasks.restore`, with its ID, times and
+  subtasks: a create would stamp it anew. It takes no day of a series, as the
+  series can have been changed since.
+
 ## Subtasks
 
 A subtask is an ordinary task whose `parentTaskId` points at another task.

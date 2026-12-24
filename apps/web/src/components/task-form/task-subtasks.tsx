@@ -27,7 +27,9 @@ import { useAtomValue } from "jotai";
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import type { RefObject } from "react";
 import { useState } from "react";
+import { uuidv7 } from "uuidv7";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useToggleDone } from "@/hooks/use-toggle-done";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
@@ -64,7 +66,7 @@ export function useNewSubtask(
     });
 
   return {
-    add() {
+    add(parentTaskId = parent.id) {
       if (!text) {
         return;
       }
@@ -73,7 +75,8 @@ export function useNewSubtask(
         createTask.mutate({
           ...values,
           description: values.description.trim() || null,
-          parentTaskId: parent.id,
+          id: uuidv7(),
+          parentTaskId,
         });
       };
       if (magic.parse.status === "done") {
@@ -205,7 +208,7 @@ export function TaskSubtasks({
 }
 
 function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
-  const { updateTask } = useTaskMutations();
+  const toggleDone = useToggleDone();
   const {
     isDragging,
     listeners,
@@ -240,13 +243,7 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
         aria-label={`Done: ${title}`}
         checked={isDone}
         className="rounded-full"
-        onCheckedChange={(checked) =>
-          updateTask.mutate({
-            id: task.id,
-            scope: "this",
-            task: { status: checked === true ? "done" : "todo" },
-          })
-        }
+        onCheckedChange={() => toggleDone(task)}
       />
       <button
         aria-label={`Open ${title}`}

@@ -159,6 +159,7 @@ export function TaskComposer({
     created: Promise<{ id: string; seriesMasterId: string | null }[]>;
     label: string;
     list: string;
+    takeBack: () => void;
     title: string;
     without: ReadonlySet<string>;
   } | null>(null);
@@ -189,9 +190,12 @@ export function TaskComposer({
       impactHaptic("Light");
       clear();
     },
-    onCreate: (task, created) => {
+    onCreate: (task, created, takeBack) => {
       const notice = addedNotice(task, list, today);
-      setAdded(notice && { ...notice, created, title, without });
+      setAdded(notice && { ...notice, created, takeBack, title, without });
+      created.catch(() =>
+        setAdded((shown) => (shown?.created === created ? null : shown))
+      );
     },
     reading,
     task: null,
@@ -209,6 +213,7 @@ export function TaskComposer({
     setEdits({ title: added.title });
     setWithout(added.without);
     setAdded(null);
+    added.takeBack();
     added.created
       .then((tasks) => {
         // A task that repeats goes with every time it would have come.
@@ -221,7 +226,7 @@ export function TaskComposer({
           });
         }
       })
-      // The add failed, and said so: there is nothing to take back.
+      // The add failed: there is nothing to delete.
       .catch(() => undefined);
   }
 
@@ -304,11 +309,7 @@ export function TaskComposer({
       composer={composer}
       fieldLabel="New task"
       onAdd={save}
-      onChangeText={(text) => {
-        setEdits({ title: text });
-        // The next task is being typed.
-        setAdded(null);
-      }}
+      onChangeText={(text) => setEdits({ title: text })}
       onClosed={() => {
         setLinkedGiven(null);
         setAdded(null);
@@ -348,7 +349,8 @@ export function TaskComposer({
           </ComposerChips>
         ) : null}
       </FormTitleReading>
-      {added ? (
+      {/* Not over the next task being typed, which Undo would replace. */}
+      {added && !title ? (
         <View className="flex-row items-center gap-3 pt-2 pb-1">
           <Pressable
             accessibilityHint="Shows that list"

@@ -42,7 +42,10 @@ function Harness() {
   return null;
 }
 
-async function render(client: QueryClient, call: Mock<() => Promise<unknown>>) {
+async function render(
+  client: QueryClient,
+  call: Mock<(path: string[]) => Promise<unknown>>
+) {
   const store = createStore();
   store.set(queryClientAtom, client);
   store.set(stateConfigAtom, {
@@ -116,7 +119,11 @@ test.each(["create", "update"])(
       tags.createTag.mutate({ icon: "Tag", id: home.id, name: home.name });
       const saved =
         operation === "create"
-          ? tasks.createTask.mutateAsync({ tagIds: [home.id], title: "Sweep" })
+          ? tasks.createTask.mutateAsync({
+              id: uuidv7(),
+              tagIds: [home.id],
+              title: "Sweep",
+            })
           : tasks.updateTask.mutateAsync({
               id: uuidv7(),
               scope: "this",
@@ -139,9 +146,9 @@ test.each(["create", "update"])(
 
 test("a tick doesn't wait for another task's tag, and a failed tag doesn't hold its own", async () => {
   const made = Promise.withResolvers<never>();
-  const call = mock()
-    .mockReturnValueOnce(made.promise)
-    .mockResolvedValue([work]);
+  const call = mock((path: string[]) =>
+    path.join(".") === "tags.create" ? made.promise : Promise.resolve([work])
+  );
   const client = new QueryClient();
   client.setQueryData(TAGS_QUERY_KEY, [work]);
   await render(client, call);

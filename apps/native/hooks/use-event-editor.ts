@@ -40,6 +40,7 @@ import {
   savedSeriesRecurrence,
   seriesEditFields,
 } from "@kompose/state/series-edit";
+import { changedFields } from "@kompose/state/task-edits";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
@@ -53,7 +54,7 @@ import type {
 } from "@/components/calendar/calendar-editor-types";
 import { draftTimes, withEventEdits } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
-import { changedFields } from "@/hooks/use-task-editor";
+import { useAskFailedAdd } from "@/lib/failed-add";
 import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
@@ -180,7 +181,7 @@ export function draftFromEvent(
   };
 }
 
-export type EventTitleReading = Pick<TitleReading, "parse" | "resolve">;
+export type EventTitleReading = Omit<TitleReading, "linkMeta">;
 
 /** Undefined keeps the series' pattern; an empty list means "doesn't repeat". */
 function recurrenceToSend(
@@ -200,7 +201,6 @@ function recurrenceToSend(
 
 // The page has closed by the time a write fails, so these say what didn't
 // happen rather than what's still in the editor.
-const CREATE_FAILED = "Couldn't create the event.";
 const SAVE_FAILED = "Couldn't save your changes to the event.";
 const MOVE_FAILED = "Couldn't move the event to the other calendar.";
 export const DELETE_FAILED = "Couldn't delete the event.";
@@ -219,12 +219,14 @@ export function useEventEditor({
   onClose: () => void;
   /**
    * Called after `onClose`, once the title is read. `created` is Google's
-   * copy of the event, or null when the create failed.
+   * copy of the event, or null when the create failed. After `takeBack`, a
+   * failure is no news.
    */
   onCreate?: (
     event: EventDraft,
     title: string,
-    created: Promise<GoogleEvent | null>
+    created: Promise<GoogleEvent | null>,
+    takeBack: () => void
   ) => void;
   reading: EventTitleReading | null;
 }) {
@@ -232,6 +234,7 @@ export function useEventEditor({
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
+  const askFailedAdd = useAskFailedAdd();
 
   const typedTitle = (edits.summary ?? initialDraft.summary).trim();
   const { draft: untouched, title: readTitle } = readEventTitle(
@@ -448,15 +451,34 @@ export function useEventEditor({
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
+        let isTakenBack = false;
         const created = createEvent
           .mutateAsync({
             accountId: event.calendar.accountId,
             calendarId: event.calendar.calendarId,
             event: payloadOf(event, title),
-            failureMessage: CREATE_FAILED,
+            failureMessage: null,
           })
-          .catch(() => null);
-        onCreate?.(event, title, created);
+          .catch((error) => {
+            if (isTakenBack) {
+              return null;
+            }
+            askFailedAdd({
+              error,
+              onRetry: () => create(finalRead),
+              title,
+              typed: {
+                edits,
+                initialDraft,
+                kind: "event",
+                without: reading?.without ?? new Set(),
+              },
+            });
+            return null;
+          });
+        onCreate?.(event, title, created, () => {
+          isTakenBack = true;
+        });
       };
       onClose();
       if (reading && reading.parse.status !== "done") {

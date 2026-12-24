@@ -11,7 +11,6 @@ import React from "react";
 import { Keyboard, Linking, Pressable, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
-  CreateEventDraft,
   EditEventDraft,
   EventDraft,
   EventEdits,
@@ -221,17 +220,16 @@ export function EventEditor({
 }
 
 export function NewEventEditor({
+  edits,
   initialDraft,
-  title,
   without,
 }: {
-  initialDraft: CreateEventDraft;
-  title?: string;
+  /** What the page opens with already typed and set. */
+  edits: EventEdits;
+  initialDraft: EventDraft;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<EventEdits>(
-    title ? { summary: title } : {}
-  );
+  const editsState = React.useState(edits);
   const reading = useEventTitleReading({
     slot: initialDraft,
     title: editsState[0].summary ?? "",
@@ -241,8 +239,8 @@ export function NewEventEditor({
     <EventForm
       editsState={editsState}
       initialDraft={initialDraft}
-      // With the composer's title, the page is opened for the fields under it.
-      opensTyping={!title}
+      // With a title, the page is opened for the fields under it.
+      opensTyping={!edits.summary}
       reading={reading}
     />
   );

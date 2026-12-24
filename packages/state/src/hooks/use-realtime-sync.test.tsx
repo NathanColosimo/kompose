@@ -14,7 +14,7 @@ import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { DAY_DATA_QUERY_KEY } from "../atoms/day-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../atoms/plugin-connections";
-import { TASKS_QUERY_KEY } from "../atoms/tasks";
+import { TASK_WRITE_KEY, TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import {
   getGoogleCalendarsQueryKey,
@@ -193,6 +193,24 @@ test("changes during first load replace only the affected reads", async () => {
     expect(read.requests).toHaveLength(1);
     expect(read.data()).toBe("old");
   }
+});
+
+test("our own saves don't read the list while more of them wait", async () => {
+  const { send } = await setup();
+  const list = hold(TASKS_QUERY_KEY);
+  await act(() => list.requests[0]?.("first"));
+  const saves = queryClient.getMutationCache();
+  const save = saves.build(queryClient, {
+    mutationFn: () => new Promise(() => undefined),
+    mutationKey: TASK_WRITE_KEY,
+  });
+  save.execute(undefined);
+  await send(tasksChange);
+  expect(list.requests).toHaveLength(1);
+
+  saves.remove(save);
+  await send(tasksChange);
+  expect(list.requests).toHaveLength(2);
 });
 
 test("a second change supersedes a still pending replacement", async () => {

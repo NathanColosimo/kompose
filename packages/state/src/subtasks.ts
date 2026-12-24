@@ -5,7 +5,9 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
+import type { HeldSave } from "./held-save";
 import { formatDuration, formatScheduledAt } from "./temporal-utils";
+import type { UndoStep } from "./undo";
 
 /**
  * Subtasks as the apps read them from the `tasks.list` cache, and what both
@@ -87,14 +89,21 @@ export function subtaskWhen(
     : null;
 }
 
-export interface TaskUpdateVariables {
+export interface TaskUpdateVariables extends HeldSave {
   /** When the task ends up done, finish its open subtasks too. */
   completeOpenSubtasks?: boolean;
   id: string;
   /** Move subtasks the task's new dates would leave outside them inside. */
   moveSubtasksInside?: boolean;
+  /**
+   * Says what was done, with Undo. Updates given the same ID are one step:
+   * one notice, and one Undo for all.
+   */
+  offersUndo?: boolean | string;
   scope: UpdateScope;
   task: TaskChanges;
+  /** What this takes back, of which step. */
+  undoes?: UndoStep;
 }
 
 /**

@@ -26,6 +26,8 @@ and the task side of the calendar's create popover. It is
 ## Saving
 
 - Save, Mark done and task creation close the editor at once. The shared
+  task mutations are optimistic; a failure rolls back, and a notice keeps
+  what was typed until **Try again** or **Discard**.
   task mutations are optimistic; a failure rolls back and shows the app's
   error toast.
 - Escape and a click outside ask before dropping unsaved edits; Cancel
@@ -35,8 +37,17 @@ and the task side of the calendar's create popover. It is
   draft.
 - Mark done includes unsaved edits in the same write, after choosing scope
   when needed.
-- Moving or resizing the task while its editor is open updates its date,
-  time and duration and keeps the other unsaved edits.
+- Save writes only the fields edited in it, and nothing when none was. A
+  change from elsewhere (another device, the assistant) that hasn't arrived
+  yet stays, and so do the notes of a series' other days when only its tags
+  change. One that arrives while the editor is open shows in each field not
+  edited here; an edited field keeps the edit. Notes and checklist are one
+  field.
+- The editor is part of its row or block and is lost with it. While it is
+  open, the lists keep the row where it was (`keepRowsAtom`) and the hours
+  grid keeps its layout (`GridEditContext`). A new place that shows tasks
+  needs the same. This holds for a task deleted elsewhere too, so the words
+  typed can be saved as a new task.
 
 ## Repeating tasks
 

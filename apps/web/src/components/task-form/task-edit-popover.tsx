@@ -8,8 +8,13 @@ import type {
   TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import {
+  subtasksAtomFamily,
+  taskAtomFamily,
+} from "@kompose/state/atoms/kept-rows";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -17,6 +22,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import {
   dedupeLinks,
   getLinkDurationMinutes,
@@ -28,7 +34,8 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
+import { outsideParent } from "@kompose/state/subtasks";
+import { editedFields, writtenFields } from "@kompose/state/task-edits";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import {
   resolvedTitle,
@@ -43,7 +50,7 @@ import {
   taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarCheck,
   CalendarClock,
@@ -52,35 +59,30 @@ import {
   Loader2,
   Trash2,
   Undo2,
-  X,
   XCircle,
 } from "lucide-react";
 import Image from "next/image";
 import type { ReactElement, ReactNode, Ref, RefObject } from "react";
 import {
   useCallback,
-  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type {
-  FieldPathValue,
-  UseFormReturn,
-  UseFormSetValue,
-} from "react-hook-form";
+import type { FieldPathValue, UseFormReturn } from "react-hook-form";
 import { useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
+import { DatePicker } from "@/components/date-picker";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { TitleField } from "@/components/title-field";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import { DurationPicker } from "@/components/ui/duration-picker";
 import { Input } from "@/components/ui/input";
 import {
@@ -99,6 +101,13 @@ import {
 } from "@/components/ui/tooltip";
 import { useDiscardQuestion } from "@/hooks/use-discard-question";
 import { useEditorPlace } from "@/hooks/use-editor-place";
+import { useMountEffect } from "@/hooks/use-mount-effect";
+import {
+  dropRowsAtom,
+  keepRowsAtom,
+  restartWaitAtom,
+  useToggleDone,
+} from "@/hooks/use-toggle-done";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -106,7 +115,6 @@ import {
 } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
-import { cn } from "@/lib/utils";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
@@ -121,6 +129,7 @@ import {
   TaskSubtasks,
   useNewSubtask,
 } from "./task-subtasks";
+import { useSyncedFields } from "./use-synced-fields";
 
 interface TaskEditPopoverProps {
   children: ReactElement;
@@ -194,9 +203,7 @@ export function TaskEditPopover({
   const [overId, setOverId] = useState<string | null>(null);
   // Every row and block has an editor, so a closed one reads no more of the
   // list than this: it would be drawn again whenever any task changed.
-  const { data: over } = useTasksQuery({
-    select: (tasks) => tasks.find((other) => other.id === overId),
-  });
+  const over = useAtomValue(taskAtomFamily(overId ?? ""));
 
   const handleCancel = useCallback(() => {
     setOpen(false);
@@ -313,33 +320,14 @@ export function TaskEditPopover({
   );
 }
 
-/**
- * A move or resize while the editor is open updates its times, keeping any
- * other unsaved edits, so Save can't write the old times back.
- */
-function useSyncedSchedule(
-  task: Task,
-  setValue: UseFormSetValue<TaskFormValues>
-) {
-  const scheduleKey = `${task.startDate}|${task.startTime}|${task.durationMinutes}`;
-  const lastScheduleKeyRef = useRef(scheduleKey);
-  useEffect(() => {
-    if (scheduleKey === lastScheduleKeyRef.current) {
-      return;
-    }
-    lastScheduleKeyRef.current = scheduleKey;
-    setValue("startDate", task.startDate ?? null);
-    setValue("startTime", task.startTime ?? null);
-    setValue("durationMinutes", task.durationMinutes);
-  }, [scheduleKey, setValue, task]);
-}
-
 /** Cancel and Save. */
 function TaskEditorCloseActions({
   onCancel,
   saveBlocked,
+  saveLabel,
 }: {
   onCancel: () => void;
+  saveLabel: string;
   /** The form can't be saved as is; the form says why. */
   saveBlocked: boolean;
 }) {
@@ -349,7 +337,7 @@ function TaskEditorCloseActions({
         Cancel
       </Button>
       <Button disabled={saveBlocked} size="sm" type="submit">
-        Save
+        {saveLabel}
       </Button>
     </div>
   );
@@ -401,29 +389,46 @@ function TaskEditForm({
   /** Open and shown, so its keys work. */
   open: boolean;
 }) {
+  // The editor is part of its block or row, and would leave with it when
+  // another device ticks the task.
   useKeepGridLayout();
+  const keepRows = useSetAtom(keepRowsAtom);
+  const restartWait = useSetAtom(restartWaitAtom);
+  const dropRows = useSetAtom(dropRowsAtom);
+  useMountEffect(() => {
+    keepRows(initialTask.id);
+    return restartWait;
+  });
   const committed = useRef(false);
   const tasksQuery = useTasksQuery();
-  const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
-    useTaskMutations();
+  const {
+    createTask,
+    deleteTask,
+    reorderSubtasks,
+    updateTask,
+    updateTaskOrAsk,
+  } = useTaskMutations();
+  const toggleDone = useToggleDone();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
-  const task = useMemo(
-    () =>
-      tasksQuery.data?.find((item) => item.id === initialTask.id) ??
-      initialTask,
-    [initialTask, tasksQuery.data]
-  );
+  const task = useAtomValue(taskAtomFamily(initialTask.id)) ?? initialTask;
+  const [isDeleting, setIsDeleting] = useState(false);
+  /** On another device. Deleted here, the editor only closes. */
+  const isDeleted =
+    !isDeleting &&
+    tasksQuery.data !== undefined &&
+    tasksQuery.data.every(({ id }) => id !== task.id);
   const parent = tasksQuery.data?.find(
     (other) => other.id === task.parentTaskId
   );
-  const subtasks = subtasksOf(tasksQuery.data ?? [], task.id);
+  const subtasks = useAtomValue(subtasksAtomFamily(task.id));
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
-  const pendingUpdateRef = useRef<TaskFormValues | null>(null);
   /** Mark done waiting on the scope dialog for the edits saved with it. */
   const pendingStatusRef = useRef<"done" | "todo" | null>(null);
+  // Neither question is asked about a task that's gone.
+  const isAsking = !isDeleted && (showDeleteConfirm || showTagScopeDialog);
   const askScope = useCallback((defaultScope: UpdateScope) => {
     setTagScope(defaultScope);
     setShowTagScopeDialog(true);
@@ -444,8 +449,9 @@ function TaskEditForm({
         return;
       }
       committed.current = true;
+      setIsDeleting(true);
       onClose();
-      deleteTask.mutate({ id: task.id, scope });
+      deleteTask.mutate({ id: task.id, offersUndo: true, scope });
     },
     [deleteTask, onClose, task]
   );
@@ -471,25 +477,20 @@ function TaskEditForm({
     },
     // Not behind a dialog over the editor, where it would delete the task
     // out from under the question being asked.
-    {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
-    },
-    [open, showDeleteConfirm, showTagScopeDialog]
+    { enabled: open && !isDeleted && !isAsking },
+    [isAsking, isDeleted, open]
   );
 
-  const form = useForm<TaskFormValues>({
-    defaultValues: buildTaskEditValues(task, resolvedRecurrence),
-  });
+  const saved = useMemo(
+    // Saved as new, an occurrence would start a second series.
+    () => buildTaskEditValues(task, isDeleted ? null : resolvedRecurrence),
+    [isDeleted, resolvedRecurrence, task]
+  );
+  const form = useForm<TaskFormValues>({ defaultValues: saved });
   const formRef = useRef<HTMLFormElement>(null);
-  const {
-    control,
-    setValue,
-    handleSubmit,
-    getValues,
-    formState: { isDirty },
-  } = form;
+  const { control, setValue, handleSubmit, getValues } = form;
 
-  useSyncedSchedule(task, setValue);
+  useSyncedFields(saved, form);
 
   // Against the task as it is now, not as it opened: a move or a tick made
   // here is already saved, and an edit put back is no change.
@@ -499,7 +500,7 @@ function TaskEditForm({
       return true;
     }
     return (
-      isDirty &&
+      keepUnchanged(saved, values) !== saved &&
       (haveTaskCoreFieldsChanged({ next: values, previous: task }) ||
         JSON.stringify(values.links) !== JSON.stringify(task.links) ||
         !taskRecurrenceEquals(resolvedRecurrence, values.recurrence) ||
@@ -540,33 +541,62 @@ function TaskEditForm({
         return;
       }
       committed.current = true;
-      const normalizedDuration =
-        Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
-          ? Math.round(values.durationMinutes)
-          : (task.durationMinutes ?? 30);
-
-      updateTaskOrAsk({
-        id: task.id,
-        scope,
-        task: {
-          // Trimmed as on the phone: notes typed like a checklist item lose
-          // the blank line that kept them notes, and become checklist items.
-          description: values.description.trim() || null,
-          dueDate: values.dueDate,
-          durationMinutes: normalizedDuration,
-          links: values.links,
-          recurrence: values.recurrence,
-          startDate: values.startDate,
-          startTime: values.startTime,
-          tagIds: values.tagIds,
-          title: values.title.trim(),
-          ...extra,
-        },
-      });
-      newSubtask.add();
+      if (isDeleted) {
+        const fields = writtenFields(values, null);
+        const id = uuidv7();
+        dropRows(task.id);
+        createTask.mutate({
+          ...fields,
+          id,
+          parentTaskId: parent?.id,
+          status: task.status,
+        });
+        const subtaskIds = subtasks.map((subtask) => {
+          const subtaskId = uuidv7();
+          createTask.mutate({
+            ...buildTaskEditValues(subtask, null),
+            ...moveSubtaskInsideParent(subtask, fields),
+            description: subtask.description,
+            id: subtaskId,
+            parentTaskId: id,
+            status: subtask.status,
+          });
+          return subtaskId;
+        });
+        if (subtaskIds.length > 0) {
+          reorderSubtasks.mutate({ parentTaskId: id, subtaskIds });
+        }
+        newSubtask.add(id);
+      } else {
+        const edited = editedFields(saved, values);
+        if (scope === "following" && edited.task.recurrence !== undefined) {
+          // It's made anew, and its old row would stay next to the new one.
+          dropRows(task.id);
+        }
+        updateTaskOrAsk({
+          ...edited,
+          id: task.id,
+          offersUndo: extra.status !== undefined,
+          scope,
+          task: { ...edited.task, ...extra },
+        });
+        newSubtask.add();
+      }
       onClose();
     },
-    [newSubtask, onClose, task, updateTaskOrAsk]
+    [
+      createTask,
+      dropRows,
+      isDeleted,
+      newSubtask,
+      onClose,
+      parent?.id,
+      reorderSubtasks,
+      saved,
+      subtasks,
+      task,
+      updateTaskOrAsk,
+    ]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */
@@ -606,16 +636,15 @@ function TaskEditForm({
       if (saveBlocked) {
         return;
       }
-      const decision = scopeDecisionFor(values);
-      if (decision.action === "prompt") {
-        pendingUpdateRef.current = values;
+      const decision = isDeleted ? null : scopeDecisionFor(values);
+      if (decision?.action === "prompt") {
         askScope(decision.defaultScope);
         return;
       }
 
-      commitUpdate(values, decision.scope);
+      commitUpdate(values, decision?.scope ?? "this");
     },
-    [askScope, commitUpdate, saveBlocked, scopeDecisionFor]
+    [askScope, commitUpdate, isDeleted, saveBlocked, scopeDecisionFor]
   );
 
   // Mark done saves unsaved edits with it, so they're never dropped: in one
@@ -626,16 +655,18 @@ function TaskEditForm({
     }
     const status = task.status === "done" ? "todo" : "done";
     const values = getValues();
-    const decision = isDirty ? scopeDecisionFor(values) : null;
+    // Against what's saved now, not when the editor opened: another device
+    // can have changed a field that was then set back here.
+    const isEdited = keepUnchanged(saved, values) !== saved;
+    const decision = isEdited ? scopeDecisionFor(values) : null;
     if (!decision) {
       committed.current = true;
-      updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
+      toggleDone(task);
       newSubtask.add();
       onClose();
       return;
     }
     if (decision.action === "prompt") {
-      pendingUpdateRef.current = values;
       pendingStatusRef.current = status;
       askScope(decision.defaultScope);
       return;
@@ -644,19 +675,19 @@ function TaskEditForm({
   }, [
     commitUpdate,
     getValues,
-    isDirty,
     newSubtask,
     onClose,
+    saved,
     scopeDecisionFor,
     task,
-    updateTaskOrAsk,
+    toggleDone,
     askScope,
   ]);
 
   // A tick or a move saves at once on this occurrence, as the row's own
   // checkbox does. Over unsaved notes or items it waits for Save with them.
   const arrangeChecklist = (description: string) => {
-    if (getValues("description") === (task.description ?? "")) {
+    if (!isDeleted && getValues("description") === (task.description ?? "")) {
       updateTask.mutate({ id: task.id, scope: "this", task: { description } });
     }
     setValue("description", description, { shouldDirty: true });
@@ -670,11 +701,8 @@ function TaskEditForm({
     },
     // Not behind a dialog over the editor, where it would re-ask and drop
     // the choice made in it.
-    {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
-      enableOnFormTags: true,
-    },
-    [open, showDeleteConfirm, showTagScopeDialog]
+    { enabled: open && !isAsking, enableOnFormTags: true },
+    [isAsking, open]
   );
 
   return (
@@ -696,9 +724,10 @@ function TaskEditForm({
         editForm={form}
         onArrangeChecklist={arrangeChecklist}
         onMakeSubtask={
-          canHaveSubtasks
+          canHaveSubtasks && !isDeleted
             ? (item) => {
                 createTask.mutate({
+                  id: uuidv7(),
                   parentTaskId: task.id,
                   status: item.done ? "done" : "todo",
                   title: item.text,
@@ -715,7 +744,10 @@ function TaskEditForm({
           canHaveSubtasks ? (
             // With a repeat picked it leaves as the panel closes, and a press
             // in it would lose the focus.
-            <div inert={recurrence !== null}>
+            <div
+              className={isDeleted ? "opacity-50" : undefined}
+              inert={isDeleted || recurrence !== null}
+            >
               <TaskSubtasks
                 fieldRef={newSubtaskRef}
                 newSubtask={newSubtask}
@@ -733,54 +765,65 @@ function TaskEditForm({
         <Separator className="phone:hidden" />
         {/* Wraps rather than clipping Save if the labels grow (larger text). */}
         <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
-          <AlertDialog
-            onOpenChange={setShowDeleteConfirm}
-            open={showDeleteConfirm}
-          >
-            {/* An icon, so Delete, Mark done, Cancel and Save fit one row
+          {isDeleted ? (
+            // In the space of the two buttons, so nothing moves under a hand
+            // that is typing.
+            <p className="text-destructive flex-1 text-xs" role="alert">
+              This task no longer exists
+            </p>
+          ) : (
+            <>
+              <AlertDialog
+                onOpenChange={setShowDeleteConfirm}
+                open={showDeleteConfirm}
+              >
+                {/* An icon, so Delete, Mark done, Cancel and Save fit one row
                 in the 360px editor. */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    aria-label="Delete task"
-                    className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                    size="icon-sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </AlertDialogTrigger>
-              </TooltipTrigger>
-              <TooltipContent>Delete</TooltipContent>
-            </Tooltip>
-            <TaskDeleteQuestion
-              isRecurring={isRecurring}
-              // Opened with Backspace, focus goes back to the editor it came
-              // from. (Radix would send it to the trash icon, whose tooltip
-              // would then take the next Escape.) Opened from the icon, it
-              // returns to the icon, as a dialog should.
-              onCloseAutoFocus={(e) => {
-                if (!deleteFromKeyRef.current) {
-                  return;
-                }
-                e.preventDefault();
-                deleteFromKeyRef.current = false;
-                editorRef.current?.focus();
-              }}
-              onDelete={confirmDelete}
-              taskId={task.id}
-            />
-          </AlertDialog>
-          <TaskDoneButton
-            disabled={saveBlocked}
-            isDone={task.status === "done"}
-            onClick={handleToggleDone}
-          />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        aria-label="Delete task"
+                        className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                        size="icon-sm"
+                        type="button"
+                        variant="outline"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </AlertDialogTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>Delete</TooltipContent>
+                </Tooltip>
+                <TaskDeleteQuestion
+                  isRecurring={isRecurring}
+                  // Opened with Backspace, focus goes back to the editor it came
+                  // from. (Radix would send it to the trash icon, whose tooltip
+                  // would then take the next Escape.) Opened from the icon, it
+                  // returns to the icon, as a dialog should.
+                  onCloseAutoFocus={(e) => {
+                    if (!deleteFromKeyRef.current) {
+                      return;
+                    }
+                    e.preventDefault();
+                    deleteFromKeyRef.current = false;
+                    editorRef.current?.focus();
+                  }}
+                  onDelete={confirmDelete}
+                  taskId={task.id}
+                />
+              </AlertDialog>
+              <TaskDoneButton
+                disabled={saveBlocked}
+                isDone={task.status === "done"}
+                onClick={handleToggleDone}
+              />
+            </>
+          )}
           <TaskEditorCloseActions
             onCancel={onClose}
             saveBlocked={saveBlocked}
+            saveLabel={isDeleted ? "Save as new task" : "Save"}
           />
         </div>
       </PopoverActions>
@@ -789,24 +832,18 @@ function TaskEditForm({
         confirmLabel="Apply"
         description={SCOPE_DIALOG_COPY.saveTask.description}
         onConfirm={() => {
-          const pendingUpdate = pendingUpdateRef.current;
-          if (!pendingUpdate) {
-            return;
-          }
           const status = pendingStatusRef.current;
-          pendingUpdateRef.current = null;
           pendingStatusRef.current = null;
-          commitUpdate(pendingUpdate, tagScope, status ? { status } : {});
+          commitUpdate(getValues(), tagScope, status ? { status } : {});
         }}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
-            pendingUpdateRef.current = null;
             pendingStatusRef.current = null;
           }
           setShowTagScopeDialog(nextOpen);
         }}
         onValueChange={(value) => setTagScope(value as UpdateScope)}
-        open={showTagScopeDialog}
+        open={showTagScopeDialog && !isDeleted}
         options={TASK_UPDATE_SCOPE_OPTIONS}
         title={SCOPE_DIALOG_COPY.saveTask.title}
         value={tagScope}
@@ -887,6 +924,7 @@ export function TaskCreateForm({
       createTask.mutate({
         ...final.values,
         description: final.values.description.trim() || null,
+        id: uuidv7(),
         title: final.title,
       });
     }
@@ -1069,73 +1107,39 @@ function TaskFields({
           lines where large text leaves too little room for one */}
       <div className="@container">
         <div className="phone:flex phone:flex-wrap phone:*:flex-auto grid grid-cols-[2fr_1fr_1fr] gap-2 @max-[18rem]:grid-cols-2 @max-[18rem]:*:first:col-span-2">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                className={cn(
-                  "justify-start gap-2 text-left text-xs font-medium",
-                  !startDate && "text-muted-foreground"
-                )}
-                variant="outline"
-              >
-                <CalendarClock className="size-4 shrink-0" />
-                <span className="truncate">
-                  {startDate
-                    ? `Start: ${formatPlainDate(startDate, {
-                        day: "numeric",
-                        month: "short",
-                      })}`
-                    : "Schedule"}
-                </span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-auto p-0">
-              <Calendar
-                mode="single"
-                onSelect={(date) => {
-                  const start = date ? pickerDateToTemporal(date) : null;
-                  setField("startDate", start);
-                  setStartIsRepeats(false);
-                  if (!start) {
-                    setField("startTime", null);
-                  }
-                  if (
-                    start &&
-                    recurrence?.until &&
-                    Temporal.PlainDate.compare(
-                      start,
-                      Temporal.PlainDate.from(recurrence.until)
-                    ) > 0
-                  ) {
-                    setField("recurrence", {
-                      ...recurrence,
-                      until: start.toString(),
-                    });
-                  }
-                }}
-                selected={
-                  startDate ? temporalToPickerDate(startDate) : undefined
-                }
-              />
-              {startDate && (
-                <div className="border-t p-2">
-                  <Button
-                    className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
-                    onClick={() => {
-                      setField("startDate", null);
-                      setField("startTime", null);
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <X className="size-4" />
-                    Clear date
-                  </Button>
-                </div>
-              )}
-            </PopoverContent>
-          </Popover>
+          <DatePicker
+            onClear={() => {
+              setField("startDate", null);
+              setField("startTime", null);
+            }}
+            onPick={(start) => {
+              setField("startDate", start);
+              setStartIsRepeats(false);
+              if (
+                recurrence?.until &&
+                Temporal.PlainDate.compare(
+                  start,
+                  Temporal.PlainDate.from(recurrence.until)
+                ) > 0
+              ) {
+                setField("recurrence", {
+                  ...recurrence,
+                  until: start.toString(),
+                });
+              }
+            }}
+            value={startDate}
+          >
+            <CalendarClock className="size-4 shrink-0" />
+            <span className="truncate">
+              {startDate
+                ? `Start: ${formatPlainDate(startDate, {
+                    day: "numeric",
+                    month: "short",
+                  })}`
+                : "Schedule"}
+            </span>
+          </DatePicker>
 
           <TimePicker
             onChange={(time) =>
@@ -1152,48 +1156,20 @@ function TaskFields({
 
       {/* Row 2: Due date and Recurrence */}
       <div className="phone:flex phone:flex-wrap phone:*:flex-[1_1_8rem] grid grid-cols-2 gap-2">
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              className={cn(
-                "justify-start gap-2 text-left text-xs font-medium",
-                !dueDate && "text-muted-foreground"
-              )}
-              variant="outline"
-            >
-              <CalendarCheck className="size-4 shrink-0" />
-              {dueDate
-                ? `Due: ${formatPlainDate(dueDate, {
-                    day: "numeric",
-                    month: "short",
-                  })}`
-                : "Due date"}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="single"
-              onSelect={(date) =>
-                setField("dueDate", date ? pickerDateToTemporal(date) : null)
-              }
-              selected={dueDate ? temporalToPickerDate(dueDate) : undefined}
-            />
-            {dueDate && (
-              <div className="border-t p-2">
-                <Button
-                  className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
-                  onClick={() => setField("dueDate", null)}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X className="size-4" />
-                  Clear date
-                </Button>
-              </div>
-            )}
-          </PopoverContent>
-        </Popover>
+        <DatePicker
+          from={startDate}
+          onClear={() => setField("dueDate", null)}
+          onPick={(due) => setField("dueDate", due)}
+          value={dueDate}
+        >
+          <CalendarCheck className="size-4 shrink-0" />
+          {dueDate
+            ? `Due: ${formatPlainDate(dueDate, {
+                day: "numeric",
+                month: "short",
+              })}`
+            : "Due date"}
+        </DatePicker>
 
         {canRepeat ? (
           <RecurrenceEditor

@@ -3,11 +3,12 @@
 import { useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { listedTasksAtom } from "@kompose/state/atoms/kept-rows";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { CalendarClock, CalendarRange, Inbox, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo } from "react";
@@ -27,7 +28,9 @@ import {
   SidebarMenuItem,
   SidebarPanel,
 } from "@/components/ui/sidebar";
+import { useListKeys } from "@/hooks/use-list-keys";
 import { useShowsTaskList } from "@/hooks/use-shows-task-list";
+import { restartWaitAtom } from "@/hooks/use-toggle-done";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
@@ -39,6 +42,8 @@ import {
   sidebarLeftViewSelectionAtom,
   todayListDateAtom,
 } from "@/state/sidebar";
+import { selectedTaskIdsAtom } from "@/state/task-selection";
+import { SelectedTaskActions } from "./selected-task-actions";
 import { TaskItem } from "./task-item";
 
 export const SIDEBAR_TASK_LIST_DROPPABLE_ID = "sidebar-task-list";
@@ -172,6 +177,30 @@ interface TaskSection {
   tone?: "overdue";
 }
 
+/** Tab passes it, as it stops once in the list: there, X and Shift select. */
+function SelectSection({ label, tasks }: TaskSection) {
+  const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
+  return (
+    <Button
+      aria-label={`Select all in ${label}`}
+      className={cn(
+        "text-muted-foreground opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100",
+        // A finger can't point at the section first, so there it waits for
+        // the first task to be selected.
+        selected.size > 0
+          ? "pointer-coarse:opacity-100"
+          : "pointer-coarse:invisible"
+      )}
+      onClick={() => setSelected([...tasks.map(({ id }) => id), ...selected])}
+      size="sm"
+      tabIndex={-1}
+      variant="ghost"
+    >
+      Select all
+    </Button>
+  );
+}
+
 function renderTaskSections({
   emptyHint,
   emptyMessage,
@@ -192,16 +221,26 @@ function renderTaskSections({
   return (
     <div className="flex flex-col gap-3 px-2 pt-2 pb-4">
       {visibleSections.map(({ label, tasks, tone }) => (
-        <section aria-label={label} key={label}>
-          <h3
-            className={cn(
-              "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
-              tone === "overdue" ? "text-destructive" : "text-muted-foreground"
-            )}
-          >
-            {label}
-            <span className="font-normal tabular-nums">{tasks.length}</span>
-          </h3>
+        <section aria-label={label} className="group/section" key={label}>
+          <div data-list-row={label}>
+            {/* Not the button's parent itself: that would make it a row. */}
+            <div className="flex items-baseline justify-between">
+              <h3
+                className={cn(
+                  "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
+                  tone === "overdue"
+                    ? "text-destructive"
+                    : "text-muted-foreground"
+                )}
+              >
+                {label}
+                <span className="font-normal tabular-nums">{tasks.length}</span>
+              </h3>
+              {tasks.length > 1 ? (
+                <SelectSection label={label} tasks={tasks} />
+              ) : null}
+            </div>
+          </div>
           {tasks.map((task) => (
             <TaskItem hiddenTagId={hiddenTagId} key={task.id} task={task} />
           ))}
@@ -415,6 +454,11 @@ export function SidebarLeft() {
     unplannedTasks,
     doneTasks,
   } = useTaskSections({ targetDate: listDate });
+  const upcomingTasks = useAtomValue(listedTasksAtom);
+  const restartWait = useSetAtom(restartWaitAtom);
+  const selectedCount = useAtomValue(selectedTaskIdsAtom).size;
+  const isSelecting = selectedCount > 0;
+  const listKeys = useListKeys({ isSelecting });
   const activeTagId =
     activeViewSelection.type === "tag" ? activeViewSelection.tagId : null;
   const {
@@ -504,7 +548,7 @@ export function SidebarLeft() {
         tagTodoTasks,
         today,
         unplannedTasks,
-        upcomingTasks: tasksQuery.data ?? [],
+        upcomingTasks,
       }),
     [
       activeItem,
@@ -521,6 +565,7 @@ export function SidebarLeft() {
       tagTodoTasks,
       today,
       unplannedTasks,
+      upcomingTasks,
     ]
   );
 
@@ -603,29 +648,60 @@ export function SidebarLeft() {
           )}
           ref={setNodeRef}
         >
-          {/* On a phone the row of names shows it, but not as a heading. */}
-          <SidebarHeader className="phone:sr-only h-12 shrink-0 justify-center border-b p-0">
-            <div className="flex items-center justify-between gap-2 pr-2 pl-4">
-              <h2 className="text-foreground min-w-0 flex-1 truncate text-base font-medium">
-                {activeItem?.title ??
-                  (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
+          {/* On a phone the row of names shows it, but not as a heading. While
+              tasks are selected it covers that row, so the list stays put. */}
+          <SidebarHeader
+            className={cn(
+              "h-12 shrink-0 justify-center border-b p-0",
+              isSelecting
+                ? "bg-sidebar phone:absolute phone:inset-x-0 phone:top-0 phone:z-20"
+                : "phone:sr-only"
+            )}
+          >
+            <div
+              className={cn(
+                "flex items-center justify-between pr-2 pl-4",
+                isSelecting ? "" : "gap-2"
+              )}
+            >
+              <h2
+                aria-live="polite"
+                className="text-foreground min-w-0 flex-auto truncate text-base font-medium outline-none"
+                id="task-list-heading"
+                tabIndex={-1}
+              >
+                {isSelecting
+                  ? `${selectedCount} selected`
+                  : (activeItem?.title ??
+                    (activeViewSelection.type === "tag" ? "Tag" : "Inbox"))}
               </h2>
-              <CreateTaskForm
-                trigger={
-                  <Button
-                    aria-label="Create Task"
-                    className="phone:hidden size-8"
-                    size="icon"
-                    variant="ghost"
-                  >
-                    <Plus className="size-4" />
-                  </Button>
-                }
-              />
+              {isSelecting ? (
+                <SelectedTaskActions />
+              ) : (
+                <CreateTaskForm
+                  trigger={
+                    <Button
+                      aria-label="Create Task"
+                      className="phone:hidden size-8"
+                      size="icon"
+                      variant="ghost"
+                    >
+                      <Plus className="size-4" />
+                    </Button>
+                  }
+                />
+              )}
             </div>
           </SidebarHeader>
           {/* It scrolls: its key opens each list at the top. */}
-          <SidebarContent className="flex-1" key={activeItem?.id ?? "inbox"}>
+          <SidebarContent
+            className="flex-1"
+            key={activeItem?.id ?? "inbox"}
+            {...listKeys}
+            onPointerDown={restartWait}
+            onPointerMove={restartWait}
+            onScroll={restartWait}
+          >
             <SidebarGroup className="flex-1 px-0">
               <SidebarGroupContent className="flex-1">
                 {content}

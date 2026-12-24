@@ -2,6 +2,7 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { defaultStartTime } from "@kompose/state/schedule-days";
 import { TASK_TITLE_EXAMPLE } from "@kompose/state/task-reading";
 import {
   formatDayLabel,
@@ -42,7 +43,6 @@ import {
 } from "@/components/form/form";
 import { useLeaveGuard } from "@/components/form/leave-guard";
 import { TagGlyph } from "@/components/tags/tag-glyph";
-import { defaultStartTime } from "@/components/tasks/schedule-days";
 import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";
 import { TaskRepeatRows } from "@/components/tasks/task-repeat-rows";
@@ -354,22 +354,20 @@ export function TaskEditor({
   );
 }
 
-/**
- * `title` is what the composer had typed, and `without` what was taken off
- * its reading there (`readingWithout`).
- */
+/** `without` is what was taken off the title's reading (`readingWithout`). */
 export function NewTaskEditor({
+  edits,
   initialDraft,
   parentTaskId,
-  title,
   without,
 }: {
+  /** What the page opens with already typed and set. */
+  edits: TaskEdits;
   initialDraft: TaskDraft;
   parentTaskId: string | null;
-  title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<TaskEdits>(title ? { title } : {});
+  const editsState = React.useState(edits);
   const reading = useTitleReading({
     // A subtask's "at 9am" is on its preset day, inside the parent.
     day: (parentTaskId && initialDraft.startDate) || undefined,
@@ -380,8 +378,8 @@ export function NewTaskEditor({
     <TaskForm
       editsState={editsState}
       initialDraft={initialDraft}
-      // With the composer's title, the page is opened for the fields under it.
-      opensTyping={!title}
+      // With a title, the page is opened for the fields under it.
+      opensTyping={!edits.title}
       parentTaskId={parentTaskId}
       reading={reading}
       task={null}

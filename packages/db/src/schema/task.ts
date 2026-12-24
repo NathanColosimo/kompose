@@ -170,22 +170,19 @@ export const taskSelectSchema = createSelectSchema(
 });
 
 // Drizzle types an overridden column as required on an insert, though each
-// of these can be left out.
+// of these can be left out. A client can choose the ID, to use it at once.
 export const taskInsertSchema = createInsertSchema(taskTable, {
   completedAt: instantSchema.nullable().optional(),
   createdAt: instantSchema.optional(),
   dueDate: plainDateSchema.nullable().optional(),
+  id: z.uuidv7().optional(),
   startDate: plainDateSchema.nullable().optional(),
   startTime: plainTimeSchema.nullable().optional(),
   updatedAt: instantSchema.optional(),
-})
-  .safeExtend({
-    links: z.array(linkMetaSchema).optional(),
-    recurrence: taskRecurrenceSchema.nullable().optional(),
-  })
-  .omit({
-    id: true,
-  });
+}).safeExtend({
+  links: z.array(linkMetaSchema).optional(),
+  recurrence: taskRecurrenceSchema.nullable().optional(),
+});
 
 export const taskUpdateSchema = createUpdateSchema(
   taskTable,
@@ -196,5 +193,7 @@ export const taskUpdateSchema = createUpdateSchema(
 });
 
 export type TaskSelect = typeof taskTable.$inferSelect;
-export type TaskInsert = Omit<typeof taskTable.$inferInsert, "id">;
+export type TaskInsert = Omit<typeof taskTable.$inferInsert, "id"> & {
+  id?: string;
+};
 export type TaskUpdate = z.infer<typeof taskUpdateSchema>;

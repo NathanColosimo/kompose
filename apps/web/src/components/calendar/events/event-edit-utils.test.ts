@@ -1,6 +1,7 @@
 /// <reference types="bun" />
 
 import { describe, expect, test } from "bun:test";
+import { NO_GUEST_EDIT } from "@kompose/google-cal/event-guests";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -55,6 +56,7 @@ test("a slot's day picked again is no change, and another day is", () => {
     description: "",
     endDate: new Date(2026, 10, 10, 9, 0),
     endTime: "09:00",
+    guests: NO_GUEST_EDIT,
     location: "",
     recurrence: [],
     selectedAccountId: "account",

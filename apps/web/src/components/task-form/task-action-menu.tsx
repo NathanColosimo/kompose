@@ -3,10 +3,11 @@
 import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
   Check,
   Inbox,
+  ListChecks,
   SquareArrowOutUpRight,
   Sun,
   Sunrise,
@@ -24,27 +25,36 @@ import {
   ContextMenuTrigger,
   useContextMenuActions,
 } from "@/components/ui/context-menu";
+import { useToggleDone } from "@/hooks/use-toggle-done";
+import { toggleTaskSelectedAtom } from "@/state/task-selection";
+import { SelectedTaskMenu } from "../sidebar/selected-task-actions";
 import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
  * A task row's or calendar block's right-click menu, as the iPad's. A row
  * offers the quick moves, on an unfinished task that doesn't repeat; a
- * block offers Open. Delete asks first, as the editor does.
+ * block offers Open. Delete asks first, as the editor does. A selected row's
+ * is for all that are selected.
  */
 export function TaskActionMenu({
   children,
   editorButtonRef,
+  isSelected,
   surface,
   task,
 }: {
   children: ReactElement;
   /** The button that opens the task's editor, for Open and for focus. */
   editorButtonRef: RefObject<HTMLButtonElement | null>;
+  /** Whether its row is one of those selected in the list. */
+  isSelected?: boolean;
   surface: "calendar" | "sidebar";
   task: Task;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const { deleteTask, updateTaskOrAsk } = useTaskMutations();
+  const toggleDone = useToggleDone();
+  const toggleSelected = useSetAtom(toggleTaskSelectedAtom);
   const [isAskingDelete, setIsAskingDelete] = useState(false);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
@@ -53,7 +63,22 @@ export function TaskActionMenu({
     surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
   const tomorrow = today.add({ days: 1 });
   const update = (fields: TaskChanges) =>
-    updateTaskOrAsk({ id: task.id, scope: "this", task: fields });
+    updateTaskOrAsk({
+      id: task.id,
+      offersUndo: true,
+      scope: "this",
+      task: fields,
+    });
+
+  if (isSelected) {
+    // `ContextMenu` around the row here too, so React keeps the row.
+    return (
+      <ContextMenu>
+        <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+        <SelectedTaskMenu taskId={task.id} />
+      </ContextMenu>
+    );
+  }
 
   return (
     <>
@@ -68,9 +93,7 @@ export function TaskActionMenu({
               Open
             </ContextMenuItem>
           ) : null}
-          <ContextMenuItem
-            onSelect={() => update({ status: isDone ? "todo" : "done" })}
-          >
+          <ContextMenuItem onSelect={() => toggleDone(task)}>
             {isDone ? <Undo2 /> : <Check />}
             {isDone ? "Mark as not done" : "Mark as done"}
           </ContextMenuItem>
@@ -95,6 +118,12 @@ export function TaskActionMenu({
             </ContextMenuItem>
           ) : null}
           <ContextMenuSeparator />
+          {surface === "sidebar" ? (
+            <ContextMenuItem onSelect={() => toggleSelected(task.id)}>
+              <ListChecks />
+              Select
+            </ContextMenuItem>
+          ) : null}
           <ContextMenuItem
             onSelect={afterClose(() => setIsAskingDelete(true))}
             variant="destructive"
@@ -112,7 +141,9 @@ export function TaskActionMenu({
             event.preventDefault();
             editorButtonRef.current?.focus();
           }}
-          onDelete={(scope) => deleteTask.mutate({ id: task.id, scope })}
+          onDelete={(scope) =>
+            deleteTask.mutate({ id: task.id, offersUndo: true, scope })
+          }
           taskId={task.id}
         />
       </AlertDialog>

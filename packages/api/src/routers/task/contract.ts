@@ -42,6 +42,9 @@ const NOTES_FORMAT =
 
 const taskInsertSchemaWithTagIds = taskInsertSchema.extend({
   description: taskInsertSchema.shape.description.describe(NOTES_FORMAT),
+  id: taskInsertSchema.shape.id.describe(
+    "Leave out. The apps choose it, so that a create they send again returns the task already made."
+  ),
   tagIds: tagIdsSchema.optional(),
 });
 
@@ -65,13 +68,15 @@ export type CreateTaskInput = z.output<typeof clientTaskInsertSchema>;
 // A task's ID, owner and creation time never change through an update.
 const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
   .omit({
-    completedAt: true,
     createdAt: true,
     id: true,
     subtaskPosition: true,
     userId: true,
   })
   .extend({
+    completedAt: taskUpdateSchema.shape.completedAt.describe(
+      "Leave out, so it follows the status. Undoing a change passes the time the task had before it."
+    ),
     updatedAt: taskUpdateSchema.shape.updatedAt.describe(
       "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
     ),
@@ -210,6 +215,29 @@ export const deleteTask = oc
   )
   .output(z.null());
 
+/**
+ * A deleted task as the client last read it. Not for one of a series, whose
+ * others can have changed since.
+ */
+const restoredTaskSchema = taskSelectSchema
+  .omit({
+    isException: true,
+    recurrence: true,
+    seriesMasterId: true,
+    userId: true,
+  })
+  .extend({
+    id: z.uuidv7(),
+    tags: z.array(z.object({ id: z.uuidv7() })),
+  });
+
+export type RestoredTask = z.output<typeof restoredTaskSchema>;
+
+export const restoreTasks = oc
+  .errors({ BAD_REQUEST: {} })
+  .input(z.object({ tasks: z.array(restoredTaskSchema).max(1000) }))
+  .output(z.null());
+
 export const getTask = oc
   .errors(taskNotFound)
   .input(z.object({ id: z.uuidv7() }))
@@ -240,6 +268,7 @@ export const taskContract = {
   list: listTasks,
   parseLink,
   reorderSubtasks,
+  restore: restoreTasks,
   update: updateTask,
 };
 

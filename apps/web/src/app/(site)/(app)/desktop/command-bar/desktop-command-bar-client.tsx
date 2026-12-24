@@ -7,6 +7,7 @@ import { focusManager } from "@tanstack/react-query";
 import { useAtom, useAtomValue } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect, useState } from "react";
+import { useSonner } from "sonner";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ export default function DesktopCommandBarClient() {
   // data-desktop-runtime attribute that enables the drag styles.
   const [isDesktop, setIsDesktop] = useState(false);
   const [open, setOpen] = useAtom(commandBarOpenAtom);
+  const { toasts } = useSonner();
   const {
     data: session,
     error: sessionError,
@@ -159,6 +161,13 @@ export default function DesktopCommandBarClient() {
           )}
         </div>
       )}
+      <div aria-live="polite">
+        {toasts.map(({ id, jsx }) => (
+          <div className="mt-2" key={id}>
+            {jsx}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
