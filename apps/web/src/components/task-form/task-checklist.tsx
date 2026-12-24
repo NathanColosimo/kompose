@@ -288,7 +288,7 @@ function ChecklistRow({
         aria-label="Checklist item"
         className={cn(
           FIELD,
-          "phone:basis-24 flex-1",
+          "phone:basis-30 flex-1",
           row.done && "text-muted-foreground line-through"
         )}
         onBlur={onBlur}
@@ -305,13 +305,14 @@ function ChecklistRow({
         value={row.text}
       />
       {/* On a phone the first two are 36px wide, and the handle's 44 reach the
-          sheet's edge: the text keeps its room. Each says its width, as this
-          box is sized by them and can't count index.css's percentage. */}
+          sheet's edge: the text keeps its room. In pixels, as a finger doesn't
+          grow with the text. Each says its width, as this box is sized by them
+          and can't count index.css's percentage. */}
       <div className="phone:-mr-5 phone:-ml-2 phone:gap-0 phone:*:pl-2 phone:mt-0 mt-1.25 flex items-center gap-2">
         {onMakeSubtask ? (
           <button
             aria-label={`Make subtask: ${row.text}`}
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-9! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-[36px]! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
             data-make-subtask=""
             onClick={(event) => {
               // This row goes, and its focus with it. On to the next one's.
@@ -337,7 +338,7 @@ function ChecklistRow({
         ) : null}
         <button
           aria-label={`Remove ${row.text}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-9! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-[36px]! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
           onClick={onRemove}
           type="button"
         >
@@ -347,7 +348,7 @@ function ChecklistRow({
           {...listeners}
           aria-keyshortcuts="ArrowUp ArrowDown"
           aria-label={`Reorder ${row.text}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-11! shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-[44px]! shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
           onKeyDown={handleHandleKey}
           ref={setActivatorNodeRef}
           title="Drag, or press ↑ or ↓, to reorder"
