@@ -1034,7 +1034,7 @@ export function EventEditPopover({
           {...content}
           // Fits the space Radix measured, scrolling long notes rather than
           // running off screen.
-          className="phone-sheet max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
+          className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
           data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={onLeave}
           // Clicks in the scope dialog over the editor land outside it.

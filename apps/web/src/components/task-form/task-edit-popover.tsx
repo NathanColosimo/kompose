@@ -279,7 +279,7 @@ export function TaskEditPopover({
       </PopoverTrigger>
       <PopoverContent
         {...content}
-        className="phone-sheet max-h-(--radix-popover-content-available-height) w-90 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-90 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
@@ -825,6 +825,7 @@ export function TaskCreateForm({
   hasChangesRef,
   initialValues,
   isAsking = false,
+  isClosing = false,
   submitRef,
   onCreated,
   onSave,
@@ -835,6 +836,8 @@ export function TaskCreateForm({
   initialValues: Partial<TaskFormValues>;
   /** "Discard changes?" is up, over the form. */
   isAsking?: boolean;
+  /** Cancelled and sliding out: a late Enter must not create the task. */
+  isClosing?: boolean;
   submitRef?: React.Ref<() => boolean>;
   onCreated?: () => void;
   /** Save, where its button is outside the form. */
@@ -892,10 +895,10 @@ export function TaskCreateForm({
 
   function submit() {
     // The browser points at a link that isn't one yet, which would be lost.
-    if (!formRef.current?.reportValidity()) {
+    if (!(isClosing || formRef.current?.reportValidity())) {
       return false;
     }
-    if (!canCreate || submitted.current) {
+    if (isClosing || !canCreate || submitted.current) {
       return !blocked;
     }
     submitted.current = true;

@@ -65,11 +65,12 @@ and the task side of the calendar's create popover. It is
 
 ## Phone widths
 
-- In the phone layout (the `phone` variant in `apps/web/src/index.css`) an editor
-  or create popover is a sheet from the bottom. It is the same element, restyled
-  by `.phone-sheet`, not a second component: turning the phone or narrowing the
+- In the phone layout (the `phone` variant in `apps/web/src/index.css`) every
+  popover is a sheet from the bottom. It is the same element, restyled by
+  `.phone-sheet`, not a second component: turning the phone or narrowing the
   window swaps the layout under an open editor, and a remount would lose what
-  was typed.
+  was typed. A dialog that should be one needs that class and a `SheetHandle`
+  inside, or a finger can't pull it down.
 - Only a new task or event may focus a field as it opens. A field focused within
   the tap brings up the iPhone's keyboard, which would cover an item someone
   only wanted to read.

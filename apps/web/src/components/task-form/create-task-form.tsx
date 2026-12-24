@@ -4,6 +4,7 @@ import { useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { SheetHandle } from "@/components/sheet-handle";
 import {
   Dialog,
   DialogContent,
@@ -79,26 +80,26 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
         data-editor=""
         overlayClassName="phone-sheet-dim"
       >
+        <SheetHandle />
         <DialogHeader>
           <DialogTitle>Create Task</DialogTitle>
         </DialogHeader>
-        {open && (
-          <TaskCreateForm
-            hasChangesRef={hasChangesRef}
-            initialValues={{
-              startDate: defaultStartDate,
-              // An Inbox task has no dates, as on the phone: due tomorrow,
-              // it would turn overdue and leave the Inbox.
-              dueDate:
-                defaultDueDate === undefined
-                  ? (defaultStartDate?.add({ days: 1 }) ?? null)
-                  : defaultDueDate,
-              tagIds: defaultTagIds,
-            }}
-            isAsking={isAsking}
-            onCreated={() => setOpen(false)}
-          />
-        )}
+        <TaskCreateForm
+          hasChangesRef={hasChangesRef}
+          initialValues={{
+            startDate: defaultStartDate,
+            // An Inbox task has no dates, as on the phone: due tomorrow,
+            // it would turn overdue and leave the Inbox.
+            dueDate:
+              defaultDueDate === undefined
+                ? (defaultStartDate?.add({ days: 1 }) ?? null)
+                : defaultDueDate,
+            tagIds: defaultTagIds,
+          }}
+          isAsking={isAsking}
+          isClosing={!open}
+          onCreated={() => setOpen(false)}
+        />
         {question}
       </DialogContent>
     </Dialog>

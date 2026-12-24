@@ -249,10 +249,10 @@
 }
 
 /*
- * On a phone an editor is a sheet from the bottom edge. It's the same element
- * as the popover beside its block, so turning the phone or resizing the window
- * keeps what was typed. Radix places a popover with inline styles on a wrapper,
- * which take `!important` to override.
+ * On a phone a popover, such as an editor or a date picker, is a sheet from the
+ * bottom edge. It's the same element as the popover beside its block, so
+ * turning the phone or resizing the window keeps what was typed. Radix places
+ * it with inline styles on a wrapper, which take `!important` to override.
  */
 .phone-sheet {
   /* Or a popover would stretch to its place as the window goes wide. */
@@ -270,7 +270,15 @@
     --covered: clamp(0px, var(--room), 8rem + var(--slid));
     --sheet-end: max(1rem, env(safe-area-inset-bottom) - var(--keyboard));
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
-    @apply overscroll-contain;
+    /* Or Safari bounces the form under a finger that pulls the sheet. */
+    @apply overscroll-none;
+    /* Some lists take their height from this. Radix measures the room beside
+       the button, which a sheet doesn't stand in. With hardly any room, a row
+       or two are left and the sheet scrolls. */
+    --radix-popover-content-available-height: max(
+      8rem,
+      calc(var(--visible) - 2.5rem - var(--sheet-end))
+    ) !important;
     position: fixed;
     /* Never above the screen: turned with the keyboard up, Safari reports
        less room than the 3rem a sheet keeps. */
@@ -287,6 +295,9 @@
     padding-bottom: var(--sheet-end);
     margin-inline: auto;
     scroll-padding-bottom: var(--covered);
+    > [data-slot="calendar"] {
+      align-self: center;
+    }
     &:has(.phone-sheet-actions:first-child) {
       scroll-padding-block: var(--covered) 0.5rem;
     }
@@ -320,6 +331,7 @@
       transform: translateY(100%);
     }
     &[data-state="closed"] {
+      pointer-events: none;
       transform: translateY(100%);
       transition-duration: 200ms;
       animation: stays 200ms;
@@ -350,6 +362,8 @@
     @apply backdrop-blur-none;
     position: fixed;
     inset: 0;
+    /* Over a dialog, Radix lets taps through to its buttons. */
+    pointer-events: auto;
     cursor: pointer;
     background: rgb(0 0 0 / 35%);
     transition: opacity 200ms ease-out;

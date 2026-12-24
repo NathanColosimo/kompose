@@ -51,18 +51,31 @@ function buildInitialSharedFields(start: Date, end: Date) {
 /** See documents/event-popover.md for shared fields and tab-switch behavior. */
 export function EventCreationPopover() {
   const { state, popoverTimes } = useEventCreation();
+  const isPhone = useAtomValue(isPhoneAtom);
   // Slot clicks remember the last explicit tab choice.
   const [mode, setMode] = useState<CreationMode>("event");
+  const isOpen = Boolean(state.popover && popoverTimes);
+  // What was open, for a phone's sheet to slide out with.
+  const [last, setLast] = useState({ isOpen, opening: 0, popoverTimes });
+  if (isOpen ? last.popoverTimes !== popoverTimes : last.isOpen) {
+    setLast({
+      isOpen,
+      opening: last.opening + Number(isOpen && !last.isOpen),
+      popoverTimes: popoverTimes ?? last.popoverTimes,
+    });
+  }
 
-  if (!(state.popover && popoverTimes)) {
+  if (!(last.popoverTimes && (isOpen || isPhone))) {
     return null;
   }
   // Mounted per opening, so each draft starts clean.
   return (
     <CreationChooser
+      isOpen={isOpen}
+      key={last.opening}
       mode={state.popover === "event" ? "event" : mode}
       onModeChange={setMode}
-      popoverTimes={popoverTimes}
+      popoverTimes={popoverTimes ?? last.popoverTimes}
     />
   );
 }
@@ -91,10 +104,12 @@ function showSlot(slot: HTMLElement | null, sheet: HTMLElement | null) {
 }
 
 function CreationChooser({
+  isOpen,
   mode,
   onModeChange,
   popoverTimes,
 }: {
+  isOpen: boolean;
   mode: CreationMode;
   onModeChange: (mode: CreationMode) => void;
   popoverTimes: NonNullable<
@@ -257,12 +272,12 @@ function CreationChooser({
       e.preventDefault();
       handleSave();
     },
-    { enabled: !isAsking, enableOnFormTags: true },
+    { enabled: isOpen && !isAsking, enableOnFormTags: true },
     [handleSave, isAsking]
   );
 
   return (
-    <Popover open>
+    <Popover open={isOpen}>
       {/* Where its slot was, so the hours can scroll under a draft. */}
       <PopoverAnchor
         virtualRef={{
@@ -273,7 +288,7 @@ function CreationChooser({
         {...content}
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
-        className="phone-sheet max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
         data-editor="new-event"
         onEscapeKeyDown={onLeave}
         onInteractOutside={onLeave}
