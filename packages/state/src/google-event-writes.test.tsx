@@ -491,7 +491,7 @@ test("an undo is sent after a failed delete too, and leaves the event where it i
   await discardAndUndo(app);
   expect(app.calls).toEqual(["delete", "restore lunch"]);
   expect(shown).toEqual(["", "Lunch"]);
-  expect(app.told).toEqual(["Google is down"]);
+  expect(app.notice()).toBe("Couldn't undo: Deleted “Lunch”");
 });
 
 test("a delete of which only the answer is lost is undone, and can be until the undo is answered", async () => {
@@ -500,7 +500,7 @@ test("a delete of which only the answer is lost is undone, and can be until the 
   await discardAndUndo(app);
   expect(app.calls).toEqual(["delete", "restore lunch"]);
   expect(shown).toEqual(["", "Lunch"]);
-  expect(app.notice()).toBe("Deleted “Lunch”");
+  expect(app.notice()).toBe("Couldn't undo: Deleted “Lunch”");
 
   app.setAnswersLost(false);
   await app.undo();
@@ -516,14 +516,14 @@ test("a deleted event that isn't brought back is off the calendar, and can be un
   app.setDown(true);
   await app.undo();
   expect(shown).toEqual(["", "Lunch", ""]);
-  expect(app.notice()).toBe("Deleted “Lunch”");
+  expect(app.notice()).toBe("Couldn't undo: Deleted “Lunch”");
 
   app.setDown(false);
   app.bin.clear();
   await app.undo();
   expect(titles).toEqual([]);
-  expect(app.notice()).toBeNull();
-  expect(app.told).toEqual(["Google is down", "It's gone"]);
+  expect(app.notice()).toBe("Couldn't undo: Deleted “Lunch”");
+  expect(app.told).toEqual([]);
   await app.undo();
   expect(app.calls.length).toBe(3);
 });

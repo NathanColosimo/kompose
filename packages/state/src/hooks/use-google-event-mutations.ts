@@ -105,7 +105,7 @@ export function useGoogleEventMutations() {
   );
 
   const restoreEvent = useMutation(
-    restoreGoogleEventMutationOptions(queryClient, { notifyError, orpc })
+    restoreGoogleEventMutationOptions(queryClient, { orpc })
   );
 
   /** Saves a move or a new length from a drag, and offers Undo for one event. */
@@ -202,14 +202,13 @@ export function useGoogleEventMutations() {
               removed,
             })
             .catch((error) => {
-              undoNotice?.hide(undone);
-              if (
-                !(
-                  error instanceof NeverCreatedError ||
-                  (error instanceof ORPCError && error.code === "GONE")
-                )
-              ) {
-                store.set(offerUndoStepAtom, step);
+              const failure = undoFailure(step, error);
+              if (error instanceof NeverCreatedError) {
+                undoNotice?.hide(undone);
+              } else if (error instanceof ORPCError && error.code === "GONE") {
+                undoNotice?.show(failure);
+              } else {
+                store.set(offerUndoStepAtom, { ...step, ...failure });
               }
             });
           store.set(withdrawUndoStepAtom, id);
@@ -582,7 +581,7 @@ export function deleteGoogleEventMutationOptions(
  */
 function restoreGoogleEventMutationOptions(
   queryClient: QueryClient,
-  { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
+  { orpc }: Pick<StateConfig, "orpc">
 ) {
   return {
     mutationKey: GOOGLE_EVENT_WRITE_KEY,
@@ -607,7 +606,7 @@ function restoreGoogleEventMutationOptions(
       });
       putBackOnLists(queryClient, variables.removed);
     },
-    onError: async (err: Error, variables: RestoreGoogleEventVariables) => {
+    onError: async (_err: Error, variables: RestoreGoogleEventVariables) => {
       // After a failed delete only the next refetch can say.
       const isGone = await variables.deleted.then(
         () => true,
@@ -615,9 +614,6 @@ function restoreGoogleEventMutationOptions(
       );
       if (isGone) {
         takeOffLists(queryClient, variables, variables.removed);
-      }
-      if (!(err instanceof NeverCreatedError)) {
-        notifyError?.(err);
       }
     },
     onSettled: (
