@@ -34,16 +34,17 @@ import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { TextInput } from "@/components/ui/text-input";
 import { useShortcuts } from "@/components/workspace/shortcuts";
-import { useBarMenuColors } from "@/hooks/use-bar-menu-colors";
 import { useColor } from "@/hooks/use-color";
 import { useKeyboardRoom } from "@/hooks/use-keyboard-room";
 import { BAR_ICONS } from "@/lib/bar-icons";
+import { useColorScheme } from "@/lib/color-scheme-context";
 import {
   InspectorFirstPageContext,
   SLIDE_MS,
   useIsInInspector,
 } from "@/lib/layout";
 import { usePageInsets } from "@/lib/page-bar";
+import { MENU_BACKGROUND } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { whenKeyboardFree } from "@/lib/window-focus";
 
@@ -818,7 +819,7 @@ export function EditorBar({
         }
       : {}
   );
-  const menuColors = useBarMenuColors();
+  const { colorScheme } = useColorScheme();
   return (
     <>
       <Stack.Screen
@@ -828,7 +829,11 @@ export function EditorBar({
         }}
       />
       <LeaveButton hasChanges={hasChanges} />
-      <Stack.Toolbar placement="right" {...menuColors}>
+      <Stack.Toolbar
+        backgroundColor={MENU_BACKGROUND[colorScheme]}
+        buttonContainerColor="transparent"
+        placement="right"
+      >
         {onDelete ? (
           <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
             <Stack.Toolbar.MenuAction

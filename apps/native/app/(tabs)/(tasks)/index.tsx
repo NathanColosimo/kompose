@@ -62,12 +62,13 @@ import {
 } from "@/components/workspace/sidebar-tray";
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useBack } from "@/hooks/use-back";
-import { useBarMenuColors } from "@/hooks/use-bar-menu-colors";
 import { useColor } from "@/hooks/use-color";
 import { Alert } from "@/lib/alert";
 import { BAR_ICONS } from "@/lib/bar-icons";
+import { useColorScheme } from "@/lib/color-scheme-context";
 import { useWorkspaceRole } from "@/lib/layout";
 import { useAskDeleteTask } from "@/lib/scope-alert";
+import { MENU_BACKGROUND } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 interface TaskSection {
@@ -546,7 +547,7 @@ function TasksHeader({
 }) {
   const router = useRouter();
   const buttonsSettled = useWorkspacePane()?.buttonsSettled !== false;
-  const menuColors = useBarMenuColors();
+  const { colorScheme } = useColorScheme();
   if (isSearchOpen) {
     return (
       <SearchHeader
@@ -574,7 +575,11 @@ function TasksHeader({
   return (
     <>
       <TabTitle>{title}</TabTitle>
-      <Stack.Toolbar placement="right" {...menuColors}>
+      <Stack.Toolbar
+        backgroundColor={MENU_BACKGROUND[colorScheme]}
+        buttonContainerColor="transparent"
+        placement="right"
+      >
         <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
           <Stack.Toolbar.MenuAction icon={BAR_ICONS.select} onPress={onSelect}>
             Select

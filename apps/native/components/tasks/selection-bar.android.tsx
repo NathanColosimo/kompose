@@ -2,7 +2,6 @@ import calendar from "@expo/material-symbols/event.xml";
 import { Stack } from "expo-router/stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleDays } from "@/components/tasks/schedule-days";
-import { useBarMenuColors } from "@/hooks/use-bar-menu-colors";
 import { useColor } from "@/hooks/use-color";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import type * as Ios from "./selection-bar";
@@ -32,10 +31,10 @@ export const SelectionBar: typeof Ios.SelectionBar = ({
   const hasTasks = tasks.length > 0;
   return (
     <Stack.Toolbar
-      {...useBarMenuColors()}
       // The toolbar has no shadow: in the page's colour, or in a selected
       // row's, it would have no shape.
       backgroundColor={useColor("accent")}
+      buttonContainerColor="transparent"
       placement="bottom"
       tintColor={useColor("foreground")}
     >

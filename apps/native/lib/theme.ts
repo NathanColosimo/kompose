@@ -49,7 +49,12 @@ export const THEME = {
   },
 };
 
-/** Android's menus: in dark, lighter than the page and its cards, as a shadow can't show there. */
+/**
+ * Android's menus: in dark, lighter than the page and its cards, as a shadow
+ * can't show there. A `Stack.Toolbar` takes it as its `backgroundColor`, and
+ * needs `buttonContainerColor="transparent"` too: unset, its buttons are drawn
+ * on this color. iOS has neither.
+ */
 export const MENU_BACKGROUND = {
   dark: THEME.dark.secondary,
   light: THEME.light.popover,

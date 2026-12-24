@@ -151,7 +151,6 @@ import {
   useWorkspacePane,
 } from "@/components/workspace/workspace";
 import { useBack } from "@/hooks/use-back";
-import { useBarMenuColors } from "@/hooks/use-bar-menu-colors";
 import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
@@ -171,6 +170,7 @@ import { prefetchPage } from "@/lib/page-prefetch";
 import { askTaskSaveScope } from "@/lib/scope-alert";
 import { showChoices } from "@/lib/show-choices";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
+import { MENU_BACKGROUND } from "@/lib/theme";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
 const NO_ITEMS: never[] = [];
@@ -438,7 +438,7 @@ function CalendarButtons({
   const isWorkspaceMain = useWorkspaceRole() === "main";
   const calendarsMenu = useCalendarsMenu();
   const isWaiting = useWorkspacePane()?.buttonsSettled === false;
-  const menuColors = useBarMenuColors();
+  const { colorScheme } = useColorScheme();
   // An array: the toolbar reads a menu's own children, not a fragment's.
   const views = [
     ...dayCounts(isWorkspaceMain).map((days) => (
@@ -477,7 +477,11 @@ function CalendarButtons({
     return null;
   }
   return (
-    <Stack.Toolbar placement="right" {...menuColors}>
+    <Stack.Toolbar
+      backgroundColor={MENU_BACKGROUND[colorScheme]}
+      buttonContainerColor="transparent"
+      placement="right"
+    >
       {hasViewButton ? (
         <Stack.Toolbar.Menu accessibilityLabel="View">
           <Stack.Toolbar.Label>
