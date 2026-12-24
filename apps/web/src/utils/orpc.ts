@@ -47,6 +47,12 @@ export function createAppQueryClient({
           return;
         }
 
+        // Nobody reads it any more: the calendars of an account that turned
+        // out to be gone, for one.
+        if (query.getObserversCount() === 0) {
+          return;
+        }
+
         const queryKey = query.queryKey;
         toast.error(errorMessage(error), {
           action: {

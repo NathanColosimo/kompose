@@ -140,6 +140,22 @@ export const googleCalendarsLoadingAtom = atom((get) => {
   );
 });
 
+/**
+ * The saved calendar choice. Once the accounts are known, one that names only
+ * accounts that are gone counts as none: someone else signed in, or the
+ * account was replaced, and it would hide every calendar.
+ */
+const calendarChoiceAtom = atom((get) => {
+  const saved = get(visibleCalendarsAtom);
+  return saved?.length &&
+    get(googleAccountsLoadedAtom) &&
+    !get(googleAccountsDataAtom).some((account) =>
+      saved.some(({ accountId }) => accountId === account.accountId)
+    )
+    ? null
+    : saved;
+});
+
 export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
   (get) => {
     const hydrated = get(visibleCalendarsHydratedAtom);
@@ -153,7 +169,7 @@ export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
       calendarId: calendar.calendar.id,
     }));
 
-    const stored = get(visibleCalendarsAtom);
+    const stored = get(calendarChoiceAtom);
     if (stored === null) {
       return allCalendarIds;
     }
@@ -211,7 +227,7 @@ export const calendarSelectionAtom = atom(
       return;
     }
     const saved =
-      get(visibleCalendarsAtom) ?? get(resolvedVisibleCalendarIdsAtom);
+      get(calendarChoiceAtom) ?? get(resolvedVisibleCalendarIdsAtom);
     set(visibleCalendarsAtom, toggleCalendarSelection(saved, target));
   }
 );

@@ -153,6 +153,43 @@ test("the saved choice's calendars are requested before the connections answer",
   }
 });
 
+test("a saved choice of accounts that are gone shows every calendar, also after the first toggle", async () => {
+  const saved = [{ accountId: "gone", calendarId: "primary" }];
+  const { client, store } = createHarness(saved);
+  for (const accountId of ["personal", "work"]) {
+    client.setQueryData(getGoogleCalendarsQueryKey(accountId), [
+      { accountId, calendar: { id: "primary" } },
+    ]);
+  }
+  const unsubscribe = store.sub(calendarSelectionAtom, () => undefined);
+  try {
+    // Nothing is decided before the accounts are known.
+    expect(store.get(resolvedVisibleCalendarIdsAtom)).toEqual(saved);
+
+    client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
+    await subscribersNotified();
+    expect(store.get(calendarSelectionAtom)).toMatchObject({
+      allShown: true,
+      totalCount: 2,
+    });
+
+    store.set(calendarSelectionAtom, {
+      accountId: "work",
+      calendarId: "primary",
+    });
+    expect(store.get(visibleCalendarsAtom)).toEqual([
+      { accountId: "personal", calendarId: "primary" },
+    ]);
+
+    // All hidden stays all hidden.
+    store.set(visibleCalendarsAtom, []);
+    expect(store.get(resolvedVisibleCalendarIdsAtom)).toEqual([]);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
+
 test("a plugin sync that refetches connections leaves the calendar's accounts and choice as they were", async () => {
   const { client, store } = createHarness([
     { accountId: "personal", calendarId: "primary" },
