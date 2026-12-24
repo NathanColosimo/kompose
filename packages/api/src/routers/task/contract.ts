@@ -44,14 +44,13 @@ const description = taskUpdateSchema.shape.description.describe(
  * comparing strings, where Postgres would match either case.
  */
 const blockId = id.toLowerCase();
-const newBlockId = blockId.optional().transform((given) => given ?? uuidv7());
+const newBlockId = blockId
+  .optional()
+  .transform((given) => given ?? uuidv7())
+  .describe("Leave out to let the server assign it.");
 const newBlock = taskBlockInsertSchema
   .pick({ durationMinutes: true, startDate: true, startTime: true })
-  .extend({
-    id: newBlockId.describe(
-      "Leave out to let the server assign the new block's ID."
-    ),
-  });
+  .extend({ id: newBlockId });
 
 /**
  * The inputs of the four block writes. The apps parse a write with these
@@ -66,20 +65,13 @@ export const blockWrites = {
   addBlock: z.object({
     taskId: id,
     block: newBlock,
-    firstBlockId: newBlockId.describe(
-      "Leave out to let the server assign the original slot's ID."
-    ),
+    firstBlockId: newBlockId,
   }),
   updateBlock: z.object({
     taskId: id,
     blockId,
     block: taskBlockUpdateSchema
-      .pick({
-        done: true,
-        durationMinutes: true,
-        startDate: true,
-        startTime: true,
-      })
+      .omit({ id: true, taskId: true })
       .refine((block) => Object.keys(block).length > 0, {
         error: "Give at least one field to change.",
       }),

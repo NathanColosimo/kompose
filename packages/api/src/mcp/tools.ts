@@ -26,7 +26,7 @@ function tool<T extends AnyProcedure>(
 }
 
 const blockTerms =
-  "A task can have several scheduled blocks, one per work session, in `blocks`; its startDate, startTime and durationMinutes then copy its earliest open block, or its latest once all are done. A done block counts its full duration as worked. An open block is planned until it ends, then needs confirmation. Never infer work from elapsed time. Ask the user before marking a block done with update_task_block. A subtask's open blocks must fall within its parent's dates. A block's startDate is YYYY-MM-DD and its startTime HH:mm:ss, in the user's local time.";
+  "A task can have several scheduled blocks, one per work session, in `blocks`; its startDate, startTime and durationMinutes then copy its earliest open block, or its latest once all are done. A subtask's open blocks must fall within its parent's dates. A block's startDate is YYYY-MM-DD and its startTime HH:mm:ss, in the user's local time.";
 
 const write = {
   destructiveHint: false,
@@ -38,7 +38,7 @@ const edit = { ...write, idempotentHint: true };
 const mcpRouter = {
   addTaskBlock: tool(taskRouter.addBlock, {
     annotations: write,
-    description: `Add a scheduled block to a task. ${blockTerms} A timed task with no blocks keeps its original slot as an open block alongside the new one. Adding time leaves existing blocks unchanged. Repeating tasks can't have blocks. Returns the task.`,
+    description: `Add a scheduled block to a task. ${blockTerms} A timed task with no blocks keeps its original slot as an open block alongside the new one. Repeating tasks can't have blocks. Returns the task.`,
     name: "add_task_block",
     title: "Add task block",
   }),
@@ -111,7 +111,7 @@ const mcpRouter = {
   }),
   updateTaskBlock: tool(taskRouter.updateBlock, {
     annotations: edit,
-    description: `Move or resize a task block, or set block.done: true once the user worked it, false to reopen it. ${blockTerms} Returns the task.`,
+    description: `Move or resize a task block, or set block.done: true once the user worked it, false to reopen it. A done block counts its full duration as worked. Never infer work from elapsed time: ask the user before marking a block done. ${blockTerms} Returns the task.`,
     name: "update_task_block",
     title: "Update task block",
   }),

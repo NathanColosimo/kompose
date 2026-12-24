@@ -25,18 +25,7 @@ export function mirroredSlot(blocks: readonly TaskBlock[]) {
 }
 
 /** The rows to write and the schedule they leave, for both the cache and the server. */
-export function planBlockWrite(
-  task: Pick<
-    Task,
-    | "blocks"
-    | "durationMinutes"
-    | "startDate"
-    | "startTime"
-    | "seriesMasterId"
-    | "recurrence"
-  >,
-  input: BlockWrite
-) {
+export function planBlockWrite(task: Omit<Task, "tags">, input: BlockWrite) {
   if ("blockId" in input) {
     const { blockId } = input;
     const patch = "block" in input ? input.block : undefined;

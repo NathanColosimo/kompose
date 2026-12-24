@@ -22,23 +22,14 @@ export async function newUser() {
   const api = createRouterClient(taskRouter, { context });
 
   // The client is a proxy, so it can't be spread.
-  const {
-    addBlock,
-    deleteBlock,
-    get,
-    reorderSubtasks,
-    split,
-    update,
-    updateBlock,
-  } = api;
   return {
-    addBlock,
-    deleteBlock,
-    get,
-    reorderSubtasks,
-    split,
-    update,
-    updateBlock,
+    addBlock: api.addBlock,
+    deleteBlock: api.deleteBlock,
+    get: api.get,
+    reorderSubtasks: api.reorderSubtasks,
+    split: api.split,
+    update: api.update,
+    updateBlock: api.updateBlock,
     create: async (input: Input["create"]) =>
       (await api.create(input))[0] ?? expect.unreachable(),
     db,

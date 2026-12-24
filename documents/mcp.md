@@ -51,9 +51,8 @@ The tools are `search_tasks` (`tasks.list`), `get_task`, `create_task`, `update_
 - `search_tasks`' description tells agents to set `params.limit`, since the procedure returns every match without one.
 - `create_task` creates a whole series when given a `recurrence`, and returns every created occurrence.
 - `update_task` and `delete_task` take `scope` (`this` or `following`) for recurring tasks. `delete_task` and `delete_task_block` are marked destructive so clients confirm first.
-- The block tools' descriptions tell agents never to count elapsed time as worked, and to ask the user before setting `block.done` with `update_task_block`.
 
-Agents get the same task shape as the apps, with each date as ISO text. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 83 KB, most of it the task output schema each tool repeats.
+Agents get the same task shape as the apps, with each date as ISO text. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 81 KB, most of it the task output schema each tool repeats.
 
 ## Task filters
 
