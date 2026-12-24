@@ -5,7 +5,7 @@ import { tagsQueryAtom } from "@kompose/state/atoms/tags";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
 import { deserializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
 import { AppHeader } from "@/components/app-header";
@@ -32,6 +32,9 @@ import {
   SIDEBAR_LEFT_WIDTH,
   sidebarLeftNarrowOpenAtom,
 } from "@/state/sidebar";
+
+/** Only someone signed in gets any. */
+const hasTasksAtom = atom((get) => get(tasksQueryAtom).data !== undefined);
 
 /** Its own component, so task and tag updates don't re-render the layout. */
 function TaskParserPreload() {
@@ -69,6 +72,7 @@ export default function DashboardLayout({
     refetch: refetchSession,
   } = authClient.useSession();
   const sessionUser = session?.user;
+  const hasTasks = useAtomValue(hasTasksAtom);
   const { push } = useRouter();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
   const isMeasured = useAtomValue(isDashboardMeasuredAtom);
@@ -154,7 +158,8 @@ export default function DashboardLayout({
     };
   }, [applyCommandBarTaskOpenRequest, push, sessionUser]);
 
-  if (!isMeasured || (!sessionUser && sessionError)) {
+  // With its tasks here the page stays: something can be half typed in it.
+  if (!(isMeasured && (sessionUser || hasTasks || !sessionError))) {
     return (
       <main
         className={cn(
@@ -173,7 +178,7 @@ export default function DashboardLayout({
   }
 
   // While it's pending the page is drawn, and asks for its data already.
-  if (!(sessionUser || isSessionPending)) {
+  if (!(sessionUser || isSessionPending || sessionError)) {
     return <LoginRedirect />;
   }
 
