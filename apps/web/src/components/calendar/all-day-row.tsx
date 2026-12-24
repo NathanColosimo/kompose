@@ -182,7 +182,7 @@ function AllDayOverflow({
         {items.map((item) => (
           <DayItemRow
             key={eventKey(item.source)}
-            opensPick={isRequested}
+            opensPick={isRequested && open}
             row={{ type: "allDay", item }}
             timeZone={timeZone}
           />

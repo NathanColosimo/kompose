@@ -64,7 +64,10 @@ export function DayItemRow({
   row,
   timeZone,
 }: {
-  /** False where the event has a bar too, which a pick opens instead. */
+  /**
+   * False where the event has a bar too, which a pick opens instead, and until
+   * the list around it is open: an editor opened with it would lie under it.
+   */
   opensPick?: boolean;
   row: DayItem;
   timeZone: string;
@@ -72,6 +75,7 @@ export function DayItemRow({
   if (row.type === "task" || row.type === "allDayTask") {
     return (
       <TaskItem
+        opensPick={opensPick}
         segment={row.type === "task" ? row.item : null}
         task={row.item.task}
       />
@@ -153,9 +157,11 @@ function EventItem({
  * or its checkbox, which is laid over the row's mark column.
  */
 function TaskItem({
+  opensPick,
   segment,
   task,
 }: {
+  opensPick: boolean;
   /** Its time that day; none for a task with a day and no time. */
   segment: TaskSegment | null;
   task: Task;
@@ -191,7 +197,7 @@ function TaskItem({
         <TaskEditPopover
           align="start"
           side="right"
-          surface="calendar"
+          surface={opensPick ? "calendar" : undefined}
           task={task}
         >
           <button

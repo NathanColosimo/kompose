@@ -115,7 +115,8 @@ interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
   children: ReactElement;
   side?: "top" | "right" | "bottom" | "left";
-  surface: "calendar" | "sidebar";
+  /** Where a pick in the command bar opens this one. */
+  surface?: "calendar" | "sidebar";
   task: Task;
 }
 
