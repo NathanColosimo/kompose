@@ -2,44 +2,6 @@
 @import "fumadocs-ui/css/shadcn.css";
 @import "fumadocs-ui/css/preset.css";
 
-/* This root layout also owns the search dialog and mobile navigation. */
-:root {
-  --background: #fff;
-  --foreground: #191919;
-  --card: #fafafa;
-  --muted: #f4f4f4;
-  --muted-foreground: #606060;
-  --accent: #eaeaea;
-  --border: #e3e3e3;
-
-  --primary: var(--foreground);
-  --primary-foreground: var(--background);
-  --card-foreground: var(--foreground);
-  --accent-foreground: var(--foreground);
-  --secondary: var(--muted);
-  --secondary-foreground: var(--foreground);
-  --popover: var(--card);
-  --popover-foreground: var(--foreground);
-  --ring: var(--foreground);
-  --sidebar: var(--card);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
-}
-
-:root.dark {
-  --background: #131313;
-  --foreground: #f4f4f4;
-  --card: #191919;
-  --muted: #212121;
-  --muted-foreground: #b5b5b5;
-  --accent: #2e2e2e;
-  --border: #353535;
-}
-
 /* Fumadocs sets shortcut keys, and the search's Esc button, in monospace. */
 kbd,
 [role="dialog"] button {
