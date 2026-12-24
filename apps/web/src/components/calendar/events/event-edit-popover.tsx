@@ -2603,7 +2603,12 @@ export function EventEditForm({
 
   const range = buildTemporalPayload(getValues(), clampToStartIfNeeded);
   const formStartDay = eventStartDay(range?.startPayload, seriesTimeZone);
-  useSlotFromForm(showSlot, range?.startPayload, range?.endPayload);
+  useSlotFromForm(
+    showSlot,
+    { isTask: false, title: watchedValues.summary },
+    range?.startPayload,
+    range?.endPayload
+  );
   const startTimeValue = watchedValues.allDay ? "" : watchedValues.startTime;
   const endTimeValue = watchedValues.allDay ? "" : watchedValues.endTime;
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);
