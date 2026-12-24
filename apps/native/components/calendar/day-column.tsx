@@ -33,6 +33,7 @@ import { calendarEventEditBlockReason } from "@kompose/state/google-event-editab
 import {
   formatClockTime,
   formatDuration,
+  formatStart,
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
@@ -212,12 +213,6 @@ function NowLine({
 /** At the default text size; its text is 11pt. */
 const NOW_PILL_PT = 18;
 
-function formatHourLabel(hour: number): string {
-  return new Temporal.PlainTime(hour, 0).toLocaleString(undefined, {
-    hour: "numeric",
-  });
-}
-
 /** The faint now line across the days beside today's. */
 const NOW_GUIDE_PT = 1;
 
@@ -257,7 +252,15 @@ export const HourGutter = memo(function HourGutterInner({
               numberOfLines={1}
               style={{ transform: [{ translateY: -hourHeight / 2 }] }}
             >
-              {formatHourLabel(hour)}
+              {formatStart(
+                Temporal.ZonedDateTime.from({
+                  day: 1,
+                  hour,
+                  month: 1,
+                  timeZone: "UTC",
+                  year: 2000,
+                })
+              )}
             </Text>
           )}
         </View>
@@ -281,6 +284,7 @@ export const HourGutter = memo(function HourGutterInner({
           style={{ height: pill, top: nowTop - pill / 2 }}
         >
           <Text
+            adjustsFontSizeToFit
             className="font-sans-medium text-[11px] text-white"
             maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
             numberOfLines={1}

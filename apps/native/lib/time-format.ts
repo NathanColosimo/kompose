@@ -1,3 +1,4 @@
+import { clockOptions } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 
 /** "Nov 8": the short date the task rows and the editor's chips show. */
@@ -47,5 +48,25 @@ export function dateToPlainTime(date: Date): Temporal.PlainTime {
 }
 
 export function formatPlainTime(time: Temporal.PlainTime): string {
-  return time.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" });
+  return time.toLocaleString(
+    undefined,
+    clockOptions({ hour: "numeric", minute: "2-digit" })
+  );
+}
+
+/** "Wednesday, Dec 9 at 3:00 PM": a time picked on the calendar. */
+export function formatSlot(
+  day: Temporal.PlainDate,
+  time: Temporal.PlainTime
+): string {
+  return day.toPlainDateTime(time).toLocaleString(
+    undefined,
+    clockOptions({
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      month: "short",
+      weekday: "long",
+    })
+  );
 }

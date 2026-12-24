@@ -7,9 +7,11 @@ import {
   formatDuration,
   formatEventWhen,
   formatScheduledAt,
+  formatStart,
   formatTimeRange,
   moveEventStart,
   nearestSlotMinutes,
+  setHourCycle,
   weekOf,
 } from "./temporal-utils";
 
@@ -63,6 +65,27 @@ describe("formatTimeRange", () => {
       ["Nov 8", "5 PM"]
     );
   });
+});
+
+test("a clock that was set goes before the locale's, with minutes on the hour", () => {
+  setHourCycle("h23");
+  const written = [
+    range("2026-11-07T09:00", "2026-11-07T10:00"),
+    range("2026-11-07T23:30", "2026-11-08T07:00"),
+    formatStart(at("2026-11-07T13:00")),
+    formatScheduledAt(
+      at("2026-11-07T13:30"),
+      Temporal.PlainDate.from("2026-11-07")
+    ),
+  ];
+  setHourCycle(undefined);
+  expect(written).toEqual([
+    "09:00 – 10:00",
+    "23:30 – 07:00",
+    "13:00",
+    "Today 13:30",
+  ]);
+  expect(range("2026-11-07T09:00", "2026-11-07T10:00")).toBe("9 – 10 AM");
 });
 
 describe("formatTimeRange edge cases", () => {

@@ -23,6 +23,7 @@ import { TaskQuestionAlerts } from "@/components/tasks/task-question-alerts";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { InspectorStack } from "@/components/workspace/inspector";
+import { useHourCycle } from "@/hooks/use-hour-cycle";
 import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { useWidgetSync } from "@/hooks/use-widget-sync";
 import { Alert, AlertHost } from "@/lib/alert";
@@ -122,6 +123,7 @@ function RootLayoutContent({
   const theme = isDarkColorScheme ? NAV_THEME.dark : NAV_THEME.light;
   const isWorkspace = useIsWorkspace();
   const RootStack = isWorkspace ? InspectorStack : Stack;
+  const hourCycle = useHourCycle();
   const pageOptions = usePageScreenOptions();
   const shortSheetOptions = useShortSheetScreenOptions();
 
@@ -137,6 +139,9 @@ function RootLayoutContent({
             (not a tab's own stack, and not `StatusBar`), and left unset it
             follows iOS's appearance, not the app's. */}
           <RootStack
+            // Every page writes its times anew. The router and `useKeptState`
+            // keep what is open and typed, as when the layout changes.
+            key={hourCycle}
             screenListeners={{ transitionEnd: pageSlid }}
             screenOptions={{
               statusBarStyle: isDarkColorScheme ? "light" : "dark",
