@@ -25,11 +25,8 @@ import {
   View,
 } from "react-native";
 import Animated, {
-  scrollTo,
-  useAnimatedReaction,
   useAnimatedRef,
   useScrollOffset,
-  useSharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
@@ -152,20 +149,19 @@ export function FormScroll({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();
-  // A page at its top is scrolled to minus the bar's height.
-  const offset = useSharedValue(-headerHeight);
-  useScrollOffset(scroll, offset);
+  const offset = useScrollOffset(scroll);
   // Kept as it was first given: a new `contentOffset` scrolls the page.
   const [contentOffset] = React.useState({ x: 0, y: -headerHeight });
-  // A window that turns can give the page a taller bar, over a page at its top.
-  useAnimatedReaction(
-    () => headerHeight,
-    (bar, before) => {
-      if (before !== null && offset.get() <= -before) {
-        scrollTo(scroll, 0, -bar, false);
-      }
+  // A page at its top is scrolled to minus the bar's height. A window that
+  // turns can give it a taller bar, over a page at its top.
+  const lastBar = React.useRef(headerHeight);
+  React.useLayoutEffect(() => {
+    const view = scroll.current;
+    if (view && view.scrollTop <= -lastBar.current) {
+      view.scrollTo({ animated: false, y: -headerHeight });
     }
-  );
+    lastBar.current = headerHeight;
+  }, [headerHeight, scroll]);
   const rowScroll = React.useMemo(
     () => ({
       bars: { bottom: insets.bottom, top: headerHeight },
