@@ -385,6 +385,10 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   `bun patch --commit <package> --patches-dir apps/native/android-patches`.
   Without the flag it lands in `patches/`, which costs the iPhone app a new
   App Store build.
+- **After Android recreates the activity, Back empties the page before it
+  slides away,** until the app is left and opened again. `react-native-screens`
+  4.31.0 looks for new surfaces only when the activity resumes, before the new
+  one exists, so it isn't told that a screen is being removed.
 - **Judge it on a release build.** The debug build on an emulator took 3.4 s
   to show the Undo notice, about as long as the notice stays.
 - **To reach a local server,** run `adb reverse tcp:<port> tcp:<port>` after
