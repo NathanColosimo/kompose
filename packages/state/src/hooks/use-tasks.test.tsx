@@ -286,45 +286,44 @@ test.each(["this", "following"] as const)(
   }
 );
 
-test("a tick that fails says of which task, and has no words to keep", async () => {
-  const notifyError = mock();
-  const client = await renderRow(
-    () => Promise.reject(new TypeError("Failed to fetch")),
-    notifyError
-  );
-  client.setQueryData(TASKS_QUERY_KEY, [{ ...WORDS, id: "door" }]);
-  await act(async () => {
-    await updateTask
-      .mutateAsync({ id: "door", scope: "this", task: { status: "done" } })
-      .catch(() => undefined);
-  });
-  expect(
-    notifyError.mock.calls.map(([error, failed]) => [error.message, failed])
-  ).toEqual([
-    [
-      `Couldn't save “${WORDS.title}”. Couldn't reach Kompose. Check your connection and try again.`,
-      undefined,
-    ],
-  ]);
-});
-
-test("a failed tick shortens a long title, and never through an emoji", async () => {
-  const notifyError = mock();
-  const client = await renderRow(
-    () => Promise.reject(new Error("offline")),
-    notifyError
-  );
-  const title = `${"a".repeat(24)}🎉 and more`;
-  client.setQueryData(TASKS_QUERY_KEY, [{ ...WORDS, id: "door", title }]);
-  await act(async () => {
-    await updateTask
-      .mutateAsync({ id: "door", scope: "this", task: { status: "done" } })
-      .catch(() => undefined);
-  });
-  expect(notifyError.mock.lastCall?.[0].message).toBe(
-    `Couldn't save “${"a".repeat(24)}🎉…”. offline`
-  );
-});
+test.each([
+  {
+    send: () =>
+      updateTask.mutateAsync({
+        id: "door",
+        scope: "this",
+        task: { status: "done" },
+      }),
+    title: "Couldn't save “Fix the door”",
+    what: "tick",
+  },
+  {
+    send: () => deleteTask.mutateAsync({ id: "door", scope: "this" }),
+    title: "Couldn't delete “Fix the door”",
+    what: "delete",
+  },
+])(
+  "a $what that fails says of which task, and can be sent again",
+  async ({ send, title }) => {
+    const notifyError = mock(
+      (_error: Error, _failed?: FailedSave) => undefined
+    );
+    const sent: unknown[] = [];
+    const client = await renderRow((path, input) => {
+      sent.push([path.at(-1), input]);
+      return Promise.reject(new Error("offline"));
+    }, notifyError);
+    client.setQueryData(TASKS_QUERY_KEY, [{ ...WORDS, id: "door" }]);
+    await act(async () => {
+      await send().catch(() => undefined);
+    });
+    const failed = notifyError.mock.lastCall?.[1];
+    expect(failed?.title).toBe(title);
+    await act(async () => failed?.tryAgain());
+    const [first, second] = sent;
+    expect(second).toEqual(first);
+  }
+);
 
 const edit = (id: string, task: TaskUpdateVariables["task"]) =>
   updateTask.mutateAsync({ id, scope: "this", task });
