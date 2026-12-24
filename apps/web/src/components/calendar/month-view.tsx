@@ -31,9 +31,14 @@ import {
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronRight, X } from "lucide-react";
-import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
+import type {
+  CSSProperties,
+  KeyboardEvent,
+  MouseEvent,
+  ReactNode,
+} from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Temporal } from "temporal-polyfill";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
@@ -449,17 +454,23 @@ const BAR_CLASS =
 
 interface BarProps {
   bar: WeekBar;
+  /** Whether it has its editor and menu yet. */
+  isReady: boolean;
   /** The arrow keys, from a bar whose editor has just closed. */
   onKeyDown: (event: KeyboardEvent) => void;
 }
 
-/** A bar in its place. A mouse drags it to another day, drawn as it is. */
+/**
+ * A bar in its place. A mouse drags it to another day, drawn as it is. A month
+ * has a hundred of them, so its editor and menu, which take far longer to draw
+ * than the bar, wait until one of them is asked for.
+ */
 function MonthBar({
   style,
   timeZone,
   week,
   ...props
-}: BarProps & {
+}: Omit<BarProps, "isReady"> & {
   style: CSSProperties;
   timeZone: string;
   /** The first day of its row: an item can have a bar in several. */
@@ -489,10 +500,25 @@ function MonthBar({
     id: `month-${week}-${key}`,
   });
   const isMoving = useIsItemMoving(draggedItemKey(data));
+  const [isReady, setIsReady] = useState(false);
+  // They go around its button, which is drawn anew: the click (or Enter, or
+  // the menu key) that asked for them goes on to the new one.
+  const getReady = (event: MouseEvent<HTMLDivElement>) => {
+    if (isReady) {
+      return;
+    }
+    const place = event.currentTarget;
+    event.preventDefault();
+    event.stopPropagation();
+    flushSync(() => setIsReady(true));
+    const button = place.querySelector("button");
+    button?.focus({ preventScroll: true });
+    button?.dispatchEvent(new window.MouseEvent(event.type, event.nativeEvent));
+  };
   const drawn = isEvent ? (
-    <EventBar {...props} row={row} timeZone={timeZone} />
+    <EventBar {...props} isReady={isReady} row={row} timeZone={timeZone} />
   ) : (
-    <TaskBar {...props} task={row.item.task} />
+    <TaskBar {...props} isReady={isReady} task={row.item.task} />
   );
   return (
     <div
@@ -502,6 +528,8 @@ function MonthBar({
         isMoving && "opacity-0",
         !isFixed && "[&_button]:cursor-grab"
       )}
+      onClickCapture={getReady}
+      onContextMenuCapture={getReady}
       ref={setNodeRef}
       style={style}
       {...ownPresses(listeners)}
@@ -533,13 +561,41 @@ const barEnds = (bar: WeekBar) =>
     bar.continuesAfter && "rounded-r-none"
   );
 
-function TaskBar({ bar, onKeyDown, task }: BarProps & { task: Task }) {
-  const button = useRef<HTMLButtonElement>(null);
+function TaskBar({ bar, isReady, onKeyDown, task }: BarProps & { task: Task }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const swatch = taskMarkSwatch(task);
   const ink = tagInk(swatch);
   const isDone = task.status === "done";
-  return (
-    <TaskActionMenu editorButtonRef={button} surface="calendar" task={task}>
+  const button = (
+    <button
+      className={cn(
+        BAR_CLASS,
+        "pl-1",
+        barEnds(bar),
+        isDone && "line-through opacity-60"
+      )}
+      onKeyDown={onKeyDown}
+      ref={buttonRef}
+      style={{
+        ...eventColor(swatch),
+        ...openEnds(bar),
+        boxShadow: "none",
+      }}
+      tabIndex={-1}
+      type="button"
+    >
+      <span
+        className="mr-1 inline-block size-2 rounded-[2px] border"
+        style={{
+          backgroundColor: isDone ? ink : undefined,
+          borderColor: ink,
+        }}
+      />
+      {task.title}
+    </button>
+  );
+  return isReady ? (
+    <TaskActionMenu editorButtonRef={buttonRef} surface="calendar" task={task}>
       <div className="h-full">
         <TaskEditPopover
           align="start"
@@ -547,63 +603,46 @@ function TaskBar({ bar, onKeyDown, task }: BarProps & { task: Task }) {
           surface="calendar"
           task={task}
         >
-          <button
-            className={cn(
-              BAR_CLASS,
-              "pl-1",
-              barEnds(bar),
-              isDone && "line-through opacity-60"
-            )}
-            onKeyDown={onKeyDown}
-            ref={button}
-            style={{
-              ...eventColor(swatch),
-              ...openEnds(bar),
-              boxShadow: "none",
-            }}
-            tabIndex={-1}
-            type="button"
-          >
-            <span
-              className="mr-1 inline-block size-2 rounded-[2px] border"
-              style={{
-                backgroundColor: isDone ? ink : undefined,
-                borderColor: ink,
-              }}
-            />
-            {task.title}
-          </button>
+          {button}
         </TaskEditPopover>
       </div>
     </TaskActionMenu>
+  ) : (
+    button
   );
 }
 
 function EventBar({
   bar,
+  isReady,
   onKeyDown,
   row,
   timeZone,
 }: BarProps & { row: EventListItem; timeZone: string }) {
   const { source } = row.item;
   const background = useEventBackground(source);
-  return (
+  const button = (
+    <button
+      className={cn(
+        BAR_CLASS,
+        "pl-2",
+        barEnds(bar),
+        eventReply(source.event) === "declined" && "line-through"
+      )}
+      onKeyDown={onKeyDown}
+      style={{ ...eventColor(background), ...openEnds(bar) }}
+      tabIndex={-1}
+      type="button"
+    >
+      {eventTitle(source.event)}
+    </button>
+  );
+  return isReady ? (
     <EventItemEditor row={row} timeZone={timeZone}>
-      <button
-        className={cn(
-          BAR_CLASS,
-          "pl-2",
-          barEnds(bar),
-          eventReply(source.event) === "declined" && "line-through"
-        )}
-        onKeyDown={onKeyDown}
-        style={{ ...eventColor(background), ...openEnds(bar) }}
-        tabIndex={-1}
-        type="button"
-      >
-        {eventTitle(source.event)}
-      </button>
+      {button}
     </EventItemEditor>
+  ) : (
+    button
   );
 }
 
