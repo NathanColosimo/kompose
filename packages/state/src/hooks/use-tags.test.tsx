@@ -81,14 +81,21 @@ test.each(["update", "delete"])(
         operation === "update"
           ? tags.updateTag.mutateAsync({ id: work.id, color: "rose" })
           : tags.deleteTag.mutateAsync(work.id);
-      await tags.updateTag.mutateAsync({ id: home.id, name: renamed.name });
+      const second = tags.updateTag.mutateAsync({
+        id: home.id,
+        name: renamed.name,
+      });
+      await new Promise((resolve) => setTimeout(resolve));
       expect(cached()).toEqual(
         operation === "update"
           ? [{ ...work, color: "rose" }, renamed]
           : [renamed]
       );
+      // Sent one after the other: the server could turn two around.
+      expect(call).toHaveBeenCalledTimes(1);
       pending.reject(new Error("failed"));
       await expect(first).rejects.toThrow("failed");
+      await second;
     });
     expect(cached()).toEqual([work, renamed]);
   }

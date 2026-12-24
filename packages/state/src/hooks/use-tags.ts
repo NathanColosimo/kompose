@@ -22,6 +22,9 @@ import { useStateConfig } from "../config";
 import { errorMessage } from "../errors";
 import { refreshQueries } from "../refresh-queries";
 
+/** Sent one after the other, so the server ends on the last. */
+const TAG_CHANGE_SCOPE = { id: "tag-change" };
+
 function byName(a: TagSelect, b: TagSelect) {
   return a.name.localeCompare(b.name);
 }
@@ -108,10 +111,11 @@ export function useTags() {
 
   const deleteTag = useMutation({
     mutationFn: async (id: string) => {
-      await tagsMade(queryClient, [id]);
-      return await orpc.tags.delete({ id });
+      const [made] = await tagsMade(queryClient, [id]);
+      return made?.status === "rejected" ? null : orpc.tags.delete({ id });
     },
     mutationKey: TAG_WRITE_KEY,
+    scope: TAG_CHANGE_SCOPE,
     onMutate: async (id) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       const previous = cachedTag(id);
@@ -132,10 +136,11 @@ export function useTags() {
 
   const updateTag = useMutation({
     mutationFn: async (input: UpdateTagInput) => {
-      await tagsMade(queryClient, [input.id]);
-      return await orpc.tags.update(input);
+      const [made] = await tagsMade(queryClient, [input.id]);
+      return made?.status === "rejected" ? null : orpc.tags.update(input);
     },
     mutationKey: TAG_WRITE_KEY,
+    scope: TAG_CHANGE_SCOPE,
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       const previous = cachedTag(input.id);
