@@ -44,7 +44,7 @@ import {
   useGoogleEventColors,
 } from "./day-column";
 import type { DayPager } from "./day-strip";
-import { DayStripRow } from "./day-strip";
+import { DayStripRow, slotLeft } from "./day-strip";
 import { MoreTaskRow } from "./more-blocks";
 import { MoreMenu } from "./more-menu";
 
@@ -165,7 +165,7 @@ function BarPlace({
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
-        accessibilityElementsHidden={hidden}
+        aria-hidden={hidden}
         style={[
           style,
           {
@@ -373,7 +373,7 @@ export function AllDayRow({
             key={`${id}-${bar.slot}-${"task" in item ? item.task.startDate : item.source.event.start.date}`}
             style={{
               height: ALL_DAY_BAR_PT * scale,
-              left: bar.slot * dayWidth + left,
+              left: slotLeft(bar.slot, dayWidth) + left,
               top: allDayBarTop(bar.lane, scale),
               width,
             }}

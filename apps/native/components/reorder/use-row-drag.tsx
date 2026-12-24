@@ -436,7 +436,7 @@ export function RowCopy({
   const { isDarkColorScheme } = useColorScheme();
   return (
     <Animated.View
-      accessibilityElementsHidden
+      aria-hidden
       className={cn("absolute inset-x-0 top-0", className)}
       pointerEvents="none"
       style={[

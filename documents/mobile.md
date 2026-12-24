@@ -365,6 +365,9 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   a file that has an `.android.tsx` next to it.
 - **A text field is `components/ui/text-input`'s,** not React Native's:
   on Android that one hides the words you select, or is teal.
+- **Hide a view from screen readers with `aria-hidden`.**
+  `accessibilityElementsHidden` hides it from VoiceOver only: TalkBack still
+  reads it.
 - **A tablet gets the phone's layout.** The iPad's workspace
   (`useIsWorkspace`) hasn't been built for Android.
 - **Judge it on a release build.** The debug build on an emulator took 3.4 s
