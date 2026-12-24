@@ -92,7 +92,7 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
       >
         <SheetHandle />
         <DialogHeader>
-          <DialogTitle>Create Task</DialogTitle>
+          <DialogTitle>New task</DialogTitle>
         </DialogHeader>
         <TaskCreateForm
           hasChangesRef={hasChangesRef}
