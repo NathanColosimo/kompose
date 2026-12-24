@@ -1,4 +1,5 @@
 import { Stack } from "expo-router/stack";
+import { TabFrame } from "@/components/tab-frame";
 import {
   useShortSheetScreenOptions,
   useTabRootScreenOptions,
@@ -13,16 +14,18 @@ export default function CalendarLayout() {
   const sheet = { ...useShortSheetScreenOptions(), headerTransparent: false };
 
   return (
-    <Stack screenOptions={useTabStackOptions()}>
-      <Stack.Screen
-        name="calendar"
-        options={{ ...useTabRootScreenOptions(), title: "Calendar" }}
-      />
-      <Stack.Screen
-        name="go-to-date"
-        options={{ ...sheet, title: "Go to date" }}
-      />
-      <Stack.Screen name="day-numbers" options={sheet} />
-    </Stack>
+    <TabFrame>
+      <Stack screenOptions={useTabStackOptions()}>
+        <Stack.Screen
+          name="calendar"
+          options={{ ...useTabRootScreenOptions(), title: "Calendar" }}
+        />
+        <Stack.Screen
+          name="go-to-date"
+          options={{ ...sheet, title: "Go to date" }}
+        />
+        <Stack.Screen name="day-numbers" options={sheet} />
+      </Stack>
+    </TabFrame>
   );
 }

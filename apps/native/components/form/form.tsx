@@ -34,6 +34,7 @@ import { Text } from "@/components/ui/text";
 import { TextInput } from "@/components/ui/text-input";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
+import { useKeyboardRoom } from "@/hooks/use-keyboard-room";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import {
   InspectorFirstPageContext,
@@ -204,6 +205,7 @@ export function FormScroll({
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
         scrollToOverflowEnabled
+        style={{ marginBottom: useKeyboardRoom() }}
       >
         <BuildQueueContext value={useBuildQueue()}>
           <RevealContext value={reveal}>

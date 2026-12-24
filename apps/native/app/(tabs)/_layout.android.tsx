@@ -1,5 +1,6 @@
 import { NativeTabs } from "expo-router/native-tabs";
 import { useAtomValue } from "jotai";
+import { useWindowDimensions } from "react-native";
 import calendar from "@/assets/images/tabs/calendar.png";
 import calendarSelected from "@/assets/images/tabs/calendar-selected.png";
 import settings from "@/assets/images/tabs/settings.png";
@@ -20,7 +21,12 @@ export default function TabLayout() {
   const background = useColor("card");
   const color = useColor("mutedForeground");
   const selectedColor = useColor("foreground");
-  const fontFamily = "Geist-Medium";
+  // As on iOS, a label keeps its size when text is made larger. `TabFrame`
+  // counts on it.
+  const label = {
+    fontFamily: "Geist-Medium",
+    fontSize: 12 / useWindowDimensions().fontScale,
+  };
   const isSelectingTasks = useAtomValue(isSelectingTasksAtom);
 
   return (
@@ -31,24 +37,24 @@ export default function TabLayout() {
       iconColor={{ default: color, selected: selectedColor }}
       indicatorColor={accent}
       labelStyle={{
-        default: { color, fontFamily },
-        selected: { color: selectedColor, fontFamily },
+        default: { ...label, color },
+        selected: { ...label, color: selectedColor },
       }}
       rippleColor={accent}
     >
-      <NativeTabs.Trigger name="(tasks)">
+      <NativeTabs.Trigger disableAutomaticContentInsets name="(tasks)">
         <NativeTabs.Trigger.Label>Tasks</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={{ default: tasks, selected: tasksSelected }}
         />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(calendar)">
+      <NativeTabs.Trigger disableAutomaticContentInsets name="(calendar)">
         <NativeTabs.Trigger.Label>Calendar</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={{ default: calendar, selected: calendarSelected }}
         />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(settings)">
+      <NativeTabs.Trigger disableAutomaticContentInsets name="(settings)">
         <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={{ default: settings, selected: settingsSelected }}
