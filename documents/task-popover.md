@@ -70,7 +70,7 @@ and the task side of the calendar's create popover. It is
 - When the delete question closes, focus returns to the editor if Backspace
   opened it, or to the trash icon if the icon did.
 - Opened from command-bar search or the desktop app, the editor scrolls its
-  task into view as it opens, and follows it
+  task into view as it opens
   ([command-bar.md](./command-bar.md)).
 - The app-wide shortcuts are in [hotkeys.md](./hotkeys.md).
 

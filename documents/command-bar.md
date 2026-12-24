@@ -24,9 +24,9 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
   [state.md](./state.md#task-presentation-rules)). A task on the calendar
   navigates to its date and opens only the calendar popover; any other
   switches the left sidebar to its list and opens only the sidebar popover.
-- The editor scrolls its task into view as it opens and follows it, so a
-  task outside the calendar's visible hours or scrolled out of the list
-  still gets an editor on screen.
+- The editor scrolls its task into view as it opens, so a task outside the
+  calendar's visible hours or scrolled out of the list still gets an editor
+  on screen.
 
 ### Narrow windows
 
