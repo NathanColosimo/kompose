@@ -12,7 +12,7 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
-import { lineWith, matchParts } from "@kompose/state/match-parts";
+import { lineWith } from "@kompose/state/match-parts";
 import {
   matchedNotes,
   oncePerSeries,
@@ -35,6 +35,7 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { MatchText } from "@/components/match-text";
 import {
   CommandEmpty,
   CommandGroup,
@@ -102,23 +103,6 @@ function TaskLocationIndicator({
   );
 }
 
-function highlight(text: string, search: string) {
-  let offset = 0;
-  return matchParts(text, search).map((part) => {
-    offset += part.text.length;
-    return part.isMatch ? (
-      <mark
-        className="bg-primary/15 text-foreground rounded-sm font-medium"
-        key={offset}
-      >
-        {part.text}
-      </mark>
-    ) : (
-      part.text
-    );
-  });
-}
-
 function TaskSearchResult({
   search,
   destination,
@@ -154,17 +138,17 @@ function TaskSearchResult({
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
         <span className="min-w-0 flex-1 basis-30">
           <span className="line-clamp-2 wrap-anywhere">
-            {highlight(task.title, search)}
+            <MatchText search={search} text={task.title} />
           </span>
           {notes && (
             <span className="text-muted-foreground block truncate text-xs">
-              {highlight(notes, search)}
+              <MatchText search={search} text={notes} />
             </span>
           )}
         </span>
         {tag && (
           <span className="max-w-24 truncate text-xs">
-            {highlight(tag.name, search)}
+            <MatchText search={search} text={tag.name} />
           </span>
         )}
         {progress && (
