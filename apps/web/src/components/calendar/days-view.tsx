@@ -7,8 +7,15 @@ import {
 } from "@kompose/state/atoms/current-date";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useDeferredValue,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Temporal } from "temporal-polyfill";
+import { useShowsTaskList } from "@/hooks/use-shows-task-list";
 import { cn } from "@/lib/utils";
 import {
   CREATE_EVENT_REQUEST_TTL_MS,
@@ -213,6 +220,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
 
   const windows = useAtomValue(eventWindowsAtom);
   const { items } = useDayItems(windows, pages.flatMap(daysAt));
+  // The days waiting to either side follow, so those in view aren't held up,
+  // and so do all of them while a phone's task list covers them.
+  const itemsAround = useDeferredValue(isPhone ? items : null) ?? items;
+  const isCovered = useShowsTaskList();
   // Another editor can open while this one waits for a save.
   function pinLayout(day: string, snapshot: ItemsByDay) {
     const layout = { day, days: visibleDays, items: snapshot, columns };
@@ -262,7 +273,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
               hoursClassName={inView ? roomForSheet : undefined}
               hoursRef={inView ? scrollRef : undefined}
               inView={inView}
-              items={items}
+              items={inView && !isCovered ? items : itemsAround}
               key={page.slot}
               left={`${page.slot * 100}%`}
               onHoursScroll={({ currentTarget: grid }) => {

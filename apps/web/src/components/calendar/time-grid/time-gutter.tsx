@@ -48,14 +48,17 @@ export const TimeGutter = memo(function TimeGutterInner({
           key={hour}
           style={hourStyle}
         >
-          <span style={{ transform: `translateY(-${labelOffset}px)` }}>
-            {hour === 0 || isUnderPill(hour) ? "" : formatHourLabel(hour)}
+          <span
+            className={isUnderPill(hour) ? "hour-under-now" : undefined}
+            style={{ transform: `translateY(-${labelOffset}px)` }}
+          >
+            {hour === 0 ? "" : formatHourLabel(hour)}
           </span>
         </div>
       ))}
       {showsNow ? (
         <span
-          className="bg-now text-now-foreground absolute right-1 flex items-center rounded-full px-1.5 text-[11px] font-medium tabular-nums"
+          className="now-label bg-now text-now-foreground absolute right-1 flex items-center rounded-full px-1.5 text-[11px] font-medium tabular-nums"
           style={{
             height: NOW_PILL_HEIGHT,
             // Kept whole in the gutter in the first and last minutes of the day.
