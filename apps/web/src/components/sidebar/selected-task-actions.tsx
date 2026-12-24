@@ -304,22 +304,26 @@ function SelectedTaskMenuItems({
   const today = useAtomValue(todayPlainDateAtom);
   const ask = useSetAtom(askSelectedAtom);
   const toggleSelected = useSetAtom(toggleTaskSelectedAtom);
-  const moveTo = (date: Temporal.PlainDate | null) => ({
-    isShown: todo.some(
+  const canMoveTo = (date: Temporal.PlainDate | null) =>
+    todo.some(
       (task) =>
         String(task.startDate) !== String(date) ||
         // Planned for today, with a time that's over.
         (task.startTime &&
           changesForDay(task, date, timeZone).startTime === null)
-    ),
-    onSelect: () => schedule(date),
-  });
+    );
   const moves = [
-    { Icon: Sun, label: "Do today", ...moveTo(today) },
+    {
+      Icon: Sun,
+      isShown: canMoveTo(today),
+      label: "Do today",
+      onSelect: () => schedule(today),
+    },
     {
       Icon: Sunrise,
+      isShown: canMoveTo(today.add({ days: 1 })),
       label: "Do tomorrow",
-      ...moveTo(today.add({ days: 1 })),
+      onSelect: () => schedule(today.add({ days: 1 })),
     },
     {
       Icon: CalendarDays,
@@ -327,7 +331,12 @@ function SelectedTaskMenuItems({
       label: "Pick a date…",
       onSelect: afterClose(() => ask("day")),
     },
-    { Icon: Inbox, label: "Move to Inbox", ...moveTo(null) },
+    {
+      Icon: Inbox,
+      isShown: canMoveTo(null),
+      label: "Move to Inbox",
+      onSelect: () => schedule(null),
+    },
   ];
   return (
     <>
