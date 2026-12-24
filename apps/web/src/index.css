@@ -225,8 +225,9 @@
     color-mix(in oklab, var(--event) 55%, var(--foreground));
 
   &:where(.dark, .dark *) {
-    --block-fill: color-mix(in oklab, var(--event) 24%, var(--background));
-    border-color: color-mix(in oklab, var(--event) 32%, var(--background));
+    /* Mixed with the background, every calendar turned the same gray. */
+    --block-fill: oklch(from var(--event) calc(l * 0.34) min(c * 1.3, 0.055) h);
+    border-color: oklch(from var(--event) calc(l * 0.45) min(c * 1.3, 0.055) h);
     box-shadow: inset 3px 0 0 var(--event);
   }
 }
