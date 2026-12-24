@@ -1277,11 +1277,26 @@ function LinkListEditor({
         <input
           aria-label="Add a link"
           className={FIELD}
-          onBlur={() => submitUrl(linkInput)}
+          onBlur={(e) => {
+            // Once the press that left the field is over, just before its
+            // click: a new row would move Save, or the title's checkbox, away.
+            const field = e.currentTarget;
+            window.addEventListener(
+              "mouseup",
+              () => {
+                if (document.activeElement !== field) {
+                  submitUrl(field.value);
+                }
+              },
+              { capture: true, once: true }
+            );
+          }}
           onChange={(e) => setLinkInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
+            }
+            if (e.key === "Enter" || e.key === "Tab") {
               submitUrl(linkInput);
             }
           }}

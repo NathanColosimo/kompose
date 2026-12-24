@@ -199,7 +199,6 @@ export function TaskChecklist({
         <textarea
           aria-label="Add checklist item"
           className={FIELD}
-          onBlur={add}
           onChange={(event) => change(rows, oneLine(event.target.value))}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) {
