@@ -40,6 +40,11 @@
   --border: #353535;
 }
 
+/* The search box's keys, as in the app. */
+kbd {
+  @apply font-sans;
+}
+
 #nd-docs-layout {
   --fd-layout-width: 100vw;
 }
