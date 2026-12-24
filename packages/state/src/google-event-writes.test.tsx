@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import type { Event } from "@kompose/google-cal/schema";
+import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
@@ -107,7 +108,11 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
           calls.push(`update ${input.event.summary}`);
           if (isDown) {
             await wait(5);
-            throw new Error("Google is down");
+            // The server has an answer for it, but not Google's.
+            throw Object.assign(
+              new ORPCError("BAD_GATEWAY", { message: "Google is down" }),
+              { defined: true }
+            );
           }
           // Of two sent together, the first lands last.
           await wait(calls.length === 2 ? 10 : 0);
@@ -374,25 +379,34 @@ test("an undo that was saved, but whose answer was lost, isn't a change since", 
   expect(told).toEqual([]);
 });
 
-test("neither a drag nor its undo saved leaves nothing to undo", async () => {
+test("Google may have a drag when no answer comes, so its undo can be pressed until it's saved", async () => {
   const { answer, notice, setDown, store, told, undo } = await render();
   await make();
   await answer("made");
   setDown(true);
+  let failure: unknown = null;
   await act(async () => {
-    mutations.saveEventDrag({
-      ...calendar,
-      event: { ...lunch, ...at("15:00", "15:30") },
-      eventId: lunch.id,
-    });
+    mutations
+      .saveEventDrag({
+        ...calendar,
+        event: { ...lunch, ...at("15:00", "15:30") },
+        eventId: lunch.id,
+      })
+      .catch((error) => {
+        failure = error;
+      });
     await wait(0);
     store.set(undoLastAtom);
   });
   await settle(() => undefined);
-  expect(notice()).toBe("Undone: Moved “Lunch” to Mon, Nov 9 at 3:00 PM");
-  expect(events).toMatchObject([lunch]);
+  expect(told).toEqual([]);
+  expect(failure).toBeNull();
+  expect(notice()).toBe(
+    "Couldn't undo: Moved “Lunch” to Mon, Nov 9 at 3:00 PM"
+  );
+  setDown(false);
   await undo();
-  expect(told).toEqual(["Google is down"]);
+  expect(events).toMatchObject([lunch]);
 });
 
 test("a drag that isn't saved can't be undone, and an undo that isn't can be tried again", async () => {
@@ -417,4 +431,20 @@ test("a drag that isn't saved can't be undone, and an undo that isn't can be tri
   setDown(false);
   await undo();
   expect(events).toMatchObject([lunch]);
+});
+
+test("a drag of an event Google never made says nothing after the create has, undone or not", async () => {
+  const { answer, notice, told, undo } = await render();
+  await make();
+  await drag(at("15:00", "15:30"));
+  await answer("refused");
+  expect(told).toEqual(["Google is down"]);
+  expect(notice()).toBeNull();
+
+  await make();
+  await drag(at("15:00", "15:30"));
+  await undo();
+  await answer("refused");
+  expect(told).toEqual(["Google is down", "Google is down"]);
+  expect(notice()).toStartWith("Undone: ");
 });

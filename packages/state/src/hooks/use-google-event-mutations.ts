@@ -97,11 +97,26 @@ export function useGoogleEventMutations() {
     const before = cached();
     const id = uuidv7();
     let isSaved = true;
-    const save = updateEvent.mutateAsync(update);
-    save.catch(() => {
-      isSaved = false;
-      store.set(withdrawUndoStepAtom, id);
-    });
+    let isUndone = false;
+    const save = updateEvent
+      .mutateAsync({ ...update, failureMessage: null })
+      .catch((error) => {
+        const isNeverCreated = error instanceof NeverCreatedError;
+        // Google can have it, with only its answer to us or to the server lost.
+        // The undo decides, and says so if it fails too.
+        if (isUndone && !isNeverCreated) {
+          return;
+        }
+        isSaved = false;
+        store.set(withdrawUndoStepAtom, id);
+        // The create has said that it failed.
+        if (!isNeverCreated) {
+          notifyError?.(error);
+        }
+        throw error;
+      });
+    // Not every caller waits for it.
+    save.catch(() => undefined);
     if (before && (update.recurrenceScope ?? "this") === "this") {
       const step = {
         ...describeEventDrag(
@@ -118,6 +133,7 @@ export function useGoogleEventMutations() {
             undoNotice?.show({ message: `Undone: ${step.message}` });
           } else if (event && isEventAt(event, update.event)) {
             const { end, start } = before;
+            isUndone = true;
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent
               .mutateAsync({

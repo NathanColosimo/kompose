@@ -332,17 +332,63 @@ export function useTaskMutations() {
     }
   };
 
+  /**
+   * With an undo of all it did waiting behind it, a write that failed counts as
+   * saved: a "Try again" would do what was just undone. Without an answer the
+   * server can have saved it all the same, so should that undo fail too, it's
+   * offered again. Refused, there's nothing left to undo. Not in `onError`: what
+   * saves several tasks at once waits for each promise, and would count it as
+   * failed.
+   */
+  const failUnlessUndone = (
+    write: TaskUpdateVariables | DeleteTaskVariables,
+    failure: unknown
+  ) => {
+    const waiting = queryClient
+      .getMutationCache()
+      .findAll({ mutationKey: TASK_WRITE_KEY, status: "pending" })
+      .map(({ state }) => state);
+    const change = waiting.find(({ variables }) => variables === write)
+      ?.context as ListChange | undefined;
+    const { changed = [], id } = change?.undoable ?? {};
+    const undone = waiting.flatMap(({ variables }) => {
+      const later = variables as TaskUpdateVariables | UndoStep;
+      const step = "changed" in later ? later : later.undoes;
+      return step?.id === id ? (step?.changed ?? []) : [];
+    });
+    const isUndone =
+      changed.length > 0 &&
+      changed.every(({ before }) =>
+        undone.some((each) => each.before.id === before.id)
+      );
+    if (!isUndone) {
+      throw failure;
+    }
+    if (failure instanceof Error && isRefused(failure)) {
+      redo(change);
+    }
+  };
+
   const updateTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
     scope: IN_ORDER,
-    mutationFn: async ({
-      failureMessage: _failureMessage,
-      offersUndo: _offersUndo,
-      undoes: _undoes,
-      ...input
-    }: TaskUpdateVariables) => {
+    mutationFn: async (variables: TaskUpdateVariables) => {
+      const {
+        failureMessage,
+        offersUndo: _offersUndo,
+        undoes: _undoes,
+        ...input
+      } = variables;
       await tasksMade([input.id]);
-      return await orpc.tasks.update(input);
+      try {
+        await orpc.tasks.update(input);
+      } catch (error) {
+        // An editor's save has words to give back, which no undo of a tick has.
+        if (failureMessage) {
+          throw error;
+        }
+        failUnlessUndone(variables, error);
+      }
     },
     onError: (err, variables, context) => {
       redo(context);
@@ -497,9 +543,14 @@ export function useTaskMutations() {
     mutationKey: TASK_WRITE_KEY,
     // Or a restore could be saved before the delete it takes back.
     scope: IN_ORDER,
-    mutationFn: async ({ id, scope }: DeleteTaskVariables) => {
+    mutationFn: async (variables: DeleteTaskVariables) => {
+      const { id, scope } = variables;
       await tasksMade([id]);
-      return await orpc.tasks.delete({ id, scope });
+      try {
+        await orpc.tasks.delete({ id, scope });
+      } catch (error) {
+        failUnlessUndone(variables, error);
+      }
     },
     onError: (err, _variables, context) => {
       notifyError?.(err);

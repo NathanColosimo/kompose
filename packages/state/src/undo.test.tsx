@@ -322,6 +322,7 @@ test("an undo the server refuses doesn't stand before the older ones", async () 
   // Of the two refused, the last.
   expect(notice).toEqual({
     detail: "Not Found",
+    isFailure: true,
     message: "Couldn't undo: Completed “Pack”",
   });
   answer = () => Promise.resolve([]);
@@ -334,9 +335,46 @@ test("neither a tick nor its undo saved leaves nothing to undo", async () => {
   answer = () => saved.promise;
   await settle(finishAll);
   await settle(undoLast);
-  await settle(() => saved.reject(new Error("offline")));
+  const refused = Object.assign(new ORPCError("NOT_FOUND"), { defined: true });
+  await settle(() => saved.reject(refused));
+  expect(errors).toEqual([]);
   expect(list()).toEqual([trip, pack, packed]);
   expect(notice?.undo).toBeUndefined();
+});
+
+test("a tick may be saved when no answer comes, so its undo can be pressed until it's saved", async () => {
+  const saved = Promise.withResolvers<unknown>();
+  answer = () => saved.promise;
+  await settle(finishAll);
+  await settle(undoLast);
+  await settle(() => saved.reject(new Error("offline")));
+  expect(errors).toEqual([]);
+  expect(notice?.message).toBe("Couldn't undo: Completed “Trip”");
+  sent = [];
+  answer = () => Promise.resolve([]);
+  await settle(undoLast);
+  expect(sent.map(({ id, task }) => [id, task.status])).toEqual([
+    ["trip", "todo"],
+    ["pack", "todo"],
+  ]);
+  expect(list()).toEqual([trip, pack, packed]);
+});
+
+test("words saved with a Done are given back when no answer comes, also once it's undone", async () => {
+  const saved = Promise.withResolvers<unknown>();
+  answer = () => saved.promise;
+  await settle(() =>
+    update({
+      failureMessage: "Couldn't save “Rome”",
+      id: "trip",
+      offersUndo: true,
+      scope: "this",
+      task: { status: "done", title: "Rome" },
+    })
+  );
+  await settle(undoLast);
+  await settle(() => saved.reject(new Error("offline")));
+  expect(errors).toEqual(["offline"]);
 });
 
 test("a task stays where it is when its old day would move a subtask planned since", async () => {
@@ -432,10 +470,13 @@ test("a restore sent for a task that's still there never shows it twice", async 
   answer = () => restoring.promise;
   await settle(() => deleting.reject(new Error("offline")));
   expect(list()).toEqual([trip, pack, packed]);
-  // Neither was saved, so nothing is left to undo.
+  // The server may have deleted it.
   await settle(() => restoring.reject(new Error("offline")));
+  expect(errors).toEqual([]);
+  expect(notice?.message).toBe("Couldn't undo: Deleted “Trip”");
+  answer = () => Promise.resolve(null);
+  await settle(undoLast);
   expect(list()).toEqual([trip, pack, packed]);
-  expect(notice?.undo).toBeUndefined();
 });
 
 test("a deleted subtask comes back inside its parent's new dates", async () => {
