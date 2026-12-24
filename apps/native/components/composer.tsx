@@ -15,6 +15,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { useCoversPage } from "@/components/covered-page";
 import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -24,6 +25,12 @@ import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
+import {
+  KEYBOARD_HIDES,
+  KEYBOARD_SHOWS,
+  keyboardHeight,
+  useKeyboardBelow,
+} from "@/lib/keyboard";
 import { endPagePress } from "@/lib/page-prefetch";
 import { cn } from "@/lib/utils";
 
@@ -99,8 +106,8 @@ export function useComposer() {
   );
 
   React.useEffect(() => {
-    const shows = Keyboard.addListener("keyboardWillShow", (event) => {
-      lastKeyboardHeight = event.endCoordinates.height;
+    const shows = Keyboard.addListener(KEYBOARD_SHOWS, (event) => {
+      lastKeyboardHeight = keyboardHeight(event.endCoordinates);
       // On the tab bar, the card rides the keyboard up; ahead of it, the
       // keyboard's height corrects the last one's.
       lift.set(
@@ -109,7 +116,7 @@ export function useComposer() {
           : withTiming(lastKeyboardHeight, { duration: 200, easing: EASE_OUT })
       );
     });
-    const hides = Keyboard.addListener("keyboardWillHide", () => {
+    const hides = Keyboard.addListener(KEYBOARD_HIDES, () => {
       // Handed off, the card holds still as the page slides over it.
       if (!isHandingOff.current) {
         lift.set(withSpring(0, KEYBOARD_SPRING));
@@ -124,8 +131,12 @@ export function useComposer() {
   function open() {
     setIsHandedOff(false);
     drag.set(0);
-    lift.set(lastKeyboardHeight);
-    rides.set(lastKeyboardHeight === 0);
+    // Pressed again while open, + gets no focus and so no keyboard: Android's
+    // Back may have put it away, and the card on the tab bar.
+    if (!field.current?.isFocused()) {
+      lift.set(lastKeyboardHeight);
+      rides.set(lastKeyboardHeight === 0);
+    }
     shown.set(withTiming(1, { duration: 200, easing: EASE_OUT }));
     isFocusDue.set(true);
     setIsOpen(true);
@@ -243,6 +254,7 @@ export function Composer({
   // Each tab's safe area ends at the top of the tab bar, so until the
   // keyboard is higher than the bar the card rests on the bar.
   const rest = insets.bottom;
+  const keyboardBelow = useKeyboardBelow();
   const riding = useAnimatedStyle(() => {
     const isRiding = rides.get();
     const height = isRiding ? keyboard.height.get() : lift.get();
@@ -257,7 +269,7 @@ export function Composer({
             shown.get() === 0
               ? OFF_SCREEN
               : drag.get() -
-                (isRiding ? height : Math.max(height, rest)) -
+                Math.max(height - keyboardBelow, isRiding ? 0 : rest) -
                 MARGIN,
         },
       ],
@@ -310,14 +322,16 @@ export function Composer({
       >
         <Pressable onPress={close} style={StyleSheet.absoluteFill} />
       </Animated.View>
-      <GestureDetector gesture={pan}>
-        <Animated.View
-          className="absolute bottom-0"
-          style={[{ left: MARGIN, right: MARGIN }, riding]}
-        >
+      <Animated.View
+        className="absolute bottom-0"
+        style={[{ left: MARGIN, right: MARGIN }, riding]}
+      >
+        {/* Inside the view that moves: around it, Android still looked for the
+            card's touches where the card was first laid out, off the screen. */}
+        <GestureDetector gesture={pan}>
           <View
             accessibilityElementsHidden={!isOpen}
-            accessibilityViewIsModal={isOpen}
+            {...useCoversPage(isOpen)}
             className={cn(
               "border-border bg-card rounded-3xl px-2 py-2 shadow-lg shadow-black/20",
               isHandedOff && "opacity-0"
@@ -325,15 +339,15 @@ export function Composer({
             style={{ borderWidth: StyleSheet.hairlineWidth }}
           >
             <View className="flex-row items-end gap-1">
-              {/* The field is as tall as this hidden copy of its text, which stops at
-                  three lines; the field scrolls past that. */}
+              {/* The field is as tall as this hidden copy of its text or its
+                  hint, which stops at three lines; the field scrolls past that. */}
               <View className="flex-1 py-1.5 pl-2">
                 <Text
                   accessibilityElementsHidden
-                  className={cn(TITLE_FONT, "opacity-0")}
+                  className={cn(TITLE_FONT, !value && "font-sans", "opacity-0")}
                   numberOfLines={3}
                 >
-                  {`${value}​`}
+                  {`${value || placeholder}​`}
                 </Text>
                 <TextInput
                   accessibilityLabel={fieldLabel}
@@ -395,8 +409,8 @@ export function Composer({
             </View>
             <View className="px-2">{children}</View>
           </View>
-        </Animated.View>
-      </GestureDetector>
+        </GestureDetector>
+      </Animated.View>
     </View>
   );
 }

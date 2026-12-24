@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { FlatList, Keyboard, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
+import { useCoversPage } from "@/components/covered-page";
 import { clear } from "@/components/ui/bottom-fade";
 import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
@@ -120,8 +121,7 @@ function EventSearchResults({
 
   return (
     <Animated.View
-      // VoiceOver skips the calendar under it.
-      accessibilityViewIsModal
+      {...useCoversPage(true)}
       className="bg-background absolute inset-0"
       entering={APPEARING}
       exiting={LEAVING}
