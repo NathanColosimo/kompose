@@ -445,7 +445,7 @@ function TaskEditForm({
   // here is already saved, and an edit put back is no change.
   useImperativeHandle(hasChangesRef, () => () => {
     const values = getValues();
-    if (newSubtask.typed.trim()) {
+    if (newSubtask.typed.trim() || formRef.current?.link.value.trim()) {
       return true;
     }
     return (
@@ -850,7 +850,7 @@ export function TaskCreateForm({
       return false;
     }
     if (isClosing || !canCreate || submitted.current) {
-      return !blocked;
+      return canCreate;
     }
     submitted.current = true;
     function create(parsed: ParsedTask | null) {
@@ -885,8 +885,9 @@ export function TaskCreateForm({
   useImperativeHandle(
     hasChangesRef,
     () => () =>
+      Boolean(formRef.current?.link.value.trim()) ||
       JSON.stringify({ ...initial, ...edits }) !==
-      JSON.stringify(buildTaskCreateValues(initialValues))
+        JSON.stringify(buildTaskCreateValues(initialValues))
   );
   useImperativeHandle(createInteropRef, () => ({
     applySharedFields(fields: CalendarCreateSharedFields) {
@@ -1021,6 +1022,8 @@ function TaskFields({
           }
           onValueChange={(title) => setField("title", title)}
           placeholder="Task title"
+          // A new task can take its title from its link.
+          required={savedTitle !== undefined && links.length === 0}
           value={values.title}
         />
       </EditorRow>
@@ -1277,6 +1280,8 @@ function LinkListEditor({
         <input
           aria-label="Add a link"
           className={FIELD}
+          // The forms ask for it by name before they close.
+          name="link"
           onBlur={(e) => {
             // Once the press that left the field is over, just before its
             // click: a new row would move Save, or the title's checkbox, away.
