@@ -650,10 +650,7 @@ export function MonthView({
   const chosenColumn = useSharedValue(dateColumn);
   const chosenWeek = useSharedValue(dateWeek);
   const isChosen = useSharedValue(isOpen);
-  /** A day was tapped with no list open, and what's drawn is another day's. */
-  const isOtherDays = useSharedValue(false);
   useEffect(() => {
-    isOtherDays.set(false);
     isChosen.set(isOpen);
     if (isOpen) {
       chosenColumn.set(dateColumn);
@@ -662,16 +659,7 @@ export function MonthView({
     open.set(
       withTiming(isOpen ? 1 : 0, { duration: LIST_MS, easing: EASE_OUT })
     );
-  }, [
-    chosenColumn,
-    chosenWeek,
-    dateColumn,
-    dateWeek,
-    isChosen,
-    isOpen,
-    isOtherDays,
-    open,
-  ]);
+  }, [chosenColumn, chosenWeek, dateColumn, dateWeek, isChosen, isOpen, open]);
 
   /** A style passes `open.get()` itself, so it is worked out again as the list moves. */
   const rowHeightAt = (opened: number) => {
@@ -734,11 +722,6 @@ export function MonthView({
       chosenColumn.set(pressedColumn.get());
       chosenWeek.set(pressedWeek.get());
       isChosen.set(true);
-      if (open.get() === 0) {
-        isOtherDays.set(
-          pressedColumn.get() !== dateColumn || pressedWeek.get() !== dateWeek
-        );
-      }
       open.set(withTiming(1, { duration: LIST_MS, easing: EASE_OUT }));
       scheduleOnRN(pickPressedDay, pressedWeek.get(), pressedColumn.get());
     },
@@ -794,7 +777,13 @@ export function MonthView({
     },
   });
   const listStyle = useAnimatedStyle(() => ({
-    opacity: isOtherDays.get() ? 0 : open.get(),
+    // A tapped day's list opens before React has drawn it: until then the
+    // closed one still holds another day's.
+    opacity:
+      isOpen ||
+      (chosenColumn.get() === dateColumn && chosenWeek.get() === dateWeek)
+        ? open.get()
+        : 0,
     transform: [{ translateY: MONTH_WEEKS * rowHeightAt(open.get()) }],
   }));
 
