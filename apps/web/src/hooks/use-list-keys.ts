@@ -183,9 +183,15 @@ export function useListKeys({ isSelecting }: { isSelecting: boolean }) {
       row.focus({ preventScroll: true });
       row.scrollIntoView({ block: "nearest" });
     },
-    // Shift extends from the row last used, so its press mustn't focus one.
     onMouseDown: (event: MouseEvent<HTMLElement>) => {
-      if (event.shiftKey && rowOf(event)) {
+      if (!rowOf(event)) {
+        return;
+      }
+      // A row that has the focus already sends no focus event, and dragged
+      // off the list it would leave a ring on the next one.
+      isInUseRef.current = false;
+      // Shift extends from the row last used, so its press mustn't focus one.
+      if (event.shiftKey) {
         event.preventDefault();
       }
     },
