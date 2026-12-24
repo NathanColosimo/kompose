@@ -568,10 +568,12 @@ function deadlineSlot(
 ) {
   const gap = text.slice(previous?.end ?? 0, due.start).trim();
   const cue = DEADLINE_CUE.exec(gap)?.[0] ?? "";
+  const { day, time } = readWhen(gap).phrase;
   const field = previous?.label === "D" && cue === gap ? "D" : "T";
   return {
     at: prose[field].length,
-    cue: CORRECTION_PATTERN.test(gap) ? "by" : cue.trim().toLowerCase(),
+    // "By 3pm, no" before "5pm" has the time it takes back.
+    cue: day || time ? "by" : cue.trim().toLowerCase(),
     field,
     isRange: RANGE_GAP_PATTERN.test(gap),
   } as const;
