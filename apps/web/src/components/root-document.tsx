@@ -25,10 +25,7 @@ export function RootDocument({ children }: { children: React.ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <body className="antialiased">
         <Providers>
-          {/* `pointer-events` of its own: with the body's, the whole page is
-              styled again each time a menu opens or closes. A layer over the
-              page takes the clicks then (index.css), hence `isolate`. */}
-          <div className="bg-background text-foreground pointer-events-auto isolate min-h-svh">
+          <div className="bg-background text-foreground min-h-svh">
             {children}
           </div>
         </Providers>
