@@ -7,6 +7,7 @@ import {
   measure,
   scrollTo,
   useAnimatedStyle,
+  useDerivedValue,
   useFrameCallback,
   useReducedMotion,
   useSharedValue,
@@ -630,6 +631,14 @@ export function useDragSession({
     const block = taken.get();
     return block ? session.frameOf(block, change.get()) : NO_FRAME;
   });
+  // Derived: a style doesn't follow a shared value read inside a function.
+  // Nor does this, so it reads the way into the other area itself.
+  const tagRoom = useDerivedValue(() => {
+    const block = taken.get();
+    reshaped.get();
+    const { left } = block ? session.frameOf(block, change.get()) : NO_FRAME;
+    return count * dayWidth - left;
+  });
 
   return useMemo(
     () => ({
@@ -649,10 +658,12 @@ export function useDragSession({
       },
       release: session.release,
       style,
+      /** From the block's left to the end of the last day. */
+      tagRoom,
       tagTop: session.tagTop,
       undo: session.undo,
     }),
-    [carriedStyle, finger, held, reach, session, style]
+    [carriedStyle, finger, held, reach, session, style, tagRoom]
   );
 }
 
