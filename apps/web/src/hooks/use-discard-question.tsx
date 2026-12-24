@@ -1,5 +1,5 @@
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import { useSetAtom } from "jotai";
+import { atom, useSetAtom } from "jotai";
 import type { RefObject } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
@@ -22,14 +22,38 @@ interface Exit {
 export const openEditor = () =>
   document.querySelector<HTMLElement>('[data-editor][data-state="open"]');
 
+/** An event opened from the command bar's results, beside its row. */
+export const isEventOpenInCommandBar = () =>
+  document.querySelector('[cmdk-item][aria-expanded="true"]') !== null;
+
+const openEditorAtom = atom<{
+  leaveFor: (then: () => void) => void;
+} | null>(null);
+
+/**
+ * Closes the open editor, if there is one, and runs `then`. It asks first if
+ * it has changes, and Keep editing drops `then`.
+ */
+export const leaveEditorAtom = atom(null, (get, _set, then: () => void) => {
+  const editor = get(openEditorAtom);
+  if (editor) {
+    editor.leaveFor(then);
+  } else {
+    // "Delete event?" and "Delete task?" have no editor under them.
+    document
+      .querySelector<HTMLElement>('[data-slot="alert-dialog-cancel"]')
+      ?.click();
+    then();
+  }
+});
+
 /**
  * "Discard changes?", in the iPhone app's words (`askDiscard`), before a way
  * out of an editor (`data-editor`) that doesn't say it drops them. `close`
  * leaves the whole editor, as a click outside does. Put `question` inside
  * the editor: Radix then doesn't take a click in it for one outside.
- * `inCommandBar` is an editor opened from the bar's results.
  */
-export function useDiscardQuestion(close: Exit, inCommandBar = false) {
+export function useDiscardQuestion(close: Exit) {
   const [asked, setAsked] = useState<Exit | null>(null);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const fieldRef = useRef<HTMLElement | null>(null);
@@ -41,7 +65,7 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
     }
     // Cmd+K leaves by opening the command bar; the question comes first. An
     // editor in the bar would go with it, edits and all.
-    if (!inCommandBar) {
+    if (!isEventOpenInCommandBar()) {
       setCommandBarOpen(false);
     }
     setAsked(exit);
@@ -74,13 +98,15 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
             // typed is a calendar shortcut.
             onCloseAutoFocus={(e) => {
               e.preventDefault();
+              // Another item's editor, if that's what this one was left for.
+              const editor = openEditor();
               const field = fieldRef.current;
-              const next = field?.isConnected
+              const next = editor?.contains(field)
                 ? field
                 : // The command bar's, if the editor was opened from there. It
                   // can be over Create Task, which is an open editor, too.
                   (document.querySelector<HTMLElement>("[cmdk-input]") ??
-                  openEditor());
+                  editor);
               next?.focus();
             }}
           >
@@ -118,8 +144,18 @@ function EditorGuard({
 }: {
   close: Exit;
   fieldRef: RefObject<HTMLElement | null>;
-  leave: () => void;
+  leave: (exit?: Exit) => void;
 }) {
+  const setOpenEditor = useSetAtom(openEditorAtom);
+  const leaveFor = useEffectEvent((then: () => void) =>
+    leave({
+      discard: () => {
+        close.discard();
+        then();
+      },
+      hasChanges: close.hasChanges,
+    })
+  );
   const stop = useEffectEvent((e: Event) => {
     const target = e.target as Element;
     // The second click of a double click on what opened the editor would close
@@ -173,6 +209,8 @@ function EditorGuard({
       }
     };
     document.addEventListener("focusin", onFocus);
+    const editor = { leaveFor: (then: () => void) => leaveFor(then) };
+    setOpenEditor(editor);
     // The calendar's empty slots act on "mousedown".
     const presses = ["pointerdown", "mousedown", "click"];
     for (const type of presses) {
@@ -187,7 +225,9 @@ function EditorGuard({
           element.removeEventListener(type, onPress, true);
         }
       }
+      // The next one may be open by now.
+      setOpenEditor((current) => (current === editor ? null : current));
     };
-  }, [fieldRef]);
+  }, [fieldRef, setOpenEditor]);
   return null;
 }

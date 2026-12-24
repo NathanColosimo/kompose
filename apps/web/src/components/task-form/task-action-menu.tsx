@@ -24,6 +24,7 @@ import {
   ContextMenuTrigger,
   useContextMenuActions,
 } from "@/components/ui/context-menu";
+import { openEditor } from "@/hooks/use-discard-question";
 import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
@@ -110,7 +111,9 @@ export function TaskActionMenu({
           // Back to the task when it's still there (Cancel).
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            editorButtonRef.current?.focus();
+            if (!openEditor()) {
+              editorButtonRef.current?.focus();
+            }
           }}
           onDelete={(scope) => deleteTask.mutate({ id: task.id, scope })}
           taskId={task.id}

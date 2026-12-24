@@ -113,6 +113,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  leaveFocusInPopover,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -127,7 +128,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
-import { useDiscardQuestion } from "@/hooks/use-discard-question";
+import { openEditor, useDiscardQuestion } from "@/hooks/use-discard-question";
 import {
   formatPlainDate,
   formatTimeString,
@@ -857,7 +858,9 @@ export function EventEditPopover({
 
   const restoreTriggerFocus = useCallback((e: Event) => {
     e.preventDefault();
-    trigger.current?.focus();
+    if (!openEditor()) {
+      trigger.current?.focus();
+    }
   }, []);
 
   const handleDelete = useCallback(() => {
@@ -910,18 +913,16 @@ export function EventEditPopover({
   const handleCancel = useCallback(() => {
     if (!savingRef.current) {
       setOpen(false);
+      // It can be left for another item while it asks which events to save.
+      dispatchDialog({ type: "set-scope-dialog-open", value: false });
     }
   }, [setOpen]);
 
   const hasChangesRef = useRef<(() => boolean) | null>(null);
-  const { isAsking, onLeave, question } = useDiscardQuestion(
-    {
-      discard: handleCancel,
-      hasChanges: () => !isSaving && hasChangesRef.current?.(),
-    },
-    // Only the command bar controls it, from its results.
-    isControlled
-  );
+  const { isAsking, onLeave, question } = useDiscardQuestion({
+    discard: handleCancel,
+    hasChanges: () => !isSaving && hasChangesRef.current?.(),
+  });
 
   const handleSave = useCallback(() => {
     if (savingRef.current) {
@@ -1037,6 +1038,7 @@ export function EventEditPopover({
           // long notes rather than running off screen.
           collisionPadding={8}
           data-editor={readOnly ? undefined : ""}
+          onCloseAutoFocus={leaveFocusInPopover}
           onEscapeKeyDown={onLeave}
           // Clicks in the scope dialog over the editor land outside it.
           onInteractOutside={(e) => {

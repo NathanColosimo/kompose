@@ -80,6 +80,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { DurationPicker } from "@/components/ui/duration-picker";
 import { Input } from "@/components/ui/input";
 import {
+  leaveFocusInPopover,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -196,6 +197,11 @@ export function TaskEditPopover({
   const [openRequest, setOpenRequest] = useAtom(commandBarTaskOpenRequestAtom);
   const matchesOpenRequest =
     openRequest?.taskId === task.id && openRequest.target === surface;
+  // Not in `onOpenAutoFocus`: an editor that is left for a pick of its own task,
+  // with a subtask on show, closes and opens in one step and never gets it.
+  if (matchesOpenRequest && !open) {
+    setOpen(true);
+  }
 
   // The task's parent or one of its subtasks, opened from this editor and
   // shown over the task's own form, which keeps its unsaved edits underneath.
@@ -214,7 +220,11 @@ export function TaskEditPopover({
     setOpen(false);
     setOverId(null);
     setIsAddingSubtask(false);
-  }, []);
+    // Picked again while open, it would otherwise stay open.
+    if (matchesOpenRequest) {
+      setOpenRequest(null);
+    }
+  }, [matchesOpenRequest, setOpenRequest]);
   // Each form on show or underneath says whether it has unsaved changes.
   const taskChangedRef = useRef<(() => boolean) | null>(null);
   const overChangedRef = useRef<(() => boolean) | null>(null);
@@ -258,7 +268,6 @@ export function TaskEditPopover({
         inline: "nearest",
       });
 
-      setOpen(true);
       setOpenRequest((currentRequest) =>
         currentRequest?.requestId === openRequest.requestId
           ? null
@@ -275,7 +284,7 @@ export function TaskEditPopover({
           setOpen(true);
         }
       }}
-      open={open || matchesOpenRequest}
+      open={open}
     >
       <PopoverTrigger asChild ref={setTrigger}>
         {children}
@@ -284,7 +293,8 @@ export function TaskEditPopover({
         align={align}
         className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
         collisionPadding={8}
-        data-editor=""
+        data-editor={shown.id}
+        onCloseAutoFocus={leaveFocusInPopover}
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
         onContextMenu={(e) => e.stopPropagation()}

@@ -1,4 +1,7 @@
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import {
+  commandBarOpenAtom,
+  commandBarTaskOpenRequestAtom,
+} from "@kompose/state/atoms/command-bar";
 import { currentDateAtom } from "@kompose/state/atoms/current-date";
 import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import { atom } from "jotai";
@@ -7,7 +10,8 @@ import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
 
 /**
  * Shows the task's day (in the hours grid, whose block opens it) or sidebar
- * view, then asks its edit popover to open.
+ * view, then asks its edit popover to open, which the dashboard's own command
+ * bar would cover.
  */
 export const applyCommandBarTaskOpenRequestAtom = atom(
   null,
@@ -31,6 +35,15 @@ export const applyCommandBarTaskOpenRequestAtom = atom(
       });
     }
 
+    set(commandBarOpenAtom, false);
     set(commandBarTaskOpenRequestAtom, request);
+    // What isn't there by then, maybe deleted, must not open by itself later.
+    setTimeout(
+      () =>
+        set(commandBarTaskOpenRequestAtom, (current) =>
+          current === request ? null : current
+        ),
+      10_000
+    );
   }
 );

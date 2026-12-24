@@ -18,6 +18,7 @@ import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { SidebarRight } from "@/components/sidebar/sidebar-right";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { leaveEditorAtom, openEditor } from "@/hooks/use-discard-question";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
 import { calendarDestination } from "@/lib/calendar-link";
@@ -73,6 +74,7 @@ export default function DashboardLayout({
   const applyCommandBarTaskOpenRequest = useSetAtom(
     applyCommandBarTaskOpenRequestAtom
   );
+  const leaveEditor = useSetAtom(leaveEditorAtom);
   useRealtimeSync({ userId: sessionUser?.id });
 
   // Keep a live viewport width so day/sidebar capacity can be derived centrally.
@@ -129,8 +131,14 @@ export default function DashboardLayout({
     const bridge = desktopBridge();
     const unsubscribe = bridge.onOpenTask((payload) => {
       const request = deserializeCommandBarTaskOpenRequest(payload);
-      push("/dashboard");
-      applyCommandBarTaskOpenRequest(request);
+      // Already open, it stays as it is, edits and all.
+      if (openEditor()?.dataset.editor === request.taskId) {
+        return;
+      }
+      leaveEditor(() => {
+        push("/dashboard");
+        applyCommandBarTaskOpenRequest(request);
+      });
     });
     // The hosted dashboard can load before a desktop update installs.
     const stopDays = bridge.onOpenCalendarDay?.((date) => {
@@ -150,7 +158,7 @@ export default function DashboardLayout({
       unsubscribe();
       bridge.setTaskListenerReady(false);
     };
-  }, [applyCommandBarTaskOpenRequest, push, sessionUser]);
+  }, [applyCommandBarTaskOpenRequest, leaveEditor, push, sessionUser]);
 
   if (isSessionPending || (!sessionUser && sessionError)) {
     return (
