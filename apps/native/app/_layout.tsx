@@ -19,6 +19,10 @@ import {
   View,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import {
+  unstable_ImmediatePriority,
+  unstable_scheduleCallback,
+} from "scheduler";
 import ridge from "@/assets/images/ridge.webp";
 import { pageSlid } from "@/components/composer";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
@@ -107,7 +111,14 @@ function SessionGateScreen({
 /** Takes the start screen away in the frame that shows the first tasks. */
 function StartScreenEnd() {
   const { isPending } = useTasksQuery();
-  return isPending ? null : <View onLayout={SplashScreen.hide} />;
+  React.useLayoutEffect(() => {
+    if (!isPending) {
+      // Not at once: the page isn't on screen yet. And not in `onLayout`: it
+      // waits for the rest of the start's work, on an iPad for 0.4 s.
+      unstable_scheduleCallback(unstable_ImmediatePriority, SplashScreen.hide);
+    }
+  }, [isPending]);
+  return null;
 }
 
 function RootLayoutContent({

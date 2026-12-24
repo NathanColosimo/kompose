@@ -85,6 +85,7 @@
         "react-native-svg": "15.16.0",
         "react-native-web": "~0.21.4",
         "react-native-worklets": "0.13.3",
+        "scheduler": "0.28.0",
         "tailwind-merge": "catalog:",
         "tailwindcss": "catalog:",
         "temporal-polyfill": "catalog:",
@@ -96,6 +97,7 @@
         "@types/hyphen": "1.14.0",
         "@types/node": "catalog:",
         "@types/react": "catalog:",
+        "@types/scheduler": "0.28.0",
         "expo-doctor": "1.21.9",
         "typescript": "catalog:",
       },
@@ -1484,6 +1486,8 @@
     "@types/react-test-renderer": ["@types/react-test-renderer@19.3.1", "", { "dependencies": { "@types/react": "*" } }, "sha512-9AwMfeBOcXsN5kC4oAauNTOKEwqLHtc69tkJC2CihQ5fCELDwzfQvookvtyaxm6i+vc5LLD0V5OLB8arzY8Smw=="],
 
     "@types/responselike": ["@types/responselike@1.0.3", "", { "dependencies": { "@types/node": "*" } }, "sha512-H/+L+UkTV33uf49PH5pCAUBVPNj2nDBXTN+qS1dOwyyg24l3CcicicCA7ca+HMvJBZcFgl5r8e+RR6elsb4Lyw=="],
+
+    "@types/scheduler": ["@types/scheduler@0.28.0", "", {}, "sha512-WuK7EQ0YBvNbYwanHo+x3kixrg10+7Ak4rmYmy1dYo3l4FCh0XWeoq/SdqQamKA5wShXse8WRhh0Tt1czTAuTQ=="],
 
     "@types/source-map": ["@types/source-map@0.5.2", "", {}, "sha512-++w4WmMbk3dS3UeHGzAG+xJOSz5Xqtjys/TBkqG3qp3SeWE7Wwezqe5eB7B51cxUyh4PW7bwVotpsLdBK0D8cw=="],
 
