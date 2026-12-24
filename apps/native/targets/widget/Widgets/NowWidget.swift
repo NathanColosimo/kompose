@@ -74,12 +74,12 @@ struct FreeNow: View {
     VStack(alignment: .leading, spacing: 0) {
       if let next {
         Eyebrow(text: "Free until", symbol: "clock")
-        Text(agenda.time(next.start)).font(.label(30, semibold: true)).kerning(-0.6).padding(.top, 6)
+        Text(agenda.time(next.start)).font(.label(30, semibold: true)).kerning(-0.6).padding(.top, 2)
         Text("\(next.title) \(Agenda.relative(to: next.start))")
           .font(.kompose(13)).foregroundStyle(theme.muted).lineLimit(2)
       } else {
         Eyebrow(text: "Free now", symbol: "clock")
-        Text("All day").font(.label(30, semibold: true)).kerning(-0.6).padding(.top, 6)
+        Text("All day").font(.label(30, semibold: true)).kerning(-0.6).padding(.top, 2)
         Text("Nothing else on today.").font(.kompose(13)).foregroundStyle(theme.muted)
       }
       Spacer(minLength: 6)

@@ -189,7 +189,7 @@ struct PlanView: View {
     let overdue = agenda.count(.overdue)
     VStack(alignment: .leading, spacing: 0) {
       Eyebrow(text: "To plan", symbol: "tray")
-      Text("\(unplanned)").font(.label(40, semibold: true)).kerning(-1).padding(.top, 4)
+      Text("\(unplanned)").font(.label(40, semibold: true)).kerning(-1).padding(.top, 1)
       Text(unplanned == 1 ? "task without a time" : "tasks without a time")
         .font(.kompose(13)).foregroundStyle(theme.muted)
       Spacer(minLength: 4)
