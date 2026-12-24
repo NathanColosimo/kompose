@@ -211,8 +211,9 @@ export const TaskEvent = memo(function TaskEventInner({
             has Done too. */}
           <span
             className={cn(
-              "relative z-10 flex shrink-0 @max-[5.5rem]:hidden",
-              isShort ? null : "mt-px"
+              // Held at the top with the title.
+              "sticky z-10 flex shrink-0 @max-[5.5rem]:hidden",
+              isShort ? "top-1" : "top-[5px] mt-px"
             )}
           >
             <Checkbox
