@@ -14,6 +14,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useGiveFocusBack } from "@/hooks/use-give-focus-back";
 import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
@@ -154,6 +155,7 @@ function CreationChooser({
   // The popover stays open ("Saving…") until the create succeeds, so a
   // failed one keeps the draft. Escape and outside clicks wait too.
   const contentRef = useRef<HTMLDivElement>(null);
+  const focusBack = useGiveFocusBack();
   const [isSaving, startSaving] = useTransition();
   const eventBlocked = shownMode === "event" && eventUnavailableReason !== null;
 
@@ -247,16 +249,24 @@ function CreationChooser({
         className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto p-4"
         collisionPadding={8}
         data-editor=""
+        onCloseAutoFocus={(e) => {
+          // Unless a click has put it somewhere else.
+          if (document.activeElement === document.body) {
+            focusBack.onCloseAutoFocus(e);
+          }
+        }}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
           handleCancel();
         }}
+        onFocus={focusBack.onFocus}
         onInteractOutside={(e) => {
           e.preventDefault();
           handleCancel();
         }}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
+          focusBack.onOpenAutoFocus();
           focusFirstField();
         }}
         ref={contentRef}
