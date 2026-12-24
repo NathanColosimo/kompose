@@ -4,6 +4,10 @@ const googleEventOpaqueObjectSchema = z.record(z.string(), z.unknown());
 const gmailGeneratedEventDescriptionMarker =
   "This event was created from an email you received in Gmail.";
 
+const remindersSchema = z.array(
+  z.object({ method: z.string(), minutes: z.number() })
+);
+
 export const CalendarSchema = z.object({
   id: z.string(),
   summary: z.string(),
@@ -14,6 +18,7 @@ export const CalendarSchema = z.object({
   backgroundColor: z.string().optional(),
   foregroundColor: z.string().optional(),
   colorId: z.string().optional(),
+  defaultReminders: remindersSchema.optional(),
   selected: z.boolean().optional(),
   hidden: z.boolean().optional(),
   summaryOverride: z.string().optional(),
@@ -25,6 +30,7 @@ export const CreateCalendarInputSchema = CalendarSchema.omit({
   id: true,
   primary: true,
   accessRole: true,
+  defaultReminders: true,
 });
 
 export type CreateCalendar = z.infer<typeof CreateCalendarInputSchema>;
@@ -104,9 +110,7 @@ export const EventSchema = z.object({
   reminders: z
     .object({
       useDefault: z.boolean().optional(),
-      overrides: z
-        .array(z.object({ method: z.string(), minutes: z.number() }))
-        .optional(),
+      overrides: remindersSchema.optional(),
     })
     .optional(),
 

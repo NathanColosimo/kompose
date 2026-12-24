@@ -1,0 +1,57 @@
+"use client";
+
+import { useAtom } from "jotai";
+import { useState } from "react";
+import { Switch } from "@/components/ui/switch";
+import { areAlertsOnAtom, toldUpTo } from "@/state/alerts";
+import { SettingsSection } from "./settings-section";
+
+const details = {
+  asking: "Your browser is asking whether Kompose may show notifications.",
+  default: "Only while Kompose is open in a tab.",
+  denied:
+    "Your browser blocks notifications from Kompose. Allow them in its settings for this site first.",
+  granted: "Only while Kompose is open in a tab.",
+};
+
+export function AlertSettings() {
+  const [isOn, setIsOn] = useAtom(areAlertsOnAtom);
+  const [permission, setPermission] = useState<keyof typeof details>(
+    Notification.permission
+  );
+
+  const change = async (next: boolean) => {
+    if (next) {
+      setPermission("asking");
+      const answer = await Notification.requestPermission();
+      setPermission(answer);
+      if (answer !== "granted") {
+        return;
+      }
+      toldUpTo.save(Date.now());
+    }
+    setIsOn(next);
+  };
+
+  return (
+    <SettingsSection
+      description="A notification when a task starts, and before events on the calendars you show, at their reminders in Google Calendar."
+      title="Alerts"
+    >
+      <label className="flex items-center gap-3 px-4 py-3" htmlFor="alerts">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-sm">Alerts in this browser</span>
+          <span className="text-muted-foreground text-xs">
+            {details[permission]}
+          </span>
+        </span>
+        <Switch
+          checked={isOn && permission === "granted"}
+          disabled={permission === "denied"}
+          id="alerts"
+          onCheckedChange={change}
+        />
+      </label>
+    </SettingsSection>
+  );
+}

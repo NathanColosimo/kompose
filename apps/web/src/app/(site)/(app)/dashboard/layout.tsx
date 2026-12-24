@@ -8,6 +8,7 @@ import { deserializeCommandBarItemOpenRequest } from "@kompose/state/task-search
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
+import { Alerts } from "@/components/alerts";
 import { AppHeader } from "@/components/app-header";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
@@ -200,6 +201,7 @@ export default function DashboardLayout({
           <CommandBar />
           <TaskQuestionDialog />
           <TaskParserPreload />
+          <Alerts />
           <SidebarLeft />
           <SidebarInset
             className={showsTaskList ? "min-w-0 overflow-hidden" : "min-w-0"}
