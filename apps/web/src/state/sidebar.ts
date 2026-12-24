@@ -1,5 +1,10 @@
+import {
+  currentDateAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import { atom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
+import type { Temporal } from "temporal-polyfill";
 
 export type SidebarLeftBaseViewId = "inbox" | "today" | "upcoming";
 
@@ -181,6 +186,34 @@ export const sidebarLeftViewSelectionAtom =
     undefined,
     { getOnInit: false }
   );
+
+// Picking a list or turning to the calendar starts a new visit, and drops the
+// day that search opened.
+const phoneListVisitAtom = atom((get) => {
+  get(sidebarLeftViewSelectionAtom);
+  get(sidebarLeftNarrowOpenAtom);
+  return atom<Temporal.PlainDate | null>(null);
+});
+
+/**
+ * The day the Today list shows and adds to. Beside the calendar it follows the
+ * calendar's day. On a phone the calendar is another page, so it is today,
+ * unless search opened a task of another day.
+ */
+export const todayListDateAtom = atom(
+  (get) =>
+    get(isPhoneAtom)
+      ? (get(get(phoneListVisitAtom)) ?? get(todayPlainDateAtom))
+      : get(currentDateAtom),
+  (get, set, date: Temporal.PlainDate) => {
+    set(currentDateAtom, date);
+    // Today itself isn't kept, or it would turn into Yesterday at midnight.
+    set(
+      get(phoneListVisitAtom),
+      date.equals(get(todayPlainDateAtom)) ? null : date
+    );
+  }
+);
 
 // The right sidebar has no content yet, so it starts closed.
 export const sidebarRightDockRequestedAtom = atomWithStorage<boolean>(

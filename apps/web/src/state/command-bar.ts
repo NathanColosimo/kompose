@@ -7,6 +7,7 @@ import {
   sidebarLeftNarrowOpenAtom,
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
+  todayListDateAtom,
 } from "./sidebar";
 
 /**
@@ -16,14 +17,10 @@ import {
 export const applyCommandBarTaskOpenRequestAtom = atom(
   null,
   (_get, set, request: CommandBarTaskOpenRequest) => {
-    if (
-      (request.target === "calendar" || request.target === "sidebar") &&
-      request.date
-    ) {
-      set(currentDateAtom, request.date);
-    }
-
     if (request.target === "calendar") {
+      if (request.date) {
+        set(currentDateAtom, request.date);
+      }
       set(calendarViewAtom, "days");
       set(sidebarLeftNarrowOpenAtom, false);
     }
@@ -34,6 +31,10 @@ export const applyCommandBarTaskOpenRequestAtom = atom(
         id: request.sidebarView,
         type: "base",
       });
+      // Last: opening a list puts it back on today.
+      if (request.date) {
+        set(todayListDateAtom, request.date);
+      }
     }
 
     set(commandBarTaskOpenRequestAtom, request);
