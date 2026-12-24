@@ -6,11 +6,12 @@ import {
   currentDateAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { listedTasksAtom } from "@kompose/state/atoms/kept-rows";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarClock,
   CalendarDays,
@@ -35,6 +36,7 @@ import {
   SidebarMenuItem,
   SidebarPanel,
 } from "@/components/ui/sidebar";
+import { restartWaitAtom } from "@/hooks/use-toggle-done";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import type {
@@ -223,6 +225,7 @@ function renderTaskSections({
               "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
               tone === "overdue" ? "text-destructive" : "text-muted-foreground"
             )}
+            data-list-row={label}
           >
             {label}
             <span className="font-normal tabular-nums">{tasks.length}</span>
@@ -430,6 +433,8 @@ export function SidebarLeft() {
     unplannedTasks,
     doneTasks,
   } = useTaskSections({ targetDate: currentDate });
+  const upcomingTasks = useAtomValue(listedTasksAtom);
+  const restartWait = useSetAtom(restartWaitAtom);
   const activeTagId =
     activeViewSelection.type === "tag" ? activeViewSelection.tagId : null;
   const {
@@ -519,7 +524,7 @@ export function SidebarLeft() {
         tagTodoTasks,
         today,
         unplannedTasks,
-        upcomingTasks: tasksQuery.data ?? [],
+        upcomingTasks,
       }),
     [
       activeItem,
@@ -536,6 +541,7 @@ export function SidebarLeft() {
       tagTodoTasks,
       today,
       unplannedTasks,
+      upcomingTasks,
     ]
   );
 
@@ -626,7 +632,12 @@ export function SidebarLeft() {
               ) : null}
             </div>
           </SidebarHeader>
-          <SidebarContent className="flex-1">
+          <SidebarContent
+            className="flex-1"
+            onPointerDown={restartWait}
+            onPointerMove={restartWait}
+            onScroll={restartWait}
+          >
             <SidebarGroup className="flex-1 px-0">
               <SidebarGroupContent
                 className="flex-1"

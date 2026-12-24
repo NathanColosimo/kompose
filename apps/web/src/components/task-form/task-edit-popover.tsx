@@ -38,7 +38,7 @@ import {
   resolveTaskRecurrenceForEditor,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarCheck,
   CalendarClock,
@@ -91,6 +91,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { keepRowsAtom, useToggleDone } from "@/hooks/use-toggle-done";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -426,6 +427,8 @@ function TaskEditForm({
   const tasksQuery = useTasksQuery();
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
     useTaskMutations();
+  const keepRows = useSetAtom(keepRowsAtom);
+  const toggleDone = useToggleDone();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
   const task = useMemo(
@@ -536,6 +539,9 @@ function TaskEditForm({
           ? Math.round(values.durationMinutes)
           : (task.durationMinutes ?? 30);
 
+      if (extra.status) {
+        keepRows(task.id);
+      }
       updateTaskOrAsk({
         id: task.id,
         scope,
@@ -556,7 +562,7 @@ function TaskEditForm({
       });
       onClose();
     },
-    [onClose, task, updateTaskOrAsk]
+    [keepRows, onClose, task, updateTaskOrAsk]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */
@@ -620,7 +626,7 @@ function TaskEditForm({
     const decision = isDirty ? scopeDecisionFor(values) : null;
     if (!decision) {
       committed.current = true;
-      updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
+      toggleDone(task);
       onClose();
       return;
     }
@@ -638,7 +644,7 @@ function TaskEditForm({
     onClose,
     scopeDecisionFor,
     task,
-    updateTaskOrAsk,
+    toggleDone,
     askScope,
   ]);
 
