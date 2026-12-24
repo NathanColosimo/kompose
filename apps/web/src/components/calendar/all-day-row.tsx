@@ -15,8 +15,9 @@ import type { AllDayItem, DayItem, ItemsByDay } from "@kompose/state/day-items";
 import { allDayKey, currentEvents, eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
-import { useAtomValue } from "jotai";
-import { useMemo, useRef, useState } from "react";
+import { useAtom, useAtomValue } from "jotai";
+import { atomWithStorage } from "jotai/utils";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
@@ -40,6 +41,20 @@ import { taskSurface } from "./events/task-event";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
 
 /**
+ * The row's height with today in it, for the next time it opens: the hours
+ * then start where they stay. At first that of three lanes.
+ */
+const keptHeightAtom = atomWithStorage("all-day-row-height", 85, undefined, {
+  getOnInit: true,
+});
+
+/**
+ * Hidden while the first events load, which come before the tasks and would
+ * move them. After 3 seconds the tasks don't wait any longer.
+ */
+export const WAITS_FOR_EVENTS = "animate-[appears_200ms_3s_backwards]";
+
+/**
  * The all-day events of the days shown, and the tasks with no time: one bar
  * per item across its days, in two lanes, and per day a third or "+N more".
  * Every loaded day goes into the layout, not only those shown, so a bar
@@ -47,11 +62,14 @@ import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
  */
 export function AllDayRow({
   days,
+  isOpening,
   items,
   pinned,
   timeZone,
 }: {
   days: Temporal.PlainDate[];
+  /** Its first events haven't all come in yet. */
+  isOpening: boolean;
   items: ItemsByDay;
   /** What the row was drawn from when an editor in it opened. */
   pinned?: ItemsByDay;
@@ -70,6 +88,15 @@ export function AllDayRow({
       }),
     [byDay, days, today]
   );
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [keptHeight, keepHeight] = useAtom(keptHeightAtom);
+  const showsToday = days.some((day) => day.equals(today));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the bars make it as high as it is
+  useLayoutEffect(() => {
+    if (rowRef.current && showsToday && !isOpening) {
+      keepHeight(rowRef.current.offsetHeight);
+    }
+  }, [bars, isOpening, keepHeight, showsToday]);
   const live = pinned && currentEvents(items);
   const rowOf = (
     item: AllDayItem
@@ -81,7 +108,11 @@ export function AllDayRow({
   const [openDay, setOpenDay] = useState<string | null>(null);
 
   return (
-    <div className="border-border bg-background/80 relative border-t">
+    <div
+      className="border-border bg-background/80 relative border-t"
+      ref={rowRef}
+      style={{ minHeight: isOpening ? keptHeight : undefined }}
+    >
       {/* The day columns' lines, behind bars that cross them. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 flex">
         {days.map((day) => (
@@ -89,7 +120,10 @@ export function AllDayRow({
         ))}
       </div>
       <div
-        className="relative grid min-h-7 gap-y-1 py-1"
+        className={cn(
+          "relative grid min-h-7 gap-y-1 py-1",
+          isOpening && WAITS_FOR_EVENTS
+        )}
         style={{
           gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
         }}
