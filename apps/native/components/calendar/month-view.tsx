@@ -777,7 +777,13 @@ export function MonthView({
     },
   });
   const listStyle = useAnimatedStyle(() => ({
-    opacity: open.get(),
+    // A tapped day's list opens before React has drawn it: until then the
+    // closed one still holds another day's.
+    opacity:
+      isOpen ||
+      (chosenColumn.get() === dateColumn && chosenWeek.get() === dateWeek)
+        ? open.get()
+        : 0,
     transform: [{ translateY: MONTH_WEEKS * rowHeightAt(open.get()) }],
   }));
 
