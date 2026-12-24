@@ -124,10 +124,11 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     [store, topDayAtom]
   );
 
-  // A list from today opens with now halfway down, or lower to show no more
-  // than today. It's put there again each time items come in, until it's
-  // scrolled by hand. Today, pressed on it, goes back there. The request is
-  // the hours grid's too, so it's consumed here.
+  // A list from today opens at its top, or as far down as it takes to have now
+  // three quarters down, but not past the end of today. It's put there again
+  // each time items come in, until it's scrolled by hand. Today, pressed on
+  // it, goes back there. The request is the hours grid's too, so it's consumed
+  // here.
   const scrollRef = useRef<HTMLDivElement>(null);
   const nowRef = useRef<HTMLLIElement>(null);
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
@@ -142,15 +143,25 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     }
     const now = start.equals(today) ? nowRef.current : null;
     const day = now?.closest("section");
-    list.scrollTo({
-      top:
-        now && day
-          ? Math.min(
-              now.offsetTop - list.clientHeight / 2,
-              day.offsetTop + day.offsetHeight - list.clientHeight
-            )
-          : 0,
-    });
+    let top = 0;
+    if (now && day) {
+      top = Math.min(
+        now.offsetTop - list.clientHeight * 0.75,
+        day.offsetTop + day.offsetHeight - list.clientHeight
+      );
+      // The day's heading cuts a row in half, to show that there's more above.
+      const heading = day.querySelector("h2")?.offsetHeight ?? 0;
+      const least = now.offsetTop + now.offsetHeight - list.clientHeight;
+      const row = [...day.querySelectorAll("li")].find(
+        ({ offsetHeight, offsetTop }) =>
+          offsetTop + offsetHeight - heading > top &&
+          offsetTop + offsetHeight / 2 - heading >= least
+      );
+      if (top > 0 && row) {
+        top = row.offsetTop + row.offsetHeight / 2 - heading;
+      }
+    }
+    list.scrollTo({ top });
     openedAt.current = isLoading ? list.scrollTop : null;
     // The browser moves a list to keep its top rows still as others come in
     // above, which would look like a scroll by hand.
