@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import type { Event } from "@kompose/google-cal/schema";
+import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
@@ -107,7 +108,11 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
           calls.push(`update ${input.event.summary}`);
           if (isDown) {
             await wait(5);
-            throw new Error("Google is down");
+            // The server has an answer for it, but not Google's.
+            throw Object.assign(
+              new ORPCError("BAD_GATEWAY", { message: "Google is down" }),
+              { defined: true }
+            );
           }
           // Of two sent together, the first lands last.
           await wait(calls.length === 2 ? 10 : 0);

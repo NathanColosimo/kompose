@@ -335,7 +335,8 @@ export function useTaskMutations() {
   /**
    * For a write that got no answer. The server can have saved it all the same,
    * so with an undo of all it did waiting behind it, it counts as saved: should
-   * that undo fail too, it's offered again.
+   * that undo fail too, it's offered again. Not in `onError`: what saves
+   * several tasks at once waits for each promise, and would count it as failed.
    */
   const failUnlessUndone = (
     write: TaskUpdateVariables | DeleteTaskVariables,

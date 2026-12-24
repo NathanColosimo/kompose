@@ -19,7 +19,6 @@ import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
 import { offerUndoStepAtom, withdrawUndoStepAtom } from "../atoms/undo";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
-import { isRefused } from "../errors";
 import {
   getGoogleEventsByCalendarQueryKey,
   getGoogleEventWindowsQueryKey,
@@ -103,8 +102,9 @@ export function useGoogleEventMutations() {
       .mutateAsync({ ...update, failureMessage: null })
       .catch((error) => {
         const isNeverCreated = error instanceof NeverCreatedError;
-        // Google can have it, with only the answer lost. The undo decides.
-        if (isUndone && !(isNeverCreated || isRefused(error))) {
+        // Google can have it, with only its answer to us or to the server lost.
+        // The undo decides, and says so if it fails too.
+        if (isUndone && !isNeverCreated) {
           return;
         }
         isSaved = false;
