@@ -226,7 +226,7 @@ export const TaskEvent = memo(function TaskEventInner({
               isShort ? "" : "mt-px",
               // Beside its title, not under what covers the rest of the block.
               isShort && uncoveredMinutes < segmentDurationMinutes
-                ? "mt-[calc((18px-0.875rem)/2)] self-start"
+                ? "mt-[calc((18px-var(--spacing)*3.5)/2)] self-start [--spacing:min(0.25rem,4px)]"
                 : ""
             )}
           >
