@@ -109,8 +109,11 @@ export function useGoogleEventMutations() {
   );
 
   // A mutation is a new object on every render; its functions are not, and
-  // the phone's blocks are drawn again when what saves a drag changes.
+  // the phone's blocks are drawn again when what saves a drag or deletes an
+  // event changes.
   const { mutateAsync: updateAndWait } = updateEvent;
+  const { mutateAsync: deleteAndWait } = deleteEvent;
+  const { mutateAsync: restoreAndWait } = restoreEvent;
 
   /** Saves a move or a new length from a drag, and offers Undo for one event. */
   const saveEventDrag = (update: UpdateGoogleEventVariables) => {
@@ -196,7 +199,7 @@ export function useGoogleEventMutations() {
     const id = uuidv7();
     const removed = copiesToDelete(queryClient, input);
     let isUndone = false;
-    const deleted = deleteEvent.mutateAsync({ ...input, failureMessage: null });
+    const deleted = deleteAndWait({ ...input, failureMessage: null });
     deleted.catch((error) => {
       store.set(withdrawUndoStepAtom, id);
       if (!(isUndone || error instanceof NeverCreatedError)) {
@@ -214,24 +217,22 @@ export function useGoogleEventMutations() {
           isUndone = true;
           const undone = { message: `Undone: ${step.message}` };
           undoNotice?.show(undone);
-          restoreEvent
-            .mutateAsync({
-              accountId,
-              calendarId,
-              deleted,
-              eventId: (scope === "all" && event.recurringEventId) || event.id,
-              removed,
-            })
-            .catch((error) => {
-              const failure = undoFailure(step, error);
-              if (error instanceof NeverCreatedError) {
-                undoNotice?.hide(undone);
-              } else if (error instanceof ORPCError && error.code === "GONE") {
-                undoNotice?.show(failure);
-              } else {
-                store.set(offerUndoStepAtom, { ...step, ...failure });
-              }
-            });
+          restoreAndWait({
+            accountId,
+            calendarId,
+            deleted,
+            eventId: (scope === "all" && event.recurringEventId) || event.id,
+            removed,
+          }).catch((error) => {
+            const failure = undoFailure(step, error);
+            if (error instanceof NeverCreatedError) {
+              undoNotice?.hide(undone);
+            } else if (error instanceof ORPCError && error.code === "GONE") {
+              undoNotice?.show(failure);
+            } else {
+              store.set(offerUndoStepAtom, { ...step, ...failure });
+            }
+          });
           store.set(withdrawUndoStepAtom, id);
         },
       };

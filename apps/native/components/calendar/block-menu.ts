@@ -67,7 +67,7 @@ export function useBlockMenus({
 }): BlockMenuOf | undefined {
   const {
     createEvent: { mutate: addEvent },
-    deleteEvent: { mutate: removeEvent },
+    deleteEventWithUndo,
   } = useGoogleEventMutations();
   const askDeleteTask = useAskDeleteTask();
   const menuOf = useCallback<BlockMenuOf>(
@@ -145,7 +145,7 @@ export function useBlockMenus({
             ...DELETE,
             run: () =>
               askDeleteEvent(isRecurringGoogleEvent({ event }), (scope) =>
-                removeEvent({
+                deleteEventWithUndo(event, {
                   accountId,
                   calendarId,
                   eventId: event.id,
@@ -162,10 +162,10 @@ export function useBlockMenus({
     [
       addEvent,
       askDeleteTask,
+      deleteEventWithUndo,
       onOpenEvent,
       onOpenTask,
       onToggleTask,
-      removeEvent,
       removeTask,
       setLifted,
     ]

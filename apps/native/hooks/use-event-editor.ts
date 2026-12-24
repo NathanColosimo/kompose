@@ -235,7 +235,8 @@ export function useEventEditor({
 }) {
   const appTimeZone = useAtomValue(timezoneAtom);
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
-  const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
+  const { createEvent, updateEvent, deleteEventWithUndo } =
+    useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
   const askFailedAdd = useAskFailedAdd();
 
@@ -512,7 +513,7 @@ export function useEventEditor({
     }
     const { accountId, calendarId } = draft.sourceCalendar;
     const deleteIn = (scope: RecurrenceScope) => {
-      deleteEvent.mutate({
+      deleteEventWithUndo(draft.sourceEvent, {
         accountId,
         calendarId,
         eventId: draft.eventId,
