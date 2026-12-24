@@ -32,7 +32,12 @@ function typingPause(signal: AbortSignal): Promise<void> {
 /** Nothing found, as one list so a blank search changes nothing. */
 const NO_EVENTS: GoogleEventWithSource[] = [];
 
-export function useEventSearch(query: string, today: Temporal.PlainDate) {
+/** The error is the caller's to show, and `options` are each query's. */
+export function useEventSearch(
+  query: string,
+  today: Temporal.PlainDate,
+  options?: { retry: boolean }
+) {
   const { orpc } = useStateConfig();
   const timeZone = useAtomValue(timezoneAtom);
   const calendars = useAtomValue(googleCalendarsDataAtom);
@@ -78,7 +83,9 @@ export function useEventSearch(query: string, today: Temporal.PlainDate) {
   const found = useQueries({
     combine,
     queries: visibleCalendars.map((calendar) => ({
+      ...options,
       enabled: query !== "",
+      meta: { showsOwnError: true },
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         // The next keystroke replaces this query, which aborts it.
         await typingPause(signal);

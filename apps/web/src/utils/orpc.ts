@@ -43,7 +43,7 @@ export function createAppQueryClient({
           }
           return;
         }
-        if (suppressToasts) {
+        if (suppressToasts || query.meta?.showsOwnError) {
           return;
         }
 

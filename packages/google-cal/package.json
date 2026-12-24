@@ -5,6 +5,7 @@
     "./client": "./src/client.ts",
     "./colors": "./src/colors.ts",
     "./event-guests": "./src/event-guests.ts",
+    "./event-notes": "./src/event-notes.ts",
     "./event-span": "./src/event-span.ts",
     "./event-title": "./src/event-title.ts",
     "./meeting": "./src/meeting.ts",

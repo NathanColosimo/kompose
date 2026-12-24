@@ -14,9 +14,31 @@ Unified command palette (`Cmd+K`) for quick actions in Kompose.
 Picking Search tasks or Create task with the mouse keeps typing in the
 search field, so the page's shortcuts (such as **c**) don't take the keys.
 
+## Typing on the First Page
+
+- **The bar is first of all for adding things.** Above the row that creates
+  a task go only the actions and what has the text in its title: open tasks
+  and the coming two weeks' events. A match in notes, a place or a tag goes
+  below it, so "insurance" and Enter makes a task when some event's notes
+  mention insurance. Done tasks go below too: typing one again is for making
+  it again.
+- **Nothing that loads while you type goes above that row,** so what Enter
+  does never depends on the server. The coming events are the calendar's own
+  queries, one per month, and near the end of a month the calendar may not
+  have the next one yet.
+- The server is asked once, for the text's first three letters: a longer
+  text can only find events those letters found, so the device does the
+  rest. Asking after each pause, as Search events does, sends one request
+  per calendar each time, and adding a few tasks in a row could reach the
+  limit of 200 a minute and fail. It isn't asked again after a failure
+  either.
+- A repeating event is listed once, at its next time. Search events lists
+  every time.
+- The desktop popup finds no events, for the reason under Search Events.
+
 ## Search Tasks Behavior
 
-- An empty search shows open tasks. Typing also finds completed tasks. Both exclude recurring tasks so a series cannot fill the results.
+- An empty search shows open tasks. Typing also finds completed tasks. A repeating task is listed once, at its next open time, so it cannot fill the results.
 - Each result shows where it opens: the calendar (with its date), Today (or
   Tomorrow, Yesterday, a date), or Inbox.
 - Selecting a task resolves one destination before opening anything
