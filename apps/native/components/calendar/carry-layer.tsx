@@ -197,9 +197,12 @@ export function CarryLayer({
   // Over the tray nothing is: the tray shows where a task would go, and
   // an event there goes back.
   const isDrawn = carried !== null && !carried.change.tray;
+  // A bar dropped in the all-day row goes over the row's own bars, which are
+  // back at full strength while its question is open.
+  const isOverRow = carried?.dropped && carried.change.allDay;
   return (
     <Animated.View
-      className="absolute top-0 right-0 bottom-0 overflow-hidden"
+      className={`absolute top-0 right-0 bottom-0 overflow-hidden ${isOverRow ? "z-20" : ""}`}
       pointerEvents="none"
       ref={layerRef}
       style={{ left: TIME_GUTTER_WIDTH_PT }}

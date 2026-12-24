@@ -85,6 +85,7 @@ export function useCarryGesture({
   useEffect(
     () => () => {
       if (isMine.current) {
+        isMine.current = false;
         store.set(carriedAtom, null);
       }
     },
@@ -116,7 +117,13 @@ export function useCarryGesture({
       return;
     }
     store.set(carriedAtom, { ...last, change: next, dropped: true });
-    latestOnEnd.current(next, () => session.undo(putDown), rowDay.current);
+    const putBack = () => {
+      // Its save has drawn it anew, and the layer may hold another block.
+      if (isMine.current) {
+        session.undo(putDown);
+      }
+    };
+    latestOnEnd.current(next, putBack, rowDay.current);
   };
   const hold = (taken: Pick<Grab, "fromRow" | "rowDay">) => {
     if (!carry) {
