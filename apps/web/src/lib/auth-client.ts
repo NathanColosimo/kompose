@@ -6,6 +6,8 @@ import {
   ELECTRON_AUTH_SCHEME,
 } from "@kompose/desktop";
 import { clientEnv } from "@kompose/env/client";
+import { errorMessage } from "@kompose/state/errors";
+import { withTimeLimit } from "@kompose/state/time-limit";
 import {
   inferAdditionalFields,
   lastLoginMethodClient,
@@ -15,6 +17,7 @@ import { isDesktopRuntime } from "./desktop";
 
 export const authClient = createAuthClient({
   baseURL: clientEnv.NEXT_PUBLIC_WEB_URL,
+  fetchOptions: { customFetchImpl: withTimeLimit(fetch) as typeof fetch },
   plugins: [
     inferAdditionalFields<typeof auth>(),
     lastLoginMethodClient({ cookieName: "kompose.last_used_login_method" }),
@@ -46,9 +49,7 @@ export function extractAuthErrorMessage(result: unknown) {
   if (!result || typeof result !== "object" || !("error" in result)) {
     return null;
   }
-  const error = result.error as {
-    message?: string;
-    statusText?: string;
-  } | null;
-  return error?.message || error?.statusText || null;
+  const error = result.error as { message?: string } | null;
+  // A crash or a time-out on the server comes without a message.
+  return error && (error.message || errorMessage(error));
 }

@@ -6,6 +6,7 @@ import type {
   UpdateTagInput,
 } from "@kompose/api/routers/tag/contract";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
+import { errorMessage } from "@kompose/state/errors";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { User } from "better-auth";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -149,9 +150,7 @@ function UserMenu({ user }: { user: User }) {
       // from a session check, which can fail.
       window.location.replace("/login");
     } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to sign out."
-      );
+      toast.error(errorMessage(error));
     }
   };
 

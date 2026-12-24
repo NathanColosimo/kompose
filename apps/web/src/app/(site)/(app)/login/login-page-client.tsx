@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@kompose/state/errors";
 import { useMutation } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
@@ -44,7 +45,7 @@ function DashboardRedirect() {
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center text-sm">
       {handoff.isError ? (
-        <p role="alert">{handoff.error.message}</p>
+        <p role="alert">{errorMessage(handoff.error)}</p>
       ) : (
         <p className="text-muted-foreground" role="status">
           Opening your workspace…

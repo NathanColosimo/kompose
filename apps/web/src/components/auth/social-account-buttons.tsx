@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@kompose/state/errors";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -37,7 +38,7 @@ export function SocialAccountButtons() {
         throw new Error(authError);
       }
     },
-    onError: (error) => toast.error(error.message || "Sign-in failed."),
+    onError: (error) => toast.error(errorMessage(error)),
   });
   // Success means the browser is leaving for the provider's sign-in page, so
   // the buttons stay held until it does.

@@ -2,6 +2,7 @@
 
 import { clientEnv } from "@kompose/env/client";
 import type { OAuthPlugin, PluginId } from "@kompose/plugins";
+import { errorMessage } from "@kompose/state/errors";
 import {
   canLinkAccount,
   describeConnection,
@@ -66,7 +67,9 @@ export function PluginConnectionsSettings({
   });
 
   const linkPlugin = (plugin: OAuthPlugin) =>
-    link.mutate(plugin, { onError: (error) => toast.error(error.message) });
+    link.mutate(plugin, {
+      onError: (error) => toast.error(errorMessage(error)),
+    });
 
   return sections.map((section) => {
     const { connections, plugin } = section;
@@ -162,7 +165,7 @@ export function PluginConnectionsSettings({
                     disabled={unlink.isPending || link.isPending}
                     onClick={() =>
                       unlink.mutate(connection, {
-                        onError: (error) => toast.error(error.message),
+                        onError: (error) => toast.error(errorMessage(error)),
                         onSuccess: () =>
                           toast.success(`${plugin.name} unlinked.`),
                       })
