@@ -84,6 +84,8 @@ let commandBarAnchor: Point | undefined;
 // Where main last placed the popup, so a user drag can be told apart.
 let commandBarPlaced: Point | undefined;
 let commandBarDragged = false;
+// As its page measured it, before the zoom.
+let commandBarHeight = COMMAND_BAR.height;
 const settings = new Conf<{
   commandBarPosition?: Point;
   mainWindow?: { bounds: Rectangle; maximized: boolean };
@@ -398,16 +400,20 @@ function createCommandWindow() {
   return window;
 }
 
-function placeCommandBar(window: BrowserWindow, height: number) {
+function placeCommandBar(window: BrowserWindow) {
+  // Zooming the main window zooms the popup's page too, but not its window.
+  const zoom = window.webContents.getZoomFactor();
+  const height = Math.ceil(commandBarHeight * zoom);
+  const width = Math.round(COMMAND_BAR.width * zoom);
   if (!commandBarAnchor) {
     // Not opened yet; keep the size so the first open fits its content.
-    window.setSize(COMMAND_BAR.width, Math.max(COMMAND_BAR.minHeight, height));
+    window.setSize(width, Math.max(COMMAND_BAR.minHeight, height));
     return;
   }
   commandBarPlaced = fitOnScreen(
-    { ...commandBarAnchor, height, width: COMMAND_BAR.width },
+    { ...commandBarAnchor, height, width },
     COMMAND_BAR.minHeight,
-    COMMAND_BAR.width
+    width
   );
   window.setBounds(commandBarPlaced);
 }
@@ -452,10 +458,14 @@ function toggleCommandBar() {
     saved && screen.getDisplayNearestPoint(saved).id === display.id
       ? saved
       : {
-          x: workArea.x + (workArea.width - COMMAND_BAR.width) / 2,
+          x:
+            workArea.x +
+            (workArea.width -
+              COMMAND_BAR.width * commandWindow.webContents.getZoomFactor()) /
+              2,
           y: workArea.y + workArea.height * 0.25,
         };
-  placeCommandBar(commandWindow, commandWindow.getBounds().height);
+  placeCommandBar(commandWindow);
   commandBarRequested = true;
   if (commandBarReady) {
     commandWindow.show();
@@ -600,7 +610,8 @@ function registerBridge() {
     ) {
       return;
     }
-    placeCommandBar(window, Math.min(DESKTOP_COMMAND_BAR_MAX_HEIGHT, height));
+    commandBarHeight = Math.min(DESKTOP_COMMAND_BAR_MAX_HEIGHT, height);
+    placeCommandBar(window);
   });
   // Both windows run our own pages, so the selection is passed through as is.
   handle("openTask", (selection) => {
