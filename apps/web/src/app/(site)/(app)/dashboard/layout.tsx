@@ -128,9 +128,28 @@ export default function DashboardLayout({
           ?.scrollIntoView({ block: "nearest" });
       }
     };
+    // An iPhone looks where a field is as it takes focus, and scrolls the page
+    // if the keyboard will cover it. The sheet would leave the screen until the
+    // keyboard is up. So the field is above the page until the next frame.
+    const keepSheet = ({ target }: FocusEvent) => {
+      if (
+        target instanceof HTMLElement &&
+        target.matches(".phone-sheet :is(input, textarea)")
+      ) {
+        target.style.transform = "translateY(-2000px)";
+        requestAnimationFrame(() => {
+          target.style.transform = "";
+        });
+      }
+    };
+    // Elsewhere a letter typed within that frame would scroll the sheet.
+    if (CSS.supports("-webkit-touch-callout", "none")) {
+      document.addEventListener("focusin", keepSheet);
+    }
     viewport.addEventListener("resize", updateHeight);
     viewport.addEventListener("scroll", holdPage);
     return () => {
+      document.removeEventListener("focusin", keepSheet);
       viewport.removeEventListener("resize", updateHeight);
       viewport.removeEventListener("scroll", holdPage);
       document.body.style.removeProperty("--visible-height");
