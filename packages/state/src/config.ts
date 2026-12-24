@@ -10,6 +10,8 @@ export interface FailedSave {
    * Sending it again would undo that.
    */
   hasChanged?: (tasks: Task[]) => boolean;
+  /** Has what was typed, which is nowhere else: it stays until dealt with. */
+  holdsWords: boolean;
   notes?: string | null;
   /** "Couldn't save “Buy milk”" */
   title: string;

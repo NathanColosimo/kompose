@@ -11,8 +11,8 @@ import { cn } from "@/lib/utils";
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 /**
- * A save that failed, with the words it held, until it's dealt with. In the
- * app's window it's one row, which opens to show them.
+ * A save that failed, with the words it held. In the app's window it's one
+ * row, which opens to show them.
  */
 export function FailedSaveNotice({
   error,
@@ -57,7 +57,7 @@ export function FailedSaveNotice({
         <p className={cn("font-medium", line)}>{failed.title}</p>
         <p className={cn("text-muted-foreground", line)}>
           {hasChanged
-            ? "The task has changed since, so this can't be sent again. You can still copy it."
+            ? `The task has changed since, so this can't be sent again.${failed.holdsWords ? " You can still copy it." : ""}`
             : errorMessage(error)}
         </p>
         {isOpen && failed.notes ? (

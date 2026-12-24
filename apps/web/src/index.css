@@ -392,7 +392,13 @@
   ~ * > .phone-sheet:not([data-state="closed"])
 ) {
   @variant phone {
-    --sheet-buttons: --spacing(14);
+    /* One line of buttons. With larger text a task's take a second below
+       19.5rem of width, and a third below 10.5rem. */
+    --sheet-buttons: calc(
+      --spacing(14) +
+      clamp(0px, 99 * (19.5rem - 100vw), 3.25rem) +
+      clamp(0px, 99 * (10.5rem - 100vw), 3.25rem)
+    );
     & [data-sonner-toast] {
       --over-a-sheet: visible;
       visibility: var(--over-a-sheet);
