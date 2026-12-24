@@ -17,23 +17,19 @@ Each day column registers one droppable (`day-column-<date>`) covering its
 672 for a week, which dnd-kit registers in quadratic time on every
 navigation and re-renders on every hovered-slot change.
 
-The slot under a drag is worked out from geometry in
-`dnd/day-column-slots.ts`, reproducing what a droppable per slot gave:
+`calendarCollisionDetection` works the slot out from geometry
+(`dnd/day-column-slots.ts`) and puts it on the column's collision as
+`data.slot`; `getDropSlot(collisions)` reads it back.
 
-- `calendarCollisionDetection` runs dnd-kit's `rectIntersection`, falling
-  back to `closestCenter`, with each column measured as the slot that would
-  win inside it. So columns compete with the sidebar droppable as the slots
-  did.
-- The chosen slot is on the column's collision as `data.slot` (`DropSlot`);
-  `getDropSlot(collisions)` reads the winner's, and `slotDateTime(slot)`
-  gives its `ZonedDateTime`. Timed moves and resizes follow the dragged rect.
-- Only an event move can land on the all-day row. Use the pointer for
-  that row and for bars entering the hours. A bar can span several days,
-  so its center may be days away from the date under the pointer.
-- Picking the slot in closed form ignores dnd-kit's 4-decimal rounding of
-  intersection ratios, so an edge within about 0.01px of a slot boundary
-  can land on the later of two near-tied slots, where per-slot droppables
-  picked the earlier.
+- **The pointer picks the day.** A block can be narrower than its column or
+  as wide as the task list, so its own middle can be a day away.
+- **The nearest slot line to a moved block's top, or to a dragged edge, picks
+  the time,** so a slip of a few pixels changes nothing, whichever way it
+  goes. A task from the list and an all-day bar have no place in the hours
+  yet: they land on the slot under the pointer.
+- Only an event move can land on the all-day row.
+- Only a task's block can land on the task list, where it loses its time. A
+  row dropped back on its own list, often a click that slipped, keeps it.
 
 ## Moving and resizing
 
@@ -51,7 +47,6 @@ The slot under a drag is worked out from geometry in
   (`resizedRange`): an end at midnight belongs to the day before, so an
   overnight item's end can be dragged on its second day. A target on
   another day is no resize.
-- An end handle snaps to the bottom of the hovered slot (one step added).
 
 ## Preview
 
