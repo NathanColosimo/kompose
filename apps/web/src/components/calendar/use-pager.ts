@@ -55,6 +55,7 @@ export function usePager(pageAt: (offset: number) => string) {
   });
 
   const placedWidth = useRef(0);
+  const isGliding = useRef(false);
   const placeStrip = useEffectEvent((strip: HTMLDivElement, width: number) => {
     strip.scrollLeft = slot * width;
   });
@@ -71,11 +72,10 @@ export function usePager(pageAt: (offset: number) => string) {
       if (width === placedWidth.current) {
         return;
       }
-      if (placedWidth.current && matchMedia("(pointer: coarse)").matches) {
-        // A swipe that still glides would go on: in Chromium to its old place in
-        // pixels, now another page's, and in Safari to rest between two pages.
-        // It ends with the strip's box: this makes a new one. It costs too much
-        // for each step of a window's edge pulled by a mouse.
+      if (isGliding.current) {
+        // The swipe would go on: in Chromium to its old place in pixels, now
+        // another page's, and in Safari to rest between two pages. It ends with
+        // the strip's box: this makes a new one.
         strip.style.display = "none";
         strip.getBoundingClientRect();
         strip.style.display = "";
@@ -103,6 +103,7 @@ export function usePager(pageAt: (offset: number) => string) {
       setSlot(reached);
     }
     const distance = Math.abs(strip.scrollLeft - reached * width);
+    isGliding.current = distance >= 1;
     // A hard flick flies past in Chromium, and would land on no page.
     const isPagesEnd = Math.abs(reached - nearSlot) >= PAGES_AROUND;
     if (isPagesEnd || distance < width / 6) {
