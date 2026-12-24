@@ -9,14 +9,14 @@ import {
 import { getGoogleEventsByCalendarQueryKey } from "../google-calendar-query-keys";
 import { fold } from "../match-parts";
 
-/** Names by address in lower case. Google often leaves the name out. */
-type KnownPeople = Map<string, string | undefined>;
-
-/** Who else is in `events`, those met most often first. */
+/**
+ * Who else is in `events`, those met most often first: names by address in
+ * lower case. Google often leaves the name out.
+ */
 export function knownPeople(
   events: Pick<GoogleEvent, "attendees" | "organizer">[],
   ownEmails: string[]
-): KnownPeople {
+) {
   const met = new Map<string, { name?: string; times: number }>();
   for (const { attendees = [], organizer = {} } of events) {
     for (const { displayName, email = "", self } of [organizer, ...attendees]) {
@@ -37,10 +37,14 @@ export function knownPeople(
 }
 
 const BETWEEN_WORDS = /[^\p{L}\p{M}\p{N}]+/gu;
+// Begins with a space, so that a match is at the start of a word.
 const words = (text: string) => ` ${fold(text).replace(BETWEEN_WORDS, " ")}`;
 
 /** Those with a word in their name or before the @ that starts as typed. */
-export function findPeople(known: KnownPeople, typed: string) {
+export function findPeople(
+  known: Map<string, string | undefined>,
+  typed: string
+) {
   return [...known].filter(
     ([email, name = ""]) =>
       typed.trim() &&

@@ -37,7 +37,7 @@ function ComboboxInput({
   ...props
 }: Omit<ComboboxPrimitive.Input.Props, "className"> & {
   /** What the field holds, in the name of its button: "Clear location". */
-  label: string;
+  label?: string;
   showClear: boolean;
 }) {
   return (

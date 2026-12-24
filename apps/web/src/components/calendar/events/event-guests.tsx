@@ -139,6 +139,8 @@ export function EventGuests({
               autoHighlight
               filter={null}
               items={found.map(([email]) => email)}
+              // Enter still takes someone when the mouse has crossed the list.
+              keepHighlight
               onOpenChange={setIsListOpen}
               onValueChange={(text, { reason }) => {
                 // On a closed list, Escape would empty the field.
@@ -162,7 +164,6 @@ export function EventGuests({
                 autoCapitalize="none"
                 autoComplete="off"
                 inputMode="email"
-                label="guests"
                 onBlur={() => setChecked(true)}
                 // The events may have come in since the editor opened.
                 onFocus={readAgain}
@@ -177,8 +178,9 @@ export function EventGuests({
                 }}
                 onPaste={(e) => {
                   const pasted = e.clipboardData.getData("text").trim();
-                  // The field itself would run a column's lines together.
-                  if (SEVERAL_WORDS.test(pasted)) {
+                  // The field itself would run a column's lines together. A name
+                  // is for the list.
+                  if (SEVERAL_WORDS.test(pasted) && pasted.includes("@")) {
                     e.preventDefault();
                     enter(`${edit.text}\n${pasted}`);
                   }
@@ -190,7 +192,10 @@ export function EventGuests({
               />
               {/* On a phone the keyboard leaves no room below the field. */}
               <ComboboxContent side={isPhone ? "top" : "bottom"}>
-                <ComboboxList className="max-h-[min(--spacing(63),var(--available-height))]">
+                <ComboboxList
+                  aria-label="Suggested guests"
+                  className="max-h-[min(--spacing(63),var(--available-height))]"
+                >
                   {found.map(([email, name]) => (
                     <ComboboxItem key={email} value={email}>
                       <div className="min-w-0 wrap-anywhere">
