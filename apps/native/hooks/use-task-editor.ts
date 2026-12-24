@@ -21,6 +21,7 @@ import {
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
+import { useAskFailedAdd } from "@/lib/failed-add";
 import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 
 export interface TaskDraft extends TaskFormValues {
@@ -119,6 +120,8 @@ export interface TitleReading {
   linkMeta: Record<string, LinkMeta>;
   parse: MagicParse;
   resolve: () => Promise<ParsedTask | null>;
+  /** The parts of the reading taken off it (`readingWithout`). */
+  without: ReadonlySet<string>;
 }
 
 export function useTaskEditor({
@@ -135,11 +138,12 @@ export function useTaskEditor({
   onClose: () => void;
   /**
    * `created` resolves to what the server made: one task, or every occurrence
-   * of one that repeats.
+   * of one that repeats. After `takeBack`, a failure is no news.
    */
   onCreate?: (
     task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
-    created: Promise<Task[]>
+    created: Promise<Task[]>,
+    takeBack: () => void
   ) => void;
   /** The task's parent; for a new task, the one it's added to. */
   parentTaskId?: string | null;
@@ -150,6 +154,7 @@ export function useTaskEditor({
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
     useTaskMutations();
   const askDeleteTask = useAskDeleteTask();
+  const askFailedAdd = useAskFailedAdd();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -230,22 +235,43 @@ export function useTaskEditor({
     askTaskSaveScope((scope) => commitUpdate(target, nextDraft, scope));
   }
 
-  function create(finalRead: ParsedTask | null) {
+  // React Compiler skips the hook if this is a `function`, as it names itself.
+  const create = (finalRead: ParsedTask | null) => {
     const final = {
       ...withReading(initialDraft, finalRead, linkMeta),
       ...edits,
     };
+    const fields = writtenFields(final, finalRead);
     const created = createTask.mutateAsync({
-      ...writtenFields(final, finalRead),
+      ...fields,
+      failureMessage: null,
       isException: false,
       parentTaskId,
       seriesMasterId: null,
       status: "todo",
     });
-    // A failed add has shown its alert (`useTaskMutations`).
-    created.catch(() => undefined);
-    onCreate?.(final, created);
-  }
+    let isTakenBack = false;
+    created.catch((error) => {
+      if (isTakenBack) {
+        return;
+      }
+      askFailedAdd({
+        error,
+        onRetry: () => create(finalRead),
+        title: fields.title,
+        typed: {
+          edits,
+          initialDraft,
+          kind: "task",
+          parentTaskId,
+          without: reading?.without ?? new Set(),
+        },
+      });
+    });
+    onCreate?.(final, created, () => {
+      isTakenBack = true;
+    });
+  };
 
   function save() {
     if (!canSave) {

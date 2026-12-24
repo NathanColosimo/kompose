@@ -150,6 +150,7 @@ function RootLayoutContent({
             <Stack.Screen name="tag/[id]" options={pageOptions} />
             <Stack.Screen name="tag/[id]/tasks" options={pageOptions} />
             <Stack.Screen name="event" options={pageOptions} />
+            <Stack.Screen name="failed-add" options={pageOptions} />
             <Stack.Screen
               name="schedule-task"
               options={{ ...pageOptions, headerTitle: "Schedule a task" }}

@@ -4,8 +4,11 @@
  * server's error kept as its cause for logs and debugging.
  */
 export interface HeldSave {
-  /** Shown instead of the server's error when the save fails. */
-  failureMessage?: string;
+  /**
+   * Shown instead of the server's error when the save fails. Null shows
+   * nothing: the caller says it.
+   */
+  failureMessage?: string | null;
 }
 
 /**
@@ -27,6 +30,9 @@ export function reportHeldSaveFailure(
   error: Error,
   { failureMessage }: HeldSave
 ): void {
+  if (failureMessage === null) {
+    return;
+  }
   notifyError?.(
     failureMessage ? new Error(failureMessage, { cause: error }) : error
   );
