@@ -2,6 +2,7 @@ import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
+import { repeatChanged } from "@kompose/state/google-event-recurrence";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import { seriesEditFields } from "@kompose/state/series-edit";
 import {
@@ -36,6 +37,35 @@ export interface EventFormValues extends TemporalFormValues {
   selectedAccountId: string;
   selectedCalendarId: string;
   summary: string;
+}
+
+/**
+ * Whether the form shows something else than it opened with. The days are
+ * compared without a time: a slot's date holds its own, a picked one
+ * midnight. The exact moments are gone once a time is edited, even one put
+ * back.
+ */
+export function eventFormChanged(
+  opened: EventFormValues,
+  values: EventFormValues
+): boolean {
+  const shown = (form: EventFormValues) =>
+    JSON.stringify({
+      ...form,
+      endDate: form.endDate?.toDateString(),
+      endMoment: null,
+      recurrence: null,
+      startDate: form.startDate?.toDateString(),
+      startMoment: null,
+    });
+  return (
+    shown(values) !== shown(opened) ||
+    repeatChanged({
+      edited: true,
+      recurrence: values.recurrence,
+      source: opened.recurrence,
+    })
+  );
 }
 
 /** The form's range as Temporal values, for moves and validation. */
