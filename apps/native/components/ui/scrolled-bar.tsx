@@ -1,4 +1,3 @@
-import { useHeaderHeight } from "expo-router/react-navigation";
 import React from "react";
 import type { LayoutChangeEvent } from "react-native";
 import { useWindowDimensions, View } from "react-native";
@@ -12,6 +11,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
+import { useBarHeight } from "@/lib/stack-options";
 
 /** The bar is whole once the page has scrolled this far under it. */
 const FILL_PT = 12;
@@ -63,7 +63,7 @@ export function ScrolledBar({
   title?: string;
   titleBottom?: number;
 }) {
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useBarHeight();
   const insets = useSafeAreaInsets();
   const margin = barMargin(useWindowDimensions().width);
   // Back on the left, `rightButtons` on the right.
@@ -148,7 +148,7 @@ export function ScrolledBar({
  * For a scroll view between a stack's bar and the bottom of the screen.
  */
 export function useTitleRoom() {
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useBarHeight();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [titleBottom, setTitleBottom] = React.useState(0);

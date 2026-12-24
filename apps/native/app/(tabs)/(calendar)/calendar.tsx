@@ -60,7 +60,6 @@ import type {
   NavigationState,
   ParamListBase,
 } from "expo-router/react-navigation";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import {
@@ -165,7 +164,7 @@ import {
 import { dayFromLink } from "@/lib/link-params";
 import { prefetchPage } from "@/lib/page-prefetch";
 import { askTaskSaveScope } from "@/lib/scope-alert";
-import { BAR_BUTTON_FONT } from "@/lib/stack-options";
+import { BAR_BUTTON_FONT, useBarHeight } from "@/lib/stack-options";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
 const NO_ITEMS: never[] = [];
@@ -600,7 +599,7 @@ export default function CalendarTab() {
   const isWorkspaceMain = useWorkspaceRole() === "main";
   // The workspace's calendar, which has the room, opens on the week.
   const [isWeek, setWeek] = useState(isWorkspaceMain);
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useBarHeight();
   const setBarHeight = useSetAtom(calendarBarHeightAtom);
   useEffect(() => {
     if (isWorkspaceMain) {

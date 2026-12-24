@@ -5,7 +5,6 @@ import { datePickerStyle } from "@expo/ui/swift-ui/modifiers";
 import { useIsFocused, useNavigation, useRoute, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { ChevronsUpDown, Minus, Plus } from "lucide-react-native";
 import React from "react";
@@ -43,6 +42,7 @@ import {
   SLIDE_MS,
   useIsInInspector,
 } from "@/lib/layout";
+import { useBarHeight } from "@/lib/stack-options";
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -145,7 +145,7 @@ export function FormScroll({
   rightButtons: number;
   title: string;
 }) {
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useBarHeight();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();

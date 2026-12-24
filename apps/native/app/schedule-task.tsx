@@ -8,7 +8,6 @@ import { slotTasks } from "@kompose/state/slot-tasks";
 import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { CalendarClock, CalendarDays, Clock } from "lucide-react-native";
@@ -27,6 +26,7 @@ import { useHeldPress } from "@/hooks/use-held-press";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
+import { useBarHeight } from "@/lib/stack-options";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 
 const SLOT_LINE_PT = 32;
@@ -86,7 +86,7 @@ function ScheduleTask({
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
   const list = useAnimatedRef<FlatList>();
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useBarHeight();
   const query = text.trim();
 
   const offered = slotTasks(tasks, today);
