@@ -52,41 +52,65 @@ export function useDayPager(days: Temporal.PlainDate[]) {
     };
   });
 
-  const placeStrip = useEffectEvent(() => {
-    const strip = stripRef.current;
-    if (strip) {
-      // Not clientWidth: rounded, it's off by a page after some hundred.
-      strip.scrollLeft = slot * strip.getBoundingClientRect().width;
-    }
+  const placedWidth = useRef(0);
+  const isGliding = useRef(false);
+  const placeStrip = useEffectEvent((strip: HTMLDivElement, width: number) => {
+    strip.scrollLeft = slot * width;
   });
   useLayoutEffect(() => {
-    if (isPhone) {
-      placeStrip();
+    const strip = stripRef.current;
+    if (!(isPhone && strip)) {
+      return;
     }
+    placedWidth.current = 0;
+    const place = () => {
+      // Not clientWidth: rounded, it's off by a page after some hundred.
+      const { width } = strip.getBoundingClientRect();
+      // On a new height it would stop a finger's scroll.
+      if (width === placedWidth.current) {
+        return;
+      }
+      if (isGliding.current) {
+        // The swipe would go on: in Chromium to its old place in pixels, now
+        // another page's, and in Safari to rest between two pages. It ends with
+        // the strip's box: this makes a new one.
+        strip.style.display = "none";
+        strip.getBoundingClientRect();
+        strip.style.display = "";
+      }
+      placedWidth.current = width;
+      placeStrip(strip, width);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(strip);
+    return () => observer.disconnect();
   }, [isPhone]);
 
   const onSwipe = ({ currentTarget: strip }: UIEvent<HTMLDivElement>) => {
-    const { left, width } = strip.getBoundingClientRect();
-    const offsets = Array.from(strip.children, (child) =>
-      Math.abs(child.getBoundingClientRect().left - left)
-    );
-    const index = offsets.findIndex((offset) => offset < width / 2);
-    const page = pages[index];
-    // None as the phone is turned: the scroll is still the old width's.
-    if (!page?.days[0]) {
+    const { width } = strip.getBoundingClientRect();
+    // As the phone is turned, Safari cuts the scroll to the end of the shorter
+    // strip, and a window made wide has none. Neither is a swipe.
+    if (width !== placedWidth.current) {
       return;
     }
-    if (page.slot !== slot) {
-      setSlot(page.slot);
-      setDate(page.days[0]);
+    const reached = Math.round(strip.scrollLeft / width);
+    const firstDay = days[0]?.add({ days: (reached - slot) * days.length });
+    if (firstDay && reached !== slot) {
+      setSlot(reached);
+      setDate(firstDay);
     }
-    if (offsets[index] < width / 6) {
-      setNearSlot(page.slot);
+    const distance = Math.abs(strip.scrollLeft - reached * width);
+    isGliding.current = distance >= 1;
+    // A hard flick flies past in Chromium, and would land on no page.
+    const isPagesEnd = Math.abs(reached - nearSlot) >= PAGES_AROUND;
+    if (isPagesEnd || distance < width / 6) {
+      setNearSlot(reached);
     }
-    if (offsets[index] < 1) {
-      setRestSlot(page.slot);
+    if (distance < 1) {
+      setRestSlot(reached);
     }
   };
 
-  return { isAtRest, onSwipe, pages, slot, stripRef };
+  return { isAtRest, onSwipe, pages, restSlot, slot, stripRef };
 }

@@ -26,11 +26,11 @@ function mayTouchDays(
   last: Temporal.PlainDate
 ) {
   const { startDate, startTime, durationMinutes } = task;
-  if (
-    !(startDate && startTime) ||
-    Temporal.PlainDate.compare(startDate, last) > 0
-  ) {
+  if (!startDate || Temporal.PlainDate.compare(startDate, last) > 0) {
     return false;
+  }
+  if (!startTime) {
+    return Temporal.PlainDate.compare(startDate, first) >= 0;
   }
   const minutes = startTime.hour * 60 + startTime.minute + durationMinutes;
   const days = Math.floor(minutes / (24 * 60)) + 1;
@@ -54,21 +54,21 @@ export function useDayItems(
   const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const workouts = useAtomValue(workoutsAtom);
-  const tasksQuery = useTasksQuery();
+  const first = visibleDays?.[0];
+  const last = visibleDays?.at(-1);
+  // Only those on the days drawn, where they're known: ticking another, as in
+  // the Inbox, draws nothing here.
+  const tasksQuery = useTasksQuery({
+    select: (all) =>
+      all.filter((task) =>
+        first && last ? mayTouchDays(task, first, last) : task.startDate
+      ),
+  });
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
-  const tasks = useMemo(() => {
-    const first = visibleDays?.[0];
-    const last = visibleDays?.at(-1);
-    const all = tasksQuery.data ?? [];
-    return tasksByDay(
-      first && last
-        ? all.filter(
-            (task) => !task.startTime || mayTouchDays(task, first, last)
-          )
-        : all,
-      timeZone
-    );
-  }, [tasksQuery.data, timeZone, visibleDays]);
+  const tasks = useMemo(
+    () => tasksByDay(tasksQuery.data ?? [], timeZone),
+    [tasksQuery.data, timeZone]
+  );
   const items = useMemo(() => {
     const { allDay, timed } = googleEventsByDay(events, calendars, timeZone);
     return {
