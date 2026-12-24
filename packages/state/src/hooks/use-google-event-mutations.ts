@@ -92,41 +92,17 @@ export function useGoogleEventMutations() {
   const store = useStore();
   const { orpc, notifyError, undoNotice } = useStateConfig();
 
-  const createOptions = createGoogleEventMutationOptions(queryClient, {
-    notifyError,
-    orpc,
-  });
-  const createEvent = useMutation({
-    ...createOptions,
-    onError: (error: Error, variables: CreateGoogleEventVariables) => {
-      store.set(withdrawUndoStepAtom, variables.event.id);
-      createOptions.onError(error, variables);
-    },
-    onMutate: (variables: CreateGoogleEventVariables) => {
-      // Without it, ⌘Z would go on to a task that was added before.
-      store.set(
-        offerUndoStepAtom,
-        lastingStep(variables.event.id, variables.event.summary, "Adding")
-      );
-      return createOptions.onMutate(variables);
-    },
-  });
+  const createEvent = useMutation(
+    createGoogleEventMutationOptions(queryClient, { notifyError, orpc, store })
+  );
 
   const updateEvent = useMutation(
     updateGoogleEventMutationOptions(queryClient, { notifyError, orpc })
   );
 
-  const deleteOptions = deleteGoogleEventMutationOptions(queryClient, {
-    notifyError,
-    orpc,
-  });
-  const deleteEvent = useMutation({
-    ...deleteOptions,
-    onMutate: (variables: DeleteEventInput & HeldSave) => {
-      store.set(withdrawUndoStepAtom, variables.eventId);
-      return deleteOptions.onMutate(variables);
-    },
-  });
+  const deleteEvent = useMutation(
+    deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc, store })
+  );
 
   const restoreEvent = useMutation(
     restoreGoogleEventMutationOptions(queryClient, { orpc })
@@ -467,7 +443,13 @@ function replaceUnchanged(events: Event[], written: Event, next?: Event) {
  */
 export function createGoogleEventMutationOptions(
   queryClient: QueryClient,
-  { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
+  {
+    notifyError,
+    orpc,
+    store,
+  }: Pick<StateConfig, "notifyError" | "orpc"> & {
+    store: ReturnType<typeof useStore>;
+  }
 ) {
   return {
     mutationKey: GOOGLE_EVENT_CREATE_KEY,
@@ -481,6 +463,11 @@ export function createGoogleEventMutationOptions(
         event: eventWithRecurrenceEnd(variables.event),
       }),
     onMutate: async (variables: CreateGoogleEventVariables) => {
+      // Without it, ⌘Z would go on to a task that was added before.
+      store.set(
+        offerUndoStepAtom,
+        lastingStep(variables.event.id, variables.event.summary, "Adding")
+      );
       if (variables.event.recurrence?.length) {
         return;
       }
@@ -502,6 +489,7 @@ export function createGoogleEventMutationOptions(
       );
     },
     onError: (err: Error, variables: CreateGoogleEventVariables) => {
+      store.set(withdrawUndoStepAtom, variables.event.id);
       reportHeldSaveFailure(notifyError, err, variables);
       editCachedEvents(
         queryClient,
@@ -620,7 +608,13 @@ export function updateGoogleEventMutationOptions(
  */
 export function deleteGoogleEventMutationOptions(
   queryClient: QueryClient,
-  { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
+  {
+    notifyError,
+    orpc,
+    store,
+  }: Pick<StateConfig, "notifyError" | "orpc"> & {
+    store: ReturnType<typeof useStore>;
+  }
 ) {
   return {
     mutationKey: GOOGLE_EVENT_WRITE_KEY,
@@ -631,6 +625,7 @@ export function deleteGoogleEventMutationOptions(
       return await orpc.googleCal.events.delete(input);
     },
     onMutate: async (variables: DeleteEventInput & HeldSave) => {
+      store.set(withdrawUndoStepAtom, variables.eventId);
       await queryClient.cancelQueries({
         queryKey: getGoogleEventsByCalendarQueryKey(variables),
       });
