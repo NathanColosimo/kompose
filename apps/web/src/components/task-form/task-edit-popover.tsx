@@ -117,8 +117,8 @@ interface TaskEditPopoverProps {
   children: ReactElement;
   side?: "top" | "right" | "bottom" | "left";
   /**
-   * Where a search result opens this editor. Null on a block search
-   * shouldn't open, so one result opens one editor.
+   * Where a search result opens this editor. Null for a block that isn't
+   * the one search opens: a task has an editor on each of its blocks.
    */
   surface: "calendar" | "sidebar" | null;
   task: Task;
@@ -447,7 +447,7 @@ function TaskEditForm({
   const subtasks = subtasksOf(tasksQuery.data ?? [], task.id);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
-  const adding = useAddTime(task.id, parent);
+  const adding = useAddTime(task, parent);
   const shortcutsEnabled =
     open && !showTagScopeDialog && !showDeleteConfirm && !adding.block;
   const [tagScope, setTagScope] = useState<UpdateScope>("this");

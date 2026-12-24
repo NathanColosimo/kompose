@@ -33,7 +33,7 @@ let writes: ReturnType<typeof useTaskBlocks>;
 let adding: ReturnType<typeof useAddTime>;
 function Row() {
   writes = useTaskBlocks();
-  adding = useAddTime(taskId);
+  adding = useAddTime(task as unknown as Task);
   mutations = useTaskMutations();
   return null;
 }
@@ -266,7 +266,11 @@ test("a failed Add time returns the draft, and the confirmation that fails behin
     startDate: day.add({ days: 1 }),
     durationMinutes: 45,
   };
-  await act(() => adding.submit(draft));
+  await act(() => adding.setBlock({ ...draft, durationMinutes: 1441 }));
+  expect(adding.error).toBe("Enter no more than 24 hours (1,440 minutes).");
+  await act(() => adding.setBlock(draft));
+  expect(adding.error).toBeFalsy();
+  await act(() => adding.submit());
   const next = client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0];
   expect(adding.block).toBeNull();
   expect(next?.blocks.map((b) => b.done)).toEqual([false, false]);
@@ -287,7 +291,7 @@ test("a failed Add time returns the draft, and the confirmation that fails behin
     client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0]?.durationMinutes
   ).toBe(45);
   await act(() => request.reject(new Error("Unable to save")));
-  expect(adding.block).toEqual(draft);
+  expect(adding.block).toEqual({ ...draft, id: expect.any(String) });
   expect(notify.mock.calls.map(([err]) => err.message)).toEqual([
     "Unable to save",
     "No such block",

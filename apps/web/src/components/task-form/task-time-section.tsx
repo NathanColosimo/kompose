@@ -9,13 +9,13 @@ import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import type { useAddTime } from "@kompose/state/hooks/use-tasks";
 import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
 import {
-  addedBlock,
   blockMinutes,
   blockState,
   blockStateLabel,
   blockTotalLabel,
   equalSplit,
   splitCounts,
+  suggestedBlock,
 } from "@kompose/state/task-blocks";
 import {
   formatDuration,
@@ -77,7 +77,7 @@ export function TaskTimeSection({
   const now = useAtomValue(nowZonedDateTimeAtom);
   const isNarrow = useAtomValue(isNarrowViewportAtom);
   const { splitTask } = useTaskBlocks();
-  const feedback = useBlockFeedback(task.blocks);
+  const onClickCapture = useBlockFeedback(task.blocks);
   const { blocks, durationMinutes, startDate, startTime } = task;
   if (!(startDate && startTime) || task.recurrence || task.seriesMasterId) {
     return null;
@@ -88,7 +88,11 @@ export function TaskTimeSection({
   const splits = splitCounts(durationMinutes);
 
   return (
-    <section aria-label="Time" className="space-y-1" {...feedback}>
+    <section
+      aria-label="Time"
+      className="space-y-1"
+      onClickCapture={onClickCapture}
+    >
       <div className="relative flex items-center gap-1">
         <h3 className={cn(LABEL, "mr-auto flex items-center gap-1.5")}>
           Time
@@ -103,7 +107,11 @@ export function TaskTimeSection({
           onOpenChange={(open) =>
             adding.setBlock(
               open
-                ? addedBlock(blocks.at(-1) ?? slot, now.toPlainDate(), parent)
+                ? suggestedBlock(
+                    blocks.at(-1) ?? slot,
+                    now.toPlainDate(),
+                    parent
+                  )
                 : null
             )
           }
@@ -123,7 +131,12 @@ export function TaskTimeSection({
               side={isNarrow ? narrowSide : "right"}
               sideOffset={isNarrow ? 8 : 24}
             >
-              <AddTimeForm {...adding} block={adding.block} />
+              <AddTimeForm
+                block={adding.block}
+                error={adding.error}
+                setBlock={adding.setBlock}
+                submit={adding.submit}
+              />
             </PopoverContent>
           ) : null}
         </Popover>
@@ -198,7 +211,7 @@ function BlockRow({
   const end = start.add({ minutes: durationMinutes });
   const { days } = now.toPlainDate().until(startDate);
   const day = ["Today", "Tomorrow"][days] ?? formatPlainDate(startDate, DAY);
-  const length = formatDuration(durationMinutes);
+  const duration = formatDuration(durationMinutes);
   const toggleWorked = () => {
     setOpen(false);
     updateBlock.mutate({
@@ -264,14 +277,14 @@ function BlockRow({
       </Popover>
       {state === "needsConfirming" ? (
         <Button
-          aria-label={`Confirm ${length} worked`}
+          aria-label={`Confirm ${duration} worked`}
           className="text-foreground relative col-start-3 row-start-1 justify-self-end text-xs pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3"
           onClick={toggleWorked}
           size="xs"
           type="button"
           variant="outline"
         >
-          Confirm {length}
+          Confirm {duration}
         </Button>
       ) : (
         <span className="pointer-events-none col-start-3 row-start-1 flex items-center justify-end gap-1 whitespace-nowrap">
@@ -290,7 +303,12 @@ function AddTimeForm({
   error,
   setBlock,
   submit,
-}: ReturnType<typeof useAddTime> & { block: BlockSlot }) {
+}: {
+  block: BlockSlot;
+  error: string | null;
+  setBlock: (block: BlockSlot | null) => void;
+  submit: () => void;
+}) {
   const [pickingDate, setPickingDate] = useState(false);
 
   return (
@@ -357,8 +375,8 @@ function AddTimeForm({
           Cancel
         </Button>
         <Button
-          disabled={Boolean(error)}
-          onClick={() => submit(block)}
+          disabled={error !== null}
+          onClick={submit}
           size="sm"
           type="button"
         >

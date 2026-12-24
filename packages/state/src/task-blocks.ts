@@ -4,10 +4,7 @@ import type {
   TaskBlock,
 } from "@kompose/api/routers/task/contract";
 import type { TaskDates } from "@kompose/api/routers/task/subtasks";
-import {
-  clampSubtaskDate,
-  subtaskBounds,
-} from "@kompose/api/routers/task/subtasks";
+import { clampSubtaskDate } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { formatDuration } from "./temporal-utils";
@@ -97,7 +94,7 @@ export function blockTotalLabel(task: Parameters<typeof blockMinutes>[0]) {
  * The block "Add time" starts from: the task's length, at its time on the
  * day after it, or after today if that's later.
  */
-export function addedBlock(
+export function suggestedBlock(
   { durationMinutes, startDate, startTime }: BlockSlot,
   today: Temporal.PlainDate,
   parent?: TaskDates
@@ -107,7 +104,7 @@ export function addedBlock(
   const next = after.add({ days: 1 });
   return {
     durationMinutes,
-    startDate: parent ? clampSubtaskDate(next, subtaskBounds(parent)) : next,
+    startDate: parent ? clampSubtaskDate(next, parent) : next,
     startTime,
   };
 }

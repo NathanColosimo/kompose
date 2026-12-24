@@ -3,18 +3,18 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { planBlockWrite } from "@kompose/api/routers/task/blocks";
 import type {
-  BlockSchema,
+  AddBlockInput,
   BlockSlot,
   BlockWrite,
   CreateTaskInput,
+  DeleteBlockInput,
   DeleteScope,
+  SplitTaskInput,
   Task,
+  UpdateBlockInput,
   UpdateTaskInput,
 } from "@kompose/api/routers/task/contract";
-import {
-  blockWrites,
-  completedAtChange,
-} from "@kompose/api/routers/task/contract";
+import { completedAtChange } from "@kompose/api/routers/task/contract";
 import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
@@ -42,22 +42,14 @@ import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion } from "../subtasks";
 import { outsideParent, questionBeforeUpdate } from "../subtasks";
 
-function taskWriteOptions(queryClient: QueryClient) {
-  return {
-    mutationKey: TASK_WRITE_KEY,
-    onSettled: () => {
-      // Not returned: the write would stay pending until the refetch ends,
-      // so the list guard would discard its result.
-      if (queryClient.isMutating({ mutationKey: TASK_WRITE_KEY }) === 1) {
-        refreshQueries(queryClient, TASKS_QUERY_KEY);
-      }
-    },
-  };
+/** For `onSettled` of every task write: the last one on its way reads the list again. */
+function refreshAfterLastWrite(queryClient: QueryClient) {
+  // Not returned: the write would stay pending until the refetch ends,
+  // so the list guard would discard its result.
+  if (queryClient.isMutating({ mutationKey: TASK_WRITE_KEY }) === 1) {
+    refreshQueries(queryClient, TASKS_QUERY_KEY);
+  }
 }
-
-/** Edits go one at a time, in order: each sends a whole description, and a
- * block edit can build on the edit before it. */
-const IN_ORDER = { id: "task-edit" };
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
@@ -97,22 +89,22 @@ export function useTaskMutations() {
   const queryClient = useQueryClient();
   const { orpc, notifyError } = useStateConfig();
   const setQuestion = useSetAtom(taskQuestionAtom);
-  const writeOptions = {
-    ...taskWriteOptions(queryClient),
-    onError: (
-      err: Error,
-      _variables: unknown,
-      context?: { previousTasks?: Task[] }
-    ) => {
-      notifyError?.(err);
-      if (context?.previousTasks) {
-        queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
-      }
-    },
+  const undo = (
+    err: Error,
+    _variables: unknown,
+    context?: { previousTasks?: Task[] }
+  ) => {
+    notifyError?.(err);
+    if (context?.previousTasks) {
+      queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
+    }
   };
+  const onSettled = () => refreshAfterLastWrite(queryClient);
 
   const createTask = useMutation({
-    ...writeOptions,
+    mutationKey: TASK_WRITE_KEY,
+    onError: undo,
+    onSettled,
     mutationFn: (task: CreateTaskInput) => orpc.tasks.create(task),
     onMutate: async (task: CreateTaskInput) => {
       if (task.recurrence) {
@@ -176,8 +168,11 @@ export function useTaskMutations() {
   });
 
   const updateTask = useMutation({
-    ...writeOptions,
-    scope: IN_ORDER,
+    mutationKey: TASK_WRITE_KEY,
+    // Sent one at a time, in order: each sends a whole description.
+    scope: { id: "task-edit" },
+    onError: undo,
+    onSettled,
     mutationFn: (input: UpdateTaskInput) => orpc.tasks.update(input),
     onMutate: ({
       completeOpenSubtasks,
@@ -259,8 +254,11 @@ export function useTaskMutations() {
 
   /** Puts a parent's subtasks in the order of `subtaskIds`. */
   const reorderSubtasks = useMutation({
-    ...writeOptions,
-    scope: IN_ORDER,
+    mutationKey: TASK_WRITE_KEY,
+    // Sent one at a time, in order: each sends a whole description.
+    scope: { id: "task-edit" },
+    onError: undo,
+    onSettled,
     mutationFn: (input: SubtaskOrder) => orpc.tasks.reorderSubtasks(input),
     onMutate: async ({ subtaskIds }: SubtaskOrder) => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
@@ -279,7 +277,9 @@ export function useTaskMutations() {
   });
 
   const deleteTask = useMutation({
-    ...writeOptions,
+    mutationKey: TASK_WRITE_KEY,
+    onError: undo,
+    onSettled,
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) =>
       await orpc.tasks.delete({ id, scope }),
     onMutate: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
@@ -315,38 +315,35 @@ export function useTaskMutations() {
   };
 }
 
-/** Block writes undone per task. A write shown on top of one that later
- * failed holds a snapshot of what that failure took back. */
-const undone = new Map<string, number>();
+/** The writes to a task's blocks. Each is shown at once. */
+export function useTaskBlocks() {
+  const { orpc } = useStateConfig();
+  return {
+    addBlock: useBlockWrite<AddBlockInput>(orpc.tasks.addBlock),
+    deleteBlock: useBlockWrite<DeleteBlockInput>(orpc.tasks.deleteBlock),
+    splitTask: useBlockWrite<SplitTaskInput>(orpc.tasks.split),
+    updateBlock: useBlockWrite<UpdateBlockInput>(orpc.tasks.updateBlock),
+  };
+}
 
-/** One block write: shown at once, then sent after the edits before it. */
+/**
+ * How many failed block writes each task has had undone. A write shown on
+ * top of one that then failed must not put that one back when it fails too.
+ */
+const undoneWrites = new Map<string, number>();
+
 function useBlockWrite<Input extends BlockWrite>(
-  schema: BlockSchema<Input>,
   save: (input: Input) => Promise<Task>
 ) {
   const queryClient = useQueryClient();
   const { notifyError } = useStateConfig();
   return useMutation({
-    ...taskWriteOptions(queryClient),
-    scope: IN_ORDER,
+    mutationKey: TASK_WRITE_KEY,
+    // Sent one at a time, in order: a write can change a block that the one
+    // before it adds.
+    scope: { id: "task-edit" },
     mutationFn: (input: Input) => save(input),
-    onError: (err, { taskId }, shown) => {
-      notifyError?.(err);
-      const count = undone.get(taskId) ?? 0;
-      if (shown?.undone !== count) {
-        return;
-      }
-      undone.set(taskId, count + 1);
-      // Only this task's row: other rows can hold edits still to be sent.
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
-        old?.map((task) => (task.id === taskId ? shown.previous : task))
-      );
-    },
-    onMutate: (input: Input) => {
-      const invalid = schema.safeParse(input).error?.issues[0];
-      if (invalid) {
-        throw new Error(invalid.message);
-      }
+    onMutate: (input) => {
       const tasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [];
       const previous = tasks.find((task) => task.id === input.taskId);
       if (!previous) {
@@ -362,62 +359,70 @@ function useBlockWrite<Input extends BlockWrite>(
         updatedAt: Temporal.Now.instant(),
       };
       const parent = tasks.find((task) => task.id === next.parentTaskId);
+      if (parent && !isSubtaskInsideParent(next, parent)) {
+        throw new Error(parentRangeMessage(parent));
+      }
       const outside = tasks.filter(
         (task) =>
           task.parentTaskId === next.id && !isSubtaskInsideParent(task, next)
       );
-      const refusal =
-        (parent && outsideParent(next, parent)) ||
-        (outside.length > 0 && parentRangeMessage(next, outside));
-      if (refusal) {
-        throw new Error(refusal);
+      if (outside.length > 0) {
+        throw new Error(parentRangeMessage(next, outside));
       }
       queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       queryClient.setQueryData(
         TASKS_QUERY_KEY,
         tasks.map((task) => (task === previous ? next : task))
       );
-      return { previous, undone: undone.get(input.taskId) ?? 0 };
+      return { previous, undoneBefore: undoneWrites.get(input.taskId) ?? 0 };
     },
+    onError: (err, { taskId }, shown) => {
+      notifyError?.(err);
+      const undone = undoneWrites.get(taskId) ?? 0;
+      if (shown?.undoneBefore !== undone) {
+        return;
+      }
+      undoneWrites.set(taskId, undone + 1);
+      // Only this task's row: other rows can hold edits still to be sent.
+      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
+        tasks?.map((task) => (task.id === taskId ? shown.previous : task))
+      );
+    },
+    onSettled: () => refreshAfterLastWrite(queryClient),
   });
 }
 
-export function useTaskBlocks() {
-  const { orpc } = useStateConfig();
-  return {
-    deleteBlock: useBlockWrite(blockWrites.deleteBlock, orpc.tasks.deleteBlock),
-    splitTask: useBlockWrite(blockWrites.split, orpc.tasks.split),
-    updateBlock: useBlockWrite(blockWrites.updateBlock, orpc.tasks.updateBlock),
-  };
-}
-
 /** The block "Add time" is choosing, or null, and why it can't be saved. */
-export function useAddTime(taskId: string, parent?: Task) {
-  const { orpc } = useStateConfig();
-  const { mutateAsync } = useBlockWrite(
-    blockWrites.addBlock,
-    orpc.tasks.addBlock
-  );
-  const [block, setBlock] = useState<BlockSlot | null>(null);
-  const invalid =
-    block && blockWrites.addBlock.shape.block.safeParse(block).error?.issues[0];
+export function useAddTime(task: Task, parent?: Task) {
+  const { addBlock } = useTaskBlocks();
+  const [input, setInput] = useState<AddBlockInput | null>(null);
+  const plan = input && planBlockWrite(task, input);
+  let error: string | null = null;
+  if (typeof plan === "string") {
+    error = plan;
+  } else if (plan && parent) {
+    error = outsideParent({ ...task, ...plan.schedule }, parent);
+  }
   return {
-    block,
-    error:
-      invalid?.message ??
-      (block &&
-        parent &&
-        outsideParent({ ...block, blocks: [], dueDate: null }, parent)),
-    setBlock,
+    block: input?.block ?? null,
+    error,
+    setBlock: (block: BlockSlot | null) =>
+      setInput(
+        block && {
+          taskId: task.id,
+          block: { ...block, id: uuidv7() },
+          firstBlockId: uuidv7(),
+        }
+      ),
     /** Closes the form. A save the server refuses opens it again with the
      * same entry, unless a new one has started. */
-    submit(added: BlockSlot) {
-      setBlock(null);
-      mutateAsync({
-        block: { ...added, id: uuidv7() },
-        firstBlockId: uuidv7(),
-        taskId,
-      }).catch(() => setBlock((current) => current ?? added));
+    submit() {
+      if (input) {
+        setInput(null);
+        addBlock
+          .mutateAsync(input)
+          .catch(() => setInput((current) => current ?? input));
+      }
     },
   };
 }

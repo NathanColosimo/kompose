@@ -245,10 +245,11 @@ function TaskSections({
   sections: TaskSection[];
 }) {
   const [pins, setPins] = useState<EditingRow[]>([]);
-  const { data: edited } = useTasksQuery({
-    select: (tasks) => tasks.find(({ id }) => id === pins[0]?.id),
+  const [editingRow] = pins;
+  const { data: editedTask } = useTasksQuery({
+    select: (tasks) => tasks.find(({ id }) => id === editingRow?.id),
   });
-  const visibleSections = sectionsWithEditor(sections, pins[0], edited);
+  const visibleSections = sectionsWithEditor(sections, editingRow, editedTask);
 
   function pinRow(row: EditingRow) {
     setPins((current) => [...current, row]);

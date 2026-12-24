@@ -271,7 +271,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const saveTaskDrop = useCallback(
     (
-      { blockId, task }: Extract<DragData, { type: "task" | "task-resize" }>,
+      { blockId, task }: { blockId?: string; task: Task },
       update: TaskDropUpdate | null
     ) => {
       if (!update) {

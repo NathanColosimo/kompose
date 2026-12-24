@@ -5,8 +5,11 @@ import { useLayoutEffect, useRef } from "react";
 const INDICATOR = '[data-slot="progress-indicator"]';
 const ITEMS = "li, [data-worked-icon]";
 
-/** The list is keyed by block ID. Only a new row or result has a new node
- * after a click, even when a block changes position or the list refreshes. */
+/**
+ * An `onClickCapture` for what lists a task's blocks: the row or result a
+ * click adds fades in. The list is keyed by block ID, so only those have a
+ * new node, even when a block changes position or the list refreshes.
+ */
 export function useBlockFeedback(blocks: Task["blocks"]) {
   const before = useRef<{
     root: HTMLElement;
@@ -55,19 +58,17 @@ export function useBlockFeedback(blocks: Task["blocks"]) {
     }
   }, [blocks]);
 
-  return {
-    onClickCapture({ currentTarget: root, detail }: MouseEvent<HTMLElement>) {
-      // Zero from the keyboard, which gets no motion.
-      before.current =
-        detail && !matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? {
-              root,
-              items: new Set(root.querySelectorAll(ITEMS)),
-              transform:
-                root.querySelector<HTMLElement>(INDICATOR)?.style.transform ??
-                "translateX(-100%)",
-            }
-          : null;
-    },
+  return ({ currentTarget: root, detail }: MouseEvent<HTMLElement>) => {
+    // Zero from the keyboard, which gets no motion.
+    before.current =
+      detail && !matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? {
+            root,
+            items: new Set(root.querySelectorAll(ITEMS)),
+            transform:
+              root.querySelector<HTMLElement>(INDICATOR)?.style.transform ??
+              "translateX(-100%)",
+          }
+        : null;
   };
 }

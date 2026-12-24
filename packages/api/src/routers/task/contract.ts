@@ -268,10 +268,10 @@ export type UpdateTaskInput = Input<"update">;
 export type TaskChanges = UpdateTaskInput["task"];
 export type UpdateScope = UpdateTaskInput["scope"];
 export type DeleteScope = Input<"delete">["scope"];
-type SplitTaskInput = Input<"split">;
-type AddBlockInput = Input<"addBlock">;
-type UpdateBlockInput = Input<"updateBlock">;
-type DeleteBlockInput = Input<"deleteBlock">;
+export type SplitTaskInput = Input<"split">;
+export type AddBlockInput = Input<"addBlock">;
+export type UpdateBlockInput = Input<"updateBlock">;
+export type DeleteBlockInput = Input<"deleteBlock">;
 export type BlockWrite =
   SplitTaskInput | AddBlockInput | UpdateBlockInput | DeleteBlockInput;
 /** A block's place on the calendar. */
@@ -279,7 +279,6 @@ export type BlockSlot = Pick<
   TaskBlock,
   "durationMinutes" | "startDate" | "startTime"
 >;
-export type BlockSchema<Output extends BlockWrite> = z.ZodType<Output>;
 
 /**
  * What a write of `nextStatus` does to the `completedAt` of a task stored

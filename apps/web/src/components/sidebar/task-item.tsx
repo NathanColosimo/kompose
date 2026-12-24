@@ -45,13 +45,13 @@ export const TaskItem = memo(function TaskItemInner({
   const today = useAtomValue(todayPlainDateAtom);
 
   // A task with blocks is moved by them, on the calendar.
-  const moves = task.blocks.length === 0;
+  const canDrag = task.blocks.length === 0;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     data: {
       task,
       type: "task",
     },
-    disabled: !moves,
+    disabled: !canDrag,
     id: `task-${task.id}`,
   });
 
@@ -107,11 +107,11 @@ export const TaskItem = memo(function TaskItemInner({
           <button
             // dnd-kit's drag instructions (set on DndContext).
             aria-describedby={
-              moves ? attributes["aria-describedby"] : undefined
+              canDrag ? attributes["aria-describedby"] : undefined
             }
             className={cn(
               "focus-visible:after:ring-ring/60 flex min-w-0 flex-1 flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2",
-              moves ? "cursor-grab" : "cursor-pointer"
+              canDrag ? "cursor-grab" : "cursor-pointer"
             )}
             ref={editorButtonRef}
             type="button"

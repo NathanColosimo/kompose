@@ -129,18 +129,18 @@ export function taskDetails(
 
 function BlockStatus({
   block,
-  short,
+  iconOnly,
   taskId,
 }: {
   block: TaskBlock;
-  short: boolean;
+  iconOnly: boolean;
   taskId: string;
 }) {
   const { updateBlock } = useTaskBlocks();
   const label = block.done
     ? blockStateLabel(block, "worked")
     : `Confirm ${formatDuration(block.durationMinutes)}`;
-  const text = short ? null : (
+  const text = iconOnly ? null : (
     <span className="truncate @max-[5rem]:hidden">{label}</span>
   );
   if (block.done) {
@@ -160,7 +160,7 @@ function BlockStatus({
       aria-label={`${label} worked`}
       className={cn(
         "text-foreground border-foreground/20 dark:border-foreground/30 pointer-events-auto relative z-10 min-w-0 shrink text-[11px]",
-        short ? "size-4 p-0" : "max-w-full px-1"
+        iconOnly ? "size-4 p-0" : "max-w-full px-1"
       )}
       onClick={() => {
         updateBlock.mutate({
@@ -177,7 +177,7 @@ function BlockStatus({
       {text}
     </Button>
   );
-  return short ? (
+  return iconOnly ? (
     <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent>{label} worked</TooltipContent>
@@ -249,7 +249,7 @@ export const TaskEvent = memo(function TaskEventInner({
   const { updateTaskOrAsk } = useTaskMutations();
   const now = useAtomValue(nowZonedDateTimeAtom);
   const state = block && blockState(block, now);
-  const feedback = useBlockFeedback(task.blocks);
+  const onClickCapture = useBlockFeedback(task.blocks);
   const editorButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleStatusToggle = useCallback(
@@ -274,10 +274,6 @@ export const TaskEvent = memo(function TaskEventInner({
   // Under 30 minutes visible, the block is one centered line.
   const visibleMinutes = Math.min(segmentDurationMinutes, uncoveredMinutes);
   const isShort = visibleMinutes < 30;
-  const status =
-    block && state !== "planned" ? (
-      <BlockStatus block={block} short={visibleMinutes < 45} taskId={task.id} />
-    ) : null;
   const surface = taskSurface(task, state);
 
   return (
@@ -340,7 +336,7 @@ export const TaskEvent = memo(function TaskEventInner({
             </TaskEditPopover>
             <div
               className="pointer-events-none col-start-1 row-start-1 flex min-w-0 flex-col"
-              {...feedback}
+              onClickCapture={onClickCapture}
             >
               <BlockContent
                 description={checklist.notes}
@@ -349,7 +345,15 @@ export const TaskEvent = memo(function TaskEventInner({
                 shownEnd={taskEnd}
                 shownStart={taskStart}
                 start={segmentStart}
-                status={status}
+                status={
+                  block && state !== "planned" ? (
+                    <BlockStatus
+                      block={block}
+                      iconOnly={visibleMinutes < 45}
+                      taskId={task.id}
+                    />
+                  ) : null
+                }
                 struck={isDone}
                 title={task.title}
                 uncoveredMinutes={uncoveredMinutes}

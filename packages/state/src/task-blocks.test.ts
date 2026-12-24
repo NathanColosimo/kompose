@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import {
-  addedBlock,
   blockState,
   blockTotalLabel,
   equalSplit,
+  suggestedBlock,
 } from "./task-blocks";
 
 const date = Temporal.PlainDate.from;
@@ -44,11 +44,11 @@ test("Add time starts from the day after the task, or after today for a task in 
   });
   const today = mondayNoon.toPlainDate();
 
-  expect(addedBlock(slot("2026-12-16"), today)).toEqual(slot("2026-12-17"));
-  expect(addedBlock(slot("2026-12-10"), today)).toEqual(slot("2026-12-15"));
+  expect(suggestedBlock(slot("2026-12-16"), today)).toEqual(slot("2026-12-17"));
+  expect(suggestedBlock(slot("2026-12-10"), today)).toEqual(slot("2026-12-15"));
 
   const parent = { blocks: [], dueDate: date("2026-12-16"), startDate: null };
-  expect(addedBlock(slot("2026-12-16"), today, parent)).toEqual(
+  expect(suggestedBlock(slot("2026-12-16"), today, parent)).toEqual(
     slot("2026-12-16")
   );
 });

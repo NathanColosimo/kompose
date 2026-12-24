@@ -220,8 +220,8 @@ export function BlockContent({
   const timeRange = formatTimeRange(shownStart ?? start, shownEnd ?? end);
   // From 45 minutes (60px) a two-line title still leaves room for the time.
   const hasTwoTitleLines = minutes >= 45;
-  const inline = isTall ? null : detailsInline;
-  const extra = (
+  const detailsBesideTime = isTall ? null : detailsInline;
+  const detailsBelowTime = (
     <BlockDetails
       description={isCovered ? null : description}
       details={details}
@@ -250,7 +250,7 @@ export function BlockContent({
           )}
         >
           <span className="max-w-full truncate">{timeRange}</span>
-          {inline}
+          {detailsBesideTime}
         </span>
         <div
           className={cn(
@@ -260,7 +260,7 @@ export function BlockContent({
         >
           {status}
         </div>
-        {extra}
+        {detailsBelowTime}
       </div>
     );
   }
@@ -308,7 +308,7 @@ export function BlockContent({
           ) : (
             <span className="max-w-full truncate">{timeRange}</span>
           )}
-          {inline}
+          {detailsBesideTime}
         </span>
         {/* A narrow block's start time, once there's room under the title
             ("10:25"; the hour labels give AM or PM). */}
@@ -322,7 +322,7 @@ export function BlockContent({
             {formatClockTime(shownStart ?? start)}
           </span>
         ) : null}
-        {extra}
+        {detailsBelowTime}
       </div>
     </div>
   );

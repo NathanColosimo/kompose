@@ -18,8 +18,10 @@ const block = {
   done: false,
 };
 const task: Task = {
-  ...block,
   blocks: [],
+  durationMinutes: block.durationMinutes,
+  startDate: block.startDate,
+  startTime: block.startTime,
   id: "task",
   completedAt: null,
   createdAt: now,
