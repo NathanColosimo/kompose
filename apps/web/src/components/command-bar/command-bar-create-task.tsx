@@ -162,6 +162,8 @@ function PreviewBadge({
   }
   return (
     <button
+      // Not in its name, which the row's own name takes in.
+      aria-description="Remove"
       // As high as the other chips; what's around it is for a finger.
       className="focus-visible:ring-ring relative flex min-h-0! cursor-pointer rounded-full outline-none after:absolute after:-inset-2.5 focus-visible:ring-2"
       onClick={(event) => {
@@ -181,7 +183,6 @@ function PreviewBadge({
       }}
       type="button"
     >
-      <span className="sr-only">Remove</span>
       {badge}
     </button>
   );

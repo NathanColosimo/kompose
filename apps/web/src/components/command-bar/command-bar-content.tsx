@@ -87,11 +87,11 @@ export function CommandBarContent({
         item?.click();
       } else if (
         e.key === "Enter" &&
-        editedRef.current &&
-        editedRef.current !== value
+        (e.repeat || (editedRef.current && editedRef.current !== value))
       ) {
-        // The edit took the event off the list and the highlight went to the
-        // first row, which could make a task of the text.
+        // Still held after it took a tag off, or the edit took the event off
+        // the list and the highlight went to the first row: either way it
+        // could make a task of the text.
         e.preventDefault();
       }
       editedRef.current = null;
@@ -135,6 +135,13 @@ export function CommandBarContent({
     >
       <CommandInput
         autoFocus
+        onPaste={({ currentTarget }) => {
+          const { selectionEnd, selectionStart, value } = currentTarget;
+          // Pasted over the whole text: another task too.
+          if (selectionStart === 0 && selectionEnd === value.length) {
+            setKept((kept) => ({ ...kept, offTags: [] }));
+          }
+        }}
         onValueChange={setSearch}
         placeholder={placeholder}
         ref={inputRef}
