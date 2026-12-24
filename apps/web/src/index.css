@@ -429,7 +429,7 @@
     [data-slot="input-group"],
     [role="option"],
     [role^="menuitem"]
-  ):not([role="checkbox"], [role="radio"], [role="tab"]) {
+  ):not([role="checkbox"], [data-slot="radio-group-item"], [role="tab"]) {
   @variant phone {
     /* A date picker's days and arrows are narrower where 7 of 44px don't fit.
        No %: it counts as 0 in a group's own width, and they'd stick out. No
