@@ -100,4 +100,6 @@ test("a new subtask gets the tags its line names, not a guessed one", () => {
   };
   expect(tagsOf("[T:Buy travel insurance]")).toEqual([]);
   expect(tagsOf("[T:Buy travel insurance] [G:#errands]")).toEqual(["e"]);
+  // Not its exact name: the words leave the title, so the reading has to stay.
+  expect(tagsOf("[T:Buy travel insurance] [G:#errand]")).toEqual(["e"]);
 });

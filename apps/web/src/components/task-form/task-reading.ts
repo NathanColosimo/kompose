@@ -87,10 +87,14 @@ export function readNewSubtask({
     const read =
       parsed &&
       taskReadingAfterEdits(
-        // Only the tags the line names (1): a guessed one can't be seen there.
+        // A tag guessed for a line that names none can't be seen there. Any
+        // tag words ("#errand") leave the title, so what they were read as
+        // stays.
         {
           ...parsed,
-          tags: parsed.tags.filter(({ confidence }) => confidence === 1),
+          tags: parsed.spans.some(({ label }) => label === "G")
+            ? parsed.tags
+            : [],
         },
         { ...edits, recurrence: null },
         initial.startDate ?? undefined
