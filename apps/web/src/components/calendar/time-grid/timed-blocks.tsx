@@ -173,7 +173,7 @@ function MoreBlocks({
         <PopoverTrigger asChild>
           <button
             aria-label={`Show ${rows.length} more overlapping ${rows.length === 1 ? "item" : "items"}`}
-            className="focus-visible:outline-ring bg-foreground text-background ring-background hover:bg-foreground/85 pointer-events-auto sticky top-1 block h-5 min-w-[15px] cursor-pointer rounded-full px-[0.5px] text-[0.625rem] font-bold tracking-tight tabular-nums shadow-sm ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:-left-2"
+            className="focus-visible:outline-ring bg-foreground text-background ring-background hover:bg-foreground/85 pointer-events-auto sticky top-1 block h-5 min-w-[15px] cursor-pointer rounded-full px-[0.5px] text-[0.625rem] font-bold tracking-tight tabular-nums shadow-sm ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:-left-[9px]"
             ref={trigger}
             type="button"
           >
