@@ -30,11 +30,14 @@ export function FailedSaveNotice({
   onToggle: () => void;
 }) {
   const [isOpen, setOpen] = useState(isWhole);
-  const { data: hasChanged } = useTasksQuery({
+  const [isSent, setSent] = useState(false);
+  const { data: isOther } = useTasksQuery({
     // The desktop command bar has no list, and a failed add needs none.
     enabled: failed.hasChanged !== undefined,
     select: (tasks) => failed.hasChanged?.(tasks) ?? false,
   });
+  // Sent again, it changes the task itself, while the notice still fades.
+  const hasChanged = isOther && !isSent;
   const close = (event: MouseEvent<HTMLButtonElement>) => {
     // So a second Enter doesn't press it again while the notice fades.
     event.currentTarget.blur();
@@ -93,6 +96,7 @@ export function FailedSaveNotice({
         <Button
           onClick={(event) => {
             close(event);
+            setSent(true);
             failed.tryAgain();
           }}
           onMouseDown={keepFocus}
