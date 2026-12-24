@@ -374,7 +374,7 @@ test("an undo that was saved, but whose answer was lost, isn't a change since", 
   expect(told).toEqual([]);
 });
 
-test("neither a drag nor its undo saved leaves nothing to undo", async () => {
+test("Google may have a drag when no answer comes, so its undo can be pressed until it's saved", async () => {
   const { answer, notice, setDown, store, told, undo } = await render();
   await make();
   await answer("made");
@@ -389,10 +389,13 @@ test("neither a drag nor its undo saved leaves nothing to undo", async () => {
     store.set(undoLastAtom);
   });
   await settle(() => undefined);
-  expect(notice()).toBe("Undone: Moved “Lunch” to Mon, Nov 9 at 3:00 PM");
-  expect(events).toMatchObject([lunch]);
+  expect(told).toEqual([]);
+  expect(notice()).toBe(
+    "Couldn't undo: Moved “Lunch” to Mon, Nov 9 at 3:00 PM"
+  );
+  setDown(false);
   await undo();
-  expect(told).toEqual(["Google is down"]);
+  expect(events).toMatchObject([lunch]);
 });
 
 test("a drag that isn't saved can't be undone, and an undo that isn't can be tried again", async () => {

@@ -19,6 +19,7 @@ import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
 import { offerUndoStepAtom, withdrawUndoStepAtom } from "../atoms/undo";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
+import { isRefused } from "../errors";
 import {
   getGoogleEventsByCalendarQueryKey,
   getGoogleEventWindowsQueryKey,
@@ -97,10 +98,16 @@ export function useGoogleEventMutations() {
     const before = cached();
     const id = uuidv7();
     let isSaved = true;
-    const save = updateEvent.mutateAsync(update);
-    save.catch(() => {
+    let isUndone = false;
+    const save = updateEvent.mutateAsync({ ...update, failureMessage: null });
+    save.catch((error) => {
+      // Google can have it, with only the answer lost. The undo decides.
+      if (isUndone && !isRefused(error)) {
+        return;
+      }
       isSaved = false;
       store.set(withdrawUndoStepAtom, id);
+      notifyError?.(error);
     });
     if (before && (update.recurrenceScope ?? "this") === "this") {
       const step = {
@@ -118,6 +125,7 @@ export function useGoogleEventMutations() {
             undoNotice?.show({ message: `Undone: ${step.message}` });
           } else if (event && isEventAt(event, update.event)) {
             const { end, start } = before;
+            isUndone = true;
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent
               .mutateAsync({
