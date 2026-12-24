@@ -1,6 +1,6 @@
 import type { SendUpdates } from "@kompose/google-cal/schema";
 import type { RefObject } from "react";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +18,7 @@ export function useSendInvitations(editor: RefObject<HTMLElement | null>) {
   const [reply, setReply] = useState<
     ((sendUpdates: SendUpdates | undefined) => void) | null
   >(null);
+  const sendRef = useRef<HTMLButtonElement>(null);
   const ask = useCallback(
     () =>
       new Promise<SendUpdates | undefined>((resolve) => {
@@ -39,11 +40,22 @@ export function useSendInvitations(editor: RefObject<HTMLElement | null>) {
           e.preventDefault();
           editor.current?.focus();
         }}
+        onKeyDown={(e) => {
+          // Still held from the save, Enter isn't an answer.
+          if (e.key === "Enter" && e.repeat) {
+            e.preventDefault();
+          }
+        }}
+        onOpenAutoFocus={(e) => {
+          // Not on Cancel: a second Enter would throw the save away.
+          e.preventDefault();
+          sendRef.current?.focus();
+        }}
       >
         <AlertDialogHeader>
           <AlertDialogTitle>Email the guests?</AlertDialogTitle>
           <AlertDialogDescription>
-            Google Calendar can email the guests about this change.{" "}
+            Google Calendar can email the guests about this event.{" "}
             {ALWAYS_EMAILED}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -55,7 +67,7 @@ export function useSendInvitations(editor: RefObject<HTMLElement | null>) {
           >
             Don't send
           </AlertDialogAction>
-          <AlertDialogAction onClick={() => reply?.("all")}>
+          <AlertDialogAction onClick={() => reply?.("all")} ref={sendRef}>
             Send
           </AlertDialogAction>
         </AlertDialogFooter>
