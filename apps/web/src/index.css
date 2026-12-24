@@ -438,6 +438,23 @@
     min-height: 2.75rem;
   }
 }
+/* The words in a menu, a list or a date picker are as large as an editor's. */
+:is(
+    [data-slot="popover-content"],
+    [data-slot="combobox-content"],
+    [data-slot="select-content"],
+    [data-slot$="menu-content"],
+    [data-slot$="menu-sub-content"]
+  )
+  :is([role="option"], [role^="menuitem"]),
+[data-slot="popover-content"]:has(> [data-slot="calendar"])
+  [data-slot="button"] {
+  @variant phone {
+    /* With the page's text enlarged they grow only as long as a menu beside a
+       finger in the middle still shows them whole. */
+    font-size: clamp(0.75rem, 5.4vw, 1rem);
+  }
+}
 
 /*
  * A timed block on the calendar: a tint of its color (--event), with the
