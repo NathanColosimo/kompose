@@ -268,6 +268,10 @@ gh variable set TURBO_TEAM --body nathan-colosimo
   tokens last 15 minutes), so the old row can be deleted after that. Remove
   the old entry when no account token and no unexpired `jwks.private_key` (a
   JSON string) still carries its `$ba$<version>$` tag.
+- `DATABASE_CA_CERT` is Supabase's root certificate (`prod-ca-2021.crt`, from
+  Database Settings → SSL Configuration), which expires on 2031-04-26. It
+  isn't a secret. Without it the app connects to Postgres unencrypted, which
+  Supabase refuses while "Enforce SSL" is on.
 - A deployment keeps the variables it was built with. Removing one takes
   effect at the next deploy.
 
