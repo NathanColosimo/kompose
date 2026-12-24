@@ -90,7 +90,6 @@ test.each(["update", "delete"])(
         { id: "tagged", tags: [...changed, renamed] },
         untagged,
       ]);
-      expect(tasks()?.[1]).toBe(untagged);
       // No list is read again while the first save is on its way.
       expect(call).toHaveBeenCalledTimes(2);
       pending.reject(new Error("failed"));

@@ -44,16 +44,18 @@ export function useTags() {
     );
   }
 
-  function replaceTag(tag: TagSelect) {
-    queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags) =>
-      tags?.map((row) => (row.id === tag.id ? tag : row)).sort(byName)
+  /** Puts `tag` in place of the one with `id`, or with null takes it away:
+   * in the list and in the copy inside each task, which rows and calendar
+   * blocks draw. */
+  function showTag(id: string, tag: TagSelect | null) {
+    const shown = (rows: TagSelect[]) =>
+      rows.flatMap((row) => (row.id === id ? (tag ?? []) : row));
+    queryClient.setQueryData<TagSelect[]>(
+      TAGS_QUERY_KEY,
+      (tags) => tags && shown(tags).sort(byName)
     );
-    // Rows and calendar blocks draw the copy inside each task.
     queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
-      tasks?.map((task) => ({
-        ...task,
-        tags: task.tags.map((row) => (row.id === tag.id ? tag : row)),
-      }))
+      tasks?.map((task) => ({ ...task, tags: shown(task.tags) }))
     );
   }
 
@@ -88,17 +90,8 @@ export function useTags() {
     onMutate: async (id) => {
       await cancelReads();
       const previous = cachedTag(id);
-      queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (old) =>
-        old?.filter((tag) => tag.id !== id)
-      );
       const tasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
-      queryClient.setQueryData<Task[]>(
-        TASKS_QUERY_KEY,
-        tasks?.map((task) => ({
-          ...task,
-          tags: task.tags.filter((tag) => tag.id !== id),
-        }))
-      );
+      showTag(id, null);
       return { previous, tasks };
     },
     onError: (err, id, context) => {
@@ -133,21 +126,21 @@ export function useTags() {
       await cancelReads();
       const previous = cachedTag(input.id);
       if (previous) {
-        replaceTag({ ...previous, ...input });
+        showTag(input.id, { ...previous, ...input });
       }
       return previous;
     },
     onError: (err, _input, previous) => {
       notifyError?.(err);
       if (previous) {
-        replaceTag(previous);
+        showTag(previous.id, previous);
       }
     },
     onSuccess: (updated) => {
       // While another tag save is on its way, the tag as it shows may be
       // newer than this answer.
       if (queryClient.isMutating({ mutationKey: TAG_WRITE_KEY }) === 1) {
-        replaceTag(updated);
+        showTag(updated.id, updated);
       }
     },
   });
