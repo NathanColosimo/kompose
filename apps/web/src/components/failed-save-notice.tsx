@@ -27,7 +27,7 @@ export function FailedSaveNotice({
   isWhole: boolean;
   onClose: () => void;
   /** It opened or closed, so its height changed. */
-  onToggle: () => void;
+  onToggle: (isOpen: boolean) => void;
 }) {
   const [isOpen, setOpen] = useState(isWhole);
   const [isSent, setSent] = useState(false);
@@ -73,7 +73,7 @@ export function FailedSaveNotice({
           aria-label="Show all"
           onClick={() => {
             setOpen(!isOpen);
-            onToggle();
+            onToggle(!isOpen);
           }}
           onMouseDown={keepFocus}
           size="icon-sm"
