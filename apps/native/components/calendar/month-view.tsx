@@ -834,7 +834,10 @@ export function MonthView({
                 // The picked day, on its month's page: it leaves with the page.
                 className="bg-foreground/10 absolute top-0 rounded-lg"
                 pointerEvents="none"
-                style={[{ left: inView * width, width: dayWidth }, chosenStyle]}
+                style={[
+                  { left: slotLeft(inView, width), width: dayWidth },
+                  chosenStyle,
+                ]}
               />
             </Animated.View>
             <Animated.View
