@@ -136,9 +136,10 @@ import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
 import type { TrayGrid } from "@/components/calendar/task-tray";
 import { TaskTray } from "@/components/calendar/task-tray";
-import { furthestScrollTop, TimeGrid } from "@/components/calendar/time-grid";
+import { nowScrollTop, TimeGrid } from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
+import { useOpeningOffset } from "@/components/calendar/use-opening-offset";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle, useTitleFit } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
@@ -906,16 +907,15 @@ export default function CalendarTab() {
    * of the day set with it, which a scroll command could miss by one.
    */
   const scrollToNow = (glides: boolean) => {
-    if (dragging) {
+    const height = gridViewportHeight.get();
+    // Before its first layout the grid is at now by itself.
+    if (dragging || height === 0) {
       return;
     }
     const now = Temporal.Now.plainTimeISO(timeZone)
       .since("00:00")
       .total("hours");
-    const height = gridViewportHeight.get();
-    const middle = now * hourHeight - (height - tabBarHeight) / 2;
-    const end = furthestScrollTop(hourHeight, height, tabBarHeight);
-    const y = Math.min(Math.max(middle, 0), end);
+    const y = nowScrollTop(now, hourHeight, height, tabBarHeight);
     if (glides) {
       scrollRef.current?.scrollTo({ animated: true, y });
     } else {
@@ -962,9 +962,13 @@ export default function CalendarTab() {
   useEffect(() => () => store.set(sidebarTrayAtom, null), [store]);
   // A pinch's new hour height is laid out in a new grid; see `TimeGrid`.
   const [zooms, setZooms] = useState(0);
-  const zoomTo = (height: number, scrollTop: number) => {
+  // A grid drawn at its place sends no scroll event.
+  const drawnAt = useCallback((scrollTop: number) => {
     scrollOffsetRef.current = scrollTop;
     setGridOffset(scrollTop);
+  }, []);
+  const zoomTo = (height: number, scrollTop: number) => {
+    drawnAt(scrollTop);
     setHourHeight(height);
     setZooms((count) => count + 1);
   };
@@ -1111,6 +1115,21 @@ export default function CalendarTab() {
     allDayHeights,
     allDayRowHeight(0, textScale)
   );
+  const showsToday = isWithin(today, {
+    first: pager.date,
+    last: pager.date.add({ days: pager.count - 1 }),
+  });
+  const daysInView = pager.days.filter((day) => day.inView);
+  const opening = useOpeningOffset({
+    gridOffset,
+    hasHours: !tasksQuery.isPending,
+    hourHeight,
+    onSeen: drawnAt,
+    rowsHeight:
+      Math.max(0, ...daysInView.map(({ slot }) => headerHeights[slot] ?? 0)) +
+      Math.max(0, ...daysInView.map(({ slot }) => allDayHeights[slot] ?? 0)),
+    showsToday,
+  });
   // The chooser is drawn outside the strip, so only on a day in view.
   const chosenSlotColumn = chosenSlot
     ? pager.date.until(chosenSlot.day).days
@@ -1399,8 +1418,9 @@ export default function CalendarTab() {
 
             <TimeGrid
               hourHeight={hourHeight}
+              isUnseen={opening.isUnseen}
               key={zooms}
-              offset={gridOffset}
+              offset={opening.offset}
               onScroll={handleScroll}
               onZoom={zoomTo}
               refreshControl={refreshControl()}
@@ -1413,10 +1433,7 @@ export default function CalendarTab() {
               <HourGutter
                 daysWidth={pager.count * pager.dayWidth}
                 hourHeight={hourHeight}
-                showsNow={isWithin(today, {
-                  first: pager.date,
-                  last: pager.date.add({ days: pager.count - 1 }),
-                })}
+                showsNow={showsToday}
                 timeZone={timeZone}
                 width={TIME_GUTTER_WIDTH_PT}
               />

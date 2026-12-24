@@ -1,5 +1,11 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  createContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -15,6 +21,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { usePaneSize } from "@/lib/layout";
 
 /** How far the grid is scrolled, in points from midnight, on the UI thread. */
 export const GridScrollTopContext = createContext<SharedValue<number> | null>(
@@ -29,6 +36,18 @@ export function furthestScrollTop(
 ): number {
   "worklet";
   return Math.max(0, 24 * hourHeight - viewportHeight + tabBarHeight);
+}
+
+/** `now`, in hours, in the middle of the hours in view, as far as the day's ends let it. */
+export function nowScrollTop(
+  now: number,
+  hourHeight: number,
+  viewportHeight: number,
+  tabBarHeight: number
+): number {
+  const middle = now * hourHeight - (viewportHeight - tabBarHeight) / 2;
+  const end = furthestScrollTop(hourHeight, viewportHeight, tabBarHeight);
+  return Math.min(Math.max(middle, 0), end);
 }
 
 /** A pinch takes an hour's height between these, in points. */
@@ -49,6 +68,7 @@ interface Zoom {
 export function TimeGrid({
   children,
   hourHeight,
+  isUnseen,
   offset,
   onScroll,
   onZoom,
@@ -62,6 +82,8 @@ export function TimeGrid({
   children: ReactNode;
   /** The height the grid is laid out at. */
   hourHeight: number;
+  /** While it is, `offset` and the bars and rows around the grid can change. */
+  isUnseen: boolean;
   /** Where the grid starts scrolled to. A new one scrolls it in the frame drawn with it. */
   offset: number;
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
@@ -79,17 +101,36 @@ export function TimeGrid({
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const contentOffset = useMemo(() => ({ x: 0, y: offset }), [offset]);
   const firstOffset = useRef(offset);
+  // `offset` can be for bars and rows that aren't laid out yet, and iOS
+  // scrolls one past the end back. There's room for it until it fits, then
+  // never again: a later scroll, or a turned iPad, would end up in the room.
+  const { height: paneHeight } = usePaneSize();
+  const [openingHeight, setOpeningHeight] = useState<number | null>(paneHeight);
+  const openingRoom =
+    openingHeight === null
+      ? 0
+      : Math.max(
+          0,
+          offset - furthestScrollTop(hourHeight, openingHeight, tabBarHeight)
+        );
+  // Under 10 points is as near as `useOpeningOffset` gets with large text.
+  const hasOpened = openingHeight === null;
+  if (!(isUnseen || hasOpened) && openingRoom < 10) {
+    setOpeningHeight(null);
+  }
   useScrollOffset(scrollRef, scrollTop);
   // `scrollTop` follows scroll events only. Set here, once this grid has
   // replaced the last one: set sooner, the outgoing grid read the new
   // offset against its own scroll and drew other hours until this one came.
+  // Again once there's no room: iOS takes it away before it makes the grid as
+  // small as the bars and rows leave it, and scrolls the hours back.
   useLayoutEffect(() => {
     scrollTop.set(offset);
-    if (offset !== firstOffset.current) {
+    if (hasOpened || offset !== firstOffset.current) {
       // Stops a fling, which a new `contentOffset` doesn't.
       scrollRef.current?.scrollTo({ animated: false, y: offset });
     }
-  }, [offset, scrollRef, scrollTop]);
+  }, [hasOpened, offset, scrollRef, scrollTop]);
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
   const pinchStartHeight = useSharedValue(hourHeight);
@@ -153,13 +194,16 @@ export function TimeGrid({
     <GestureDetector gesture={pinch}>
       <View
         className="flex-1"
-        onLayout={(event) =>
-          viewportHeight.set(event.nativeEvent.layout.height)
-        }
+        onLayout={({ nativeEvent: { layout } }) => {
+          viewportHeight.set(layout.height);
+          setOpeningHeight((height) =>
+            height === null ? null : layout.height
+          );
+        }}
       >
         <Animated.ScrollView
           className="flex-1"
-          contentInset={{ bottom: tabBarHeight }}
+          contentInset={{ bottom: tabBarHeight + openingRoom }}
           contentOffset={contentOffset}
           onScroll={onScroll}
           ref={scrollRef}
