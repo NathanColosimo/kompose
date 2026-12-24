@@ -25,10 +25,15 @@ import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { TaskEditPopover } from "../../task-form/task-edit-popover";
 import { Checkbox } from "../../ui/checkbox";
 import { ownPresses } from "../dnd/helpers";
-import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
-import { GRIP_PROPS } from "../event-position";
+import {
+  PICKED_UP,
+  taskItemKey,
+  useIsItemHeld,
+  useIsItemMoving,
+} from "../dnd/moving-item";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
+import { ResizeGrip } from "./resize-grip";
 
 export function taskMarkSwatch(task: Task) {
   return taskTagSwatch(task.tags) ?? tagColors.sky.swatch;
@@ -105,13 +110,18 @@ export const TaskEvent = memo(function TaskEventInner({
   end: taskEnd,
   uncoveredMinutes,
 }: TaskSegment & { uncoveredMinutes: number }) {
-  const isFirstSegment = segmentStart.equals(taskStart);
-  const isLastSegment = segmentEnd.equals(taskEnd);
+  const resized = {
+    end: taskEnd,
+    start: taskStart,
+    task,
+    type: "task-resize",
+  } as const;
   // One per drawn day: dnd-kit keeps one node per id, so an overnight
   // task's two parts need their own.
   const dragId = `event-${task.id}-${segmentStart.toPlainDate()}`;
   const isMoving = useIsItemMoving(taskItemKey(task.id));
-  const { attributes, listeners, setNodeRef } = useDraggable({
+  const isHeld = useIsItemHeld(taskItemKey(task.id));
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     attributes: { roleDescription: "task" },
     data: {
       // Moving an overnight task's second-day part shifts the whole task.
@@ -122,36 +132,6 @@ export const TaskEvent = memo(function TaskEventInner({
       type: "task",
     },
     id: dragId,
-  });
-
-  const {
-    attributes: startAttributes,
-    listeners: startListeners,
-    setNodeRef: setStartHandleRef,
-  } = useDraggable({
-    data: {
-      direction: "start",
-      end: taskEnd,
-      start: taskStart,
-      task,
-      type: "task-resize",
-    },
-    id: `${dragId}-resize-start`,
-  });
-
-  const {
-    attributes: endAttributes,
-    listeners: endListeners,
-    setNodeRef: setEndHandleRef,
-  } = useDraggable({
-    data: {
-      direction: "end",
-      end: taskEnd,
-      start: taskStart,
-      task,
-      type: "task-resize",
-    },
-    id: `${dragId}-resize-end`,
   });
 
   const { updateTaskOrAsk } = useTaskMutations();
@@ -193,10 +173,12 @@ export const TaskEvent = memo(function TaskEventInner({
     >
       <div
         className={cn(
-          "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px",
+          "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px select-none",
+          isDragging ? PICKED_UP : "",
           isDone ? "opacity-60" : "",
           isMoving ? "opacity-0" : ""
         )}
+        data-held={isHeld || undefined}
         ref={setNodeRef}
         title={task.title}
         {...ownPresses(listeners)}
@@ -253,22 +235,18 @@ export const TaskEvent = memo(function TaskEventInner({
             </button>
           </TaskEditPopover>
         </div>
-        {isFirstSegment ? (
-          <div
-            className="after:bg-foreground/45 absolute inset-x-0 -top-1 flex h-3 cursor-n-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-            ref={setStartHandleRef}
-            {...startAttributes}
-            {...ownPresses(startListeners)}
-            {...GRIP_PROPS}
+        {segmentStart.equals(taskStart) ? (
+          <ResizeGrip
+            blockId={dragId}
+            data={{ ...resized, direction: "start" }}
+            onClick={() => editorButtonRef.current?.click()}
           />
         ) : null}
-        {isLastSegment ? (
-          <div
-            className="after:bg-foreground/45 absolute inset-x-0 -bottom-1 flex h-3 cursor-s-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-            ref={setEndHandleRef}
-            {...endAttributes}
-            {...ownPresses(endListeners)}
-            {...GRIP_PROPS}
+        {segmentEnd.equals(taskEnd) ? (
+          <ResizeGrip
+            blockId={dragId}
+            data={{ ...resized, direction: "end" }}
+            onClick={() => editorButtonRef.current?.click()}
           />
         ) : null}
       </div>

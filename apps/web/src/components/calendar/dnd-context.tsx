@@ -10,6 +10,7 @@ import type {
 import {
   DndContext,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
@@ -37,6 +38,8 @@ import { Temporal } from "temporal-polyfill";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
+import { openContextMenu } from "@/components/ui/context-menu";
+import { preventClick } from "@/lib/prevent-click";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   calendarCollisionDetection,
@@ -57,7 +60,12 @@ import {
 import { startEdgeScroll } from "./dnd/edge-scroll";
 import { MINUTES_STEP } from "./dnd/helpers";
 import type { Landing } from "./dnd/moving-item";
-import { dragAtom, draggedDataAtom } from "./dnd/moving-item";
+import {
+  dragAtom,
+  draggedDataAtom,
+  draggedItemKey,
+  heldAtom,
+} from "./dnd/moving-item";
 import type { ActiveGoogleEventData, DragData, TimeRange } from "./dnd/types";
 import { eventForScope, eventScopeSubject } from "./events/event-edit-utils";
 
@@ -120,16 +128,35 @@ function landingOn(
   const target: DroppableContainer | undefined =
     collisions?.[0]?.data?.droppableContainer;
   const rect = target?.rect.current;
-  if (
-    target?.data.current?.type === "all-day" &&
-    rect &&
-    press instanceof PointerEvent
-  ) {
+  if (target?.data.current?.type === "all-day" && rect) {
     // Whole columns between the press and the pointer, even on a clipped bar.
-    const days = -Math.floor((press.clientX - rect.left) / rect.width);
-    return { type: "all-day", days };
+    return {
+      type: "all-day",
+      days: -Math.floor((pressPoint(press).clientX - rect.left) / rect.width),
+    };
   }
   return null;
+}
+
+/** A finger that has moved less than this is still holding, not dragging. */
+const HELD_STILL_PX = 8;
+
+/** Whether a drag began with a finger held on the item (TouchSensor). */
+function isHold(press: Event): press is TouchEvent {
+  return "touches" in press;
+}
+
+/** Where the mouse was pressed, or the finger put down. */
+function pressPoint(press: Event) {
+  return (isHold(press) ? press.touches[0] : press) as MouseEvent | Touch;
+}
+
+/** The menu of an item held and let go where it was. */
+function openHeldMenu(press: Event) {
+  if (press.target instanceof Element) {
+    const { clientX, clientY } = pressPoint(press);
+    openContextMenu(press.target, clientX, clientY);
+  }
 }
 
 interface CalendarDndProviderProps {
@@ -182,6 +209,10 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       activationConstraint: {
         distance: 8,
       },
+    }),
+    // A finger that moves sooner scrolls. As in the iPhone app (carry.ts).
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 400, tolerance: HELD_STILL_PX },
     })
   );
 
@@ -280,14 +311,12 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   );
 
   const handleDragStart = useCallback(
-    ({ active, activatorEvent }: DragStartEvent) => {
-      const data = active.data.current as DragData;
-      store.set(dragAtom, { data });
-      if (activatorEvent instanceof PointerEvent) {
-        stopEdgeScrollRef.current = startEdgeScroll(
-          activatorEvent.clientY,
-          data.type === "google-event"
-        );
+    ({ activatorEvent, active }: DragStartEvent) => {
+      store.set(dragAtom, { data: active.data.current as DragData });
+      if (isHold(activatorEvent)) {
+        // It would open the editor under the menu. dnd-kit stops only one
+        // that comes within 50 ms.
+        preventClick();
       }
     },
     [store]
@@ -316,22 +345,50 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   // `onDragOver` fires only when the hovered column changes, so the slot
   // within a column is read from the collisions on every move.
   const handleDragMove = useCallback(
-    ({ activatorEvent, collisions }: DragMoveEvent) => {
+    ({ activatorEvent, collisions, delta }: DragMoveEvent) => {
       const drag = store.get(dragAtom);
+      if (
+        drag?.place === undefined &&
+        isHold(activatorEvent) &&
+        Math.hypot(delta.x, delta.y) < HELD_STILL_PX
+      ) {
+        return;
+      }
       const place = `${collisions?.[0]?.id} ${getDropSlot(collisions)?.index}`;
       // dnd-kit can report a last move after the drag has ended.
-      if (drag && drag.place !== place) {
-        const landing = landingOn(drag.data, collisions, activatorEvent);
-        store.set(dragAtom, { data: drag.data, landing, place });
+      if (!drag || drag.place === place) {
+        return;
+      }
+      const { data } = drag;
+      const landing = landingOn(data, collisions, activatorEvent);
+      store.set(dragAtom, { data, landing, place });
+      // Not at the drag's start, whose end can go unreported (dnd.md).
+      // `??=` would keep the React Compiler from compiling the provider.
+      if (!stopEdgeScrollRef.current) {
+        stopEdgeScrollRef.current = startEdgeScroll(
+          pressPoint(activatorEvent).clientY,
+          data.type === "google-event"
+        );
       }
     },
     [store]
   );
 
   const handleDragEnd = useCallback(
-    ({ active, over }: DragEndEvent) => {
-      const landing = store.get(dragAtom)?.landing;
+    ({ activatorEvent, active, over }: DragEndEvent) => {
+      const drag = store.get(dragAtom);
       endDrag();
+      const held = isHold(activatorEvent);
+      if (drag && held) {
+        store.set(heldAtom, draggedItemKey(drag.data));
+      }
+      if (drag?.place === undefined) {
+        if (held) {
+          openHeldMenu(activatorEvent);
+        }
+        return;
+      }
+      const { landing } = drag;
       // As it is now, with what changed elsewhere since the drag began.
       const data = active.data.current as DragData;
       if (landing?.type === "hours") {
@@ -386,8 +443,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   return (
     <>
       <DndContext
-        // Dragging is pointer-only (PointerSensor), so the default "press
-        // space to pick up" instructions would be wrong.
+        // No key picks an item up, so the default "press space to pick up"
+        // instructions would be wrong.
         accessibility={{
           screenReaderInstructions: {
             draggable: "Press Enter to open. Drag with a pointer to move.",

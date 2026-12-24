@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses, resizedRange } from "./helpers";
 
@@ -123,12 +123,12 @@ describe("ownPresses", () => {
   const child = {};
   const inEditor = {};
   const row = { contains: (other: unknown) => other === child };
-  const pressesReaching = (target: object, ctrlKey = false) => {
+  const pressesReaching = (target: object, press: object = {}) => {
     const reached: unknown[] = [];
     const listeners = ownPresses({
       onPointerDown: (event: unknown) => reached.push(event),
     });
-    listeners?.onPointerDown?.({ ctrlKey, currentTarget: row, target });
+    listeners?.onPointerDown?.({ currentTarget: row, target, ...press });
     return reached.length;
   };
 
@@ -141,6 +141,21 @@ describe("ownPresses", () => {
   });
 
   test("drops a Control-click, which opens the task's menu on a Mac", () => {
-    expect(pressesReaching(child, true)).toBe(0);
+    expect(pressesReaching(child, { ctrlKey: true })).toBe(0);
+  });
+
+  test("drops a finger that could be scrolling, and keeps a pen", () => {
+    const preventDefault = mock();
+    const touch = { pointerType: "touch", preventDefault };
+    let touchAction = "auto";
+    globalThis.getComputedStyle = () =>
+      ({ touchAction }) as CSSStyleDeclaration;
+    expect(pressesReaching(child, { pointerType: "pen" })).toBe(1);
+    expect(pressesReaching(child, touch)).toBe(0);
+    // Or Radix would open the menu under the finger.
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    // A handle: the browser can't scroll from it.
+    touchAction = "none";
+    expect(pressesReaching(child, touch)).toBe(1);
   });
 });

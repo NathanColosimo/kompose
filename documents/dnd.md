@@ -40,6 +40,18 @@ navigation and re-renders on every hovered-slot change.
   Control-click doesn't drag either: on a Mac it's a right-click with the
   primary button, and it opens the task's menu. dnd-kit already ignores
   the other buttons.
+- **A finger drags by a hold of 400 ms,** as in the iPhone app (`carry.ts`).
+  Sooner, a move is a scroll, and the browser cancels the pointer events once
+  a scroll has begun. So a hold goes through dnd-kit's `TouchSensor`, which
+  can still stop the scroll when it fires.
+- **The menu opens when a held item is let go where it was,** as on iPad.
+  Radix and Android both open it during the hold, under a finger that may be
+  about to move, so `ownPresses` turns both off.
+- **A finger gets resize handles only on the item it held last** (`heldAtom`),
+  until the next press elsewhere or in its menu. No scroll can start from a
+  handle, and one reaches 18 px past its block, so on any other block it would
+  swallow scrolls, and taps on its neighbours. Focus can't stand in for the
+  atom: a block that was only tapped has it too, once its editor closes.
 - A move within a row or within the hours keeps the duration. As on iPad,
   dropping into the hours makes a one-hour event. Dropping into the row
   keeps every date the event touches, with an exclusive end.
@@ -65,6 +77,9 @@ navigation and re-renders on every hovered-slot change.
 
 ## Scrolling at the grid's edges
 
+- It starts with the drag's first move, not with the drag: dnd-kit never
+  reports the end of a drag let go within a frame of its start, and the grid
+  went on scrolling by itself.
 - A drag held within 64px of the hours grid's top or bottom scrolls it, at
   the phone's speeds (`edgeScrollSpeed` in `@kompose/state/edge-scroll`),
   once the pointer has moved 12px toward that edge (`isHeadedTo`), so a

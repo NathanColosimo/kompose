@@ -26,6 +26,11 @@ import type { MouseEvent } from "react";
 import { memo, useLayoutEffect, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
+import {
+  PICKED_UP,
+  taskItemKey,
+  useIsItemMoving,
+} from "@/components/calendar/dnd/moving-item";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
@@ -53,6 +58,7 @@ export const TaskItem = memo(function TaskItemInner({
     },
     id: `task-${task.id}`,
   });
+  const isMoving = useIsItemMoving(taskItemKey(task.id));
 
   const { updateTaskOrAsk } = useTaskMutations();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
@@ -107,9 +113,10 @@ export const TaskItem = memo(function TaskItemInner({
     >
       <div
         className={cn(
-          "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
+          "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors select-none",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-          isDragging ? "opacity-0" : ""
+          isDragging ? PICKED_UP : "",
+          isDragging && isMoving ? "opacity-0" : ""
         )}
         ref={setNodeRef}
         {...ownPresses(listeners)}

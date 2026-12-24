@@ -1,5 +1,8 @@
 import { daySegment, segmentEndMinutes } from "@kompose/state/day-items";
-import { formatAllDayWhen } from "@kompose/state/temporal-utils";
+import {
+  formatAllDayWhen,
+  formatTimeRange,
+} from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { Temporal } from "temporal-polyfill";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
@@ -64,10 +67,16 @@ export function DragPreview({
  * every move.
  */
 function followPointer(chip: HTMLElement | null) {
-  const follow = (event: PointerEvent) => {
-    if (chip) {
-      chip.style.translate = `min(${event.clientX + 8}px, 100vw - 100% - 8px) min(${event.clientY + 8}px, 100vh - 100% - 8px)`;
+  const follow = ({ clientX, clientY, pointerType }: PointerEvent) => {
+    if (!chip) {
+      return;
     }
+    // Above a finger, which covers the block.
+    const isTouch = pointerType === "touch";
+    chip.toggleAttribute("data-touch", isTouch);
+    chip.style.translate = isTouch
+      ? `clamp(8px, ${clientX}px - 50%, 100vw - 100% - 8px) max(8px, ${clientY - 44}px - 100%)`
+      : `min(${clientX + 8}px, 100vw - 100% - 8px) min(${clientY + 8}px, 100vh - 100% - 8px)`;
   };
   window.addEventListener("pointermove", follow);
   return () => window.removeEventListener("pointermove", follow);
@@ -75,19 +84,22 @@ function followPointer(chip: HTMLElement | null) {
 
 /**
  * The moved item's name beside the pointer while it's off the hours, with
- * its days over the all-day row.
+ * its days over the all-day row. By touch also over the hours, with its time.
  */
 export function DragChip() {
   const drag = useAtomValue(dragAtom);
-  if (!drag || "direction" in drag.data) {
+  if (!drag) {
     return null;
   }
   const { data, landing } = drag;
-  const title = data.type === "task" ? data.task.title : data.event.summary;
-  const dates =
-    data.type === "google-event" && landing?.type === "all-day"
-      ? allDayDates(data, landing.days)
-      : null;
+  const title = "task" in data ? data.task.title : data.event.summary;
+  let when: string | undefined;
+  if (landing?.type === "hours") {
+    when = formatTimeRange(landing.start, landing.end);
+  } else if (landing && data.type === "google-event") {
+    const { first, last } = allDayDates(data, landing.days);
+    when = formatAllDayWhen(first, last);
+  }
   return (
     <div
       className={cn(
@@ -97,13 +109,16 @@ export function DragChip() {
       )}
     >
       <div
-        className="bg-popover text-popover-foreground absolute top-0 left-0 max-w-60 -translate-full rounded px-2 py-1 text-xs shadow-lg"
+        className={cn(
+          "bg-popover text-popover-foreground ring-foreground/10 absolute top-0 left-0 max-w-60 -translate-full rounded px-2 py-1 text-xs shadow-lg ring-1",
+          landing?.type === "hours" ? "data-touch:visible" : ""
+        )}
         ref={followPointer}
       >
         <div className="truncate">{title || "(No title)"}</div>
-        {dates ? (
-          <div className="text-muted-foreground whitespace-nowrap">
-            {formatAllDayWhen(dates.first, dates.last)}
+        {when ? (
+          <div className="text-muted-foreground whitespace-nowrap tabular-nums">
+            {when}
           </div>
         ) : null}
       </div>
