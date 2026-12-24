@@ -3,7 +3,7 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { atom, useAtomValue } from "jotai";
 import type { UndoNotice } from "./undo";
 
-/** A save that failed after its editor closed, with what was typed in it. */
+/** A save that failed and can be sent again, with what was typed in it. */
 export interface FailedSave {
   /**
    * For an edit: whether what it would write has changed since it failed.
@@ -18,7 +18,7 @@ export interface FailedSave {
 }
 
 export interface StateConfig {
-  /** `failed` is set when the message has to keep words that were typed. */
+  /** `failed` is set for one that can be sent again. */
   notifyError?: (error: Error, failed?: FailedSave) => void;
   orpc: AppRouterClient;
   /** One at a time: showing one replaces the last. */

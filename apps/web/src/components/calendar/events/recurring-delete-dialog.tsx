@@ -1,6 +1,5 @@
 "use client";
 
-import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -75,13 +74,12 @@ function DeleteScopeDialog({
       accountId,
       calendarId,
       eventId: event.id,
-      failureMessage: `Couldn't delete “${eventTitle(event)}”. Try again.`,
       scope,
     });
-    // The other scopes are off the calendar by now. A failure rejects, so the
-    // dialog stays open.
+    // The other scopes are off the calendar by now. A failure has a notice of
+    // its own, with the answer given here.
     if (scope === "following") {
-      await deleted;
+      await deleted.catch(() => undefined);
     }
   };
 

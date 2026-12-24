@@ -755,7 +755,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     : { description: SCOPE_DIALOG_COPY.saveEvent.description, disabled: {} };
   const googleScope = chosenScope(googlePick, "this", googleDialog.disabled);
 
-  // The dialog stays open while this runs, and after it rejects.
+  // The dialog stays open while this runs. A failure has a notice of its own,
+  // which sends the same answer again.
   const confirmGoogleScope = useCallback(async () => {
     if (!pendingGoogleUpdate) {
       return;
@@ -763,7 +764,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     await saveEventDrag({
       ...pendingGoogleUpdate.update,
       recurrenceScope: googleScope,
-    });
+    }).catch(() => undefined);
   }, [googleScope, pendingGoogleUpdate, saveEventDrag]);
 
   return (

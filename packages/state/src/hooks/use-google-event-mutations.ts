@@ -128,15 +128,36 @@ export function useGoogleEventMutations() {
 
   /** Saves changes, and offers to take them back, or says that they stay. */
   const saveWithUndo = (
-    { recurrenceScope = "this", ...input }: UpdateGoogleEventVariables,
+    input: UpdateGoogleEventVariables,
     isQuiet?: boolean
   ) => {
+    const { recurrenceScope = "this" } = input;
     const update = { ...input, recurrenceScope };
     const cached = () => newestCachedEvent(queryClient, update);
     const before = cached();
     const id = uuidv7();
     let isSaved = true;
-    const save = updateEvent.mutateAsync(update);
+    const save = updateEvent.mutateAsync(
+      isQuiet ? update : { ...update, failureMessage: null }
+    );
+    save.catch((error) => {
+      if (!(isQuiet || error instanceof NeverCreatedError)) {
+        const name = `“${eventTitle(before ?? {})}”`;
+        notifyError?.(error, {
+          title: `Couldn't save ${name}`,
+          tryAgain: () => {
+            const event = cached();
+            if (before && event && !hasStill(event, before, update.changes)) {
+              notifyError(
+                new Error(`${name} has changed since, so it stays as it is.`)
+              );
+            } else {
+              saveWithUndo(input);
+            }
+          },
+        });
+      }
+    });
     const offer = (after: Event) => {
       if (
         !before ||
@@ -220,10 +241,7 @@ export function useGoogleEventMutations() {
    * the series an end, and Google doesn't say whether days after it that were
    * changed on their own come back with the rest.
    */
-  const deleteEventWithUndo = (
-    event: Event,
-    input: DeleteEventInput & HeldSave
-  ) => {
+  const deleteEventWithUndo = (event: Event, input: DeleteEventInput) => {
     const { accountId, calendarId, scope } = input;
     const id = uuidv7();
     const removed = copiesToDelete(queryClient, input);
@@ -232,7 +250,10 @@ export function useGoogleEventMutations() {
     deleted.catch((error) => {
       store.set(withdrawUndoStepAtom, id);
       if (!(isUndone || error instanceof NeverCreatedError)) {
-        reportHeldSaveFailure(notifyError, error, input);
+        notifyError?.(error, {
+          title: `Couldn't delete “${eventTitle(event)}”`,
+          tryAgain: () => deleteEventWithUndo(event, input),
+        });
       }
     });
     if (scope === "following") {

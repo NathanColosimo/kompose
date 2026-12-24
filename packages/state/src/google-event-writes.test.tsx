@@ -12,7 +12,7 @@ import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { timezoneAtom } from "./atoms/current-date";
 import { undoLastAtom } from "./atoms/undo";
-import type { StateConfig } from "./config";
+import type { FailedSave, StateConfig } from "./config";
 import { stateConfigAtom } from "./config";
 import { getGoogleEventsByCalendarQueryKey } from "./google-calendar-query-keys";
 import { useGoogleEventMutations } from "./hooks/use-google-event-mutations";
@@ -69,6 +69,7 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
   const bin = new Map<string, Event & { calendarId: string }>();
   const calls: string[] = [];
   const told: string[] = [];
+  let failed: FailedSave | undefined;
   let notice: string | null = null;
   let isDown = false;
   let areAnswersLost = false;
@@ -170,7 +171,10 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
   const store = createStore();
   store.set(timezoneAtom, "America/New_York");
   store.set(stateConfigAtom, {
-    notifyError: (error) => told.push(error.message),
+    notifyError: (error, refused) => {
+      told.push(error.message);
+      failed = refused;
+    },
     orpc,
     undoNotice: {
       hide: ({ message }) => {
@@ -196,6 +200,7 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
     bin,
     calls,
     client,
+    failed: () => failed,
     notice: () => notice,
     save,
     setAnswersLost: (lost: boolean) => {
@@ -525,6 +530,42 @@ test("a drag that isn't saved can't be undone, and an undo that isn't can be tri
   setDown(false);
   await undo();
   expect(events).toMatchObject([lunch]);
+});
+
+test("a refused drag names the event, and trying again sends it unless the event has changed since", async () => {
+  const { calls, client, failed, notice, save, setDown, told } =
+    await renderLunch();
+  setDown(true);
+  await drag(at("15:00", "15:30"));
+  expect(failed()?.title).toBe("Couldn't save “Lunch”");
+  expect(events).toMatchObject([lunch]);
+
+  setDown(false);
+  await settle(() => failed()?.tryAgain());
+  expect(events).toMatchObject([at("15:00", "15:30")]);
+  expect(notice()).toBe("Moved “Lunch” to Mon, Nov 9 at 3:00 PM");
+
+  setDown(true);
+  await drag(at("08:00", "08:30"));
+  save("lunch", { ...lunch, ...at("17:00", "17:30") });
+  await settle(() => client.invalidateQueries());
+  const sent = calls.length;
+  await settle(() => failed()?.tryAgain());
+  expect(calls).toHaveLength(sent);
+  expect(events).toMatchObject([at("17:00", "17:30")]);
+  expect(told.at(-1)).toBe("“Lunch” has changed since, so it stays as it is.");
+});
+
+test("a refused delete names the event, and can be tried again", async () => {
+  const { failed, notice, setDown } = await renderLunch();
+  setDown(true);
+  await settle(() => discard(lunch));
+  expect(failed()?.title).toBe("Couldn't delete “Lunch”");
+  expect(titles).toEqual(["Lunch"]);
+  setDown(false);
+  await settle(() => failed()?.tryAgain());
+  expect(titles).toEqual([]);
+  expect(notice()).toBe("Deleted “Lunch”");
 });
 
 const discard = (event: Event, scope: RecurrenceScope = "this") =>
