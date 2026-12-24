@@ -301,6 +301,30 @@ test("an event moved to another month is in both months until they're read again
   ]);
 });
 
+test("a series changes on each day at once, or once a held save is in", async () => {
+  const series = [standup, { ...standup, id: "next" }].map((event) => ({
+    ...event,
+    recurringEventId: "series",
+  }));
+  const renamed = series.map((event) => ({ ...event, summary: "Planning" }));
+  const save = (answer: () => Promise<unknown>, optimistic: boolean) =>
+    update({
+      answer,
+      before: (queryClient) => queryClient.setQueryData(november, series),
+      meanwhile: anotherEvent,
+      variables: { optimistic, recurrenceScope: "all" },
+    });
+  const master = () => Promise.resolve({ ...standup, id: "series" });
+  const [failure, held] = await Promise.all([
+    save(failed, true),
+    save(master, false),
+  ]);
+  expect(failure.whileSent).toEqual([renamed]);
+  expect(failure.after).toEqual([...series, { id: "new" }]);
+  expect(held.whileSent).toEqual([series]);
+  expect(held.after).toEqual([...renamed, { id: "new" }]);
+});
+
 test("a failed optimistic update keeps a newer copy of the event", async () => {
   // Renamed on another device while the save was out: that copy stays.
   const renamed = { ...standup, summary: "Renamed elsewhere" };
