@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
-import { agendaRows } from "./agenda-rows";
+import { agendaRows, itemKey } from "./agenda-rows";
 import { googleEventsByDay, tasksByDay } from "./day-items";
 
 const TIME_ZONE = "America/New_York";
@@ -11,11 +11,12 @@ const start = Temporal.PlainDate.from("2026-12-02");
 
 function task(id: string, startDate: string, startTime: string) {
   return {
+    blocks: [],
     durationMinutes: 30,
     id,
     startDate: Temporal.PlainDate.from(startDate),
     startTime: Temporal.PlainTime.from(startTime),
-  } as Task;
+  } as unknown as Task;
 }
 
 function week(
@@ -56,6 +57,19 @@ function rows(...args: Parameters<typeof week>) {
       : `${row.type} ${row.item.source.event.id}`;
   });
 }
+
+test("adding a later block today keeps the first agenda row's editor", () => {
+  const draft = task("draft", start.toString(), "09:00");
+  const blocks = ["09:00", "11:00"].map((time) => ({
+    id: time,
+    durationMinutes: 30,
+    startDate: start,
+    startTime: Temporal.PlainTime.from(time),
+    done: false,
+  }));
+  const day = week([{ ...draft, blocks }]).filter((row) => row.type === "task");
+  expect(day.map((row) => itemKey(row, day))).toEqual(["draft", "11:00"]);
+});
 
 test("ticking the first of two tasks at the same time keeps the top row in place", () => {
   const first = task("a", start.toString(), "08:00");

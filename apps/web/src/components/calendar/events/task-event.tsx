@@ -2,29 +2,45 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
-import type { Task } from "@kompose/api/routers/task/contract";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
+import { mirroredBlock } from "@kompose/api/routers/task/contract";
+import {
+  nowZonedDateTimeAtom,
+  timezoneAtom,
+} from "@kompose/state/atoms/current-date";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist } from "@kompose/state/checklist";
 import type { TaskSegment } from "@kompose/state/day-items";
-import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskBlocks,
+  useTaskMutations,
+} from "@kompose/state/hooks/use-tasks";
+import type { BlockState } from "@kompose/state/task-blocks";
+import { blockState, blockStateLabel } from "@kompose/state/task-blocks";
+import { formatDuration, formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import {
   CalendarCheck,
+  CircleCheck,
+  CircleDashed,
   CornerDownRight,
   ListChecks,
   ListTree,
 } from "lucide-react";
 import { memo, useCallback, useRef } from "react";
+import type { Temporal } from "temporal-polyfill";
 
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { tagIconMap } from "../../tags/tag-icon-map";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { TaskEditPopover } from "../../task-form/task-edit-popover";
+import { useBlockFeedback } from "../../task-form/use-block-feedback";
+import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
 import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
@@ -40,15 +56,41 @@ export function taskMarkSwatch(task: Task) {
  * A timed task block's surface: tinted like an event when a tag gives it a color,
  * otherwise a plain card.
  */
-function taskSurface(task: Task) {
+function taskSurface(task: Task, state?: BlockState | null) {
   const swatch = taskTagSwatch(task.tags);
-  if (!swatch) {
-    return {
-      className:
-        "border border-foreground/20 bg-card pl-1.5 text-card-foreground dark:border-foreground/12",
-    };
+  return {
+    className: cn(
+      swatch
+        ? "event-surface pl-2"
+        : "border-foreground/20 bg-card text-card-foreground dark:border-foreground/12 border pl-1.5",
+      state === "needsConfirming" &&
+        "border-foreground/30! dark:border-foreground/40! border-dashed!",
+      state === "worked" &&
+        "[&_.block-meta]:text-muted-foreground bg-[var(--block-fill)] [--block-fill:var(--muted)] dark:[--block-fill:var(--accent)]"
+    ),
+    style: swatch ? eventColor(swatch) : undefined,
+  };
+}
+
+/**
+ * "Worked 2h" or "Needs confirming" on a block; a planned one, like a task
+ * with no blocks, says nothing.
+ */
+export function blockDetail(
+  block: TaskBlock | null,
+  now: Temporal.ZonedDateTime
+): BlockDetail[] {
+  const state = block && blockState(block, now);
+  if (!(block && state) || state === "planned") {
+    return [];
   }
-  return { className: "event-surface pl-2", style: eventColor(swatch) };
+  return [
+    {
+      icon: state === "worked" ? CircleCheck : CircleDashed,
+      label: blockStateLabel(block, state),
+      needsLabel: true,
+    },
+  ];
 }
 
 /**
@@ -99,7 +141,71 @@ export function taskDetails(
   return details;
 }
 
+function BlockStatus({
+  beforeWrite,
+  block,
+  short,
+  taskId,
+}: {
+  beforeWrite: () => void;
+  block: TaskBlock;
+  short: boolean;
+  taskId: string;
+}) {
+  const { updateBlock } = useTaskBlocks(undefined, beforeWrite);
+  if (block.done) {
+    return (
+      <span className="text-muted-foreground flex min-w-0 items-center gap-1">
+        <CircleCheck
+          aria-hidden
+          className="size-3 shrink-0"
+          data-worked-icon=""
+        />
+        {short ? null : (
+          <span className="truncate @max-[5rem]:hidden">
+            {blockStateLabel(block, "worked")}
+          </span>
+        )}
+      </span>
+    );
+  }
+  const label = `Confirm ${formatDuration(block.durationMinutes)}`;
+  const button = (
+    <Button
+      aria-label={`${label} worked`}
+      className={cn(
+        "text-foreground border-foreground/20 dark:border-foreground/30 pointer-events-auto relative z-10 min-w-0 shrink text-[11px]",
+        short ? "size-4 p-0" : "max-w-full px-1"
+      )}
+      onClick={() => {
+        updateBlock.mutate({
+          block: { done: true },
+          blockId: block.id,
+          taskId,
+        });
+      }}
+      size="xs"
+      type="button"
+      variant="outline"
+    >
+      <CircleDashed aria-hidden className="size-3 shrink-0" />
+      {short ? null : (
+        <span className="truncate @max-[5rem]:hidden">{label}</span>
+      )}
+    </Button>
+  );
+  return short ? (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent>{label} worked</TooltipContent>
+    </Tooltip>
+  ) : (
+    button
+  );
+}
+
 export const TaskEvent = memo(function TaskEventInner({
+  block,
   task,
   segmentStart,
   segmentEnd,
@@ -110,17 +216,30 @@ export const TaskEvent = memo(function TaskEventInner({
   const isFirstSegment = segmentStart.equals(taskStart);
   const isLastSegment = segmentEnd.equals(taskEnd);
   // One per drawn day: dnd-kit keeps one node per id, so an overnight
-  // task's two parts need their own.
-  const dragId = `event-${task.id}-${segmentStart.toPlainDate()}`;
-  const isMoving = useIsItemMoving(taskItemKey(task.id));
+  // task's two parts need their own. Each block of a task moves by itself.
+  const itemId = block?.id ?? task.id;
+  const dragId = `event-${itemId}-${segmentStart.toPlainDate()}`;
+  const isMoving = useIsItemMoving(taskItemKey(itemId));
+  // A drag moves or resizes the block alone (see `DragData`).
+  const dragged = {
+    blockId: block?.id,
+    task: block
+      ? {
+          ...task,
+          durationMinutes: block.durationMinutes,
+          startDate: block.startDate,
+          startTime: block.startTime,
+        }
+      : task,
+  };
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     attributes: { roleDescription: "task" },
     data: {
+      ...dragged,
       // Moving an overnight task's second-day part shifts the whole task.
       grabOffsetMinutes: segmentStart
         .since(taskStart)
         .total({ unit: "minutes" }),
-      task,
       type: "task",
     },
     id: dragId,
@@ -131,11 +250,7 @@ export const TaskEvent = memo(function TaskEventInner({
     listeners: startListeners,
     setNodeRef: setStartHandleRef,
   } = useDraggable({
-    data: {
-      direction: "start",
-      task,
-      type: "task-resize",
-    },
+    data: { ...dragged, direction: "start", type: "task-resize" },
     id: `${dragId}-resize-start`,
   });
 
@@ -144,15 +259,14 @@ export const TaskEvent = memo(function TaskEventInner({
     listeners: endListeners,
     setNodeRef: setEndHandleRef,
   } = useDraggable({
-    data: {
-      direction: "end",
-      task,
-      type: "task-resize",
-    },
+    data: { ...dragged, direction: "end", type: "task-resize" },
     id: `${dragId}-resize-end`,
   });
 
   const { updateTaskOrAsk } = useTaskMutations();
+  const now = useAtomValue(nowZonedDateTimeAtom);
+  const state = block && blockState(block, now);
+  const feedback = useBlockFeedback(task.blocks);
   const editorButtonRef = useRef<HTMLButtonElement>(null);
 
   const handleStatusToggle = useCallback(
@@ -175,15 +289,21 @@ export const TaskEvent = memo(function TaskEventInner({
   const checklist = readChecklist(task.description ?? "");
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   // Under 30 minutes visible, the block is one centered line.
-  const isShort = Math.min(segmentDurationMinutes, uncoveredMinutes) < 30;
-  const surface = taskSurface(task);
+  const visibleMinutes = Math.min(segmentDurationMinutes, uncoveredMinutes);
+  const isShort = visibleMinutes < 30;
+  const status =
+    block && state !== "planned" ? (
+      <BlockStatus
+        beforeWrite={feedback.beforeWrite}
+        block={block}
+        short={visibleMinutes < 45}
+        taskId={task.id}
+      />
+    ) : null;
+  const surface = taskSurface(task, state);
 
   return (
-    // The block drags (pointer only); its checkbox and the button that
-    // opens the editor sit side by side, so neither control holds the
-    // other. The button's ::after stretches over the block, so a click
-    // anywhere opens it, and it reaches the block's right edge, where the
-    // editor opens.
+    // The editor trigger covers the block, with Done or Confirm above it.
     <TaskActionMenu
       editorButtonRef={editorButtonRef}
       surface="calendar"
@@ -203,39 +323,51 @@ export const TaskEvent = memo(function TaskEventInner({
           className={cn(
             "@container relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",
             surface.className,
-            isShort ? "items-center py-0" : "items-start py-1"
+            isShort ? "items-center py-0" : "items-start py-1",
+            block && !isShort && visibleMinutes < 60 && "py-0.5"
           )}
           style={surface.style}
         >
           {/* Narrow blocks give the checkbox's room to the title; the editor
             has Done too. */}
-          <span
-            className={cn(
-              "relative z-10 flex shrink-0 @max-[5.5rem]:hidden",
-              isShort ? null : "mt-px"
-            )}
-          >
-            <Checkbox
-              aria-label={`Done: ${task.title}`}
-              checked={isDone}
-              className="border-foreground/60 size-3.5 cursor-pointer"
-              onClick={handleStatusToggle}
-            />
-          </span>
-          <TaskEditPopover
-            align="start"
-            side="right"
-            surface="calendar"
-            task={task}
-          >
-            <button
-              // A column, so its text starts at the top as in any block (a
-              // button centers its content); a short block centers its own.
-              // dnd-kit's drag instructions (set on DndContext).
-              aria-describedby={attributes["aria-describedby"]}
-              className="focus-visible:after:ring-ring/60 flex h-full min-w-0 flex-1 cursor-grab flex-col text-left after:absolute after:inset-0 after:rounded-[5px] focus-visible:outline-none focus-visible:after:ring-2"
-              ref={editorButtonRef}
-              type="button"
+          {block ? null : (
+            <span
+              className={cn(
+                "relative z-10 flex shrink-0 @max-[5.5rem]:hidden",
+                isShort ? null : "mt-px"
+              )}
+            >
+              <Checkbox
+                aria-label={`Done: ${task.title}`}
+                checked={isDone}
+                className="border-foreground/60 size-3.5 cursor-pointer"
+                onClick={handleStatusToggle}
+              />
+            </span>
+          )}
+          <div className="grid h-full min-w-0 flex-1 grid-rows-[minmax(0,1fr)]">
+            <TaskEditPopover
+              align="start"
+              side="right"
+              // Search opens one editor: the block the task's row shows.
+              surface={
+                block && block.id !== mirroredBlock(task.blocks)?.id
+                  ? null
+                  : "calendar"
+              }
+              task={task}
+            >
+              <button
+                aria-describedby={attributes["aria-describedby"]}
+                aria-label={`${task.title} ${formatTimeRange(taskStart, taskEnd)}`}
+                className="focus-visible:after:ring-ring/60 col-start-1 row-start-1 cursor-grab after:absolute after:inset-0 after:rounded-[5px] focus-visible:outline-none focus-visible:after:ring-2"
+                ref={editorButtonRef}
+                type="button"
+              />
+            </TaskEditPopover>
+            <div
+              className="pointer-events-none col-start-1 row-start-1 flex min-w-0 flex-col"
+              {...feedback.events}
             >
               <BlockContent
                 description={checklist.notes}
@@ -244,12 +376,13 @@ export const TaskEvent = memo(function TaskEventInner({
                 shownEnd={taskEnd}
                 shownStart={taskStart}
                 start={segmentStart}
+                status={status}
                 struck={isDone}
                 title={task.title}
                 uncoveredMinutes={uncoveredMinutes}
               />
-            </button>
-          </TaskEditPopover>
+            </div>
+          </div>
         </div>
         {isFirstSegment ? (
           <div

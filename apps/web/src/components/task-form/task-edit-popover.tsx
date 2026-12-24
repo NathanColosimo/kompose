@@ -17,6 +17,7 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import {
   useTaskMutations,
   useTasksQuery,
+  useTaskTime,
 } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
@@ -109,12 +110,18 @@ import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
 import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
+import { TaskTimeSection } from "./task-time-section";
+import { useBlockFeedback } from "./use-block-feedback";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
   children: ReactElement;
   side?: "top" | "right" | "bottom" | "left";
-  surface: "calendar" | "sidebar";
+  /**
+   * Where a search result opens this editor. Null on a block search
+   * shouldn't open, so one result opens one editor.
+   */
+  surface: "calendar" | "sidebar" | null;
   task: Task;
 }
 
@@ -258,7 +265,10 @@ export function TaskEditPopover({
       </PopoverTrigger>
       <PopoverContent
         align={align}
-        className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
+        className={cn(
+          "max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] gap-0 p-0",
+          isAddingSubtask && "gap-3 overflow-y-auto p-4"
+        )}
         collisionPadding={8}
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),
@@ -438,6 +448,10 @@ function TaskEditForm({
   const subtasks = subtasksOf(tasksQuery.data ?? [], task.id);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
+  const feedback = useBlockFeedback(task.blocks);
+  const time = useTaskTime(task.id, feedback.beforeWrite);
+  const shortcutsEnabled =
+    open && !showTagScopeDialog && !showDeleteConfirm && !time.adding;
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
   const pendingUpdateRef = useRef<TaskFormValues | null>(null);
   /** Mark done waiting on the scope dialog for the edits saved with it. */
@@ -490,9 +504,9 @@ function TaskEditForm({
     // Not behind a dialog over the editor, where it would delete the task
     // out from under the question being asked.
     {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
+      enabled: shortcutsEnabled,
     },
-    [open, showDeleteConfirm, showTagScopeDialog]
+    [shortcutsEnabled]
   );
 
   const form = useForm<TaskFormValues>({
@@ -542,11 +556,15 @@ function TaskEditForm({
           // the blank line that kept them notes, and become checklist items.
           description: values.description.trim() || null,
           dueDate: values.dueDate,
-          durationMinutes: normalizedDuration,
           links: values.links,
-          recurrence: values.recurrence,
-          startDate: values.startDate,
-          startTime: values.startTime,
+          // A task with blocks is scheduled by them; the server refuses
+          // these for it.
+          ...(task.blocks.length === 0 && {
+            durationMinutes: normalizedDuration,
+            recurrence: values.recurrence,
+            startDate: values.startDate,
+            startTime: values.startTime,
+          }),
           tagIds: values.tagIds,
           title: values.title.trim(),
           ...extra,
@@ -663,49 +681,68 @@ function TaskEditForm({
     // Not behind a dialog over the editor, where it would re-ask and drop
     // the choice made in it.
     {
-      enabled: open && !showTagScopeDialog && !showDeleteConfirm,
+      enabled: shortcutsEnabled,
       enableOnFormTags: true,
     },
-    [handleSaveClick, open, showDeleteConfirm, showTagScopeDialog]
+    [handleSaveClick, shortcutsEnabled]
   );
 
   return (
-    <form className="space-y-3" hidden={hidden} onSubmit={handleSubmit(submit)}>
-      {parent ? (
-        <SubtaskParentLink onOpen={onShowTask} parent={parent} />
-      ) : null}
-      <TaskFields
-        canRepeat={!task.parentTaskId && subtasks.length === 0}
-        datesError={datesError}
-        editForm={form}
-        onArrangeChecklist={arrangeChecklist}
-        onMakeSubtask={
-          canHaveSubtasks
-            ? (item) =>
-                createTask.mutate({
-                  parentTaskId: task.id,
-                  status: item.done ? "done" : "todo",
-                  title: item.text,
-                })
-            : undefined
-        }
-        setField={(name, value) => setValue(name, value, { shouldDirty: true })}
-        subtasks={
-          canHaveSubtasks ? (
-            <TaskSubtasks
-              onAdd={onAddSubtask}
-              onOpen={onShowTask}
-              parent={task}
-              subtasks={subtasks}
+    <form
+      className="flex min-h-0 flex-col"
+      hidden={hidden}
+      onSubmit={handleSubmit(submit)}
+    >
+      <div className="space-y-3 overflow-y-auto p-4">
+        {parent ? (
+          <SubtaskParentLink onOpen={onShowTask} parent={parent} />
+        ) : null}
+        <TaskFields
+          canRepeat={
+            !task.parentTaskId &&
+            subtasks.length === 0 &&
+            task.blocks.length === 0
+          }
+          datesError={datesError}
+          editForm={form}
+          hasBlocks={task.blocks.length > 0}
+          onArrangeChecklist={arrangeChecklist}
+          onMakeSubtask={
+            canHaveSubtasks
+              ? (item) =>
+                  createTask.mutate({
+                    parentTaskId: task.id,
+                    status: item.done ? "done" : "todo",
+                    title: item.text,
+                  })
+              : undefined
+          }
+          setField={(name, value) =>
+            setValue(name, value, { shouldDirty: true })
+          }
+          subtasks={
+            canHaveSubtasks ? (
+              <TaskSubtasks
+                onAdd={onAddSubtask}
+                onOpen={onShowTask}
+                parent={task}
+                subtasks={subtasks}
+              />
+            ) : null
+          }
+          timeSection={
+            <TaskTimeSection
+              events={feedback.events}
+              parent={parent}
+              task={task}
+              time={time}
             />
-          ) : null
-        }
-        values={form.watch()}
-      />
-
-      <Separator />
+          }
+          values={form.watch()}
+        />
+      </div>
       {/* Wraps rather than clipping Save if the labels grow (larger text). */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t px-4 py-3">
         <AlertDialog
           onOpenChange={setShowDeleteConfirm}
           open={showDeleteConfirm}
@@ -941,6 +978,7 @@ export function TaskCreateForm({
 function TaskFields({
   canRepeat = true,
   datesError,
+  hasBlocks = false,
   onArrangeChecklist,
   onMakeSubtask,
   values,
@@ -949,11 +987,14 @@ function TaskFields({
   loadingLinks,
   editForm,
   subtasks,
+  timeSection,
 }: {
-  /** False for a subtask or a task with subtasks: neither may repeat. */
+  /** False for a subtask, and a task with subtasks or blocks: none may repeat. */
   canRepeat?: boolean;
   /** Why the dates can't be saved, under them. */
   datesError?: string | null;
+  /** The task is scheduled by its blocks: no start or length of its own. */
+  hasBlocks?: boolean;
   values: TaskFormValues;
   setField: <K extends keyof TaskFormValues>(
     name: K,
@@ -967,6 +1008,7 @@ function TaskFields({
   editForm?: UseFormReturn<TaskFormValues>;
   /** The task's subtasks, under its notes. */
   subtasks?: ReactNode;
+  timeSection?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
   const setDescription = (next: string) => setField("description", next);
@@ -1018,7 +1060,12 @@ function TaskFields({
       <Separator />
 
       {/* Row 1: Start date, time, duration (calendar scheduling) */}
-      <div className="grid grid-cols-[2fr_1fr_1fr] gap-2">
+      <div
+        className={cn(
+          "grid grid-cols-[2fr_1fr_1fr] gap-2",
+          hasBlocks && "hidden"
+        )}
+      >
         <Popover>
           <PopoverTrigger asChild>
             <Button
@@ -1096,8 +1143,8 @@ function TaskFields({
         />
       </div>
 
-      {/* Row 2: Due date and Recurrence */}
-      <div className="grid grid-cols-2 gap-2">
+      {timeSection}
+      <div className={cn("grid gap-2", canRepeat && "grid-cols-2")}>
         <Popover>
           <PopoverTrigger asChild>
             <Button

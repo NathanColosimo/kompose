@@ -2,7 +2,9 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
+import { mirroredBlock } from "@kompose/api/routers/task/contract";
 import {
+  nowZonedDateTimeAtom,
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
@@ -10,20 +12,25 @@ import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
+  blockMinutes,
+  blockState,
+  blockTotalLabel,
+} from "@kompose/state/task-blocks";
+import {
   formatDuration,
   formatScheduledAt,
 } from "@kompose/state/temporal-utils";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import {
   CalendarClock,
   CalendarDays,
+  CircleDashed,
   Clock,
   CornerDownRight,
   ListChecks,
   ListTree,
 } from "lucide-react";
-import type { MouseEvent } from "react";
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
 import { formatPlainDate } from "@/lib/temporal-utils";
@@ -43,7 +50,6 @@ export const TaskItem = memo(function TaskItemInner({
   hiddenTagId,
   task,
 }: TaskItemProps) {
-  const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -51,29 +57,15 @@ export const TaskItem = memo(function TaskItemInner({
       task,
       type: "task",
     },
+    // A task with blocks is moved by them, on the calendar.
+    disabled: task.blocks.length > 0,
     id: `task-${task.id}`,
   });
 
   const { updateTaskOrAsk } = useTaskMutations();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-  const keyboardToggle = useRef<HTMLButtonElement | null>(null);
 
-  // Changing sections remounts the row. Check focus before removal and
-  // focus the replacement once React has committed the new section.
-  useLayoutEffect(
-    () => () => {
-      const checkbox = keyboardToggle.current;
-      if (checkbox?.matches(":focus-visible")) {
-        queueMicrotask(() => {
-          document.querySelector<HTMLButtonElement>(`#${checkbox.id}`)?.focus();
-        });
-      }
-    },
-    []
-  );
-
-  function handleStatusToggle(event: MouseEvent<HTMLButtonElement>) {
-    keyboardToggle.current = event.detail === 0 ? event.currentTarget : null;
+  function handleStatusToggle() {
     const newStatus = task.status === "done" ? "todo" : "done";
     updateTaskOrAsk({
       id: task.id,
@@ -81,11 +73,6 @@ export const TaskItem = memo(function TaskItemInner({
       task: { status: newStatus },
     });
   }
-
-  const scheduledZdt =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
-      : null;
 
   const isDone = task.status === "done";
   const checklist = checklistProgress(task.description);
@@ -152,15 +139,12 @@ export const TaskItem = memo(function TaskItemInner({
               )}
               <span className="flex items-center gap-1">
                 <Clock className="size-3" />
-                {formatDuration(task.durationMinutes)}
+                {task.blocks.length > 0
+                  ? blockTotalLabel(blockMinutes(task))
+                  : formatDuration(task.durationMinutes)}
               </span>
 
-              {scheduledZdt ? (
-                <span className="flex items-center gap-1">
-                  <CalendarClock className="size-3" />
-                  {formatScheduledAt(scheduledZdt, today)}
-                </span>
-              ) : null}
+              <TaskSchedule task={task} />
 
               {task.dueDate ? (
                 <span
@@ -213,3 +197,45 @@ export const TaskItem = memo(function TaskItemInner({
     </TaskActionMenu>
   );
 });
+
+function TaskSchedule({ task }: { task: Task }) {
+  const { startDate, startTime } = task;
+  const today = useAtomValue(todayPlainDateAtom);
+  const timeZone = useAtomValue(timezoneAtom);
+  const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
+  const needsConfirmation = useAtomValue(
+    useMemo(
+      () =>
+        atom(
+          (get) =>
+            block?.done === false &&
+            blockState(block, get(nowZonedDateTimeAtom)) === "needsConfirming"
+        ),
+      [block]
+    )
+  );
+  if (!(startDate && startTime)) {
+    return null;
+  }
+  if (needsConfirmation) {
+    const day = startDate.equals(today)
+      ? "today"
+      : formatPlainDate(startDate, { day: "numeric", month: "short" });
+    return (
+      <span className="flex items-center gap-1">
+        <CircleDashed className="size-3" />
+        Confirm {day}
+      </span>
+    );
+  }
+  const scheduled = startDate.toZonedDateTime({
+    plainTime: startTime,
+    timeZone,
+  });
+  return (
+    <span className="flex items-center gap-1">
+      <CalendarClock className="size-3" />
+      {formatScheduledAt(scheduled, today)}
+    </span>
+  );
+}

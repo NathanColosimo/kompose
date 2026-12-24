@@ -4,7 +4,7 @@ import {
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { LucideIcon } from "lucide-react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,8 @@ export function eventColor(color: string | null | undefined) {
  * The line height rides on the size: tailwind-merge drops a separate
  * leading-* that comes before a text-* size.
  */
-const META = "text-[11px]/[14px] text-foreground/80 dark:text-foreground/70";
+const META =
+  "block-meta text-[11px]/[14px] text-foreground/80 dark:text-foreground/70";
 
 export interface BlockDetail {
   icon: LucideIcon;
@@ -53,6 +54,8 @@ interface BlockContentProps {
   /** The whole item's start, for the time text. Defaults to `start`. */
   shownStart?: Temporal.ZonedDateTime;
   start: Temporal.ZonedDateTime;
+  /** A task block's action or result, immediately after its time. */
+  status?: ReactNode;
   /** Done tasks: muted and struck through. */
   struck?: boolean;
   title: string;
@@ -120,6 +123,46 @@ function InlineDetail({ icon: Icon, label, needsLabel, short }: BlockDetail) {
   );
 }
 
+function BlockDetails({
+  description,
+  details,
+  isTall,
+}: {
+  description?: string | null;
+  details: BlockDetail[];
+  isTall: boolean;
+}) {
+  const detailRows = details.map(({ icon: Icon, label }) => (
+    <span
+      className="flex min-w-0 items-center gap-1"
+      key={detailKey({ icon: Icon, label })}
+    >
+      <Icon aria-hidden className="size-3 shrink-0" />
+      <span className="truncate">{label}</span>
+    </span>
+  ));
+
+  // Cut the remaining space to whole 14px lines. A later item drawn
+  // over this block would hide the description.
+  return isTall || description ? (
+    <span className="[container-type:size] min-h-0 flex-1 @max-[5.5rem]:hidden">
+      <span
+        className={cn(
+          "flex max-h-[round(down,100cqh,14px)] min-w-0 flex-col overflow-hidden",
+          META
+        )}
+      >
+        {isTall ? detailRows : null}
+        {description ? (
+          <span className="[overflow-wrap:anywhere] whitespace-pre-line">
+            {description}
+          </span>
+        ) : null}
+      </span>
+    </span>
+  ) : null;
+}
+
 /**
  * The text inside a timed calendar block. How much shows depends on the
  * block's length: under 30 minutes is one line with the start time, under
@@ -136,6 +179,7 @@ export function BlockContent({
   shownStart,
   start,
   struck = false,
+  status,
   title,
   uncoveredMinutes,
 }: BlockContentProps) {
@@ -152,7 +196,7 @@ export function BlockContent({
 
   if (minutes < 30) {
     return (
-      <div className="@container flex h-full min-w-0">
+      <div className="@container flex h-full min-w-0 items-center gap-1">
         {/* One visible line: the time wraps onto a hidden second line when
             it doesn't fit beside the whole title, so the title wins. */}
         <div
@@ -167,6 +211,7 @@ export function BlockContent({
           </span>
           <span className={cn("contents", META)}>{detailsInline}</span>
         </div>
+        {status}
       </div>
     );
   }
@@ -175,15 +220,50 @@ export function BlockContent({
   const timeRange = formatTimeRange(shownStart ?? start, shownEnd ?? end);
   // From 45 minutes (60px) a two-line title still leaves room for the time.
   const hasTwoTitleLines = minutes >= 45;
-  const detailRows = details.map(({ icon: Icon, label }) => (
-    <span
-      className="flex min-w-0 items-center gap-1"
-      key={detailKey({ icon: Icon, label })}
-    >
-      <Icon aria-hidden className="size-3 shrink-0" />
-      <span className="truncate">{label}</span>
-    </span>
-  ));
+  const inline = isTall ? null : detailsInline;
+  const extra = (
+    <BlockDetails
+      description={isCovered ? null : description}
+      details={details}
+      isTall={isTall}
+    />
+  );
+  if (status) {
+    return (
+      <div className="@container relative flex h-full min-w-0 flex-col gap-px">
+        <span
+          className={cn(
+            titleClass,
+            "shrink-0",
+            !hasTwoTitleLines && "pr-5",
+            isTall
+              ? "sticky top-1 z-10 line-clamp-2 bg-[var(--block-fill,var(--card))] text-ellipsis"
+              : "truncate"
+          )}
+        >
+          {title}
+        </span>
+        <span
+          className={cn(
+            META,
+            "flex h-[14px] shrink-0 flex-wrap items-center gap-x-1.5 overflow-hidden tabular-nums"
+          )}
+        >
+          <span className="max-w-full truncate">{timeRange}</span>
+          {inline}
+        </span>
+        <div
+          className={cn(
+            "flex items-center text-[11px]/4",
+            !hasTwoTitleLines && "absolute top-0 right-0"
+          )}
+        >
+          {status}
+        </div>
+        {extra}
+      </div>
+    );
+  }
 
   // In a narrow block (side by side on a busy day) the title is what
   // matters: it takes the checkbox's room and hyphenates long words, and
@@ -228,7 +308,7 @@ export function BlockContent({
           ) : (
             <span className="max-w-full truncate">{timeRange}</span>
           )}
-          {isTall ? null : detailsInline}
+          {inline}
         </span>
         {/* A narrow block's start time, once there's room under the title
             ("10:25"; the hour labels give AM or PM). */}
@@ -242,28 +322,7 @@ export function BlockContent({
             {formatClockTime(shownStart ?? start)}
           </span>
         ) : null}
-        {/* The rest of the block: a tall block's detail rows, then the
-            description. Cut to whole 14px lines (META's line height), so a
-            row or line that doesn't fit is left out rather than shown in
-            half. A later item drawn over the block would hide the
-            description. */}
-        {isTall || description ? (
-          <span className="[container-type:size] min-h-0 flex-1 @max-[5.5rem]:hidden">
-            <span
-              className={cn(
-                "flex max-h-[round(down,100cqh,14px)] min-w-0 flex-col overflow-hidden",
-                META
-              )}
-            >
-              {isTall ? detailRows : null}
-              {description && !isCovered ? (
-                <span className="[overflow-wrap:anywhere] whitespace-pre-line">
-                  {description}
-                </span>
-              ) : null}
-            </span>
-          </span>
-        ) : null}
+        {extra}
       </div>
     </div>
   );
@@ -276,8 +335,8 @@ function TimeRangeWrapping({ range }: { range: string }) {
     return <span className="max-w-full truncate">{range}</span>;
   }
   return (
-    <span className="flex min-w-0 flex-wrap gap-x-1">
-      <span className="whitespace-nowrap">{from} –</span>
+    <span className="flex min-w-0 flex-wrap">
+      <span className="whitespace-pre">{from} – </span>
       <span className="whitespace-nowrap">{to}</span>
     </span>
   );

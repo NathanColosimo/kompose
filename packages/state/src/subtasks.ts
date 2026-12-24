@@ -5,6 +5,7 @@ import {
   parentRangeMessage,
 } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
+import { blockMinutes } from "./task-blocks";
 import { formatDuration, formatScheduledAt } from "./temporal-utils";
 
 /**
@@ -39,21 +40,24 @@ export function outsideParent(
     : parentRangeMessage(parent);
 }
 
+type TaskTime = Pick<Task, "blocks" | "durationMinutes" | "status">;
+
 /**
  * "30m of 2h 30m done": the length of `task` and its subtasks together, and
- * of the ones done.
+ * how much is done: all of a done task, and of an open one the time worked
+ * in its blocks. With blocks, `durationMinutes` is only the next one's.
  */
 export function subtaskTotals(
-  task: Pick<Task, "durationMinutes" | "status">,
-  subtasks: readonly Pick<Task, "durationMinutes" | "status">[]
+  task: TaskTime,
+  subtasks: readonly TaskTime[]
 ): string {
   let done = 0;
   let total = 0;
-  for (const { durationMinutes, status } of [task, ...subtasks]) {
-    total += durationMinutes;
-    if (status === "done") {
-      done += durationMinutes;
-    }
+  for (const each of [task, ...subtasks]) {
+    const { total: scheduled, worked } = blockMinutes(each);
+    const length = each.blocks.length > 0 ? scheduled : each.durationMinutes;
+    total += length;
+    done += each.status === "done" ? length : worked;
   }
   return `${formatDuration(done)} of ${formatDuration(total)} done`;
 }

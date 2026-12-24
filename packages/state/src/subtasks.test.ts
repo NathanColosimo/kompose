@@ -37,6 +37,14 @@ function makeTask(overrides: Partial<Task>): Task {
   };
 }
 
+const block = (date: string, done: boolean) => ({
+  durationMinutes: 60,
+  id: date,
+  startDate: day(date),
+  startTime: Temporal.PlainTime.from("09:00"),
+  done,
+});
+
 const project = makeTask({
   dueDate: day("2026-12-20"),
   durationMinutes: 60,
@@ -88,13 +96,6 @@ test("dates outside the parent's name the parent and the ends it has", () => {
 });
 
 test("a task with blocks is held by its open ones, and holds its subtasks by its due date alone", () => {
-  const block = (date: string, done: boolean) => ({
-    durationMinutes: 60,
-    id: date,
-    startDate: day(date),
-    startTime: Temporal.PlainTime.from("09:00"),
-    done,
-  });
   const worked = block("2026-12-08", true);
   expect(
     outsideParent(
@@ -117,6 +118,20 @@ test("a task with blocks is held by its open ones, and holds its subtasks by its
 
 test("totals count the task and its subtasks, and the done ones", () => {
   expect(subtaskTotals(project, [outline, call])).toBe("30m of 2h 30m done");
+});
+
+test("subtask totals count worked blocks until the whole task is done", () => {
+  const split = {
+    ...call,
+    blocks: [
+      { ...block("2026-12-12", true), durationMinutes: 45 },
+      block("2026-12-13", false),
+    ],
+  };
+  expect(subtaskTotals(project, [split])).toBe("45m of 2h 45m done");
+  expect(subtaskTotals(project, [{ ...split, status: "done" }])).toBe(
+    "1h 45m of 2h 45m done"
+  );
 });
 
 test("marking a task done asks about its open subtasks, once", () => {

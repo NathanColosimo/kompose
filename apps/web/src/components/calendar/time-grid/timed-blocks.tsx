@@ -1,4 +1,3 @@
-import { itemKey } from "@kompose/state/agenda-rows";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { dayItemsInOrder, minutesFromMidnight } from "@kompose/state/day-items";
@@ -17,6 +16,43 @@ import { GoogleCalendarEvent } from "../events/google-event";
 import { TaskEvent } from "../events/task-event";
 import { WorkoutEvent } from "../events/workout-event";
 
+function timedRows(day: string, items: ItemsByDay) {
+  return dayItemsInOrder(day, items).filter(
+    (row): row is TimedRow => "segmentStart" in row.item
+  );
+}
+
+// A task editor is portaled from its row. Keep a departed trigger at its
+// old coordinates, outside the layout of the blocks that are still here.
+function keepTriggers(
+  live: ReturnType<typeof layoutBlocks>,
+  pinned: ReturnType<typeof layoutBlocks>
+) {
+  const hidden = new Set<TimedRow>();
+  function keepMissing<T extends { id: string; row: TimedRow }>(
+    current: T[],
+    original: T[]
+  ) {
+    const ids = new Set(current.map(({ id }) => id));
+    for (const block of original) {
+      if (block.row.type === "task" && !ids.has(block.id)) {
+        hidden.add(block.row);
+        current.push(block);
+      }
+    }
+  }
+  keepMissing(live.visible, pinned.visible);
+  for (const group of pinned.overflow) {
+    const current = live.overflow.find(({ start }) => start === group.start);
+    const rows = current?.rows ?? [];
+    keepMissing(rows, group.rows);
+    if (!current && rows.length) {
+      live.overflow.push({ ...group, rows });
+    }
+  }
+  return hidden;
+}
+
 export const TimedBlocks = memo(function TimedBlocksInner({
   day,
   items,
@@ -28,18 +64,25 @@ export const TimedBlocks = memo(function TimedBlocksInner({
   maxColumns: number;
   pinned?: ItemsByDay;
 }) {
-  const { blocks, front } = useMemo(() => {
-    const rows = dayItemsInOrder(day, pinned ?? items).filter(
-      (row): row is TimedRow => "segmentStart" in row.item
-    );
-    const { visible, overflow } = layoutBlocks(
+  const { blocks, front, hidden } = useMemo(() => {
+    // Keep incoming calendar syncs from moving the editor into overflow,
+    // but show the task edits made inside it.
+    const current = pinned ? { ...pinned, tasks: items.tasks } : items;
+    const rows = timedRows(day, current);
+    const live = layoutBlocks(
       rows,
       maxColumns,
       pinned ? items.timed : undefined
     );
+    const hiddenRows =
+      pinned &&
+      keepTriggers(live, layoutBlocks(timedRows(day, pinned), maxColumns));
     // Tab through the day's appointments and counts in time order.
     return {
-      blocks: [...visible, ...overflow].sort((a, b) => a.start - b.start),
+      hidden: hiddenRows,
+      blocks: [...live.visible, ...live.overflow].sort(
+        (a, b) => a.start - b.start
+      ),
       front: rows.length + 1,
     };
   }, [day, items, maxColumns, pinned]);
@@ -51,6 +94,7 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     !blocks.some(
       (block) =>
         "row" in block &&
+        !hidden?.has(block.row) &&
         block.row.type === "task" &&
         block.row.item.task.id === request.taskId
     )
@@ -62,7 +106,7 @@ export const TimedBlocks = memo(function TimedBlocksInner({
         <MoreBlocks
           key={block.start}
           {...block}
-          editing={!!pinned}
+          hidden={hidden}
           requestedTask={requestedTask}
           zIndex={front + 1}
         />
@@ -72,8 +116,12 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     return (
       <div
         className="pointer-events-auto absolute z-(--block-z) rounded-md has-[:focus-visible]:z-(--front-z) has-[[aria-expanded=true]]:z-(--front-z) has-[[data-state=open]]:z-(--front-z)"
+        inert={hidden?.has(row)}
         key={id}
-        style={blockStyle(layout, row.item, front)}
+        style={{
+          ...blockStyle(layout, row.item, front),
+          visibility: hidden?.has(row) ? "hidden" : undefined,
+        }}
       >
         <TimedBlock
           from={layout.continuesFrom}
@@ -132,17 +180,17 @@ function TimedBlock({
 
 function MoreBlocks({
   zIndex,
-  editing,
+  hidden,
   start,
   end,
   rows,
   requestedTask,
 }: {
   zIndex: number;
-  editing: boolean;
+  hidden?: Set<TimedRow>;
   start: number;
   end: number;
-  rows: TimedRow[];
+  rows: { id: string; row: TimedRow }[];
   requestedTask?: string;
 }) {
   const height = ((end - start) * PIXELS_PER_HOUR) / 60;
@@ -150,19 +198,22 @@ function MoreBlocks({
   const offset = height >= 40 ? 20 : 0;
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const requested = rows.some(
-    (row) => row.type === "task" && row.item.task.id === requestedTask
+  const current = rows.filter(({ row }) => !hidden?.has(row));
+  const requested = current.some(
+    ({ row }) => row.type === "task" && row.item.task.id === requestedTask
   );
   return (
     // The nested editor may refuse dismissal during a save. Closing this
     // list would unmount it and lose its draft if the request fails.
     <Popover
-      onOpenChange={open && editing ? undefined : setOpen}
+      onOpenChange={open && hidden ? undefined : setOpen}
       open={open || requested}
     >
       <div
         className="pointer-events-none absolute -right-2"
+        inert={!current.length}
         style={{
+          visibility: current.length ? undefined : "hidden",
           zIndex,
           top: (start * PIXELS_PER_HOUR) / 60 + offset,
           height: Math.max(20, height - offset),
@@ -170,17 +221,18 @@ function MoreBlocks({
       >
         <PopoverTrigger asChild>
           <button
-            aria-label={`Show ${rows.length} more overlapping ${rows.length === 1 ? "item" : "items"}`}
+            aria-label={`Show ${current.length} more overlapping ${current.length === 1 ? "item" : "items"}`}
             className="focus-visible:outline-ring pointer-events-auto sticky top-1 block h-5 min-w-6 cursor-pointer rounded-full bg-red-700 px-1 text-xs font-bold text-white tabular-nums shadow-sm ring-1 ring-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2"
             ref={trigger}
             type="button"
           >
-            +{rows.length}
+            +{current.length}
           </button>
         </PopoverTrigger>
       </div>
       <PopoverContent
         className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-16px)] gap-0 overflow-y-auto p-1"
+        inert={!current.length}
         onOpenAutoFocus={() => {
           if (requested) {
             // The task editor scrolls its portaled row, outside the hours grid.
@@ -191,13 +243,16 @@ function MoreBlocks({
             setOpen(true);
           }
         }}
+        style={{ visibility: current.length ? undefined : "hidden" }}
       >
-        {rows.map((row) => (
-          <DayItemRow
-            key={itemKey(row)}
-            row={row}
-            timeZone={row.item.start.timeZoneId}
-          />
+        {rows.map(({ id, row }) => (
+          <div
+            className={hidden?.has(row) ? "invisible absolute" : "contents"}
+            inert={hidden?.has(row)}
+            key={id}
+          >
+            <DayItemRow row={row} timeZone={row.item.start.timeZoneId} />
+          </div>
         ))}
       </PopoverContent>
     </Popover>

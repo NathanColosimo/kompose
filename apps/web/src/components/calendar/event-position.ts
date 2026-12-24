@@ -40,7 +40,7 @@ export function layoutBlocks(
   }
 
   const blocks = rows.map((row): PositionedItem & { row: TimedRow } => {
-    const id = itemKey(row);
+    const id = itemKey(row, rows);
     const event = row.type === "event" && live.get(id);
     const { segmentStart, segmentEnd } = row.item;
     return {
@@ -63,7 +63,11 @@ export function layoutBlocks(
   });
   // Overlap controls share the right edge. Combine starts closer than one
   // button height (20px = 15 minutes), including the last slot before midnight.
-  const overflow: { start: number; end: number; rows: TimedRow[] }[] = [];
+  const overflow: {
+    start: number;
+    end: number;
+    rows: { id: string; row: TimedRow }[];
+  }[] = [];
   for (const block of blocks) {
     const layout = layouts.get(block.id);
     if (!layout?.hiddenBy) {
@@ -73,13 +77,13 @@ export function layoutBlocks(
     const end = layout.continuesFrom ?? block.endMinutes;
     const last = overflow.at(-1);
     if (last && start - last.start <= 15) {
-      last.rows.push(block.row);
+      last.rows.push(block);
       last.end = Math.max(last.end, end);
     } else {
       if (last) {
         last.end = Math.min(last.end, start);
       }
-      overflow.push({ start, end, rows: [block.row] });
+      overflow.push({ start, end, rows: [block] });
     }
   }
   return { visible, overflow };

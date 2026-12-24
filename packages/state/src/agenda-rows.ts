@@ -10,7 +10,16 @@ export type AgendaRow = { day: Temporal.PlainDate; key: string } & (
   | DayItem
 );
 
-export function itemKey(row: DayItem): string {
+/** Within a day, keep a task's editor through a split or last deletion.
+ * Across days (month bars), each block always needs its own identity. */
+export function itemKey(row: DayItem, dayRows?: readonly DayItem[]): string {
+  if (row.type === "task" && row.item.block) {
+    const { task, block } = row.item;
+    const first = dayRows?.find(
+      (other) => other.type === "task" && other.item.task.id === task.id
+    );
+    return row === first ? task.id : block.id;
+  }
   if ("task" in row.item) {
     return row.item.task.id;
   }

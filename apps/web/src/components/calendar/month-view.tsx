@@ -492,7 +492,7 @@ function DayList({
   const itemList = (dayRows: DayItem[]) => (
     <ul className="py-1">
       {dayRows.map((row) => (
-        <li key={itemKey(row)}>
+        <li key={itemKey(row, dayRows)}>
           <DayItemRow row={row} timeZone={timeZone} />
         </li>
       ))}

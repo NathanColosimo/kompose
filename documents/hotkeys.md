@@ -23,10 +23,10 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `Shift+←` | Navigate back 1 day (not in Week or Month) |
 | `Shift+→` | Navigate forward 1 day (not in Week or Month) |
 
-In the agenda, `Space` on a task's row ticks it, and `Enter` opens it. In
-Month, the arrow keys move the selected day by a day or a week once a day
-has focus; `Enter` lists its items under the grid, and on the day listed
-opens it; `Esc` closes the list.
+In the agenda, `Enter` opens a task. `Space` ticks a task without blocks
+and opens the editor on a block. In Month, the arrow keys move the selected
+day by a day or a week once a day has focus; `Enter` lists its items under
+the grid, and on the day listed opens it; `Esc` closes the list.
 
 ## iPad (native app)
 
