@@ -3,6 +3,7 @@ import {
   eventPeople,
   guestAnswer,
   invitationAnswer,
+  isOwnCopy,
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { View } from "react-native";
@@ -11,18 +12,26 @@ import { Text } from "@/components/ui/text";
 
 export function EventReply({
   event,
+  hasChanges = false,
   ownCalendar,
 }: {
   event: GoogleEvent | undefined;
+  hasChanges?: boolean;
   ownCalendar: boolean;
 }) {
   const answer = invitationAnswer(event, ownCalendar);
-  if (!answer) {
+  if (!(event && answer)) {
     return null;
   }
-  const organizer = event?.organizer?.displayName ?? event?.organizer?.email;
+  const organizer = event.organizer?.displayName ?? event.organizer?.email;
+  const invitedBy = organizer ? `Invited by ${organizer}` : undefined;
   return (
-    <FormSection footer={organizer ? `Invited by ${organizer}` : undefined}>
+    <FormSection
+      footer={
+        // In the same line, so nothing moves under the finger.
+        hasChanges && isOwnCopy(event) ? "Only you see your changes" : invitedBy
+      }
+    >
       <FormRow
         label="Your answer"
         trailing={

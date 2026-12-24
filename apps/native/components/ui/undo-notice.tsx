@@ -118,7 +118,7 @@ export const undoNotice = {
   show: (notice: Notice) => {
     place(notice);
     let shownMs = NOTICE_MS;
-    if (!notice.undo) {
+    if (!(notice.undo || notice.detail)) {
       shownMs = UNDONE_MS;
     } else if (isVoiceOverOn) {
       shownMs = VOICEOVER_NOTICE_MS;

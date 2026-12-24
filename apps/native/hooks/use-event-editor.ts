@@ -1,4 +1,5 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import { isOwnCopy, OWN_COPY_ONLY } from "@kompose/google-cal/event-guests";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -13,6 +14,7 @@ import {
 } from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
+import { useStateConfig } from "@kompose/state/config";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { mergeEventEdits, readEventTitle } from "@kompose/state/event-reading";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
@@ -242,6 +244,7 @@ export function useEventEditor({
   const { createEvent, updateEvent, deleteEventWithUndo } =
     useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
+  const { undoNotice } = useStateConfig();
   const askFailedAdd = useAskFailedAdd();
 
   const typedTitle = (edits.summary ?? initialDraft.summary).trim();
@@ -365,6 +368,10 @@ export function useEventEditor({
   function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
     const { accountId, calendarId } = current.sourceCalendar;
     const payload = payloadOf(current);
+    const notice = {
+      detail: OWN_COPY_ONLY,
+      message: `Saved “${payload.summary}”`,
+    };
 
     function move(saved?: GoogleEvent) {
       moveEvent.mutate({
@@ -418,8 +425,11 @@ export function useEventEditor({
       })
       .then(calendarMoved ? move : undefined)
       // Each write reports its own failure.
-      .catch(() => null);
+      .catch(() => undoNotice?.hide(notice));
     onClose();
+    if (isOwnCopy(current.sourceEvent)) {
+      undoNotice?.show(notice);
+    }
   }
 
   function saveChanges(current: EditEventDraft): EventSaveChanges {

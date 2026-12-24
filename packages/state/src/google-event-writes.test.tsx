@@ -65,6 +65,7 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
   const calls: string[] = [];
   const told: string[] = [];
   let notice: string | null = null;
+  let noticeDetail: string | undefined;
   let isDown = false;
   let areAnswersLost = false;
   const answers: ((answer: Answer) => void)[] = [];
@@ -174,8 +175,9 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
       hide: ({ message }) => {
         notice = notice === message ? null : notice;
       },
-      show: ({ message }) => {
+      show: ({ detail, message }) => {
         notice = message;
+        noticeDetail = detail;
       },
     },
   });
@@ -195,6 +197,7 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
     calls,
     client,
     notice: () => notice,
+    noticeDetail: () => noticeDetail,
     save,
     setAnswersLost: (lost: boolean) => {
       areAnswersLost = lost;
@@ -620,9 +623,46 @@ test("a whole series goes and comes back at once, and one day of it alone", asyn
     "delete",
     "restore Tue",
   ]);
+});
 
-  await settle(() => discard(day("Tue"), "following"));
-  expect(app.notice()).toBe("Undone: Deleted “Tue”");
+test("a change to this and following is said without an undo, and an own copy's as that", async () => {
+  const app = await render();
+  const standup = {
+    ...lunch,
+    attendees: [{ email: "maya@example.com", self: true }],
+    organizer: { email: "priya@example.com" },
+    recurringEventId: "series",
+  };
+  app.save(lunch.id, standup);
+  await settle(() => app.client.invalidateQueries());
+  const following = { ...at("15:00", "15:30"), id: lunch.id };
+  const dragOn = () =>
+    settle(() => {
+      mutations.saveEventDrag({
+        ...calendar,
+        event: following,
+        eventId: lunch.id,
+        recurrenceScope: "following",
+      });
+    });
+  app.setDown(true);
+  await dragOn();
+  await settle(() => discard(standup, "following"));
+  expect(app.notice()).toBeNull();
+  expect(app.told.length).toBe(2);
+
+  app.setDown(false);
+  await dragOn();
+  expect(app.notice()).toBe("Moved “Lunch” to Mon, Nov 9 at 3:00 PM");
+  expect(app.noticeDetail()).toBe("Only on your calendar · This and following");
+  await settle(() => discard(standup, "following"));
+  expect(app.notice()).toBe("Deleted “Lunch”");
+  expect(app.noticeDetail()).toBe("Only on your calendar · This and following");
   await app.undo();
-  expect(app.calls.length).toBe(6);
+  expect(app.calls).toEqual([
+    "update undefined",
+    "delete",
+    "update undefined",
+    "delete",
+  ]);
 });

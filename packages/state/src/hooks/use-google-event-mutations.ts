@@ -5,9 +5,10 @@ import type {
   DeleteEventInput,
   RestoreEventInput,
 } from "@kompose/api/routers/google-cal/contract";
+import { isInvitation, OWN_COPY_ONLY } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
-import type { Event } from "@kompose/google-cal/schema";
+import type { Event, RecurrenceScope } from "@kompose/google-cal/schema";
 import { ORPCError } from "@orpc/client";
 import type { QueryClient } from "@tanstack/react-query";
 import {
@@ -87,6 +88,12 @@ export function newGoogleEventId() {
   return uuidv7().replaceAll("-", "");
 }
 
+/** A notice's second line. Its end is cut at large text, and the scope was just chosen. */
+const noticeDetail = (words: string | undefined, scope: RecurrenceScope) =>
+  [words, RECURRENCE_SCOPE_OPTIONS.find(({ value }) => value === scope)?.label]
+    .filter(Boolean)
+    .join(" · ");
+
 export function useGoogleEventMutations() {
   const queryClient = useQueryClient();
   const store = useStore();
@@ -115,7 +122,10 @@ export function useGoogleEventMutations() {
   const { mutateAsync: deleteAndWait } = deleteEvent;
   const { mutateAsync: restoreAndWait } = restoreEvent;
 
-  /** Saves a move or a new length from a drag, and offers Undo for one event. */
+  /**
+   * Saves a move or a new length from a drag, and says so: with Undo for one
+   * event, and for more of a series once they have moved.
+   */
   const saveEventDrag = (update: UpdateGoogleEventVariables) => {
     const cached = () => newestCachedEvent(queryClient, update);
     const before = cached();
@@ -139,16 +149,26 @@ export function useGoogleEventMutations() {
         throw error;
       }
     );
+    const words =
+      before &&
+      describeEventDrag(
+        before,
+        update.event,
+        store.get(todayPlainDateAtom),
+        store.get(timezoneAtom)
+      );
+    const scope = update.recurrenceScope ?? "this";
     // Not every caller waits for it.
     save.catch(() => undefined);
-    if (before && (update.recurrenceScope ?? "this") === "this") {
+    if (words && scope !== "this") {
+      const notice = { ...words, detail: noticeDetail(words.detail, scope) };
+      save.then(
+        () => undoNotice?.show(notice),
+        () => undefined
+      );
+    } else if (before && words) {
       const step = {
-        ...describeEventDrag(
-          before,
-          update.event,
-          store.get(todayPlainDateAtom),
-          store.get(timezoneAtom)
-        ),
+        ...words,
         id,
         undo: () => {
           const event = cached();
@@ -187,9 +207,9 @@ export function useGoogleEventMutations() {
   };
 
   /**
-   * Deletes an event, and offers Undo. Not for "This and following": it gives
-   * the series an end, and Google doesn't say whether days after it that were
-   * changed on their own come back with the rest.
+   * Deletes an event, and offers Undo. "This and following" is only said: it
+   * gives the series an end, and Google doesn't say whether days after it that
+   * were changed on their own come back with the rest.
    */
   const deleteEventWithUndo = (
     event: Event,
@@ -198,21 +218,26 @@ export function useGoogleEventMutations() {
     const { accountId, calendarId, scope } = input;
     const id = uuidv7();
     const removed = copiesToDelete(queryClient, input);
+    const onlyHere = isInvitation(event) ? OWN_COPY_ONLY : undefined;
+    const notice = {
+      detail: event.recurringEventId ? noticeDetail(onlyHere, scope) : onlyHere,
+      message: `Deleted “${eventTitle(event)}”`,
+    };
     let isUndone = false;
     const deleted = deleteAndWait({ ...input, failureMessage: null });
     deleted.catch((error) => {
       store.set(withdrawUndoStepAtom, id);
+      undoNotice?.hide(notice);
       if (!(isUndone || error instanceof NeverCreatedError)) {
         reportHeldSaveFailure(notifyError, error, input);
       }
     });
-    if (scope !== "following") {
+    if (scope === "following") {
+      undoNotice?.show(notice);
+    } else {
       const step = {
-        detail:
-          event.recurringEventId &&
-          RECURRENCE_SCOPE_OPTIONS.find(({ value }) => value === scope)?.label,
+        ...notice,
         id,
-        message: `Deleted “${eventTitle(event)}”`,
         undo: () => {
           isUndone = true;
           const undone = { message: `Undone: ${step.message}` };

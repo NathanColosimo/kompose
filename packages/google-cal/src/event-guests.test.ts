@@ -5,6 +5,7 @@ import {
   guestAnswer,
   invitationAnswer,
   isInvitation,
+  isOwnCopy,
 } from "./event-guests";
 
 const organizer = { email: "priya@example.com", organizer: true };
@@ -14,6 +15,14 @@ const me = {
   self: true,
 };
 const dana = { email: "dana@example.com", responseStatus: "accepted" };
+
+test("a guest's change stays on their calendar, unless guests may change the event", () => {
+  const theirs = { email: organizer.email };
+  const lunch = { attendees: [organizer, me], organizer: theirs };
+  expect(isOwnCopy(lunch)).toBe(true);
+  expect(isOwnCopy({ ...lunch, guestsCanModify: true })).toBe(false);
+  expect(isOwnCopy({ organizer: { self: true } })).toBe(false);
+});
 
 test("the user's answer is their own guest entry's, unanswered when Google has none", () => {
   expect(eventReply({ attendees: [organizer, me, dana] })).toBe("needsAction");
