@@ -667,10 +667,7 @@ function TaskEditForm({
         <SubtaskParentLink onOpen={onShowTask} parent={parent} />
       ) : null}
       <TaskFields
-        canRepeat={
-          !(task.parentTaskId || newSubtask.typed.trim()) &&
-          subtasks.length === 0
-        }
+        canRepeat={!task.parentTaskId && subtasks.length === 0}
         datesError={datesError}
         editForm={form}
         mark={
@@ -700,6 +697,7 @@ function TaskEditForm({
         onRepeatOpenChange={(isOpen) =>
           setRepeatedBefore(isOpen ? recurrence !== null : null)
         }
+        repeatOff={newSubtask.typed.trim() !== ""}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
           canHaveSubtasks ? (
@@ -964,6 +962,7 @@ function TaskFields({
   onArrangeChecklist,
   onMakeSubtask,
   onRepeatOpenChange,
+  repeatOff,
   values,
   setField,
   savedTitle,
@@ -986,6 +985,11 @@ function TaskFields({
   /** Make a subtask titled as a checklist item, which leaves the notes. */
   onMakeSubtask?: (item: ChecklistItem) => void;
   onRepeatOpenChange?: (isOpen: boolean) => void;
+  /**
+   * While a first subtask is typed. Repeat leaves once that's made: any sooner,
+   * and the line would move under the typing.
+   */
+  repeatOff?: boolean;
   savedTitle?: string;
   loadingLinks?: boolean;
   editForm?: UseFormReturn<TaskFormValues>;
@@ -1070,24 +1074,26 @@ function TaskFields({
         />
       </EditorRow>
       {canRepeat ? (
-        <EditorRow icon={<Repeat />}>
-          <RecurrenceEditor
-            onChange={(value) => {
-              setField("recurrence", value);
-              // A repeat needs a day to count from; "Never" takes it back.
-              if (value && !startDate) {
-                setField("startDate", today);
-                setStartIsRepeats(true);
-              } else if (!value && startIsRepeats) {
-                setField("startDate", null);
-                setStartIsRepeats(false);
-              }
-            }}
-            onOpenChange={onRepeatOpenChange}
-            start={startDate ?? today}
-            value={recurrence}
-          />
-        </EditorRow>
+        <div className={repeatOff ? "opacity-50" : undefined} inert={repeatOff}>
+          <EditorRow icon={<Repeat />}>
+            <RecurrenceEditor
+              onChange={(value) => {
+                setField("recurrence", value);
+                // A repeat needs a day to count from; "Never" takes it back.
+                if (value && !startDate) {
+                  setField("startDate", today);
+                  setStartIsRepeats(true);
+                } else if (!value && startIsRepeats) {
+                  setField("startDate", null);
+                  setStartIsRepeats(false);
+                }
+              }}
+              onOpenChange={onRepeatOpenChange}
+              start={startDate ?? today}
+              value={recurrence}
+            />
+          </EditorRow>
+        </div>
       ) : null}
       {recurrence && !startDate ? (
         <p className="text-destructive pl-7.5 text-xs">
