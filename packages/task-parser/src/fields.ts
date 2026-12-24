@@ -544,17 +544,13 @@ function deadlineClock({ phrase, text }: SchedulePiece, cue: string) {
   }
   const clockOf = (said: SchedulePiece["phrase"]) =>
     JSON.stringify([said.time, said.end, said.zone, isToday || said.part]);
-  // The fewest words that say as much.
-  for (let count = 1; count < words.length; count += 1) {
-    for (let at = words.length - count; at >= 0; at -= 1) {
-      const clock = words.slice(at, at + count).join(" ");
-      const said = readWhen(clock).phrase;
-      if (isClockOnly(said) && clockOf(said) === clockOf(phrase)) {
-        return clock;
-      }
-    }
-  }
-  return "";
+  const saysClock = (from: number, to?: number) =>
+    clockOf(readWhen(words.slice(from, to).join(" ")).phrase) ===
+    clockOf(phrase);
+  const start = words.findLastIndex((_, at) => saysClock(at));
+  const end = words.findIndex((_, at) => at > start && saysClock(start, at));
+  const clock = words.slice(start, end < 0 ? undefined : end).join(" ");
+  return isClockOnly(readWhen(clock).phrase) ? clock : "";
 }
 
 /** The last words before a deadline: "by", or "due" of ". 2. Due: ". */
