@@ -1227,7 +1227,12 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       if (typeof plan === "string") {
         return yield* Effect.fail(new InvalidTaskError({ message: plan }));
       }
-      yield* applySubtaskRules(userId, { ...task, ...plan.schedule }, false);
+      yield* applySubtaskRules(
+        userId,
+        { ...task, ...plan.schedule },
+        // Doesn't repeat: a repeating task can't have blocks.
+        false
+      );
       const db = yield* Database;
       if (plan.insert) {
         yield* db
