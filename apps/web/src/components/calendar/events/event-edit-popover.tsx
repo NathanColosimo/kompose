@@ -94,7 +94,7 @@ import {
   useTransition,
 } from "react";
 import type { UseFormSetValue } from "react-hook-form";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useFormState, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
@@ -2266,6 +2266,7 @@ export function EventEditForm({
   const { control, setValue, getValues } = useForm<EventFormValues>({
     defaultValues: initialValues,
   });
+  const { isDirty } = useFormState({ control });
   const {
     edit: editTitleTimes,
     fromTaskTab: titleTimesFromTaskTab,
@@ -2629,6 +2630,7 @@ export function EventEditForm({
   const answer = (
     <InvitationAnswer
       event={event}
+      isChanged={isDirty}
       onAnswer={onAnswer}
       ownCalendar={ownCalendar}
     />
