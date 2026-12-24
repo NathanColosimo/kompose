@@ -87,9 +87,8 @@ const build = (input: {
   buildWidgetSnapshot({ calendars: [], now, tags: [], tasks: [], ...input });
 
 describe("buildWidgetSnapshot", () => {
-  test("lists today's tasks by section, keeping the given order inside each", () => {
+  test("lists today's tasks by section, Overdue the oldest first, the rest in the given order", () => {
     const tasks = [
-      makeTask("due-yesterday", { dueDate: today.subtract({ days: 1 }) }),
       makeTask("done-today", {
         startDate: today,
         startTime: at("09:00"),
@@ -101,6 +100,7 @@ describe("buildWidgetSnapshot", () => {
         startDate: today,
         startTime: at("08:00"),
       }),
+      makeTask("due-yesterday", { dueDate: today.subtract({ days: 1 }) }),
       makeTask("carried-over", { startDate: today.subtract({ days: 2 }) }),
       makeTask("done-yesterday", {
         completedAt: now.subtract({ days: 1 }).toInstant(),

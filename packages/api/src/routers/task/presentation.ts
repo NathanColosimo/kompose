@@ -132,3 +132,23 @@ export function deriveTaskPresentation(
     section,
   };
 }
+
+/** When it became overdue: at the start of its due date, or at its start time. */
+const overdueSince = (
+  { dueDate, startDate, startTime }: Task,
+  timeZone: string
+): number =>
+  Math.min(
+    dueDate?.toZonedDateTime(timeZone).epochMilliseconds ??
+      Number.POSITIVE_INFINITY,
+    startDate && startTime
+      ? startDate.toZonedDateTime({ plainTime: startTime, timeZone })
+          .epochMilliseconds
+      : Number.POSITIVE_INFINITY
+  );
+
+/** Overdue the longest first. */
+export const sortOverdue = (overdueTasks: Task[], timeZone: string): Task[] =>
+  overdueTasks.sort(
+    (a, b) => overdueSince(a, timeZone) - overdueSince(b, timeZone)
+  );

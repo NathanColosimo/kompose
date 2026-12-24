@@ -1,6 +1,9 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
-import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import {
+  deriveTaskPresentation,
+  sortOverdue,
+} from "@kompose/api/routers/task/presentation";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -9,7 +12,6 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
-import { sortOverdue } from "./use-tag-task-sections";
 import { useTasksQuery } from "./use-tasks";
 
 interface TaskSections {

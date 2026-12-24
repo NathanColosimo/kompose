@@ -1120,8 +1120,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           .set({
             // Below zero, so a subtask added later, at 0, comes after these.
             subtaskPosition: index - subtaskIds.length,
-            // Kept, or the reorder would move undated subtasks to the top of
-            // the Inbox, which lists the latest updated first.
+            // Kept: reordering isn't an edit.
             updatedAt: sql`${taskTable.updatedAt}`,
           })
           .where(

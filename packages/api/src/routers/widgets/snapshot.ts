@@ -17,6 +17,7 @@ import type { TagSelect } from "../tag/contract";
 import type { Task } from "../task/contract";
 import {
   deriveTaskPresentation,
+  sortOverdue,
   TODAY_SECTION_ORDER,
 } from "../task/presentation";
 import type { WidgetSnapshot } from "./contract";
@@ -180,21 +181,23 @@ export function buildWidgetSnapshot({
       id,
       name,
     })),
-    tasks: TODAY_SECTION_ORDER.flatMap((section) =>
-      tasks
-        .filter((_, index) => sections[index] === section)
-        .map((task) => {
-          const start = taskStart(task, timeZone);
-          return {
-            color: taskTagSwatch(task.tags) ?? null,
-            durationMinutes: task.durationMinutes,
-            id: task.id,
-            section,
-            start: start ? instantString(start) : null,
-            title: task.title,
-          };
-        })
-    ),
+    tasks: TODAY_SECTION_ORDER.flatMap((section) => {
+      const listed = tasks.filter((_, index) => sections[index] === section);
+      if (section === "overdue") {
+        sortOverdue(listed, timeZone);
+      }
+      return listed.map((task) => {
+        const start = taskStart(task, timeZone);
+        return {
+          color: taskTagSwatch(task.tags) ?? null,
+          durationMinutes: task.durationMinutes,
+          id: task.id,
+          section,
+          start: start ? instantString(start) : null,
+          title: task.title,
+        };
+      });
+    }),
     timeZone,
   };
 }

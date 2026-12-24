@@ -351,7 +351,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
         .map(({ title }) => title)
     ).toEqual(["Draft", "Outline", "Proofread"]);
     expect(byId(tasks, other.id).subtaskPosition).toBe(0);
-    // Reordering isn't an edit: the update time orders the Inbox.
+    // Reordering isn't an edit.
     expect(byId(tasks, draft.id).updatedAt).toEqual(draft.updatedAt);
   });
 
