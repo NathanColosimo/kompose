@@ -6,7 +6,6 @@ import { publishToUser } from "../../realtime/sync";
 import { LinkParserService } from "../../services/link-parser/service";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 import { TaskService } from "./client";
-import type { blockWrites } from "./contract";
 
 /** Deduplicate links by URL — later entries win when URLs collide */
 function dedupeLinks(links: LinkMeta[] | undefined): LinkMeta[] | undefined {
@@ -36,11 +35,16 @@ function publishTasksEvent(userId: string) {
   });
 }
 
-type BlockHandler = Parameters<
-  (typeof os)[keyof typeof blockWrites]["effect"]
+/** The four block writes differ only in their input, so they share a handler. */
+type BlockWriteHandler = Parameters<
+  (typeof os)["split" | "addBlock" | "updateBlock" | "deleteBlock"]["effect"]
 >[0];
 
-function* writeBlocks({ input, context, errors }: Parameters<BlockHandler>[0]) {
+function* writeBlocks({
+  input,
+  context,
+  errors,
+}: Parameters<BlockWriteHandler>[0]) {
   const task = yield* TaskService.use((service) =>
     service.writeBlocks(context.user.id, input)
   ).pipe(

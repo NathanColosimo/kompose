@@ -30,58 +30,20 @@ export const taskSchema = taskSelectSchema.extend({
   tags: z.array(tagSelectSchemaWithIcon),
 });
 
-const id = z.uuidv7();
-const tagIds = z.array(id).optional();
-/** For a repeating task: this one, or this and every later one. */
-const scope = z.enum(["this", "following"]);
 /** The checklist convention of `@kompose/state/checklist`, for agents. */
-const description = taskUpdateSchema.shape.description.describe(
-  'The task\'s notes. Its checklist is the run of Markdown task lines the notes start with, one per item: "- [ ] Oat milk", or "- [x] Oat milk" once done ("*" and "X" are read too). Other notes follow after a blank line. The first blank or non-item line ends the checklist, and task lines after it are part of the notes. To change an existing task\'s checklist, change only those first lines, and keep the rest as it is.'
-);
+const NOTES_FORMAT =
+  'The task\'s notes. Its checklist is the run of Markdown task lines the notes start with, one per item: "- [ ] Oat milk", or "- [x] Oat milk" once done ("*" and "X" are read too). Other notes follow after a blank line. The first blank or non-item line ends the checklist, and task lines after it are part of the notes. To change an existing task\'s checklist, change only those first lines, and keep the rest as it is.';
 
-/**
- * In lower case, as stored: the service finds a block among its task's by
- * comparing strings, where Postgres would match either case.
- */
-const blockId = id.toLowerCase();
-const newBlockId = blockId
-  .optional()
-  .transform((given) => given ?? uuidv7())
-  .describe("Leave out to let the server assign it.");
-const newBlock = taskBlockInsertSchema
+/** A block to schedule, as `tasks.split` and `tasks.addBlock` take it. */
+const newBlockSchema = taskBlockInsertSchema
   .pick({ durationMinutes: true, startDate: true, startTime: true })
-  .extend({ id: newBlockId });
-
-/**
- * The inputs of the four block writes. The apps check a write with these
- * before saving it, to refuse it in the server's words.
- */
-export const blockWrites = {
-  split: z.object({
-    taskId: id,
-    blocks: z.array(newBlock).min(2).max(50),
-  }),
-  addBlock: z.object({
-    taskId: id,
-    block: newBlock,
-    firstBlockId: newBlockId,
-  }),
-  updateBlock: z.object({
-    taskId: id,
-    blockId,
-    block: taskBlockUpdateSchema
-      .omit({ id: true, taskId: true })
-      .refine((block) => Object.keys(block).length > 0, {
-        error: "Give at least one field to change.",
-      }),
-  }),
-  deleteBlock: z.object({ taskId: id, blockId }),
-};
-
-const notFound = { NOT_FOUND: { message: "Task not found." } };
-const blockWrite = oc
-  .errors({ BAD_REQUEST: {}, ...notFound })
-  .output(taskSchema);
+  .extend({
+    id: z
+      .uuidv7()
+      .optional()
+      .transform((given) => given ?? uuidv7())
+      .describe("Leave out to let the server assign it."),
+  });
 
 export const taskContract = {
   list: oc
@@ -106,7 +68,8 @@ export const taskContract = {
               dueDateMin: plainDateSchema
                 .describe("Earliest due date to include (YYYY-MM-DD).")
                 .nullish(),
-              parentTaskId: id
+              parentTaskId: z
+                .uuidv7()
                 .describe("Only subtasks of this task.")
                 .nullish(),
               limit: z
@@ -135,7 +98,7 @@ export const taskContract = {
                 .describe("Only tasks with one of these statuses.")
                 .nullish(),
               tagIds: z
-                .array(id)
+                .array(z.uuidv7())
                 .describe("Only tasks that have at least one of these tag IDs.")
                 .nullish(),
             })
@@ -145,7 +108,10 @@ export const taskContract = {
     )
     .output(z.array(taskSchema)),
 
-  get: oc.errors(notFound).input(z.object({ id })).output(taskSchema),
+  get: oc
+    .errors({ NOT_FOUND: { message: "Task not found." } })
+    .input(z.object({ id: z.uuidv7() }))
+    .output(taskSchema),
 
   create: oc
     .errors({ BAD_REQUEST: {} })
@@ -160,17 +126,22 @@ export const taskContract = {
           updatedAt: true,
           userId: true,
         })
-        .extend({ description, tagIds })
+        .extend({
+          description:
+            taskInsertSchema.shape.description.describe(NOTES_FORMAT),
+          tagIds: z.array(z.uuidv7()).optional(),
+        })
     )
     // One task, or every occurrence of a repeating one.
     .output(z.array(taskSchema)),
 
   update: oc
-    .errors({ BAD_REQUEST: {}, ...notFound })
+    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
     .input(
       z.object({
-        id,
-        scope,
+        id: z.uuidv7(),
+        // For a repeating task: this one, or this and every later one.
+        scope: z.enum(["this", "following"]),
         task: taskUpdateSchema
           // A task's ID, owner and creation time never change through an update.
           .omit({
@@ -181,8 +152,9 @@ export const taskContract = {
             userId: true,
           })
           .extend({
-            description,
-            tagIds,
+            description:
+              taskUpdateSchema.shape.description.describe(NOTES_FORMAT),
+            tagIds: z.array(z.uuidv7()).optional(),
             updatedAt: taskUpdateSchema.shape.updatedAt.describe(
               "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
             ),
@@ -204,23 +176,69 @@ export const taskContract = {
     // Every task that changed: "following" changes several.
     .output(z.array(taskSchema)),
 
-  delete: oc.input(z.object({ id, scope })).output(z.null()),
+  delete: oc
+    .input(z.object({ id: z.uuidv7(), scope: z.enum(["this", "following"]) }))
+    .output(z.null()),
 
   reorderSubtasks: oc
     .input(
       z.object({
-        parentTaskId: id,
+        parentTaskId: z.uuidv7(),
         subtaskIds: z
-          .array(id)
+          .array(z.uuidv7())
           .describe("Every subtask of the parent, in the new order."),
       })
     )
     .output(z.null()),
 
-  split: blockWrite.input(blockWrites.split),
-  addBlock: blockWrite.input(blockWrites.addBlock),
-  updateBlock: blockWrite.input(blockWrites.updateBlock),
-  deleteBlock: blockWrite.input(blockWrites.deleteBlock),
+  split: oc
+    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
+    .input(
+      z.object({
+        taskId: z.uuidv7(),
+        blocks: z.array(newBlockSchema).min(2).max(50),
+      })
+    )
+    .output(taskSchema),
+
+  addBlock: oc
+    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
+    .input(
+      z.object({
+        taskId: z.uuidv7(),
+        block: newBlockSchema,
+        firstBlockId: z
+          .uuidv7()
+          .optional()
+          .transform((given) => given ?? uuidv7())
+          .describe(
+            "For a timed task with no blocks: the ID of the block that keeps its original slot. Leave out to let the server assign it."
+          ),
+      })
+    )
+    .output(taskSchema),
+
+  updateBlock: oc
+    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
+    .input(
+      z.object({
+        taskId: z.uuidv7(),
+        // In lower case, as stored: the service matches a block's ID as
+        // text, where Postgres would match either case.
+        blockId: z.uuidv7().toLowerCase(),
+        block: taskBlockUpdateSchema
+          .omit({ id: true, taskId: true })
+          .refine((block) => Object.keys(block).length > 0, {
+            error: "Give at least one field to change.",
+          }),
+      })
+    )
+    .output(taskSchema),
+
+  deleteBlock: oc
+    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
+    .input(z.object({ taskId: z.uuidv7(), blockId: z.uuidv7().toLowerCase() }))
+    .output(taskSchema),
 
   parseLink: oc
     .errors({
@@ -250,8 +268,8 @@ export type UpdateTaskInput = Input<"update">;
 export type TaskChanges = UpdateTaskInput["task"];
 export type UpdateScope = UpdateTaskInput["scope"];
 export type DeleteScope = Input<"delete">["scope"];
-export type BlockWrite = z.output<
-  (typeof blockWrites)[keyof typeof blockWrites]
+export type BlockWrite = Input<
+  "split" | "addBlock" | "updateBlock" | "deleteBlock"
 >;
 
 /**
