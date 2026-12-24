@@ -96,8 +96,11 @@ export function FailedSaveNotice({
         <Button
           onClick={(event) => {
             close(event);
-            setSent(true);
-            failed.tryAgain();
+            // It can still be pressed while the notice fades.
+            if (!isSent) {
+              setSent(true);
+              failed.tryAgain();
+            }
           }}
           onMouseDown={keepFocus}
           size="sm"
