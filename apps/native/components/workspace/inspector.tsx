@@ -81,7 +81,8 @@ function InspectorContent(
   // calendar's move and the slides: the calendar showed a sidebar's width
   // too far right, then jumped.
   const offScreen = over ? width + SHADOW_PT : width;
-  const [isLaidOut, setIsLaidOut] = useState(false);
+  // Already open when the window turned or widened, it stays in place.
+  const [isLaidOut, setIsLaidOut] = useState(page !== undefined);
   if (!page && isLaidOut) {
     setIsLaidOut(false);
   }
