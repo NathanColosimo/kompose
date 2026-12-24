@@ -1146,7 +1146,7 @@ function TaskFields({
           <RecurrenceEditor
             onChange={(value) => {
               setField("recurrence", value);
-              // A repeat needs a day to count from; "None" takes it back.
+              // A repeat needs a day to count from; "Never" takes it back.
               if (value && !startDate) {
                 setField("startDate", today);
                 setStartIsRepeats(true);

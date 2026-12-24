@@ -1,10 +1,7 @@
 "use client";
 
 import type { TaskRecurrence } from "@kompose/api/routers/task/contract";
-import type {
-  TaskRecurrenceEditorState,
-  TaskRecurrenceFrequency,
-} from "@kompose/state/task-recurrence";
+import type { TaskRecurrenceEditorState } from "@kompose/state/task-recurrence";
 import {
   buildTaskRecurrence,
   getTaskRecurrenceDisplayText,
@@ -18,6 +15,7 @@ import type { Temporal } from "temporal-polyfill";
 import {
   CountField,
   RepeatEndOptions,
+  RepeatFrequencies,
   RepeatWeekdays,
 } from "@/components/repeat-fields";
 import { Button } from "@/components/ui/button";
@@ -27,13 +25,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -93,43 +84,28 @@ function RecurrenceForm({ onChange, start, value }: RecurrenceEditorProps) {
 
   return (
     <>
-      <div className="flex items-center gap-2 text-xs">
-        <Select
-          onValueChange={(next) => {
-            if (next === "none") {
-              onChange(null);
-            } else {
-              update({ freq: next as TaskRecurrenceFrequency });
-            }
-          }}
-          value={value?.freq ?? "none"}
-        >
-          <SelectTrigger aria-label="Repeat" className="h-8 w-28 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">None</SelectItem>
-            <SelectItem value="DAILY">Daily</SelectItem>
-            <SelectItem value="WEEKLY">Weekly</SelectItem>
-            <SelectItem value="MONTHLY">Monthly</SelectItem>
-            <SelectItem value="YEARLY">Yearly</SelectItem>
-          </SelectContent>
-        </Select>
-        {value ? (
-          <>
-            <span className="text-muted-foreground">every</span>
-            <CountField
-              label="Repeat every"
-              max={99}
-              onValue={(next) => update({ interval: next })}
-              value={interval}
-            />
-            <span className="text-muted-foreground">
-              {getTaskRecurrenceIntervalLabel(freq, interval)}
-            </span>
-          </>
-        ) : null}
-      </div>
+      <RepeatFrequencies
+        onPick={(next) => {
+          if (next === "none") {
+            onChange(null);
+          } else {
+            update({ freq: next });
+          }
+        }}
+        value={value?.freq ?? "none"}
+      />
+      {value ? (
+        <div className="text-muted-foreground flex items-center gap-2 text-xs">
+          Every
+          <CountField
+            label="Repeat every"
+            max={99}
+            onValue={(next) => update({ interval: next })}
+            value={interval}
+          />
+          {getTaskRecurrenceIntervalLabel(freq, interval)}
+        </div>
+      ) : null}
 
       {value?.freq === "WEEKLY" ? (
         <RepeatWeekdays
@@ -143,7 +119,7 @@ function RecurrenceForm({ onChange, start, value }: RecurrenceEditorProps) {
 
       {value?.freq === "MONTHLY" ? (
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
-          on day
+          On day
           <CountField
             label="Day of the month"
             max={31}

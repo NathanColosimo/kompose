@@ -104,16 +104,74 @@ export function RepeatWeekdays({
   );
 }
 
+/** Every choice at once, side by side, on two lines where they don't fit. */
+function RepeatOptions<Value extends string>({
+  label,
+  onPick,
+  options,
+  value,
+}: {
+  label: string;
+  onPick: (value: Value) => void;
+  options: readonly { label: string; value: Value }[];
+  /** None is lit for a rule the editor can't shape. */
+  value: string;
+}) {
+  return (
+    <fieldset
+      aria-label={label}
+      className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-1.5"
+    >
+      {options.map((option) => (
+        <Button
+          aria-pressed={value === option.value}
+          className="h-8 px-0 text-xs"
+          key={option.value}
+          onClick={() => onPick(option.value)}
+          size="sm"
+          type="button"
+          variant={value === option.value ? "default" : "outline"}
+        >
+          {option.label}
+        </Button>
+      ))}
+    </fieldset>
+  );
+}
+
+const FREQUENCIES = [
+  { label: "Never", value: "none" },
+  { label: "Daily", value: "DAILY" },
+  { label: "Weekly", value: "WEEKLY" },
+  { label: "Monthly", value: "MONTHLY" },
+  { label: "Yearly", value: "YEARLY" },
+] as const;
+
+/** How often it repeats, in the phone's words. */
+export function RepeatFrequencies({
+  onPick,
+  value,
+}: {
+  onPick: (frequency: (typeof FREQUENCIES)[number]["value"]) => void;
+  value: string;
+}) {
+  return (
+    <RepeatOptions
+      label="Repeat"
+      onPick={onPick}
+      options={FREQUENCIES}
+      value={value}
+    />
+  );
+}
+
 const ENDS = [
   { label: "Never", value: "never" },
   { label: "On date", value: "until" },
   { label: "After", value: "count" },
 ] as const;
 
-/**
- * How a repeat ends: three equal options in one row, as on the phone; the
- * date or count for the picked one goes below.
- */
+/** How a repeat ends; the date or count for the picked one goes below. */
 export function RepeatEndOptions({
   onPick,
   value,
@@ -124,21 +182,12 @@ export function RepeatEndOptions({
   return (
     <>
       <span className="text-muted-foreground text-xs">Ends</span>
-      <div className="grid grid-cols-3 gap-1.5">
-        {ENDS.map((option) => (
-          <Button
-            aria-pressed={value === option.value}
-            className="h-8 text-xs"
-            key={option.value}
-            onClick={() => onPick(option.value)}
-            size="sm"
-            type="button"
-            variant={value === option.value ? "default" : "outline"}
-          >
-            {option.label}
-          </Button>
-        ))}
-      </div>
+      <RepeatOptions
+        label="Ends"
+        onPick={onPick}
+        options={ENDS}
+        value={value}
+      />
     </>
   );
 }

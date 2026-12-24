@@ -92,6 +92,7 @@ import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import {
   CountField,
   RepeatEndOptions,
+  RepeatFrequencies,
   RepeatWeekdays,
 } from "@/components/repeat-fields";
 import {
@@ -302,44 +303,22 @@ function RecurrenceEditor({
         </span>
       </div>
 
-      <div className="flex items-center gap-2 text-xs">
-        <Select
-          onValueChange={(v) =>
-            emit(pickRecurrenceFrequency(pattern, v as Frequency))
-          }
-          value={pattern.freq}
-        >
-          <SelectTrigger aria-label="Repeat" className="h-8 w-[110px] text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {pattern.freq === "custom" ? (
-              <SelectItem disabled value="custom">
-                Custom
-              </SelectItem>
-            ) : null}
-            <SelectItem value="none">None</SelectItem>
-            <SelectItem value="DAILY">Daily</SelectItem>
-            <SelectItem value="WEEKLY">Weekly</SelectItem>
-            <SelectItem value="MONTHLY">Monthly</SelectItem>
-            <SelectItem value="YEARLY">Yearly</SelectItem>
-          </SelectContent>
-        </Select>
-        {pattern.freq === "none" || pattern.freq === "custom" ? null : (
-          <>
-            <span className="text-muted-foreground">every</span>
-            <CountField
-              label="Repeat every"
-              max={99}
-              onValue={(interval) => emit({ ...pattern, interval })}
-              value={pattern.interval}
-            />
-            <span className="text-muted-foreground">
-              {UNIT_WORDS[pattern.freq][pattern.interval === 1 ? 0 : 1]}
-            </span>
-          </>
-        )}
-      </div>
+      <RepeatFrequencies
+        onPick={(freq) => emit(pickRecurrenceFrequency(pattern, freq))}
+        value={pattern.freq}
+      />
+      {pattern.freq === "none" || pattern.freq === "custom" ? null : (
+        <div className="text-muted-foreground flex items-center gap-2 text-xs">
+          Every
+          <CountField
+            label="Repeat every"
+            max={99}
+            onValue={(interval) => emit({ ...pattern, interval })}
+            value={pattern.interval}
+          />
+          {UNIT_WORDS[pattern.freq][pattern.interval === 1 ? 0 : 1]}
+        </div>
+      )}
 
       <RepeatDays
         emit={emit}
@@ -1422,7 +1401,7 @@ function RepeatControl({
         {/* Says how the event repeats, so the editor shows it's a series. */}
         <Button
           aria-label={
-            waiting ? "Loading repeat…" : `Repeat: ${repeatLabel ?? "None"}`
+            waiting ? "Loading repeat…" : `Repeat: ${repeatLabel ?? "Never"}`
           }
           className={cn(
             // The rule gives way first: the calendar beside it stays readable.
