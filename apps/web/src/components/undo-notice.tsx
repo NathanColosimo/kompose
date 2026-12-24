@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
 const NOTICE_MS = 6000;
+/** "Undone: …" has no button, and no reason to read. */
+const SHORT_NOTICE_MS = 3000;
 
 /** A click leaves focus where it was. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
@@ -51,7 +53,9 @@ export const undoNotice = {
       classNames: { title: "line-clamp-2 font-medium" },
       description: notice.detail,
       // Sonner gives a notice its full time again only when that changes.
-      duration: NOTICE_MS + (shows % 2),
+      duration:
+        (notice.undo || notice.detail ? NOTICE_MS : SHORT_NOTICE_MS) +
+        (shows % 2),
       id: isInFront ? shown?.id : undefined,
       onAutoClose: forget,
       onDismiss: forget,
