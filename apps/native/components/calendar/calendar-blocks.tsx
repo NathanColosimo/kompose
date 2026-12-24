@@ -454,8 +454,8 @@ function BlockTitle({
       <Text
         allowFontScaling={false}
         // Left alone, Android draws no "-" where a line ends at a soft hyphen.
-        // But it then breaks words of its own accord too, and "Medi-tate" on
-        // one line is "Medi", too short to be drawn (`fitTitle`).
+        // On a single line that only cuts a word early: "Medi" for "Meditate",
+        // too short to be drawn.
         android_hyphenationFrequency={maxLines > 1 ? "normal" : "none"}
         className={`font-sans-medium text-foreground ${struck ? "line-through" : ""}`}
         numberOfLines={titleLinesLaidOut(kept, maxLines)}
