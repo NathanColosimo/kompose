@@ -5,15 +5,17 @@ import { AGENDA_PAGE_DAYS, agendaRows } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
   monthWindows,
+  nowZonedDateTimeAtom,
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useStore } from "jotai";
-import type { UIEvent } from "react";
+import type { Ref, UIEvent } from "react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
+import { formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import {
   agendaListAtom,
@@ -98,12 +100,17 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     [showMore]
   );
 
+  // Where the list was put, while it stays at now.
+  const openedAt = useRef<number | null>(0);
   // The toolbar names the month of the top row.
   const store = useStore();
   const topDayAtom = useAtomValue(agendaListAtom);
   const followTop = useCallback(
     (event: UIEvent<HTMLDivElement>) => {
       const list = event.currentTarget;
+      if (list.scrollTop !== openedAt.current) {
+        list.style.overflowAnchor = "";
+      }
       for (const section of list.querySelectorAll<HTMLElement>("[data-day]")) {
         if (section.offsetTop + section.offsetHeight > list.scrollTop) {
           const day = section.dataset.day;
@@ -117,20 +124,39 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     [store, topDayAtom]
   );
 
-  // Today, pressed on a list that already starts today, goes back to its
-  // top; a list from another date starts at its top anyway. The request is
+  // A list from today opens with now halfway down, or lower to show no more
+  // than today. It's put there again each time items come in, until it's
+  // scrolled by hand. Today, pressed on it, goes back there. The request is
   // the hours grid's too, so it's consumed here.
   const scrollRef = useRef<HTMLDivElement>(null);
+  const nowRef = useRef<HTMLLIElement>(null);
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
     scrollToNowRequestedAtom
   );
   useLayoutEffect(() => {
-    if (!scrollToNowRequested) {
+    const list = scrollRef.current;
+    if (
+      !(list && (scrollToNowRequested || list.scrollTop === openedAt.current))
+    ) {
       return;
     }
-    scrollRef.current?.scrollTo({ top: 0 });
+    const now = start.equals(today) ? nowRef.current : null;
+    const day = now?.closest("section");
+    list.scrollTo({
+      top:
+        now && day
+          ? Math.min(
+              now.offsetTop - list.clientHeight / 2,
+              day.offsetTop + day.offsetHeight - list.clientHeight
+            )
+          : 0,
+    });
+    openedAt.current = isLoading ? list.scrollTop : null;
+    // The browser moves a list to keep its top rows still as others come in
+    // above, which would look like a scroll by hand.
+    list.style.overflowAnchor = isLoading ? "none" : "";
     setScrollToNowRequested(false);
-  }, [scrollToNowRequested, setScrollToNowRequested]);
+  });
 
   return (
     <div
@@ -153,11 +179,11 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
             <DayHeading heading={heading} today={today} />
             {rows.length > 0 ? (
               <ul className="py-1">
-                {rows.map((row) => (
-                  <li key={row.key}>
-                    <DayItemRow row={row} timeZone={timeZone} />
-                  </li>
-                ))}
+                {heading.day.equals(today) ? (
+                  <TodayRows nowRef={nowRef} rows={rows} timeZone={timeZone} />
+                ) : (
+                  rows.map((row) => rowLine(row, timeZone))
+                )}
               </ul>
             ) : null}
           </section>
@@ -170,6 +196,44 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
       </div>
     </div>
   );
+}
+
+const rowLine = (row: ItemRow, timeZone: string) => (
+  <li key={row.key}>
+    <DayItemRow row={row} timeZone={timeZone} />
+  </li>
+);
+
+/** Today's items, with the time now between those that have begun and the rest. */
+function TodayRows({
+  nowRef,
+  rows,
+  timeZone,
+}: {
+  nowRef: Ref<HTMLLIElement>;
+  rows: ItemRow[];
+  timeZone: string;
+}) {
+  const now = useAtomValue(nowZonedDateTimeAtom);
+  const next = rows.findIndex(
+    ({ item }) =>
+      "segmentStart" in item &&
+      Temporal.ZonedDateTime.compare(item.segmentStart, now) > 0
+  );
+  // One list with the line in it, so that an item keeps its row, and the
+  // editor open on it, when it begins.
+  const lines = rows.map((row) => rowLine(row, timeZone));
+  lines.splice(
+    next === -1 ? rows.length : next,
+    0,
+    <li className="flex items-center gap-2 px-3" key="now" ref={nowRef}>
+      <span className="bg-now text-now-foreground rounded-full px-1.5 text-[11px] leading-4 font-medium tabular-nums">
+        {formatTime(now)}
+      </span>
+      <span aria-hidden className="bg-now h-0.5 flex-1" />
+    </li>
+  );
+  return lines;
 }
 
 const shortDate = (day: Temporal.PlainDate, today: Temporal.PlainDate) =>
