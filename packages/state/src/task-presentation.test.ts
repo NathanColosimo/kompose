@@ -551,6 +551,15 @@ describe("section grouping and ordering", () => {
     expect(
       getTagTaskSections(tasks, tag.id, context).todoTasks.map(({ id }) => id)
     ).toEqual(["trip", "first", "second", "milk", "bread"]);
+
+    const parentTicked = tasks.map((task) =>
+      task.id === parentTaskId
+        ? { ...task, completedAt: now.toInstant(), status: "done" as const }
+        : task
+    );
+    expect(
+      getTaskSections(parentTicked, context).unplannedTasks.map(({ id }) => id)
+    ).toEqual(["milk", "first", "second", "bread"]);
   });
 
   test("tag sections retain overdue, due/start date, and completion ordering", () => {

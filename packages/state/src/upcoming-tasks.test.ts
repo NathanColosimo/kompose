@@ -74,10 +74,12 @@ test("lists a day's tasks with no time first, those due after those that start, 
 test("lists a day's subtasks under their parent, and those with a time by time", () => {
   expect(
     titles([
+      task("Light candles", "2026-12-04", { parent: "Party" }),
       task("Pack the car", "2026-12-04", { parent: "Trip", time: "18:30" }),
       task("Buy firewood", null, { due: "2026-12-04", parent: "Trip" }),
       task("Water plants", "2026-12-04"),
       task("Trip", "2026-12-04"),
+      task("Party", "2026-12-04", { status: "done" }),
       task("Pay rent", "2026-12-04"),
       task("Lunch", "2026-12-04", { time: "12:00" }),
     ])
@@ -86,6 +88,7 @@ test("lists a day's subtasks under their parent, and those with a time by time",
       "Water plants",
       "Trip",
       "Buy firewood",
+      "Light candles",
       "Pay rent",
       "Lunch",
       "Pack the car",

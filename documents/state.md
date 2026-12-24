@@ -191,7 +191,9 @@ all read it.
   Todo by due date then start date (nulls last) then newest update, and
   Done by newest completion. In all of them a subtask is under its parent, in
   the parent's order, when that's in the same section; only Upcoming's tasks
-  with a time stay in the order of their times.
+  with a time stay in the order of their times. In a date section whose
+  parent isn't there, it stands where the parent would, so it doesn't move
+  when the parent leaves.
 
 `bun test` in `packages/state` covers the 64 combinations of start date,
 start time, due date and completion, each across past, today and future

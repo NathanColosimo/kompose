@@ -30,7 +30,7 @@ export function upcomingDays<T extends DatedTask>(
   today: Temporal.PlainDate
 ): { date: Temporal.PlainDate; tasks: T[] }[] {
   const upcoming: { date: Temporal.PlainDate; task: T }[] = [];
-  for (const task of tasks) {
+  for (const task of subtasksUnderParents(tasks)) {
     const date = task.startDate ?? task.dueDate;
     if (
       task.status !== "done" &&

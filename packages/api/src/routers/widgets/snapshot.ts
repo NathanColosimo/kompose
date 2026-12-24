@@ -158,7 +158,8 @@ export function buildWidgetSnapshot({
   const events = eventItems(calendars, now);
   const dated = taskItems(tasks, now);
   const context = { now, timeZone, today };
-  const sections = tasks.map(
+  const grouped = subtasksUnderParents(tasks);
+  const sections = grouped.map(
     (task) => deriveTaskPresentation(task, context).section
   );
 
@@ -182,19 +183,19 @@ export function buildWidgetSnapshot({
       name,
     })),
     tasks: TODAY_SECTION_ORDER.flatMap((section) =>
-      subtasksUnderParents(
-        tasks.filter((_, index) => sections[index] === section)
-      ).map((task) => {
-        const start = taskStart(task, timeZone);
-        return {
-          color: taskTagSwatch(task.tags) ?? null,
-          durationMinutes: task.durationMinutes,
-          id: task.id,
-          section,
-          start: start ? instantString(start) : null,
-          title: task.title,
-        };
-      })
+      grouped
+        .filter((_, index) => sections[index] === section)
+        .map((task) => {
+          const start = taskStart(task, timeZone);
+          return {
+            color: taskTagSwatch(task.tags) ?? null,
+            durationMinutes: task.durationMinutes,
+            id: task.id,
+            section,
+            start: start ? instantString(start) : null,
+            title: task.title,
+          };
+        })
     ),
     timeZone,
   };

@@ -56,7 +56,7 @@ export const bySubtaskOrder = (a: Listed, b: Listed): number =>
   a.subtaskPosition - b.subtaskPosition ||
   Temporal.Instant.compare(a.createdAt, b.createdAt);
 
-/** One section's tasks. A subtask whose parent isn't there keeps its place. */
+/** A subtask whose parent isn't in `tasks` keeps its place. */
 export function subtasksUnderParents<T extends Listed>(
   tasks: readonly T[]
 ): T[] {

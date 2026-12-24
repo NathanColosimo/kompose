@@ -32,7 +32,9 @@ export function getTaskSections(
     unplannedTasks: [],
   };
 
-  for (const task of tasks) {
+  // Grouped before they're split: a subtask stays where it is when its parent
+  // leaves the section.
+  for (const task of subtasksUnderParents(tasks)) {
     const { inbox, section } = deriveTaskPresentation(task, context);
     if (inbox) {
       sections.inboxTasks.push(task);
@@ -41,17 +43,12 @@ export function getTaskSections(
       sections[`${section}Tasks`].push(task);
     }
   }
-  return {
-    doneTasks: subtasksUnderParents(sections.doneTasks),
-    inboxTasks: subtasksUnderParents(
-      sections.inboxTasks.sort((a, b) =>
-        Temporal.Instant.compare(b.updatedAt, a.updatedAt)
-      )
-    ),
-    overdueTasks: subtasksUnderParents(sections.overdueTasks),
-    plannedTasks: subtasksUnderParents(sections.plannedTasks),
-    unplannedTasks: subtasksUnderParents(sections.unplannedTasks),
-  };
+  sections.inboxTasks = subtasksUnderParents(
+    sections.inboxTasks.sort((a, b) =>
+      Temporal.Instant.compare(b.updatedAt, a.updatedAt)
+    )
+  );
+  return sections;
 }
 
 interface UseTaskSectionsOptions {
