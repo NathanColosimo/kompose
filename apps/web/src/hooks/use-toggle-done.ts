@@ -7,76 +7,22 @@ import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { atom, useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { flushSync } from "react-dom";
+import {
+  isStill,
+  listRows,
+  rowPlaces,
+  SLIDE_MS,
+  slideFrom,
+} from "@/lib/slide-rows";
 
 /** Ticked rows stay put until the list has been left alone for this long. */
 const STAY_MS = 1000;
 const CHECK_MS = 100;
-// Then they're gone in about the time a row on the phone takes
-// (`ROW_MOVE_MS`), with a frame or two before each part starts.
+// Then they fade and the rest closes up (`SLIDE_MS`), in about the time a row
+// on the phone takes (`ROW_MOVE_MS`), with a frame or two before each part.
 const FADE_MS = 40;
-const SLIDE_MS = 110;
 /** People take about this long to see the list move and aim anew. */
 const AIM_MS = 300;
-/** Longer than an undo takes to change the list, also on a slow phone. */
-const UNDO_MS = 500;
-
-const listRows = () => [
-  ...document.querySelectorAll<HTMLElement>("[data-list-row]"),
-];
-
-const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-const rowPlaces = () =>
-  new Map(listRows().map((row) => [row, row.getBoundingClientRect()]));
-
-/**
- * Slides every row and heading to its new place from where it was. One that's
- * in another section now has no old place, and fades in: it's a new element.
- */
-function slideFrom(places: ReadonlyMap<HTMLElement, DOMRect>) {
-  // All read before the first one moves, or each would lay out the list again.
-  const moves = listRows().map((row) => ({
-    from: places.get(row),
-    row,
-    to: row.getBoundingClientRect().top,
-  }));
-  if (isStill()) {
-    return moves;
-  }
-  for (const { from, row, to } of moves) {
-    if (!from) {
-      // Not from the start, when the next row still lies where it goes.
-      row.animate({ opacity: [0, 0, 1], offset: [0, 0.4, 1] }, SLIDE_MS);
-    } else if (from.top !== to) {
-      row.animate(
-        { transform: [`translateY(${from.top - to}px)`, "none"] },
-        { duration: SLIDE_MS, easing: "ease-out" }
-      );
-    }
-  }
-  return moves;
-}
-
-/**
- * Runs an undo, and slides the rows to where it puts them. CSS can bring a row
- * in, but in Today the same one also leaves Done.
- */
-export function undoInList(undo: () => void) {
-  const places = rowPlaces();
-  const [row] = places.keys();
-  const list = row?.closest("[data-slot=sidebar-content]");
-  if (list) {
-    // Called once React has changed the list, before that's drawn.
-    const changes = new MutationObserver(() => {
-      changes.disconnect();
-      slideFrom(places);
-    });
-    changes.observe(list, { childList: true, subtree: true });
-    // An undo of something else leaves the list as it is.
-    setTimeout(() => changes.disconnect(), UNDO_MS);
-  }
-  undo();
-}
 
 /** Slides the rows to where `letGo` puts them. */
 function closeUp(letGo: () => void) {

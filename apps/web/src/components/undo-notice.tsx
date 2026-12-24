@@ -2,7 +2,7 @@ import type { UndoNotice } from "@kompose/state/undo";
 import type { MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { undoInList } from "@/hooks/use-toggle-done";
+import { undoInList } from "@/lib/slide-rows";
 
 const NOTICE_MS = 6000;
 

@@ -5,7 +5,7 @@ import { undoLastAtom } from "@kompose/state/atoms/undo";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
-import { undoInList } from "@/hooks/use-toggle-done";
+import { undoInList } from "@/lib/slide-rows";
 import {
   chooseDayCountAtom,
   goToTodayAtom,
