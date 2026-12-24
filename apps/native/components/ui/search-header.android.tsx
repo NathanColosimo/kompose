@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { BarButton } from "@/components/ui/bar-button";
 import { useSearchField } from "@/components/ui/search-field";
 import { useBack } from "@/hooks/use-back";
+import { useBlurWithKeyboard } from "@/lib/keyboard";
 import { usePaneSize } from "@/lib/layout";
 import type * as Ios from "./search-header";
 
@@ -21,6 +22,7 @@ export const SearchHeader: typeof Ios.SearchHeader = memo(
       onChangeText,
     });
     useBack(true, onClose);
+    useBlurWithKeyboard(true);
     return (
       <>
         <Stack.Toolbar placement="left">

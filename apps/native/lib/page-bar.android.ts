@@ -1,3 +1,4 @@
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
@@ -10,6 +11,9 @@ import type * as Ios from "./page-bar";
  * the bar took the taps meant for its title.
  */
 export const usePageBarOptions: typeof Ios.usePageBarOptions = () => ({
+  // Android's animations setting doesn't reach a page's slide. Not "none":
+  // the page came in blank for a frame.
+  animation: useReducedMotion() ? "fade" : "default",
   headerStyle: { backgroundColor: useColor("background") },
 });
 
