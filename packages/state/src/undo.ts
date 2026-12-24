@@ -3,9 +3,10 @@ import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
 } from "@kompose/api/routers/task/subtasks";
-import type { Event } from "@kompose/google-cal/schema";
+import type { Event, EventChanges } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import { errorMessage } from "./errors";
+import { keepUnchanged } from "./keep-unchanged";
 import type { TaskUpdateVariables } from "./subtasks";
 import { changedFields } from "./task-edits";
 import { formatDayLabel, formatDuration } from "./temporal-utils";
@@ -32,57 +33,66 @@ export interface UndoStep {
   id: string;
 }
 
-/** What an action can change. Words typed in the same save are never undone. */
+/** What an action can change. An undo can't put back what a repeat replaces. */
 function undoable(task: Task) {
   const {
     completedAt,
+    description,
     dueDate,
     durationMinutes,
+    links,
     startDate,
     startTime,
     status,
     tags,
+    title,
   } = task;
   return {
     completedAt,
+    description,
     dueDate,
     durationMinutes,
+    links,
     startDate,
     startTime,
     status,
     // Sorted: the order they come in says nothing.
     tagIds: tags.map(({ id }) => id).sort(),
+    title,
   };
 }
 
+const isChanged = (before: Task, after: Task | null) =>
+  !after ||
+  Object.keys(changedFields(undoable(before), undoable(after))).length > 0;
+
 /**
  * Done in an editor also saves what was edited there, and can move subtasks.
- * The notice names only the tick, so the rest counts as done before it, and
- * stays.
+ * Its notice names only the tick, so the edits count as done before it.
  */
-export function changedTasks(
-  before: readonly Task[],
-  after: readonly Task[]
-): ChangedTask[] {
+export function changedTasks(before: readonly Task[], after: readonly Task[]) {
   const are = new Map(after.map((task) => [task.id, task]));
   const isTick = before.some(
     ({ id, status }) => (are.get(id)?.status ?? status) !== status
   );
-  return before.flatMap((old): ChangedTask[] => {
-    const task = are.get(old.id);
-    if (!task) {
-      return [{ after: null, before: old }];
-    }
+  const edits: ChangedTask[] = [];
+  const ticks: ChangedTask[] = [];
+  for (const old of before) {
+    const task = are.get(old.id) ?? null;
     if (task === old) {
-      return [];
+      continue;
     }
     const { completedAt, status, updatedAt } = old;
-    const was = isTick ? { ...task, completedAt, status, updatedAt } : old;
-    const changes = changedFields(undoable(was), undoable(task));
-    return Object.keys(changes).length > 0
-      ? [{ after: task, before: was }]
-      : [];
-  });
+    const edited =
+      isTick && task ? { ...task, completedAt, status, updatedAt } : task;
+    if (isChanged(old, edited)) {
+      edits.push({ after: edited, before: old });
+    }
+    if (edited && isChanged(edited, task)) {
+      ticks.push({ after: task, before: edited });
+    }
+  }
+  return { edits, ticks };
 }
 
 /** One change for each task, and a task before its subtasks. */
@@ -124,6 +134,12 @@ function tagsOnlyOn(task: Task, other: Task) {
     .join(", ");
 }
 
+/** What only an editor changes, or changes at once. */
+const isEdit = (fields: string[]) =>
+  fields.some((field) => ["description", "links", "title"].includes(field)) ||
+  fields.join() === "dueDate" ||
+  (fields.length > 1 && fields.includes("tagIds"));
+
 /** What was done to `what`: “Trip”, or 4 tasks. */
 function describeChange(
   { after, before }: ChangedTask,
@@ -140,6 +156,13 @@ function describeChange(
           ? `Completed ${what}`
           : `Marked ${what} as not done`,
     };
+  }
+  const changes = Object.keys(changedFields(undoable(before), undoable(after)));
+  if (changes.join() === "title") {
+    return { message: `Renamed “${before.title || "(No title)"}” to ${what}` };
+  }
+  if (isEdit(changes)) {
+    return { message: `Edited ${what}` };
   }
   if (after.durationMinutes !== before.durationMinutes) {
     return {
@@ -226,12 +249,16 @@ export function undoUpdates(
       return [];
     }
     const now = tasks.find(({ id }) => id === after.id);
-    const old = changedFields(undoable(after), undoable(before));
-    const since = now && changedFields(undoable(after), undoable(now));
-    // The server stamps its own `completedAt`, a moment after the app.
+    const given = undoable(after);
+    const old = changedFields(given, undoable(before));
+    // By value: a link comes back with its fields in another order.
+    const kept = now && (keepUnchanged(given, undoable(now)) as typeof given);
     if (
-      !since ||
-      Object.keys(old).some((key) => key !== "completedAt" && key in since) ||
+      !kept ||
+      (Object.keys(old) as (keyof typeof given)[]).some(
+        // The server stamps its own `completedAt`, a moment after the app.
+        (key) => key !== "completedAt" && kept[key] !== given[key]
+      ) ||
       tasks.some(
         (task) =>
           task.parentTaskId === after.id &&
@@ -280,14 +307,26 @@ function lengthInMinutes({ end, start }: Event) {
     : undefined;
 }
 
-/** What a drag did to an event in the calendar, for its notice. */
-export function describeEventDrag(
-  before: Event,
-  after: Event,
+/** What a save did to an event in the calendar, for its notice. */
+export function describeEventChange(
+  {
+    after,
+    before,
+    changes: { end: _end, start: newStart, ...words },
+  }: { after: Event; before: Event; changes: EventChanges },
   today: Temporal.PlainDate,
   timeZone: string
 ): Words {
   const what = `“${after.summary || "(No title)"}”`;
+  const changed = Object.keys(words);
+  if (changed.join() === "summary" && !newStart) {
+    return {
+      message: `Renamed “${before.summary || "(No title)"}” to ${what}`,
+    };
+  }
+  if (changed.length > 0) {
+    return { message: `Edited ${what}` };
+  }
   const length = lengthInMinutes(after);
   const oldLength = lengthInMinutes(before);
   if (length && oldLength && length !== oldLength) {
@@ -303,9 +342,37 @@ export function describeEventDrag(
   };
 }
 
-/** Google can send a time back in another form than it was given. */
-export function isEventAt(event: Event, { end, start }: Event) {
+/** A repeat makes other events, and a video call can't be made again. */
+export function canPutBack({ conferenceData, recurrence }: EventChanges) {
+  return conferenceData === undefined && recurrence === undefined;
+}
+
+/** What puts back the fields in `changes`. */
+export function changesBack(
+  { colorId, description, end, location, start, summary }: Event,
+  changes: EventChanges
+): EventChanges {
+  const old = {
+    colorId: colorId ?? null,
+    description: description ?? null,
+    end,
+    location: location ?? null,
+    start,
+    summary: summary ?? null,
+  };
+  return Object.fromEntries(
+    Object.entries(old).filter(([field]) => field in changes)
+  );
+}
+
+/** Whether what a save changed in an event is still as `saved` has it. */
+export function hasStill(event: Event, saved: Event, changes: EventChanges) {
+  // Google can send a time back in another form than it was given.
   const at = ({ date, dateTime }: Event["start"]) =>
     dateTime ? Date.parse(dateTime) : date;
-  return at(event.start) === at(start) && at(event.end) === at(end);
+  const values = (from: Event) => {
+    const { end, start, ...words } = changesBack(from, changes);
+    return JSON.stringify([words, start && at(start), end && at(end)]);
+  };
+  return values(event) === values(saved);
 }

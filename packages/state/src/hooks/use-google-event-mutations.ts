@@ -39,7 +39,13 @@ import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
 import { RECURRENCE_SCOPE_OPTIONS } from "../recurrence-scope-options";
 import { eventWithRecurrenceEnd } from "../series-edit";
-import { describeEventDrag, isEventAt, undoFailure } from "../undo";
+import {
+  canPutBack,
+  changesBack,
+  describeEventChange,
+  hasStill,
+  undoFailure,
+} from "../undo";
 
 export interface UpdateGoogleEventInput {
   accountId: string;
@@ -101,37 +107,42 @@ export function useGoogleEventMutations() {
     restoreGoogleEventMutationOptions(queryClient, { orpc })
   );
 
-  /** Saves a move or a new length from a drag, and offers Undo for one event. */
-  const saveEventDrag = (update: UpdateGoogleEventInput) => {
+  /** Saves changes, and offers to take them back when they're of one event. */
+  const saveWithUndo = (
+    { recurrenceScope = "this", ...input }: UpdateGoogleEventVariables,
+    isQuiet?: boolean
+  ) => {
+    const update = { ...input, recurrenceScope };
     const cached = () => newestCachedEvent(queryClient, update);
     const before = cached();
     const id = uuidv7();
     let isSaved = true;
     const save = updateEvent.mutateAsync(update);
-    save.catch(() => {
-      isSaved = false;
-      store.set(withdrawUndoStepAtom, id);
-    });
-    if (before && (update.recurrenceScope ?? "this") === "this") {
-      const after = withChanges(before, update.changes);
+    const offer = (after: Event) => {
+      if (
+        !before ||
+        recurrenceScope !== "this" ||
+        !canPutBack(update.changes)
+      ) {
+        return;
+      }
       const step = {
-        ...describeEventDrag(
-          before,
-          after,
+        ...describeEventChange(
+          { after, before, changes: update.changes },
           store.get(todayPlainDateAtom),
           store.get(timezoneAtom)
         ),
         id,
         undo: () => {
           const event = cached();
-          if (event && isEventAt(event, after)) {
-            const { end, start } = before;
+          if (event && hasStill(event, after, update.changes)) {
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent
               .mutateAsync({
                 ...update,
-                changes: { end, start },
+                changes: changesBack(before, update.changes),
                 failureMessage: null,
+                optimistic: true,
               })
               .catch((error) => {
                 if (isSaved) {
@@ -144,17 +155,39 @@ export function useGoogleEventMutations() {
           } else {
             notifyError?.(
               new Error(
-                `“${before.summary || "(No title)"}” has changed since, so it stays as it is.`
+                `“${after.summary || "(No title)"}” has changed since, so it stays as it is.`
               )
             );
           }
           store.set(withdrawUndoStepAtom, id);
         },
       };
-      store.set(offerUndoStepAtom, step);
+      store.set(offerUndoStepAtom, { ...step, isQuiet });
+    };
+    if (update.optimistic === false) {
+      save.then(offer, () => undefined);
+    } else {
+      if (before) {
+        offer(withChanges(before, update.changes));
+      }
+      save.catch(() => {
+        isSaved = false;
+        store.set(withdrawUndoStepAtom, id);
+      });
     }
     return save;
   };
+
+  /** Saves a move or a new length from a drag, and offers Undo for one event. */
+  const saveEventDrag = (update: UpdateGoogleEventInput) =>
+    saveWithUndo(update);
+
+  /** Saves an editor's changes. */
+  const saveEventEdits = (event: Event, update: UpdateGoogleEventVariables) =>
+    // Taking them back could mail the guests a second time.
+    event.attendees?.length
+      ? updateEvent.mutateAsync(update)
+      : saveWithUndo(update, true);
 
   /**
    * Deletes an event, and offers Undo. Not for "This and following": it gives
@@ -218,6 +251,7 @@ export function useGoogleEventMutations() {
     deleteEvent,
     deleteEventWithUndo,
     saveEventDrag,
+    saveEventEdits,
     updateEvent,
   };
 }

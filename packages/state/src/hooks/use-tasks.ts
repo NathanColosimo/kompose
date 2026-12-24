@@ -29,6 +29,7 @@ import {
   TASKS_QUERY_KEY,
   tasksQueryOptions,
 } from "../atoms/tasks";
+import type { ChangeUndoStep } from "../atoms/undo";
 import { changeUndoStepAtom } from "../atoms/undo";
 import { useStateConfig } from "../config";
 import { isRefused } from "../errors";
@@ -60,7 +61,7 @@ interface ListChange {
   before: Task[] | undefined;
   edit: (tasks: Task[]) => Task[];
   /** What Undo offers to take back of it. */
-  undoable?: UndoStep;
+  undoable?: UndoStep[];
 }
 
 /**
@@ -260,14 +261,14 @@ export function useTaskMutations() {
     if (updates.length + deleted.length > 0) {
       undoNotice?.show({ message: `Undone: ${step.message}` });
     }
-    changeUndoStep(step.id, () => []);
+    changeUndoStep({ change: () => [], id: step.id });
     // By ID: a step can have two changes of one task.
     const kept = new Map(
       step.changed
         .filter(
           ({ after }) => after && !updates.some(({ id }) => id === after.id)
         )
-        .map(({ before }) => [before.id, before.title])
+        .map(({ after, before }) => [before.id, (after ?? before).title])
     );
     if (kept.size > 0) {
       const [title] = kept.values();
@@ -287,11 +288,8 @@ export function useTaskMutations() {
     }
   };
 
-  const changeUndoStep = (
-    id: string,
-    change: (changed: UndoStep["changed"]) => UndoStep["changed"],
-    failure?: Error
-  ) => store.set(changeUndoStepAtom, { change, failure, id, undo });
+  const changeUndoStep = (step: Omit<ChangeUndoStep, "undo">) =>
+    store.set(changeUndoStepAtom, { ...step, undo });
 
   /** For an undo that failed: the notice says so, and offers it again. */
   const offerUndoAgain = ({ changed, id }: UndoStep, failure: Error) => {
@@ -300,31 +298,51 @@ export function useTaskMutations() {
       const action = describeAction(changed, store.get(todayPlainDateAtom));
       undoNotice?.show(undoFailure(action, failure));
     } else {
-      changeUndoStep(id, (left) => [...left, ...changed], failure);
+      changeUndoStep({
+        change: (left) => [...left, ...changed],
+        failure,
+        id,
+      });
     }
   };
 
-  /** Adds what a write did to a step. */
+  /** Offers to take back what a write did: the tick, then the edits. */
   const offerUndo = (
     change: ListChange,
-    offersUndo: TaskUpdateVariables["offersUndo"]
+    {
+      isUndoQuiet: isQuiet,
+      offersUndo,
+    }: Pick<TaskUpdateVariables, "isUndoQuiet" | "offersUndo">,
+    onlyTick = false
   ) => {
     if (offersUndo) {
-      const changed = changedTasks(change.before ?? [], listedTasks());
+      const { edits, ticks } = changedTasks(change.before ?? [], listedTasks());
       const id = offersUndo === true ? uuidv7() : offersUndo;
-      change.undoable = { changed, id };
-      changeUndoStep(id, (earlier) => [...earlier, ...changed]);
+      change.undoable = [
+        {
+          changed: onlyTick ? [] : edits,
+          id: ticks.length > 0 ? uuidv7() : id,
+          isQuiet,
+        },
+        { changed: ticks, id },
+      ].filter(({ changed }) => changed.length > 0);
+      for (const { changed, ...step } of change.undoable) {
+        changeUndoStep({
+          ...step,
+          change: (earlier) => [...earlier, ...changed],
+        });
+      }
     }
     return change;
   };
 
   /** For a write that failed. */
   const withdrawUndo = (change: ListChange | undefined) => {
-    const undoable = change?.undoable;
-    if (undoable) {
-      changeUndoStep(undoable.id, (changed) =>
-        changed.filter((each) => !undoable.changed.includes(each))
-      );
+    for (const { changed, id } of change?.undoable ?? []) {
+      changeUndoStep({
+        change: (left) => left.filter((each) => !changed.includes(each)),
+        id,
+      });
     }
   };
 
@@ -333,6 +351,7 @@ export function useTaskMutations() {
     scope: IN_ORDER,
     mutationFn: async ({
       failureMessage: _failureMessage,
+      isUndoQuiet: _isUndoQuiet,
       offersUndo: _offersUndo,
       undoes: _undoes,
       ...input
@@ -380,6 +399,7 @@ export function useTaskMutations() {
     onMutate: ({
       completeOpenSubtasks,
       id,
+      isUndoQuiet,
       moveSubtasksInside,
       offersUndo,
       task,
@@ -432,8 +452,15 @@ export function useTaskMutations() {
       });
       return offerUndo(
         change,
-        // With another repeat the server makes this day again, under a new ID.
-        (scope === "this" || task.recurrence === undefined) && offersUndo
+        {
+          isUndoQuiet,
+          // With another repeat the server makes this day again, under a new ID.
+          offersUndo:
+            (scope === "this" || task.recurrence === undefined) && offersUndo,
+        },
+        // Nothing can put back what a repeat, or a change to the days after
+        // this one, replaces. A tick is this day's alone.
+        scope !== "this" || Boolean(task.recurrence)
       );
     },
     onSettled: readAfterLastWrite,
@@ -518,7 +545,9 @@ export function useTaskMutations() {
       });
       const deleted = change.before?.find((t) => t.id === id);
       // `tasks.restore` takes none of a series.
-      return offerUndo(change, !deleted?.seriesMasterId && offersUndo);
+      return offerUndo(change, {
+        offersUndo: !deleted?.seriesMasterId && offersUndo,
+      });
     },
     onSettled: readAfterLastWrite,
   });

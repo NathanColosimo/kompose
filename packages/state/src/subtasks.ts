@@ -93,6 +93,8 @@ export interface TaskUpdateVariables extends HeldSave {
   /** When the task ends up done, finish its open subtasks too. */
   completeOpenSubtasks?: boolean;
   id: string;
+  /** Leaves an edit's Undo to its key: a notice after every Save is too much. */
+  isUndoQuiet?: boolean;
   /** Move subtasks the task's new dates would leave outside them inside. */
   moveSubtasksInside?: boolean;
   /**

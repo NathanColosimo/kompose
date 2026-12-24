@@ -204,6 +204,78 @@ test("undoing a Done leaves what was edited in the same save", async () => {
   expect(errors).toEqual([]);
 });
 
+/** As an editor saves it. */
+const saveEdits = (task: TaskChanges, scope: "following" | "this" = "this") =>
+  update({
+    failureMessage: "Couldn't save “Trip”",
+    id: "trip",
+    isUndoQuiet: true,
+    offersUndo: true,
+    scope,
+    task,
+  });
+test("what an editor saved is undone without a notice before it", async () => {
+  const edits = {
+    description: "Two seats",
+    links: [
+      {
+        fetchedAt: "2026-12-01T09:00:00Z",
+        provider: "unknown" as const,
+        url: "https://maps.example/trip",
+      },
+    ],
+    tagIds: ["home"],
+    title: "Voyage",
+  };
+  await settle(() => saveEdits(edits));
+  expect(notice).toBeNull();
+  // The server sends a link's fields back in its own order.
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
+    tasks?.map((task) => ({
+      ...task,
+      links: task.links.map(({ url, ...link }) => ({ ...link, url })),
+    }))
+  );
+  await settle(undoLast);
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(notice?.message).toBe("Undone: Edited “Voyage”");
+  // Nothing else: another device can have changed the rest.
+  expect(Object.keys(sent[1]?.task ?? {}).sort()).toEqual([
+    ...Object.keys(edits),
+    "updatedAt",
+  ]);
+
+  await settle(() => saveEdits({ title: "Voyage" }));
+  await settle(undoLast);
+  expect(notice?.message).toBe("Undone: Renamed “Trip” to “Voyage”");
+});
+
+test("a Done saved with edits is undone first, then the edits", async () => {
+  await settle(() => saveEdits({ status: "done", title: "Voyage" }));
+  expect(notice?.message).toBe("Completed “Voyage”");
+  await settle(undoLast);
+  expect(list()?.[0]).toMatchObject({ status: "todo", title: "Voyage" });
+  await settle(undoLast);
+  expect(list()).toEqual([trip, pack, packed]);
+});
+
+test("a save of nothing new, one that failed, and one with a repeat or for the days after can't be undone", async () => {
+  await settle(() => saveEdits({ title: "Trip" }));
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(() => saveEdits({ title: "Voyage" }));
+  answer = () => Promise.resolve([]);
+  await settle(() => saveEdits({ title: "Voyage" }, "following"));
+  await settle(() =>
+    saveEdits({
+      recurrence: { freq: "DAILY", interval: 1 },
+      title: "Voyage",
+    })
+  );
+  await settle(undoLast);
+  expect(sent).toHaveLength(4);
+  expect(notice).toBeNull();
+});
+
 test("a Done saved for this and following days is undone for this one", async () => {
   await settle(() =>
     update({

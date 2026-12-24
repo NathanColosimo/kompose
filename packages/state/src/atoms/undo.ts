@@ -4,7 +4,12 @@ import type { UndoNotice, UndoStep } from "../undo";
 import { describeAction, undoFailure } from "../undo";
 import { todayPlainDateAtom } from "./current-date";
 
-type Step = UndoNotice & { changed?: UndoStep["changed"]; id: string };
+type Step = UndoNotice & {
+  changed?: UndoStep["changed"];
+  id: string;
+  /** Waits for ⌘Z, without a notice. */
+  isQuiet?: boolean;
+};
 
 /** What was done since the app was opened and can be taken back, the latest last. */
 const undoStepsAtom = atom<Step[]>([]);
@@ -20,7 +25,7 @@ export const offerUndoStepAtom = atom(null, (get, set, step: Step) => {
       : [...steps, step]
   );
   // One of an older step's saves can fail after something else was done.
-  if (!old || old === steps.at(-1)) {
+  if (!step.isQuiet && (!old || old === steps.at(-1))) {
     getStateConfig(get).undoNotice?.show(step);
   }
 });
@@ -38,28 +43,22 @@ export const withdrawUndoStepAtom = atom(null, (get, set, id: string) => {
   }
 });
 
+export interface ChangeUndoStep {
+  change: (changed: UndoStep["changed"]) => UndoStep["changed"];
+  /** Why its undo wasn't saved. */
+  failure?: Error;
+  id: string;
+  isQuiet?: boolean;
+  undo: (step: UndoNotice & UndoStep) => void;
+}
+
 /**
  * Changes what a step of tasks takes back, and says what that is. A step with
  * nothing left to take back is gone.
  */
 export const changeUndoStepAtom = atom(
   null,
-  (
-    get,
-    set,
-    {
-      change,
-      failure,
-      id,
-      undo,
-    }: {
-      change: (changed: UndoStep["changed"]) => UndoStep["changed"];
-      /** Why its undo wasn't saved. */
-      failure?: Error;
-      id: string;
-      undo: (step: UndoNotice & UndoStep) => void;
-    }
-  ) => {
+  (get, set, { change, failure, id, isQuiet, undo }: ChangeUndoStep) => {
     const old = get(undoStepsAtom).find((each) => each.id === id);
     const changed = change(old?.changed ?? []);
     if (changed.length === 0) {
@@ -74,6 +73,7 @@ export const changeUndoStepAtom = atom(
     };
     set(offerUndoStepAtom, {
       ...step,
+      isQuiet,
       ...(failure && undoFailure(step, failure)),
     });
   }
