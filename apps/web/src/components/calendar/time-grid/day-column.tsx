@@ -8,6 +8,7 @@ import type { Temporal } from "temporal-polyfill";
 import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
 import { dropSlotAtom } from "../dnd/day-column-slots";
 import type { DayColumnDropData } from "../dnd/types";
+import type { DaySlotsProps } from "./day-slots";
 import { DaySlots } from "./day-slots";
 
 /**
@@ -20,11 +21,9 @@ interface DayColumnProps {
   /** The column's blocks. */
   children?: React.ReactNode;
   date: Temporal.PlainDate;
-  onSlotDragMove?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotHover?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotLeave?: () => void;
-  onSlotMouseDown?: (dateTime: Temporal.ZonedDateTime) => void;
-  onSlotMouseUp?: () => void;
+  onSlotMouseDown?: DaySlotsProps["onSlotMouseDown"];
   /** Drawn above every block, such as the new-event preview. */
   overlay?: React.ReactNode;
   timeZone: string;
@@ -39,8 +38,6 @@ export const DayColumn = memo(function DayColumnInner({
   onSlotHover,
   onSlotLeave,
   onSlotMouseDown,
-  onSlotDragMove,
-  onSlotMouseUp,
   overlay,
 }: DayColumnProps) {
   return (
@@ -51,11 +48,9 @@ export const DayColumn = memo(function DayColumnInner({
     >
       <DaySlots
         date={date}
-        onSlotDragMove={onSlotDragMove}
         onSlotHover={onSlotHover}
         onSlotLeave={onSlotLeave}
         onSlotMouseDown={onSlotMouseDown}
-        onSlotMouseUp={onSlotMouseUp}
         timeZone={timeZone}
       />
       <DayColumnDropTarget date={date} timeZone={timeZone} />

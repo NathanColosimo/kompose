@@ -8,13 +8,14 @@ import { MINUTES_STEP } from "../dnd/helpers";
 /** Pixels, not rem, so the day matches PIXELS_PER_HOUR at any font size. */
 const dayStyle = { height: 24 * PIXELS_PER_HOUR };
 
-interface DaySlotsProps {
+export interface DaySlotsProps {
   date: Temporal.PlainDate;
-  onSlotDragMove?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotHover?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotLeave?: () => void;
-  onSlotMouseDown?: (dateTime: Temporal.ZonedDateTime) => void;
-  onSlotMouseUp?: () => void;
+  onSlotMouseDown?: (
+    dateTime: Temporal.ZonedDateTime,
+    pointer: { clientX: number; clientY: number }
+  ) => void;
   timeZone: string;
 }
 
@@ -28,8 +29,6 @@ export const DaySlots = memo(function DaySlotsInner({
   onSlotHover,
   onSlotLeave,
   onSlotMouseDown,
-  onSlotDragMove,
-  onSlotMouseUp,
 }: DaySlotsProps) {
   const getSnappedDateTimeFromPointer = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -65,16 +64,11 @@ export const DaySlots = memo(function DaySlotsInner({
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
-      const snappedDateTime = getSnappedDateTimeFromPointer(e);
-      if (e.buttons === 1 && onSlotDragMove) {
-        onSlotDragMove(snappedDateTime);
-        return;
-      }
-      if (e.buttons === 0 && onSlotHover) {
-        onSlotHover(snappedDateTime);
+      if (e.buttons === 0) {
+        onSlotHover?.(getSnappedDateTimeFromPointer(e));
       }
     },
-    [getSnappedDateTimeFromPointer, onSlotDragMove, onSlotHover]
+    [getSnappedDateTimeFromPointer, onSlotHover]
   );
 
   const handleMouseDown = useCallback(
@@ -83,19 +77,9 @@ export const DaySlots = memo(function DaySlotsInner({
         return;
       }
       e.preventDefault();
-      onSlotMouseDown?.(getSnappedDateTimeFromPointer(e));
+      onSlotMouseDown?.(getSnappedDateTimeFromPointer(e), e);
     },
     [getSnappedDateTimeFromPointer, onSlotMouseDown]
-  );
-
-  const handleMouseUp = useCallback(
-    (e: React.MouseEvent<HTMLButtonElement>) => {
-      if (e.button !== 0) {
-        return;
-      }
-      onSlotMouseUp?.();
-    },
-    [onSlotMouseUp]
   );
 
   return (
@@ -110,7 +94,6 @@ export const DaySlots = memo(function DaySlotsInner({
       onMouseEnter={handleMouseMove}
       onMouseLeave={onSlotLeave}
       onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
       style={dayStyle}
       tabIndex={-1}
       type="button"
