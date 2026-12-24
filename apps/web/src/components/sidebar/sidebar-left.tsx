@@ -9,6 +9,7 @@ import {
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useAtom, useAtomValue } from "jotai";
 import {
@@ -19,8 +20,9 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { GridEditContext } from "@/components/calendar/time-grid/grid-edit";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
 import { Button } from "@/components/ui/button";
@@ -197,7 +199,40 @@ interface TaskSection {
   tone?: "overdue";
 }
 
-function renderTaskSections({
+interface EditingRow {
+  id: string;
+  index: number;
+  label: string;
+  section: number;
+  tone?: "overdue";
+}
+
+// Moving between sections keeps the keyed row. If the task leaves this
+// view entirely, keep its live row in the old position until dismissal.
+export function sectionsWithEditor(
+  sections: TaskSection[],
+  editing?: EditingRow,
+  task?: Task
+) {
+  const visible = sections.filter(({ tasks }) => tasks.length > 0);
+  if (
+    !(editing && task) ||
+    visible.some(({ tasks }) => tasks.some(({ id }) => id === task.id))
+  ) {
+    return visible;
+  }
+  const { label, tone, index, section } = editing;
+  const group = visible.findIndex((item) => item.label === label);
+  if (group < 0) {
+    visible.splice(section, 0, { label, tone, tasks: [task] });
+  } else {
+    const tasks = visible[group].tasks.toSpliced(index, 0, task);
+    visible[group] = { label, tone, tasks };
+  }
+  return visible;
+}
+
+function TaskSections({
   emptyHint,
   emptyMessage,
   hiddenTagId,
@@ -209,108 +244,52 @@ function renderTaskSections({
   hiddenTagId?: string;
   sections: TaskSection[];
 }) {
-  const visibleSections = sections.filter(({ tasks }) => tasks.length > 0);
+  const [pins, setPins] = useState<EditingRow[]>([]);
+  const [editingRow] = pins;
+  const { data: editedTask } = useTasksQuery({
+    select: (tasks) => tasks.find(({ id }) => id === editingRow?.id),
+  });
+  const visibleSections = sectionsWithEditor(sections, editingRow, editedTask);
+
+  /** A row's editor calls this when it opens, through `GridEditContext`, and
+   * calls what it returns when it closes. */
+  function pinRow(row: EditingRow) {
+    setPins((current) => [...current, row]);
+    return () => setPins((current) => current.filter((pin) => pin !== row));
+  }
+
   if (visibleSections.length === 0) {
     return renderEmptyMessage(emptyMessage, emptyHint);
   }
 
   return (
-    <div className="flex flex-col gap-3 px-2 pt-2 pb-4">
-      {visibleSections.map(({ label, tasks, tone }) => (
-        <section aria-label={label} key={label}>
+    // Keep every keyed task under the same parent. Marking a block worked
+    // can move its row out of Overdue while its editor has unsaved work.
+    <div className="flex flex-col px-2 pt-2 pb-4">
+      {visibleSections.flatMap(({ label, tasks, tone }, section) => [
+        label ? (
           <h3
             className={cn(
-              "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
+              "mt-3 flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium first:mt-0",
               tone === "overdue" ? "text-destructive" : "text-muted-foreground"
             )}
+            key={label}
           >
             {label}
             <span className="font-normal tabular-nums">{tasks.length}</span>
           </h3>
-          {tasks.map((task) => (
-            <TaskItem hiddenTagId={hiddenTagId} key={task.id} task={task} />
-          ))}
-        </section>
-      ))}
+        ) : null,
+        ...tasks.map((task, index) => (
+          <GridEditContext
+            key={task.id}
+            value={() => pinRow({ id: task.id, index, label, section, tone })}
+          >
+            <TaskItem hiddenTagId={hiddenTagId} task={task} />
+          </GridEditContext>
+        )),
+      ])}
     </div>
   );
-}
-
-function renderInboxContent(inboxTasks: Task[]) {
-  if (inboxTasks.length === 0) {
-    return renderEmptyMessage("Your inbox is empty.");
-  }
-  return (
-    <div className="flex flex-col px-2 pt-2 pb-4">
-      {inboxTasks.map((task) => (
-        <TaskItem key={task.id} task={task} />
-      ))}
-    </div>
-  );
-}
-
-/** By real today, whatever day the calendar shows. */
-function renderUpcomingContent(
-  days: { date: Temporal.PlainDate; tasks: Task[] }[],
-  today: Temporal.PlainDate
-) {
-  return renderTaskSections({
-    // A drop here unschedules, as on every list but Today.
-    emptyHint: "Use + above to add a task for tomorrow.",
-    emptyMessage: "Nothing planned or due after today.",
-    sections: days.map(({ date, tasks }) => ({
-      label: formatDateSidebarTitle(date, today),
-      tasks,
-    })),
-  });
-}
-
-function renderTodayContent({
-  dateTitle,
-  overdueTasks,
-  plannedTasks,
-  doneTasks,
-  unplannedTasks,
-}: {
-  dateTitle: string;
-  overdueTasks: Task[];
-  plannedTasks: Task[];
-  doneTasks: Task[];
-  unplannedTasks: Task[];
-}) {
-  return renderTaskSections({
-    emptyMessage: formatDateSidebarEmptyMessage(dateTitle),
-    sections: [
-      { label: "Overdue", tasks: overdueTasks, tone: "overdue" },
-      { label: "Unplanned", tasks: unplannedTasks },
-      { label: "Planned", tasks: plannedTasks },
-      { label: "Done", tasks: doneTasks },
-    ],
-  });
-}
-
-function renderTagContent({
-  overdueTasks,
-  tagId,
-  todoTasks,
-  doneTasks,
-}: {
-  overdueTasks: Task[];
-  tagId?: string;
-  todoTasks: Task[];
-  doneTasks: Task[];
-}) {
-  return renderTaskSections({
-    // Dropping on a tag list unschedules a task without tagging it.
-    emptyHint: "Use + above to add a task with this tag.",
-    emptyMessage: "No tasks with this tag yet.",
-    hiddenTagId: tagId,
-    sections: [
-      { label: "Overdue", tasks: overdueTasks, tone: "overdue" },
-      { label: "To do", tasks: todoTasks },
-      { label: "Done", tasks: doneTasks },
-    ],
-  });
 }
 
 function getSidebarContent({
@@ -361,27 +340,53 @@ function getSidebarContent({
   }
 
   if (activeItem.type === "tag") {
-    return renderTagContent({
-      doneTasks: tagDoneTasks,
-      overdueTasks: tagOverdueTasks,
-      tagId: activeItem.tagId,
-      todoTasks: tagTodoTasks,
-    });
+    return (
+      <TaskSections
+        emptyHint="Use + above to add a task with this tag."
+        emptyMessage="No tasks with this tag yet."
+        hiddenTagId={activeItem.tagId}
+        sections={[
+          { label: "Overdue", tasks: tagOverdueTasks, tone: "overdue" },
+          { label: "To do", tasks: tagTodoTasks },
+          { label: "Done", tasks: tagDoneTasks },
+        ]}
+      />
+    );
   }
 
   switch (activeItem.id) {
     case "inbox":
-      return renderInboxContent(inboxTasks);
+      return (
+        <TaskSections
+          emptyMessage="Your inbox is empty."
+          sections={[{ label: "", tasks: inboxTasks }]}
+        />
+      );
     case "today":
-      return renderTodayContent({
-        dateTitle,
-        doneTasks,
-        overdueTasks,
-        plannedTasks,
-        unplannedTasks,
-      });
+      return (
+        <TaskSections
+          emptyMessage={formatDateSidebarEmptyMessage(dateTitle)}
+          sections={[
+            { label: "Overdue", tasks: overdueTasks, tone: "overdue" },
+            { label: "Unplanned", tasks: unplannedTasks },
+            { label: "Planned", tasks: plannedTasks },
+            { label: "Done", tasks: doneTasks },
+          ]}
+        />
+      );
     case "upcoming":
-      return renderUpcomingContent(upcomingDays(upcomingTasks, today), today);
+      return (
+        <TaskSections
+          emptyHint="Use + above to add a task for tomorrow."
+          emptyMessage="Nothing planned or due after today."
+          sections={upcomingDays(upcomingTasks, today).map(
+            ({ date, tasks }) => ({
+              label: formatDateSidebarTitle(date, today),
+              tasks,
+            })
+          )}
+        />
+      );
     default:
       return null;
   }

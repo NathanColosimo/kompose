@@ -51,6 +51,7 @@ test("paging to a month lands on today in this month and on the 1st in another",
 function task(id: string, start: string, durationMinutes = 30) {
   const [startDate, startTime] = start.split("T");
   return {
+    blocks: [],
     durationMinutes,
     id,
     startDate: Temporal.PlainDate.from(startDate ?? ""),

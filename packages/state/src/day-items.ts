@@ -1,5 +1,5 @@
 import type { Activity } from "@kompose/api/routers/days/contract";
-import type { Task } from "@kompose/api/routers/task/contract";
+import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
 import { googleEventSpan } from "@kompose/google-cal/event-span";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
@@ -37,6 +37,8 @@ export interface PositionedGoogleEvent extends DaySegment {
 }
 
 export interface TaskSegment extends DaySegment {
+  /** The block it draws; null for the slot of a task with no blocks. */
+  block: TaskBlock | null;
   end: Temporal.ZonedDateTime;
   start: Temporal.ZonedDateTime;
   task: Task;
@@ -269,6 +271,21 @@ export function taskMinutes(task: Task): number {
   return Math.max(MIN_TASK_MINUTES, task.durationMinutes);
 }
 
+/** Where a timed task is drawn: each of its blocks, or its own slot. */
+export function taskSlots({
+  blocks,
+  durationMinutes,
+  startDate,
+  startTime,
+}: Pick<Task, "blocks" | "durationMinutes" | "startDate" | "startTime">) {
+  if (blocks.length > 0) {
+    return blocks.map((block) => ({ ...block, block }));
+  }
+  return startDate && startTime
+    ? [{ block: null, durationMinutes, startDate, startTime }]
+    : [];
+}
+
 /** The open ones first. */
 export function tasksByDay(
   tasks: Task[],
@@ -287,14 +304,16 @@ export function tasksByDay(
       addToDay(allDay, task.startDate, { date: task.startDate, task });
       continue;
     }
-    const start = task.startDate.toZonedDateTime({
-      plainTime: task.startTime,
-      timeZone,
-    });
-    // Both grids apply a minimum height. Overflow needs the actual end
-    // to avoid resuming an expired task or spilling it into tomorrow.
-    const end = start.add({ minutes: task.durationMinutes });
-    addSegments(byDay, { end, start, task }, timeZone);
+    for (const { block, ...slot } of taskSlots(task)) {
+      const start = slot.startDate.toZonedDateTime({
+        plainTime: slot.startTime,
+        timeZone,
+      });
+      // Both grids apply a minimum height. Overflow needs the actual end
+      // to avoid resuming an expired task or spilling it into tomorrow.
+      const end = start.add({ minutes: slot.durationMinutes });
+      addSegments(byDay, { block, end, start, task }, timeZone);
+    }
   }
   return { allDay, timed: byDay };
 }

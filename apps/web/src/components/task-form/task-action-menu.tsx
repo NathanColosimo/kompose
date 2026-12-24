@@ -49,8 +49,10 @@ export function TaskActionMenu({
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const isDone = task.status === "done";
+  // A repeating task moves from its editor, and one with blocks by them.
   const canMove =
-    surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
+    surface === "sidebar" &&
+    !(isDone || task.seriesMasterId !== null || task.blocks.length > 0);
   const tomorrow = today.add({ days: 1 });
   const update = (fields: TaskChanges) =>
     updateTaskOrAsk({ id: task.id, scope: "this", task: fields });

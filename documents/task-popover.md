@@ -53,7 +53,8 @@ and the task side of the calendar's create popover. It is
   goes to the editor itself, not the title, so Backspace still deletes the
   task.
 - **Cmd+Enter** saves. **Backspace** or **Delete** (outside a text field)
-  asks to delete. Neither works while a question is open over the editor.
+  asks to delete. Neither works while a question or Add time is open over
+  the editor.
 - When the delete question closes, focus returns to the editor if Backspace
   opened it, or to the trash icon if the icon did.
 - Opened from command-bar search or the desktop app, the editor scrolls its

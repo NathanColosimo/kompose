@@ -8,6 +8,7 @@ import {
 import type { ItemsByDay } from "@kompose/state/day-items";
 import {
   googleEventsByDay,
+  taskSlots,
   tasksByDay,
   workoutSegmentsByDay,
 } from "@kompose/state/day-items";
@@ -20,21 +21,20 @@ import { Temporal } from "temporal-polyfill";
 
 // Avoid expanding the whole task history into zoned segments on every page
 // of the hours grid. Allow an extra day for a clock change during a task.
-function mayTouchDays(
-  task: Task,
+// A task with blocks is drawn by them, not by the slot its row copies.
+export function mayTouchDays(
+  task: Pick<Task, "blocks" | "durationMinutes" | "startDate" | "startTime">,
   first: Temporal.PlainDate,
   last: Temporal.PlainDate
 ) {
-  const { startDate, startTime, durationMinutes } = task;
-  if (
-    !(startDate && startTime) ||
-    Temporal.PlainDate.compare(startDate, last) > 0
-  ) {
-    return false;
-  }
-  const minutes = startTime.hour * 60 + startTime.minute + durationMinutes;
-  const days = Math.floor(minutes / (24 * 60)) + 1;
-  return Temporal.PlainDate.compare(startDate.add({ days }), first) >= 0;
+  return taskSlots(task).some(({ startDate, startTime, durationMinutes }) => {
+    if (Temporal.PlainDate.compare(startDate, last) > 0) {
+      return false;
+    }
+    const minutes = startTime.hour * 60 + startTime.minute + durationMinutes;
+    const days = Math.floor(minutes / (24 * 60)) + 1;
+    return Temporal.PlainDate.compare(startDate.add({ days }), first) >= 0;
+  });
 }
 
 /**

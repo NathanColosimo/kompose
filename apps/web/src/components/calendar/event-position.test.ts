@@ -35,14 +35,16 @@ test("the flight keeps its title and the badge takes no width from later meeting
     width: "calc((100% - 0px) * 1 - 2px)",
   });
   expect(visible).toHaveLength(5);
-  expect(overflow[0].rows).toEqual([rows[5]]);
+  expect(overflow[0].rows.map(({ row }) => row)).toEqual([rows[5]]);
   const last = visible[4];
   expect(last.layout.stackDepth).toBe(1);
   const without = layoutBlocks(rows.slice(0, 5), 4).visible[4];
   expect(blockStyle(last.layout, last.row.item, 7).width).toBe(
     blockStyle(without.layout, without.row.item, 6).width
   );
-  expect(layoutBlocks(rows, 2).overflow[0].rows).toEqual(rows.slice(3));
+  expect(layoutBlocks(rows, 2).overflow[0].rows.map(({ row }) => row)).toEqual(
+    rows.slice(3)
+  );
 });
 
 test("narrow days reduce the number of simultaneous starts", () => {
@@ -61,7 +63,7 @@ test("a five-minute item stays in overflow if the first free lane is at its end"
   }));
   const { visible, overflow } = layoutBlocks(rows, 1);
   expect(visible).toHaveLength(1);
-  expect(overflow[0].rows).toEqual([rows[1]]);
+  expect(overflow[0].rows.map(({ row }) => row)).toEqual([rows[1]]);
 });
 
 test("touching overflow targets share a button that fits above midnight", () => {
@@ -100,7 +102,7 @@ test("visible and overflow editors follow a reschedule across days without movin
   const { visible, overflow } = layoutBlocks(pinned, 4, meetings(tomorrow));
   expect(visible[0].row.item.start.toPlainDate().toString()).toBe(tomorrow);
   expect(visible[0].row.item.segmentStart).toBe(pinned[0].item.segmentStart);
-  expect(overflow[0].rows[0].item.start.toPlainDate().toString()).toBe(
+  expect(overflow[0].rows[0].row.item.start.toPlainDate().toString()).toBe(
     tomorrow
   );
 });

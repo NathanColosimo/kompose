@@ -95,7 +95,7 @@ test("an all-day event is on each day up to its exclusive end", () => {
 
 test("a timed task keeps its duration, a dated task without a time is all day, and an unscheduled one is left out", () => {
   const task = (fields: Partial<Task>) =>
-    ({ status: "todo", ...fields }) as Task;
+    ({ blocks: [], status: "todo", ...fields }) as Task;
   const { allDay, timed } = tasksByDay(
     [
       task({
@@ -128,6 +128,39 @@ test("a timed task keeps its duration, a dated task without a time is all day, a
   expect(allDay.size).toBe(1);
 });
 
+test("a task with blocks has a segment for each block, with the block", () => {
+  const block = (id: string, day: string, done: boolean) => ({
+    durationMinutes: 60,
+    id,
+    startDate: Temporal.PlainDate.from(day),
+    startTime: Temporal.PlainTime.from("09:00"),
+    done,
+  });
+  const { timed } = tasksByDay(
+    [
+      {
+        blocks: [
+          block("worked", "2026-12-02", true),
+          block("planned", "2026-12-03", false),
+        ],
+        durationMinutes: 60,
+        id: "report",
+        startDate: Temporal.PlainDate.from("2026-12-03"),
+        startTime: Temporal.PlainTime.from("09:00"),
+        status: "todo",
+      } as Task,
+    ],
+    TIME_ZONE
+  );
+  expect(parts(timed)).toEqual({
+    "2026-12-02": ["09:00–10:00"],
+    "2026-12-03": ["09:00–10:00"],
+  });
+  expect(
+    [...timed.values()].flat().map((segment) => segment.block?.id)
+  ).toEqual(["worked", "planned"]);
+});
+
 test("a night's sleep is on both of its days, and a nap on one", () => {
   const sleep = (id: string, startAt: string, endAt: string, nap: boolean) => ({
     date: Temporal.PlainDate.from("2026-12-02"),
@@ -158,6 +191,7 @@ test("a night's sleep is on both of its days, and a nap on one", () => {
 
 test("five minutes near midnight stay on one day when layout supplies the minimum height", () => {
   const task = {
+    blocks: [] as Task["blocks"],
     durationMinutes: 5,
     startDate: Temporal.PlainDate.from("2026-12-02"),
     startTime: Temporal.PlainTime.from("23:50"),

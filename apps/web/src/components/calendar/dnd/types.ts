@@ -20,6 +20,12 @@ export interface PreviewRect {
 export type DragData =
   | {
       type: "task";
+      /**
+       * Set when one block of the task is dragged: `task` then has that
+       * block's date, time and length in place of its own, and the drop
+       * changes the block.
+       */
+      blockId?: string;
       task: Task;
       /**
        * Minutes from the item's start to the top of the dragged block: zero,
@@ -29,6 +35,7 @@ export type DragData =
     }
   | {
       type: "task-resize";
+      blockId?: string;
       task: Task;
       direction: DragDirection;
     }

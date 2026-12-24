@@ -22,7 +22,7 @@ export function googleItemKey(
 
 export function movingItemKey(data: DragData): string | null {
   if (data.type === "task") {
-    return taskItemKey(data.task.id);
+    return taskItemKey(data.blockId ?? data.task.id);
   }
   if (data.type === "google-event") {
     return googleItemKey(data.accountId, data.calendarId, data.event.id);

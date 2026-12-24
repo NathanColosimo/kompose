@@ -1,29 +1,28 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
+import { mirroredBlock } from "@kompose/api/routers/task/blocks";
 import type { Task } from "@kompose/api/routers/task/contract";
 import {
-  timezoneAtom,
+  nowZonedDateTimeAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
-import {
-  formatDuration,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
+import { formatScheduledAt } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import {
   CalendarClock,
   CalendarDays,
+  CircleDashed,
   Clock,
   CornerDownRight,
   ListChecks,
   ListTree,
 } from "lucide-react";
-import type { MouseEvent } from "react";
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
 import { formatPlainDate } from "@/lib/temporal-utils";
@@ -43,37 +42,23 @@ export const TaskItem = memo(function TaskItemInner({
   hiddenTagId,
   task,
 }: TaskItemProps) {
-  const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
 
+  // A task with blocks is moved by them, on the calendar.
+  const canDrag = task.blocks.length === 0;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     data: {
       task,
       type: "task",
     },
+    disabled: !canDrag,
     id: `task-${task.id}`,
   });
 
   const { updateTaskOrAsk } = useTaskMutations();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-  const keyboardToggle = useRef<HTMLButtonElement | null>(null);
 
-  // Changing sections remounts the row. Check focus before removal and
-  // focus the replacement once React has committed the new section.
-  useLayoutEffect(
-    () => () => {
-      const checkbox = keyboardToggle.current;
-      if (checkbox?.matches(":focus-visible")) {
-        queueMicrotask(() => {
-          document.querySelector<HTMLButtonElement>(`#${checkbox.id}`)?.focus();
-        });
-      }
-    },
-    []
-  );
-
-  function handleStatusToggle(event: MouseEvent<HTMLButtonElement>) {
-    keyboardToggle.current = event.detail === 0 ? event.currentTarget : null;
+  function handleStatusToggle() {
     const newStatus = task.status === "done" ? "todo" : "done";
     updateTaskOrAsk({
       id: task.id,
@@ -81,11 +66,6 @@ export const TaskItem = memo(function TaskItemInner({
       task: { status: newStatus },
     });
   }
-
-  const scheduledZdt =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
-      : null;
 
   const isDone = task.status === "done";
   const checklist = checklistProgress(task.description);
@@ -126,8 +106,13 @@ export const TaskItem = memo(function TaskItemInner({
         <TaskEditPopover surface="sidebar" task={task}>
           <button
             // dnd-kit's drag instructions (set on DndContext).
-            aria-describedby={attributes["aria-describedby"]}
-            className="focus-visible:after:ring-ring/60 flex min-w-0 flex-1 cursor-grab flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2"
+            aria-describedby={
+              canDrag ? attributes["aria-describedby"] : undefined
+            }
+            className={cn(
+              "focus-visible:after:ring-ring/60 flex min-w-0 flex-1 flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2",
+              canDrag ? "cursor-grab" : "cursor-pointer"
+            )}
             ref={editorButtonRef}
             type="button"
           >
@@ -152,15 +137,10 @@ export const TaskItem = memo(function TaskItemInner({
               )}
               <span className="flex items-center gap-1">
                 <Clock className="size-3" />
-                {formatDuration(task.durationMinutes)}
+                {blockTotalLabel(task)}
               </span>
 
-              {scheduledZdt ? (
-                <span className="flex items-center gap-1">
-                  <CalendarClock className="size-3" />
-                  {formatScheduledAt(scheduledZdt, today)}
-                </span>
-              ) : null}
+              <TaskSchedule task={task} />
 
               {task.dueDate ? (
                 <span
@@ -213,3 +193,35 @@ export const TaskItem = memo(function TaskItemInner({
     </TaskActionMenu>
   );
 });
+
+/** Its own component, so the clock redraws this and not the whole row. */
+function TaskSchedule({ task }: { task: Task }) {
+  const now = useAtomValue(nowZonedDateTimeAtom);
+  const { startDate, startTime } = task;
+  if (!(startDate && startTime)) {
+    return null;
+  }
+  const today = now.toPlainDate();
+  const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
+  if (block && blockState(block, now) === "unmarked") {
+    const day = startDate.equals(today)
+      ? "today"
+      : formatPlainDate(startDate, { day: "numeric", month: "short" });
+    return (
+      <span className="flex items-center gap-1">
+        <CircleDashed className="size-3" />
+        {`Worked ${day}?`}
+      </span>
+    );
+  }
+  const scheduled = startDate.toZonedDateTime({
+    plainTime: startTime,
+    timeZone: now.timeZoneId,
+  });
+  return (
+    <span className="flex items-center gap-1">
+      <CalendarClock className="size-3" />
+      {formatScheduledAt(scheduled, today)}
+    </span>
+  );
+}
