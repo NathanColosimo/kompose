@@ -28,8 +28,6 @@ and the task side of the calendar's create popover. It is
 - Save, Mark done and task creation close the editor at once. The shared
   task mutations are optimistic; a failure rolls back, and a notice keeps
   what was typed until **Try again** or **Discard**.
-  task mutations are optimistic; a failure rolls back and shows the app's
-  error toast.
 - Escape and a click outside ask before dropping unsaved edits; Cancel
   doesn't ([event-popover.md](./event-popover.md#saving-edit-mode)).
 - Repeated submits commit once per editor opening. The standalone Create
