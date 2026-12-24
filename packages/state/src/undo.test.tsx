@@ -337,6 +337,7 @@ test("neither a tick nor its undo saved leaves nothing to undo", async () => {
   await settle(undoLast);
   const refused = Object.assign(new ORPCError("NOT_FOUND"), { defined: true });
   await settle(() => saved.reject(refused));
+  expect(errors).toEqual([]);
   expect(list()).toEqual([trip, pack, packed]);
   expect(notice?.undo).toBeUndefined();
 });

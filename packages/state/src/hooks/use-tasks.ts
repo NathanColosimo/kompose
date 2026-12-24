@@ -333,10 +333,12 @@ export function useTaskMutations() {
   };
 
   /**
-   * For a write that got no answer. The server can have saved it all the same,
-   * so with an undo of all it did waiting behind it, it counts as saved: should
-   * that undo fail too, it's offered again. Not in `onError`: what saves
-   * several tasks at once waits for each promise, and would count it as failed.
+   * With an undo of all it did waiting behind it, a write that failed counts as
+   * saved: a "Try again" would do what was just undone. Without an answer the
+   * server can have saved it all the same, so should that undo fail too, it's
+   * offered again. Refused, there's nothing left to undo. Not in `onError`: what
+   * saves several tasks at once waits for each promise, and would count it as
+   * failed.
    */
   const failUnlessUndone = (
     write: TaskUpdateVariables | DeleteTaskVariables,
@@ -359,8 +361,11 @@ export function useTaskMutations() {
       changed.every(({ before }) =>
         undone.some((each) => each.before.id === before.id)
       );
-    if (!isUndone || (failure instanceof Error && isRefused(failure))) {
+    if (!isUndone) {
       throw failure;
+    }
+    if (failure instanceof Error && isRefused(failure)) {
+      redo(change);
     }
   };
 
