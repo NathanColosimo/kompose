@@ -26,8 +26,14 @@ export const undoNotice = {
         shown = null;
       }
     };
-    // Behind a newer notice, one put in its place wouldn't show.
-    const isInFront = toast.getToasts().at(-1)?.id === shown?.id;
+    // Behind a newer notice or a phone's sheet, one put in its place wouldn't
+    // show.
+    const front = document.querySelector(
+      '[data-sonner-toast][data-front="true"]'
+    );
+    const isInFront =
+      toast.getToasts().at(-1)?.id === shown?.id &&
+      !(front && getComputedStyle(front).visibility === "hidden");
     if (shown && !isInFront) {
       toast.dismiss(shown.id);
     }

@@ -374,20 +374,40 @@
   }
 }
 
-/* A sheet covers the place of a phone's notices, some with its own buttons
-   there. They go to the top meanwhile, over the dimmed page. Their wrapper asks
-   for a sheet beside it: with `:has()` on the body or the app, each new notice
-   restyles the whole page. */
-[data-notices]:has(~ .phone-sheet, ~ * > .phone-sheet) {
+/* A sheet covers the place of a phone's notices. What was there before it is
+   about something else, and waits until it closes: such a notice keeps `hidden`,
+   as the change to `visible` is put off for longer than any sheet is open. What
+   comes meanwhile, such as a save of the sheet's own that failed, is seen: where
+   notices always are, as that's just above a sheet's row of buttons. Without
+   such a row it goes to the top, over the dimmed page.
+   Their wrapper asks for a sheet beside it: with `:has()` on the body or the
+   app, each new notice restyles the whole page. */
+[data-sonner-toast] {
+  --over-a-sheet: hidden;
+}
+[data-notices]:has(
+  ~ .phone-sheet:not([data-state="closed"]),
+  ~ * > .phone-sheet:not([data-state="closed"])
+) {
   @variant phone {
-    & [data-sonner-toaster] {
-      top: max(1px, env(safe-area-inset-top)) !important;
-      bottom: auto !important;
-    }
+    --sheet-buttons: --spacing(14);
     & [data-sonner-toast] {
-      --lift: 1 !important;
-      top: 0;
-      bottom: auto !important;
+      --over-a-sheet: visible;
+      visibility: var(--over-a-sheet);
+      transition:
+        opacity 200ms,
+        --over-a-sheet 0s 9999999s allow-discrete !important;
+    }
+    &:not(:has(~ * .phone-sheet-actions)) {
+      & [data-sonner-toaster] {
+        top: max(1px, env(safe-area-inset-top)) !important;
+        bottom: auto !important;
+      }
+      & [data-sonner-toast] {
+        --lift: 1 !important;
+        top: 0;
+        bottom: auto !important;
+      }
     }
   }
 }

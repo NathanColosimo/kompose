@@ -80,7 +80,7 @@ beforeEach(async () => {
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, [trip, pack, packed]);
   store = createStore();
   store.set(stateConfigAtom, {
-    notifyError: ({ message }) => errors.push(message),
+    notifyError: ({ message }, failed) => errors.push(failed?.title ?? message),
     orpc: createORPCClient<AppRouterClient>({
       call(_path, input) {
         sent.push(input as (typeof sent)[number]);
@@ -266,7 +266,7 @@ test("when an undo isn't saved for one of the tasks, that one can be undone agai
   answer = () => Promise.resolve([]);
   await settle(undoLast);
   expect(list()).toEqual([trip, pack, packed]);
-  expect(errors).toEqual(["Couldn't save “Pack”. offline"]);
+  expect(errors).toEqual(["Couldn't save “Pack”"]);
 });
 
 test("an undo the server refuses doesn't stand before the older ones", async () => {

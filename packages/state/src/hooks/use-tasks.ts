@@ -30,7 +30,7 @@ import {
 } from "../atoms/tasks";
 import { changeUndoStepAtom } from "../atoms/undo";
 import { useStateConfig } from "../config";
-import { errorMessage, isRefused } from "../errors";
+import { isRefused } from "../errors";
 import type { HeldSave } from "../held-save";
 import { keepUnchanged } from "../keep-unchanged";
 import { refreshQueries } from "../refresh-queries";
@@ -48,25 +48,9 @@ export const taskQuestionAtom = atom<TaskQuestion | null>(null);
  */
 const IN_ORDER = { id: "task-update" };
 
-/** With more of it, and the longest reason, a notice takes three lines. */
-const LONG_TITLE = /^(?<start>.{25}).+$/su;
-
 /** Says which task failed: by then the hand is somewhere else. */
-function named(
-  error: Error,
-  verb: "delete" | "save",
-  tasks: Task[] | undefined,
-  id: string
-) {
-  const task = tasks?.find((other) => other.id === id);
-  if (!task) {
-    return error;
-  }
-  const title = (task.title || "(No title)").replace(LONG_TITLE, "$<start>…");
-  return new Error(`Couldn't ${verb} “${title}”. ${errorMessage(error)}`, {
-    cause: error,
-  });
-}
+const failureTitle = (verb: "delete" | "save", task: Task | undefined) =>
+  `Couldn't ${verb} “${task?.title || "(No title)"}”`;
 
 /** What a write does to the task list, and the list it did it to. */
 interface ListChange {
@@ -326,16 +310,12 @@ export function useTaskMutations() {
         );
       };
       const tasksBefore = context?.before ?? listedTasks();
-      // Only an editor's save has one; a tick or a move is soon done again.
-      if (!failureMessage) {
-        notifyError?.(named(err, "save", tasksBefore, id));
-        return;
-      }
       const before = written(tasksBefore);
+      const taskBefore = tasksBefore?.find((other) => other.id === id);
       notifyError?.(err, {
         hasChanged: (tasks) => keepUnchanged(before, written(tasks)) !== before,
         notes: task.description,
-        title: failureMessage,
+        title: failureMessage ?? failureTitle("save", taskBefore),
         tryAgain: () => updateTask.mutate(variables),
       });
     },
@@ -459,8 +439,15 @@ export function useTaskMutations() {
       await tasksMade([id]);
       return await orpc.tasks.delete({ id, scope });
     },
-    onError: (err, { id }, context) => {
-      notifyError?.(named(err, "delete", context?.before, id));
+    onError: (err, variables, context) => {
+      const { id } = variables;
+      notifyError?.(err, {
+        title: failureTitle(
+          "delete",
+          context?.before?.find((task) => task.id === id)
+        ),
+        tryAgain: () => deleteTask.mutate(variables),
+      });
       redo(context);
     },
     // What the server deletes.

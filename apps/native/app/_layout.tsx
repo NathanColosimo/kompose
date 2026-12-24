@@ -200,8 +200,12 @@ function RootLayoutContent({
 }
 
 const stateConfig: StateConfig = {
-  notifyError: (error: Error) => {
-    Alert.alert(errorMessage(error));
+  notifyError: (error, failed) => {
+    if (failed) {
+      Alert.alert(failed.title, errorMessage(error));
+    } else {
+      Alert.alert(errorMessage(error));
+    }
   },
   orpc,
 };
