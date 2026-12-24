@@ -592,7 +592,7 @@ function TaskForm({
           </FormSection>
         ) : null}
 
-        <TaskLinkRows links={draft.links} updateDraft={updateDraft} />
+        <TaskLinkRows draft={draft} updateDraft={updateDraft} />
 
         {/* Last: it takes the height the page has left. */}
         <FormNotes

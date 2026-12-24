@@ -30,4 +30,26 @@ export function dedupeLinks(links: LinkMeta[]): LinkMeta[] {
   return [...map.values()];
 }
 
-export const URL_REGEX = /^https?:\/\/\S+$/u;
+const WEB_ADDRESS = /^https?:\/\/\S+$/u;
+
+/** A phone's keyboard starts a line with "Https://". */
+const SCHEME = /^https?:/iu;
+
+/** "example.com/menu": most people leave out the "https://". */
+const WITHOUT_SCHEME =
+  /^(?:[\p{L}\p{M}\p{N}_-]+\.)+\p{L}[\p{L}\p{M}\p{N}-]+(?::\d+)?(?:[/?#]\S*)?$/u;
+
+/** The web address in what was typed, or null when it isn't one. */
+export function webAddress(typed: string): string | null {
+  const text = typed.trim().replace(SCHEME, (scheme) => scheme.toLowerCase());
+  const address = WITHOUT_SCHEME.test(text) ? `https://${text}` : text;
+  if (!WEB_ADDRESS.test(address)) {
+    return null;
+  }
+  try {
+    // The pattern alone lets through "https://host:abc".
+    return new URL(address).hostname ? address : null;
+  } catch {
+    return null;
+  }
+}

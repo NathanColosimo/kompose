@@ -9,6 +9,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { webAddress } from "@kompose/state/link-meta-utils";
 import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
@@ -20,12 +21,16 @@ import {
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
+import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 
 export interface TaskDraft extends TaskFormValues {
   status: "todo" | "in_progress" | "done";
+  /** The text in "Add a link". */
+  typedLink: string;
 }
+
 export function newTaskDraft(
   given: Pick<TaskDraft, "dueDate" | "startDate" | "startTime" | "tagIds">
 ): TaskDraft {
@@ -37,6 +42,7 @@ export function newTaskDraft(
     recurrence: null,
     status: "todo",
     title: "",
+    typedLink: "",
   };
 }
 
@@ -52,7 +58,20 @@ export function draftFromTask(task: Task): TaskDraft {
     status: task.status,
     tagIds: task.tags.map((tag) => tag.id),
     title: task.title,
+    typedLink: "",
   };
+}
+
+/** The draft's links and, once it is an address, the one being typed. */
+export function linksWithTyped({ links, typedLink }: TaskDraft): LinkMeta[] {
+  const url = webAddress(typedLink);
+  if (url === null || links.some((link) => link.url === url)) {
+    return links;
+  }
+  return [
+    ...links,
+    { fetchedAt: new Date().toISOString(), provider: "unknown", url },
+  ];
 }
 
 function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
@@ -60,7 +79,7 @@ function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
     description: draft.description.trim() || null,
     dueDate: draft.dueDate,
     durationMinutes: draft.durationMinutes,
-    links: draft.links,
+    links: linksWithTyped(draft),
     recurrence: draft.recurrence,
     startDate: draft.startDate,
     startTime: draft.startTime,
@@ -77,7 +96,8 @@ function scopeDecisionFor(draft: TaskDraft, task: Task) {
   const previousTagIds = task.tags.map((tag) => tag.id);
   const hasChanges =
     hasCoreFieldChanges ||
-    JSON.stringify(task.links ?? []) !== JSON.stringify(draft.links) ||
+    JSON.stringify(task.links ?? []) !==
+      JSON.stringify(linksWithTyped(draft)) ||
     !taskRecurrenceEquals(task.recurrence, draft.recurrence) ||
     haveTaskTagIdsChanged(previousTagIds, draft.tagIds);
   return {
@@ -196,10 +216,28 @@ export function useTaskEditor({
       (!draft.recurrence || draft.startDate) &&
       !scheduleError
   );
-  const hasChanges = task
+  const isEdited = task
     ? scopeDecisionFor(draft, task).hasChanges
     : JSON.stringify({ ...initialDraft, ...edits }) !==
       JSON.stringify(initialDraft);
+  // What's in "Add a link" and is no address, so it can't be saved.
+  const strayText =
+    webAddress(draft.typedLink) === null ? draft.typedLink.trim() : "";
+
+  function askAboutStrayText(saveWithout: () => void) {
+    if (!strayText) {
+      saveWithout();
+      return;
+    }
+    Alert.alert(
+      `“${strayText}” isn't a web address`,
+      "It can't be saved as a link.",
+      [
+        { style: "cancel", text: "Keep editing" },
+        { onPress: saveWithout, text: "Save without it" },
+      ]
+    );
+  }
 
   function commitUpdate(
     target: Task,
@@ -248,14 +286,20 @@ export function useTaskEditor({
   }
 
   function save() {
-    if (!canSave) {
-      return;
+    if (canSave) {
+      askAboutStrayText(saveWritten);
     }
-    if (task) {
+  }
+
+  function saveWritten() {
+    if (task && isEdited) {
       saveOver(task, draft);
       return;
     }
     onClose();
+    if (task) {
+      return;
+    }
     if (!reading || reading.parse.status === "done") {
       create(read);
       return;
@@ -269,14 +313,16 @@ export function useTaskEditor({
       return;
     }
     const status = draft.status === "done" ? "todo" : "done";
-    if (!hasChanges) {
-      updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
-      onClose();
-      return;
-    }
-    if (canSave) {
-      saveOver(task, { ...draft, status });
-    }
+    askAboutStrayText(() => {
+      if (!isEdited) {
+        updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
+        onClose();
+        return;
+      }
+      if (canSave) {
+        saveOver(task, { ...draft, status });
+      }
+    });
   }
 
   // On a saved task a tick or a reorder saves at once, as the Done circle
@@ -304,7 +350,7 @@ export function useTaskEditor({
     canRepeat,
     canSave,
     draft,
-    hasChanges,
+    hasChanges: isEdited || strayText !== "",
     /** A checklist item becomes a subtask with its text. */
     makeSubtask: canNest
       ? (item: ChecklistItem) =>
