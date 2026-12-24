@@ -47,7 +47,7 @@ const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
 // A text area, so that a long item wraps; Enter and pasted line breaks never
 // break its one line.
-const FIELD =
+export const FIELD =
   "field-sizing-content min-w-0 flex-1 resize-none wrap-anywhere bg-transparent py-1 phone:py-3 text-sm outline-none placeholder:text-muted-foreground";
 
 /**
@@ -319,7 +319,23 @@ function ChecklistRow({
           <button
             aria-label={`Make subtask: ${row.text}`}
             className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-9! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
-            onClick={onMakeSubtask}
+            data-make-subtask=""
+            onClick={(event) => {
+              // This row goes, and its focus with it. On to the next one's.
+              const next = event.currentTarget
+                .closest("li")
+                ?.nextElementSibling?.querySelector<HTMLElement>(
+                  "[data-make-subtask]"
+                );
+              onMakeSubtask();
+              next?.focus();
+            }}
+            // Held, Enter would go down the list and turn every line into one.
+            onKeyDown={(event) => {
+              if (event.repeat && event.key === "Enter") {
+                event.preventDefault();
+              }
+            }}
             title="Make subtask"
             type="button"
           >

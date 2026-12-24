@@ -110,7 +110,9 @@ export function useTaskMutations() {
         startDate: task.startDate ?? null,
         startTime: task.startTime ?? null,
         status: task.status ?? "todo",
-        subtaskPosition: 0,
+        // Last until it's saved: its time is by this clock, the others' by the
+        // server's.
+        subtaskPosition: task.parentTaskId ? 1 : 0,
         tags: optimisticTags,
         title: task.title,
         updatedAt: now,

@@ -19,25 +19,91 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { subtaskTotals, subtaskWhen } from "@kompose/state/subtasks";
+import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtomValue } from "jotai";
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
+import type { RefObject } from "react";
+import { useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useMagicTask } from "@/lib/use-magic-task";
+import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
+import { FIELD } from "./task-checklist";
+import { readNewSubtask } from "./task-reading";
+
+/**
+ * The line a new subtask is typed on. Its words stay there until Enter, or
+ * until the editor's Save or Mark done takes them along with `add`.
+ */
+export function useNewSubtask(
+  parent: Task,
+  editedDates: Pick<Task, "dueDate" | "startDate">
+) {
+  const { createTask } = useTaskMutations();
+  const { tagsQuery } = useTags();
+  const today = useAtomValue(todayPlainDateAtom);
+  const [typed, setTyped] = useState("");
+  const text = typed.trim();
+  const magic = useMagicTask(
+    text,
+    (tagsQuery.data ?? []).map(({ id, name }) => ({ id, name }))
+  );
+  const { linkMetaMap: linkMeta } = useTaskLinkMetadata(
+    magic.parse.task?.links ?? []
+  );
+  const read = (parsed: ParsedTask | null) =>
+    readNewSubtask({
+      linkMeta,
+      parentDates: [parent, editedDates],
+      parsed,
+      text,
+      today,
+    });
+
+  return {
+    add() {
+      if (!text) {
+        return;
+      }
+      const create = (parsed: ParsedTask | null) => {
+        const values = read(parsed);
+        createTask.mutate({
+          ...values,
+          description: values.description.trim() || null,
+          parentTaskId: parent.id,
+        });
+      };
+      if (magic.parse.status === "done") {
+        create(magic.parse.task);
+      } else {
+        magic.resolve().then(create);
+      }
+      setTyped("");
+    },
+    /** What Enter would add. */
+    draft: text ? read(magic.parse.task) : null,
+    setTyped,
+    typed,
+  };
+}
 
 /**
  * A task's subtasks in its editor: tick one, open it, drag it to another
  * place, or add one. Each is an ordinary task, saved at once.
  */
 export function TaskSubtasks({
-  onAdd,
+  fieldRef,
+  newSubtask,
   onOpen,
   parent,
   subtasks,
 }: {
-  /** Open the form for a new subtask. */
-  onAdd: () => void;
+  /** Of the line for a new one. */
+  fieldRef: RefObject<HTMLInputElement | null>;
+  newSubtask: ReturnType<typeof useNewSubtask>;
   onOpen: (taskId: string) => void;
   parent: Task;
   /** In their order (`subtasksOf`). */
@@ -51,6 +117,9 @@ export function TaskSubtasks({
   );
   const done = subtasks.filter((task) => task.status === "done").length;
   const ids = subtasks.map(({ id }) => id);
+  const { draft } = newSubtask;
+  const today = useAtomValue(todayPlainDateAtom);
+  const timeZone = useAtomValue(timezoneAtom);
 
   function handleDragEnd({ active, over }: DragEndEvent) {
     if (over && over.id !== active.id) {
@@ -97,14 +166,40 @@ export function TaskSubtasks({
           </ul>
         </SortableContext>
       </DndContext>
-      <button
-        className="text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:ring-ring/50 flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm outline-none focus-visible:ring-2"
-        onClick={onAdd}
-        type="button"
-      >
-        <Plus aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-        Add subtask
-      </button>
+      <div className="flex items-center gap-2 px-1">
+        <Plus
+          aria-hidden
+          className="text-muted-foreground size-4 shrink-0"
+          strokeWidth={1.75}
+        />
+        <input
+          aria-label="Add subtask"
+          className={FIELD}
+          onChange={(event) => newSubtask.setTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (
+              event.key !== "Enter" ||
+              event.nativeEvent.isComposing ||
+              // Saves the editor, which takes the line along.
+              event.metaKey ||
+              event.ctrlKey
+            ) {
+              return;
+            }
+            // Enter adds it and leaves the line ready for the next.
+            event.preventDefault();
+            newSubtask.add();
+          }}
+          placeholder="Add subtask"
+          ref={fieldRef}
+          value={newSubtask.typed}
+        />
+        {draft ? (
+          <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+            {subtaskWhen(draft, today, timeZone)}
+          </span>
+        ) : null}
+      </div>
     </section>
   );
 }
