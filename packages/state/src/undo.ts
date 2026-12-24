@@ -5,12 +5,15 @@ import {
 } from "@kompose/api/routers/task/subtasks";
 import type { Event } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
+import { errorMessage } from "./errors";
 import type { TaskUpdateVariables } from "./subtasks";
 import { changedFields } from "./task-edits";
 import { formatDayLabel, formatDuration } from "./temporal-utils";
 
 export interface UndoNotice {
   detail?: string;
+  /** Says that an undo wasn't saved, so it's read for longer. */
+  isFailure?: boolean;
   /** "Moved “Buy milk” to tomorrow" */
   message: string;
   /** Unset on the notice that it's been undone. */
@@ -169,6 +172,15 @@ function describeChange(
       ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
       : undefined,
     message: `Moved ${what} to ${startDate ? whenLabel(startDate, startTime, today) : "the Inbox"}`,
+  };
+}
+
+/** The notice of an undo that wasn't saved, in place of "Undone: …". */
+export function undoFailure({ message }: Words, error: Error): Words {
+  return {
+    detail: errorMessage(error),
+    isFailure: true,
+    message: `Couldn't undo: ${message}`,
   };
 }
 

@@ -37,7 +37,7 @@ import {
 } from "../google-event-writes";
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
-import { describeEventDrag, isEventAt } from "../undo";
+import { describeEventDrag, isEventAt, undoFailure } from "../undo";
 
 /**
  * Extended update input that includes the full Event for client-side sanitization.
@@ -97,11 +97,26 @@ export function useGoogleEventMutations() {
     const before = cached();
     const id = uuidv7();
     let isSaved = true;
-    const save = updateEvent.mutateAsync(update);
-    save.catch(() => {
-      isSaved = false;
-      store.set(withdrawUndoStepAtom, id);
-    });
+    let isUndone = false;
+    const save = updateEvent
+      .mutateAsync({ ...update, failureMessage: null })
+      .catch((error) => {
+        const isNeverCreated = error instanceof NeverCreatedError;
+        // Google can have it, with only its answer to us or to the server lost.
+        // The undo decides, and says so if it fails too.
+        if (isUndone && !isNeverCreated) {
+          return;
+        }
+        isSaved = false;
+        store.set(withdrawUndoStepAtom, id);
+        // The create has said that it failed.
+        if (!isNeverCreated) {
+          notifyError?.(error);
+        }
+        throw error;
+      });
+    // Not every caller waits for it.
+    save.catch(() => undefined);
     if (before && (update.recurrenceScope ?? "this") === "this") {
       const step = {
         ...describeEventDrag(
@@ -113,14 +128,25 @@ export function useGoogleEventMutations() {
         id,
         undo: () => {
           const event = cached();
-          if (event && isEventAt(event, update.event)) {
+          if (event && isEventAt(event, before)) {
+            // An undo whose answer was lost has already moved it back.
+            undoNotice?.show({ message: `Undone: ${step.message}` });
+          } else if (event && isEventAt(event, update.event)) {
             const { end, start } = before;
+            isUndone = true;
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent
-              .mutateAsync({ ...update, event: { ...event, end, start } })
-              .catch(() => {
+              .mutateAsync({
+                ...update,
+                event: { ...event, end, start },
+                failureMessage: null,
+              })
+              .catch((error) => {
                 if (isSaved) {
-                  store.set(offerUndoStepAtom, step);
+                  store.set(offerUndoStepAtom, {
+                    ...step,
+                    ...undoFailure(step, error),
+                  });
                 }
               });
           } else {

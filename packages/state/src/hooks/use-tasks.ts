@@ -21,6 +21,7 @@ import { atom, useSetAtom, useStore } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { todayPlainDateAtom } from "../atoms/current-date";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import {
   TASK_CREATE_KEY,
@@ -37,7 +38,13 @@ import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
 import type { UndoNotice, UndoStep } from "../undo";
-import { changedTasks, undoDeletes, undoUpdates } from "../undo";
+import {
+  changedTasks,
+  describeAction,
+  undoDeletes,
+  undoFailure,
+  undoUpdates,
+} from "../undo";
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
@@ -250,18 +257,22 @@ export function useTaskMutations() {
   const undo = (step: UndoNotice & UndoStep) => {
     const updates = undoUpdates(step, listedTasks());
     const deleted = undoDeletes(step, listedTasks());
-    if (updates.length + deleted.length > 0) {
-      undoNotice?.show({ message: `Undone: ${step.message}` });
-    }
-    changeUndoStep(step.id, () => []);
     // By ID: a step can have two changes of one task.
     const kept = new Map(
       step.changed
         .filter(
-          ({ after }) => after && !updates.some(({ id }) => id === after.id)
+          ({ after, before }) =>
+            after &&
+            !updates.some(({ id }) => id === after.id) &&
+            // An undo whose answer was lost has already taken it back.
+            changedTasks([before], listedTasks()).length > 0
         )
         .map(({ before }) => [before.id, before.title])
     );
+    if (updates.length + deleted.length > 0 || kept.size === 0) {
+      undoNotice?.show({ message: `Undone: ${step.message}` });
+    }
+    changeUndoStep(step.id, () => []);
     if (kept.size > 0) {
       const [title] = kept.values();
       notifyError?.(
@@ -282,8 +293,20 @@ export function useTaskMutations() {
 
   const changeUndoStep = (
     id: string,
-    change: (changed: UndoStep["changed"]) => UndoStep["changed"]
-  ) => store.set(changeUndoStepAtom, { change, id, undo });
+    change: (changed: UndoStep["changed"]) => UndoStep["changed"],
+    failure?: Error
+  ) => store.set(changeUndoStepAtom, { change, failure, id, undo });
+
+  /** For an undo that failed: the notice says so, and offers it again. */
+  const offerUndoAgain = ({ changed, id }: UndoStep, failure: Error) => {
+    if (isRefused(failure)) {
+      // Offered again, it would stand before the older steps for good.
+      const action = describeAction(changed, store.get(todayPlainDateAtom));
+      undoNotice?.show(undoFailure(action, failure));
+    } else {
+      changeUndoStep(id, (left) => [...left, ...changed], failure);
+    }
+  };
 
   /** Adds what a write did to a step. */
   const offerUndo = (
@@ -309,30 +332,69 @@ export function useTaskMutations() {
     }
   };
 
+  /**
+   * For a write that got no answer. The server can have saved it all the same,
+   * so with an undo of all it did waiting behind it, it counts as saved: should
+   * that undo fail too, it's offered again. Not in `onError`: what saves
+   * several tasks at once waits for each promise, and would count it as failed.
+   */
+  const failUnlessUndone = (
+    write: TaskUpdateVariables | DeleteTaskVariables,
+    failure: unknown
+  ) => {
+    const waiting = queryClient
+      .getMutationCache()
+      .findAll({ mutationKey: TASK_WRITE_KEY, status: "pending" })
+      .map(({ state }) => state);
+    const change = waiting.find(({ variables }) => variables === write)
+      ?.context as ListChange | undefined;
+    const { changed = [], id } = change?.undoable ?? {};
+    const undone = waiting.flatMap(({ variables }) => {
+      const later = variables as TaskUpdateVariables | UndoStep;
+      const step = "changed" in later ? later : later.undoes;
+      return step?.id === id ? (step?.changed ?? []) : [];
+    });
+    const isUndone =
+      changed.length > 0 &&
+      changed.every(({ before }) =>
+        undone.some((each) => each.before.id === before.id)
+      );
+    if (!isUndone || (failure instanceof Error && isRefused(failure))) {
+      throw failure;
+    }
+  };
+
   const updateTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
     scope: IN_ORDER,
-    mutationFn: async ({
-      failureMessage: _failureMessage,
-      offersUndo: _offersUndo,
-      undoes: _undoes,
-      ...input
-    }: TaskUpdateVariables) => {
+    mutationFn: async (variables: TaskUpdateVariables) => {
+      const {
+        failureMessage,
+        offersUndo: _offersUndo,
+        undoes: _undoes,
+        ...input
+      } = variables;
       await tasksMade([input.id]);
-      return await orpc.tasks.update(input);
+      try {
+        await orpc.tasks.update(input);
+      } catch (error) {
+        // An editor's save has words to give back, which no undo of a tick has.
+        if (failureMessage) {
+          throw error;
+        }
+        failUnlessUndone(variables, error);
+      }
     },
     onError: (err, variables, context) => {
       redo(context);
       const { failureMessage, id, task, undoes } = variables;
       withdrawUndo(context);
-      // Not when refused: it would stand before the older steps for good. And
-      // when the action wasn't saved either, there's nothing left to undo.
-      if (
-        undoes &&
-        !isRefused(err) &&
-        undoUpdates(undoes, listedTasks()).length > 0
-      ) {
-        changeUndoStep(undoes.id, (left) => [...left, ...undoes.changed]);
+      if (undoes) {
+        // When the action wasn't saved either, there's nothing left to undo.
+        if (undoUpdates(undoes, listedTasks()).length > 0) {
+          offerUndoAgain(undoes, err);
+        }
+        return;
       }
       /** What the list holds of everything the edit would write. */
       const written = (tasks: Task[] = []) => {
@@ -476,9 +538,14 @@ export function useTaskMutations() {
     mutationKey: TASK_WRITE_KEY,
     // Or a restore could be saved before the delete it takes back.
     scope: IN_ORDER,
-    mutationFn: async ({ id, scope }: DeleteTaskVariables) => {
+    mutationFn: async (variables: DeleteTaskVariables) => {
+      const { id, scope } = variables;
       await tasksMade([id]);
-      return await orpc.tasks.delete({ id, scope });
+      try {
+        await orpc.tasks.delete({ id, scope });
+      } catch (error) {
+        failUnlessUndone(variables, error);
+      }
     },
     onError: (err, _variables, context) => {
       notifyError?.(err);
@@ -512,11 +579,10 @@ export function useTaskMutations() {
     mutationFn: ({ changed }: UndoStep) =>
       orpc.tasks.restore({ tasks: changed.map(({ before }) => before) }),
     onError: (err, step, context) => {
-      notifyError?.(err);
       redo(context);
-      if (!isRefused(err)) {
-        const deleted = undoDeletes(step, listedTasks());
-        changeUndoStep(step.id, (left) => [...left, ...deleted]);
+      const changed = undoDeletes(step, listedTasks());
+      if (changed.length > 0) {
+        offerUndoAgain({ changed, id: step.id }, err);
       }
     },
     onMutate: (step: UndoStep) =>
