@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/client";
+import { MalformedResponseError, ORPCError } from "@orpc/client";
 
 const UNEXPECTED_MESSAGE = "Something went wrong. Try again.";
 const OFFLINE_MESSAGE =
@@ -9,6 +9,11 @@ const OFFLINE_MESSAGE =
  * every error it sends except unexpected 500s, which get a generic one.
  */
 export function errorMessage(error: unknown): string {
+  // From the hosting, not from the API. The status can't tell them apart: the
+  // API's own 502 has words for the user.
+  if (error instanceof MalformedResponseError) {
+    return UNEXPECTED_MESSAGE;
+  }
   if (error instanceof ORPCError) {
     return error.code === "INTERNAL_SERVER_ERROR"
       ? UNEXPECTED_MESSAGE
