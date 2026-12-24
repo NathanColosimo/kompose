@@ -78,7 +78,7 @@ function Tab({ className, ...props }: ComponentProps<"button">) {
   return (
     <button
       className={cn(
-        "text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground focus-visible:ring-ring phone-sideways:flex-none aria-[current=page]:[&_svg]:bg-accent flex min-h-14 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset [&_svg]:box-content [&_svg]:size-5.5 [&_svg]:rounded-full [&_svg]:px-3.5 [&_svg]:py-0.75",
+        "text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground focus-visible:ring-ring phone-sideways:flex-none aria-[current=page]:[&_svg]:bg-accent flex min-h-14 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-medium outline-none select-none focus-visible:ring-2 focus-visible:ring-inset [&_svg]:box-content [&_svg]:size-5.5 [&_svg]:rounded-full [&_svg]:px-3.5 [&_svg]:py-0.75",
         className
       )}
       type="button"
