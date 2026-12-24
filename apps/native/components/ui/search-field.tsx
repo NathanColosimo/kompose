@@ -20,6 +20,8 @@ export function useSearchField({
   return {
     clear: () => {
       input.current?.clear();
+      // Scrolling the results had put the keyboard away.
+      input.current?.focus();
       setHasText(false);
       onChangeText("");
     },
