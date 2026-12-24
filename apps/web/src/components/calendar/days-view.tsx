@@ -28,8 +28,9 @@ import {
 } from "./event-creation/use-event-creation";
 import { columnsForDay } from "./event-position";
 import { keyboardCreateStart } from "./keyboard-create-start";
+import { StripPlaces } from "./strip-places";
 import { useDayItems } from "./use-day-items";
-import { PAGE_CLASS, STRIP_CLASS, usePager } from "./use-pager";
+import { STRIP_CLASS, usePager } from "./use-pager";
 
 /** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
 const DEFAULT_SCROLL_HOUR = 7;
@@ -88,8 +89,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     offset
       ? visibleDays.map((day) => day.add({ days: offset * visibleDays.length }))
       : visibleDays;
-  const { isAtRest, onSwipe, pages, slot, stripRef } = usePager((offset) =>
-    String(daysAt({ offset })[0])
+  const { isAtRest, onSwipe, pages, restSlot, slot, stripRef } = usePager(
+    (offset) => String(daysAt({ offset })[0])
   );
   const columns = pins[0]?.columns ?? columnsForDay(gridWidth / days.length);
 
@@ -245,20 +246,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       <div
         className={cn(STRIP_CLASS, "h-full")}
         onScroll={onSwipe}
-        // biome-ignore lint/suspicious/noUnknownAttribute: new in React 19
-        onScrollEnd={onSwipe}
         ref={stripRef}
       >
+        {isPhone ? <StripPlaces restSlot={restSlot} /> : null}
         {pages.map((page) => {
-          const left = `${page.slot * 100}%`;
           if (!page.isDrawn) {
-            return (
-              <div
-                className={cn(PAGE_CLASS, "absolute inset-y-0")}
-                key={page.slot}
-                style={{ left }}
-              />
-            );
+            return null;
           }
           const inView = page.slot === slot;
           return (
@@ -271,7 +264,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
               inView={inView}
               items={items}
               key={page.slot}
-              left={left}
+              left={`${page.slot * 100}%`}
               onHoursScroll={({ currentTarget: grid }) => {
                 // Not where a taller grid cut it before `measure` has run.
                 if (topOnPage(grid) === lastScroll.gridTop) {

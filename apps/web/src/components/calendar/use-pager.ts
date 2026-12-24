@@ -18,7 +18,7 @@ const FIRST_SLOT = 500;
 /** Its text would be selected by a drag that misses a block, and in Safari by a held finger. */
 export const STRIP_CLASS =
   "phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none select-none";
-export const PAGE_CLASS = "phone:w-full phone:snap-start phone:snap-always";
+export const PAGE_CLASS = "phone:w-full";
 
 /**
  * On a phone the days, or the months, are pages of a strip that the browser
@@ -80,35 +80,26 @@ export function usePager(pageAt: (offset: number) => string) {
     return () => observer.disconnect();
   }, [isPhone]);
 
-  const onSwipe = ({ currentTarget: strip, type }: UIEvent<HTMLDivElement>) => {
-    const { left, width } = strip.getBoundingClientRect();
-    const offsets = Array.from(
-      strip.children,
-      (child) => child.getBoundingClientRect().left - left
-    );
-    const index = offsets.findIndex((offset) => Math.abs(offset) < width / 2);
-    const page = pages[index];
-    // None as the phone is turned: the scroll is still the old width's.
-    if (!page) {
+  const onSwipe = ({ currentTarget: strip }: UIEvent<HTMLDivElement>) => {
+    const { width } = strip.getBoundingClientRect();
+    // A window made wide has no strip, and the scroll falls to 0.
+    if (strip.scrollWidth <= Math.ceil(width)) {
       return;
     }
-    if (page.slot !== turnedTo.current) {
-      turnPage(page.slot - turnedTo.current);
-      turnedTo.current = page.slot;
-      setSlot(page.slot);
+    const reached = Math.round(strip.scrollLeft / width);
+    if (reached !== turnedTo.current) {
+      turnPage(reached - turnedTo.current);
+      turnedTo.current = reached;
+      setSlot(reached);
     }
-    const distance = Math.abs(offsets[index]);
+    const distance = Math.abs(strip.scrollLeft - reached * width);
     if (distance < width / 6) {
-      setNearSlot(page.slot);
+      setNearSlot(reached);
     }
     if (distance < 1) {
-      setRestSlot(page.slot);
-    } else if (type === "scrollend") {
-      // Chromium can come to rest between two pages, when it's busy as a swipe
-      // ends.
-      strip.scrollBy({ behavior: "smooth", left: offsets[index] });
+      setRestSlot(reached);
     }
   };
 
-  return { isAtRest, onSwipe, pages, slot, stripRef };
+  return { isAtRest, onSwipe, pages, restSlot, slot, stripRef };
 }

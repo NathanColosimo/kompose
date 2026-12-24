@@ -39,6 +39,7 @@ import { isPhoneAtom } from "@/state/sidebar";
 import { DayItemRow } from "./day-item-row";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
+import { StripPlaces } from "./strip-places";
 import { useDayItems } from "./use-day-items";
 import { PAGE_CLASS, STRIP_CLASS, usePager } from "./use-pager";
 
@@ -86,7 +87,7 @@ export function MonthView() {
   const isListOpen = isPhone || isListWanted;
 
   const monthKey = selected.toPlainYearMonth().toString();
-  const { onSwipe, pages, slot, stripRef } = usePager((offset) =>
+  const { onSwipe, pages, restSlot, slot, stripRef } = usePager((offset) =>
     Temporal.PlainYearMonth.from(monthKey).add({ months: offset }).toString()
   );
   const months = useMemo(
@@ -199,20 +200,12 @@ export function MonthView() {
           "phone:grid phone:grid-rows-[minmax(0,1fr)] phone-sideways:w-1/2 contents"
         )}
         onScroll={onSwipe}
-        // biome-ignore lint/suspicious/noUnknownAttribute: new in React 19
-        onScrollEnd={onSwipe}
         ref={stripRef}
       >
+        {isPhone ? <StripPlaces restSlot={restSlot} /> : null}
         {months.map(({ isDrawn, month, pageSlot, weeks }) => {
-          const left = `${pageSlot * 100}%`;
           if (!isDrawn) {
-            return (
-              <div
-                className={cn(PAGE_CLASS, "relative col-start-1 row-start-1")}
-                key={pageSlot}
-                style={{ left }}
-              />
-            );
+            return null;
           }
           const inView = pageSlot === slot;
           const opensOn = inView ? selected : monthDate(month, today);
@@ -234,7 +227,7 @@ export function MonthView() {
               )}
               inert={!inView}
               key={pageSlot}
-              style={{ left }}
+              style={{ left: `${pageSlot * 100}%` }}
             >
               <thead className="block">
                 <tr className="grid grid-cols-7 border-b">
