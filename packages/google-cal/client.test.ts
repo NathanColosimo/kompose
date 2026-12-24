@@ -4,6 +4,7 @@ import { ConflictError } from "./src/api-client";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
+import { movedSeries } from "./src/event-changes";
 import type { Event, EventChanges, NewEvent } from "./src/schema";
 
 afterEach(() => {
@@ -431,6 +432,31 @@ describe("a weekly series from October, at eight in the evening", () => {
           { recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261222T005959Z"] },
         ],
       ]);
+    });
+
+    test("back on its own day, one moved by hand leaves the series", () => {
+      const own = { end: monday.end, start: monday.start };
+      expect(
+        movedSeries(series, { ...monday, ...wednesday }, own)
+      ).toBeUndefined();
+    });
+
+    test("one that started on another day stays in its own weeks", async () => {
+      // It started on a Monday, and every second week it's on Tuesday.
+      const rule = ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU"];
+      const tuesday = {
+        end: at("2026-12-29T21:00:00-05:00"),
+        id: "series_20261230T010000Z",
+        originalStartTime: at("2026-12-29T20:00:00-05:00"),
+        recurringEventId: "series",
+        start: at("2026-12-29T20:00:00-05:00"),
+      };
+      const back = {
+        end: at("2026-12-28T21:00:00-05:00"),
+        start: at("2026-12-28T20:00:00-05:00"),
+      };
+      const { patched } = await save("all", back, tuesday, rule);
+      expect(patched[0]).not.toHaveProperty("1.recurrence");
     });
 
     test.each([

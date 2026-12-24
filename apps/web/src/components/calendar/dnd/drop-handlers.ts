@@ -7,7 +7,6 @@ import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-eve
 import {
   eventSaveDescription,
   eventSaveDisabledScopes,
-  SCOPE_DIALOG_COPY,
 } from "@kompose/state/recurrence-scope-options";
 import type { Temporal } from "temporal-polyfill";
 import { saveFacts } from "../events/event-edit-utils";
@@ -135,8 +134,11 @@ export function googleDropScopes(
   series: { data?: GoogleEvent; ruleReady: boolean; ruleFailed: boolean },
   timeZone: string
 ) {
+  const master = series.data;
+  const goesAlong = Boolean(master && movedSeries(master, event, edited));
+  const { dateMoved } = saveFacts({ edited, event, timeZone });
   const changes = {
-    ...saveFacts({ edited, event, timeZone }),
+    dateMoved: dateMoved && !goesAlong,
     calendarMoved: false,
     patternChanged: false,
     seriesRuleFailed: series.ruleFailed,
@@ -146,15 +148,8 @@ export function googleDropScopes(
     disabled: eventSaveDisabledScopes(changes),
     description: eventSaveDescription(changes),
   };
-  const master = series.data;
-  if (!(master && series.ruleReady)) {
+  if (goesAlong || !(master && series.ruleReady)) {
     return standard;
-  }
-  if (movedSeries(master, event, edited)) {
-    return {
-      description: SCOPE_DIALOG_COPY.saveEvent.description,
-      disabled: {},
-    };
   }
   const original = event.originalStartTime ?? event.start;
   // Compare the same ISO values as the server, including all-day dates.

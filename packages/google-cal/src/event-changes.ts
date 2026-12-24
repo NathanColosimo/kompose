@@ -77,11 +77,15 @@ export function movedSeries(
     `BYDAY=${WEEKDAYS[date.dayOfWeek - 1]}`;
   // Google names the day. Without one it's the day of the first meeting.
   const named = RULE_DAYS.exec(rule)?.[0] ?? byDay(from);
-  return named === byDay(from) && !day.equals(dayIn(meeting.start, zone))
-    ? {
-        days: from.until(day).days,
-        repeat: { recurrence: [rule.replace(named, byDay(day))] },
-      }
+  // A series can start on another day than its rule names. Every two weeks,
+  // its days counted from there could fall in the other weeks.
+  const isOnItsDay = [from, dayIn(start, zone)].every(
+    (date) => byDay(date) === named
+  );
+  // Back on its own day, a meeting moved by hand leaves the series as it is.
+  const { days } = from.until(day);
+  return isOnItsDay && days !== 0 && !day.equals(dayIn(meeting.start, zone))
+    ? { days, repeat: { recurrence: [rule.replace(named, byDay(day))] } }
     : undefined;
 }
 
