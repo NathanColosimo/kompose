@@ -25,12 +25,11 @@ export function EventReply({
   }
   const organizer = event.organizer?.displayName ?? event.organizer?.email;
   const invitedBy = organizer ? `Invited by ${organizer}` : undefined;
+  const onlyYours = isOwnCopy(event) ? "Only you see your changes" : undefined;
   return (
     <FormSection
-      footer={
-        // In the same line, so nothing moves under the finger.
-        hasChanges && isOwnCopy(event) ? "Only you see your changes" : invitedBy
-      }
+      footer={hasChanges && onlyYours ? onlyYours : invitedBy}
+      otherFooter={hasChanges ? invitedBy : onlyYours}
     >
       <FormRow
         label="Your answer"
