@@ -132,6 +132,8 @@
 }
 
 @theme inline {
+  /* 11px that grows with the browser's text size. */
+  --text-2xs: 0.6875rem;
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --color-background: var(--background);

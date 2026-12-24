@@ -114,6 +114,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Popover,
+  PopoverActions,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -344,7 +345,7 @@ function RecurrenceEditor({
           }
           value={pattern.freq}
         >
-          <SelectTrigger aria-label="Repeat" className="h-8 w-[110px] text-xs">
+          <SelectTrigger aria-label="Repeat" className="h-8 w-28 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -1031,7 +1032,7 @@ export function EventEditPopover({
           {...content}
           // Fits the space Radix measured, scrolling long notes rather than
           // running off screen.
-          className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-(--radix-popover-content-available-width) space-y-3 overflow-y-auto p-4"
+          className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
           data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={onLeave}
           // Clicks in the scope dialog over the editor land outside it.
@@ -1359,7 +1360,7 @@ function EventColorAndTitleRow({
             type="button"
           />
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-[220px]">
+        <PopoverContent align="start" className="w-55">
           <div className="flex flex-wrap gap-2">
             {colorEntries.map(([colorKey, palette]) => {
               const isSelected = selectedColorId === colorKey;
@@ -1541,11 +1542,7 @@ function RepeatControl({
           {waiting ? <span className="truncate">{ruleText}</span> : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-[360px] max-w-[calc(100vw-1rem)]"
-        collisionPadding={8}
-      >
+      <PopoverContent align="end" className="w-90" collisionPadding={8}>
         <RecurrenceEditor
           allDay={allDay}
           endFrom={
@@ -2032,14 +2029,12 @@ function ReadOnlyEventDetails({
       ) : null}
       {guests}
       {notes ? <p className="whitespace-pre-wrap">{notes}</p> : null}
-      {/* Close stays in view while long notes scroll (the popover's p-4
-          is offset so nothing shows beneath it). */}
       {onClose ? (
-        <div className="bg-popover sticky -bottom-4 -mx-4 -mb-4 flex justify-end px-4 pt-2 pb-4">
+        <PopoverActions className="flex justify-end pt-2">
           <Button onClick={onClose} size="sm" type="button" variant="ghost">
             Close
           </Button>
-        </div>
+        </PopoverActions>
       ) : null}
     </div>
   );
@@ -2121,9 +2116,9 @@ function EventFormActionRow({
   onSave: () => void;
 }) {
   return (
-    <>
+    <PopoverActions className="space-y-3">
       <Separator />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {isCreateMode ? null : (
           <Button
             className="text-destructive hover:bg-destructive hover:text-destructive-foreground gap-1.5"
@@ -2150,7 +2145,7 @@ function EventFormActionRow({
           </Button>
         </div>
       </div>
-    </>
+    </PopoverActions>
   );
 }
 

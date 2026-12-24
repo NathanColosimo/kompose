@@ -94,7 +94,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   return (
     <Dialog onOpenChange={requestOpenChange} open={open}>
       <DialogContent
-        className="sm:max-w-[420px]"
+        className="sm:max-w-105"
         onCloseAutoFocus={onCloseAutoFocus}
         // Cmd+Enter confirms the choice, as it saves the editor behind.
         onKeyDown={(e) => {

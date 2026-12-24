@@ -81,6 +81,7 @@ import { DurationPicker } from "@/components/ui/duration-picker";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
+  PopoverActions,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -278,7 +279,7 @@ export function TaskEditPopover({
       </PopoverTrigger>
       <PopoverContent
         {...content}
-        className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-(--radix-popover-content-available-width) space-y-3 overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-90 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
@@ -736,56 +737,58 @@ function TaskEditForm({
         values={form.watch()}
       />
 
-      <Separator />
-      {/* Wraps rather than clipping Save if the labels grow (larger text). */}
-      <div className="flex flex-wrap items-center gap-2">
-        <AlertDialog
-          onOpenChange={setShowDeleteConfirm}
-          open={showDeleteConfirm}
-        >
-          {/* An icon, so Delete, Mark done, Cancel and Save fit one row
+      <PopoverActions className="space-y-3">
+        <Separator />
+        {/* Wraps rather than clipping Save if the labels grow (larger text). */}
+        <div className="flex flex-wrap items-center gap-2">
+          <AlertDialog
+            onOpenChange={setShowDeleteConfirm}
+            open={showDeleteConfirm}
+          >
+            {/* An icon, so Delete, Mark done, Cancel and Save fit one row
                 in the 360px editor. */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <AlertDialogTrigger asChild>
-                <Button
-                  aria-label="Delete task"
-                  className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                  size="icon-sm"
-                  type="button"
-                  variant="outline"
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </AlertDialogTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Delete</TooltipContent>
-          </Tooltip>
-          <TaskDeleteQuestion
-            isRecurring={isRecurring}
-            // Opened with Backspace, focus goes back to the editor it came
-            // from. (Radix would send it to the trash icon, whose tooltip
-            // would then take the next Escape.) Opened from the icon, it
-            // returns to the icon, as a dialog should.
-            onCloseAutoFocus={(e) => {
-              if (!deleteFromKeyRef.current) {
-                return;
-              }
-              e.preventDefault();
-              deleteFromKeyRef.current = false;
-              editorRef.current?.focus();
-            }}
-            onDelete={confirmDelete}
-            taskId={task.id}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    aria-label="Delete task"
+                    className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                    size="icon-sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </AlertDialogTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Delete</TooltipContent>
+            </Tooltip>
+            <TaskDeleteQuestion
+              isRecurring={isRecurring}
+              // Opened with Backspace, focus goes back to the editor it came
+              // from. (Radix would send it to the trash icon, whose tooltip
+              // would then take the next Escape.) Opened from the icon, it
+              // returns to the icon, as a dialog should.
+              onCloseAutoFocus={(e) => {
+                if (!deleteFromKeyRef.current) {
+                  return;
+                }
+                e.preventDefault();
+                deleteFromKeyRef.current = false;
+                editorRef.current?.focus();
+              }}
+              onDelete={confirmDelete}
+              taskId={task.id}
+            />
+          </AlertDialog>
+          <TaskDoneButton
+            disabled={saveBlocked}
+            isDone={task.status === "done"}
+            onClick={handleToggleDone}
           />
-        </AlertDialog>
-        <TaskDoneButton
-          disabled={saveBlocked}
-          isDone={task.status === "done"}
-          onClick={handleToggleDone}
-        />
-        <TaskEditorCloseActions onCancel={onClose} saveBlocked={saveBlocked} />
-      </div>
+          <TaskEditorCloseActions onCancel={onClose} saveBlocked={saveBlocked} />
+        </div>
+      </PopoverActions>
 
       <RecurrenceScopeDialog
         confirmLabel="Apply"
@@ -1073,83 +1076,88 @@ function TaskFields({
 
       <Separator />
 
-      {/* Row 1: Start date, time, duration (calendar scheduling) */}
-      <div className="grid grid-cols-[2fr_1fr_1fr] gap-2">
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              className={cn(
-                "justify-start gap-2 text-left text-xs font-medium",
-                !startDate && "text-muted-foreground"
-              )}
-              variant="outline"
-            >
-              <CalendarClock className="size-4 shrink-0" />
-              <span className="truncate">
-                {startDate
-                  ? `Start: ${formatPlainDate(startDate, {
-                      day: "numeric",
-                      month: "short",
-                    })}`
-                  : "Schedule"}
-              </span>
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="single"
-              onSelect={(date) => {
-                const start = date ? pickerDateToTemporal(date) : null;
-                setField("startDate", start);
-                if (!start) {
-                  setField("startTime", null);
-                }
-                if (
-                  start &&
-                  recurrence?.until &&
-                  Temporal.PlainDate.compare(
-                    start,
-                    Temporal.PlainDate.from(recurrence.until)
-                  ) > 0
-                ) {
-                  setField("recurrence", {
-                    ...recurrence,
-                    until: start.toString(),
-                  });
-                }
-              }}
-              selected={startDate ? temporalToPickerDate(startDate) : undefined}
-            />
-            {startDate && (
-              <div className="border-t p-2">
-                <Button
-                  className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
-                  onClick={() => {
-                    setField("startDate", null);
+      {/* Row 1: Start date, time, duration (calendar scheduling), on two
+          lines where large text leaves too little room for one */}
+      <div className="@container">
+        <div className="grid grid-cols-[2fr_1fr_1fr] gap-2 @max-[18rem]:grid-cols-2 @max-[18rem]:*:first:col-span-2">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                className={cn(
+                  "justify-start gap-2 text-left text-xs font-medium",
+                  !startDate && "text-muted-foreground"
+                )}
+                variant="outline"
+              >
+                <CalendarClock className="size-4 shrink-0" />
+                <span className="truncate">
+                  {startDate
+                    ? `Start: ${formatPlainDate(startDate, {
+                        day: "numeric",
+                        month: "short",
+                      })}`
+                    : "Schedule"}
+                </span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-auto p-0">
+              <Calendar
+                mode="single"
+                onSelect={(date) => {
+                  const start = date ? pickerDateToTemporal(date) : null;
+                  setField("startDate", start);
+                  if (!start) {
                     setField("startTime", null);
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X className="size-4" />
-                  Clear date
-                </Button>
-              </div>
-            )}
-          </PopoverContent>
-        </Popover>
+                  }
+                  if (
+                    start &&
+                    recurrence?.until &&
+                    Temporal.PlainDate.compare(
+                      start,
+                      Temporal.PlainDate.from(recurrence.until)
+                    ) > 0
+                  ) {
+                    setField("recurrence", {
+                      ...recurrence,
+                      until: start.toString(),
+                    });
+                  }
+                }}
+                selected={
+                  startDate ? temporalToPickerDate(startDate) : undefined
+                }
+              />
+              {startDate && (
+                <div className="border-t p-2">
+                  <Button
+                    className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
+                    onClick={() => {
+                      setField("startDate", null);
+                      setField("startTime", null);
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <X className="size-4" />
+                    Clear date
+                  </Button>
+                </div>
+              )}
+            </PopoverContent>
+          </Popover>
 
-        <TimePicker
-          onChange={(time) =>
-            setField("startTime", time ? Temporal.PlainTime.from(time) : null)
-          }
-          value={startTime?.toString({ smallestUnit: "minute" }) ?? ""}
-        />
-        <DurationPicker
-          onChange={(minutes) => setField("durationMinutes", minutes)}
-          value={durationMinutes}
-        />
+          <TimePicker
+            onChange={(time) =>
+              setField("startTime", time ? Temporal.PlainTime.from(time) : null)
+            }
+            value={startTime?.toString({ smallestUnit: "minute" }) ?? ""}
+          />
+          <DurationPicker
+            onChange={(minutes) => setField("durationMinutes", minutes)}
+            value={durationMinutes}
+          />
+        </div>
       </div>
 
       {/* Row 2: Due date and Recurrence */}

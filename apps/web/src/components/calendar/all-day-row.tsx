@@ -148,7 +148,7 @@ function AllDayOverflow({
     <Popover onOpenChange={editors > 0 ? undefined : setOpen} open={open}>
       <PopoverTrigger asChild>
         <button
-          className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-sm px-1 text-[11px]"
+          className="text-muted-foreground hover:bg-muted hover:text-foreground text-2xs rounded-sm px-1"
           type="button"
         >
           +{count} more
@@ -248,7 +248,7 @@ function AllDayEventChip({
         className={cn(
           moving && "opacity-0",
           !readOnlyReason && "cursor-grab",
-          "event-surface block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left text-[11px] leading-4 font-medium",
+          "event-surface text-2xs block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left leading-4 font-medium",
           continuesBefore && "rounded-l-none",
           continuesAfter && "rounded-r-none"
         )}

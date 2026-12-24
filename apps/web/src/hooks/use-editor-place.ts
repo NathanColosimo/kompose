@@ -8,7 +8,7 @@ interface Place {
   side: "right" | "left" | "bottom" | "top";
 }
 
-/** The new event form as it opens. */
+/** The new event form as it opens, at the browser's usual text size. */
 const EDITOR = { height: 454, width: 420 };
 /** The narrowest phone's editor, and one from its title down to its times. */
 const SMALLEST_EDITOR = { height: 280, width: 340 };
@@ -27,30 +27,36 @@ const NAME_WIDTH = 100;
  */
 export function editorPlace(
   block: Pick<DOMRect, "bottom" | "left" | "right" | "top">,
-  view: { height: number; width: number }
+  view: { height: number; width: number },
+  /** How much larger than usual the browser's text is: editors grow with it. */
+  textScale = 1
 ): Place {
+  const editorHeight = EDITOR.height * textScale;
+  const editorWidth = EDITOR.width * textScale;
   const left = block.left - MARGINS;
   const right = view.width - block.right - MARGINS;
-  if (Math.max(left, right) >= SMALLEST_EDITOR.width) {
-    return right >= Math.min(left, EDITOR.width)
+  if (Math.max(left, right) >= SMALLEST_EDITOR.width * textScale) {
+    return right >= Math.min(left, editorWidth)
       ? { maxWidth: right, side: "right" }
       : { maxWidth: left, side: "left" };
   }
   const above = block.top - MARGINS;
   const below = view.height - block.bottom - MARGINS;
   const upright: Place =
-    below >= Math.min(above, EDITOR.height)
+    below >= Math.min(above, editorHeight)
       ? { maxHeight: below, side: "bottom" }
       : { maxHeight: above, side: "top" };
   const height = Math.max(above, below);
-  if (height >= EDITOR.height) {
+  if (height >= editorHeight) {
     return upright;
   }
   // Over the block's right end, if its name still shows.
-  if (view.width - EDITOR.width - MARGINS - block.left >= NAME_WIDTH) {
+  if (view.width - editorWidth - MARGINS - block.left >= NAME_WIDTH) {
     return { side: "right" };
   }
-  return height >= SMALLEST_EDITOR.height ? upright : { side: "bottom" };
+  return height >= SMALLEST_EDITOR.height * textScale
+    ? upright
+    : { side: "bottom" };
 }
 
 /** Also inside a window that got smaller since. */
@@ -71,7 +77,15 @@ export function useEditorPlace(open: boolean, getBlock: () => Element | null) {
   if (element) {
     const block = element.getBoundingClientRect();
     const { innerHeight: height, innerWidth: width } = window;
-    setOpened({ block, ...editorPlace(block, { height, width }) });
+    const { fontSize } = getComputedStyle(document.documentElement);
+    setOpened({
+      block,
+      ...editorPlace(
+        block,
+        { height, width },
+        Number.parseFloat(fontSize) / 16
+      ),
+    });
   } else if (!open && opened.block) {
     // The place stays while the editor fades out.
     setOpened({ ...opened, block: null });

@@ -41,7 +41,7 @@ export function CreateTaskForm({
         </Button>
       </DialogTrigger>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-106"
         data-editor=""
       >
         <DialogHeader>

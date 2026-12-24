@@ -129,7 +129,7 @@ function PreviewBadge({
 }) {
   return (
     <Badge
-      className={cn("h-6 gap-1.5 px-2 text-[11px] font-normal", className)}
+      className={cn("text-2xs h-6 gap-1.5 px-2 font-normal", className)}
       variant="secondary"
     >
       {children}
