@@ -76,7 +76,7 @@ export default function AppProviders({
     () => ({
       notifyError: (error: Error, failed?: FailedSave) => {
         if (failed) {
-          const show = (isOpen = false, shownId?: number | string) =>
+          const show = (stays = false, shownId?: number | string) =>
             toast.custom(
               (id) => (
                 <FailedSaveNotice
@@ -94,16 +94,16 @@ export default function AppProviders({
                   }}
                   // Sonner measures a notice only when it's handed one, and
                   // places the others by that.
-                  onToggle={(opened) => show(opened, id)}
+                  onShowAgain={(nowStays) => show(nowStays, id)}
                 />
               ),
               {
                 // Not even a swipe drops what was typed. A tick, a move or a
-                // delete is soon done another way, so its notice goes, unless
-                // it's been opened to be read.
+                // delete is soon done another way, so its notice goes, once
+                // it has been seen.
                 dismissible: !failed.holdsWords,
                 duration:
-                  failed.holdsWords || isOpen
+                  failed.holdsWords || stays
                     ? Number.POSITIVE_INFINITY
                     : 10_000,
                 id: shownId,
