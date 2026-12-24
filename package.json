@@ -18,6 +18,7 @@
       "@better-auth/redis-storage": "1.7.31",
       "@effect/opentelemetry": "4.2.1",
       "@effect/sql-pg": "4.2.1",
+      "@fontsource-variable/geist": "5.3.1",
       "@modelcontextprotocol/server": "2.6.0",
       "@opentelemetry/api": "^1.10.0",
       "@opentelemetry/context-async-hooks": "^3.2.0",
