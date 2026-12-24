@@ -124,7 +124,9 @@ function SearchButton() {
         "border-border/70 bg-card/60 text-muted-foreground flex h-7 w-full max-w-md min-w-0 items-center gap-2 rounded-md border px-2.5 text-sm transition-colors",
         "hover:border-border hover:bg-card hover:text-foreground"
       )}
-      onClick={() => setCommandBarOpen(true)}
+      // Once the click is over: only then does Radix close an editor it was
+      // outside of, and a dialog that opens during the click can stop that.
+      onClick={() => setTimeout(() => setCommandBarOpen(true))}
       type="button"
     >
       <Search className="size-3.5 shrink-0" />
