@@ -60,7 +60,11 @@ import type { TitleReading } from "@/hooks/use-task-editor";
 import { useAskFailedAdd } from "@/lib/failed-add";
 import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 
-/** An event has no address of its own, so whoever opens `/event` sets this first. */
+/**
+ * The `/event` page reads its event from here, so whoever opens it sets this
+ * first. A saved event's `id` goes along only for a block's menu
+ * (`useBlockMenus`), which closes the page of an event it deletes.
+ */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
 
 export function calendarKey({ accountId, calendarId }: CalendarIdentifier) {

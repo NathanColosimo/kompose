@@ -739,7 +739,6 @@ export default function CalendarTab() {
           ? prepared.draft
           : draftFromEvent(source, timeZone)
       );
-      // The page doesn't read its `id`: a block's menu finds the page by it.
       router.push({ params: { id: source.event.id }, pathname: "/event" });
     },
     [router, setEventEditorDraft, timeZone]
