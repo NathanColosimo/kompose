@@ -100,10 +100,9 @@ visible days (`days.list`, [plugins.md](./plugins.md#data-tables)).
 
 Both grids cap simultaneous starts at four columns and use fewer in narrow days. The overflow count sits over the cards so it never shrinks them.
 
-- **Web:** items that start within 30 minutes of a group's first one sit
-  side by side in it. A later one stacks on top, indented one level, so a
-  long block keeps its width and its title shows. Nothing is covered before
-  15 minutes of it shows.
+- **Web:** an item that starts within 15 minutes of one it overlaps sits
+  beside it. Any other lies over what is still running, indented one level,
+  so a long block keeps its width and its title shows.
 - **Phone** (`stacks: false`): nothing stacks. Overlapping items take lanes
   side by side, at most `maxColumns`: each item, as they start, takes the
   first lane free at its start, and one that finds none is `hiddenBy` the
