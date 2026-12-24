@@ -53,14 +53,16 @@ export function isSameTime(
 
 /**
  * The events among `events` that a save of `edited` changes, as they'll be. In
- * a series each day keeps its date, and one changed on its own keeps that. Only
- * `edited` with a new repeat, or on another day: the rest is up to the rule.
+ * a series each day keeps its date. "all" leaves a day that was changed on its
+ * own; "following" makes a new series from `master`, where it's like the rest.
+ * Only `edited` with a new repeat, or on another day: the rest is up to the rule.
  */
 export function eventsWithChanges(
   events: Event[],
   edited: Event,
   changes: EventChanges,
-  scope: RecurrenceScope
+  scope: RecurrenceScope,
+  master = edited
 ): Event[] {
   const saved = withChanges(edited, changes);
   if (
@@ -75,17 +77,30 @@ export function eventsWithChanges(
     const { date, dateTime } = originalStartTime ?? start;
     return Date.parse(dateTime ?? date ?? "");
   };
+  const days = events.filter(
+    (event) =>
+      event.recurringEventId === edited.recurringEventId &&
+      (scope === "all" || planned(event) >= planned(edited))
+  );
+  // From its first day on is the whole series.
+  if (scope === "following" && planned(edited) > planned(master)) {
+    const series = withChanges({ ...master, recurrence: undefined }, changes);
+    return days.map(({ id, originalStartTime, recurringEventId, start }) => ({
+      ...series,
+      ...startingOn(series, originalStartTime ?? start),
+      id,
+      originalStartTime,
+      recurringEventId,
+    }));
+  }
   const texts = ["colorId", "description", "location", "summary"] as const;
-  return events
-    .filter(
-      (event) =>
-        event.recurringEventId === edited.recurringEventId &&
-        (scope === "all" || planned(event) >= planned(edited)) &&
-        texts.every(
-          (text) => changes[text] === undefined || event[text] === edited[text]
-        ) &&
-        (!changes.start || isSameTime(startingOn(edited, event.start), event))
-    )
+  const isLike = (event: Event, one: Event) =>
+    texts.every(
+      (text) => changes[text] === undefined || event[text] === one[text]
+    ) &&
+    (!changes.start || isSameTime(startingOn(one, event.start), event));
+  return days
+    .filter((event) => isLike(event, edited) || isLike(event, master))
     .map((event) => ({
       ...withChanges(event, changes),
       ...(changes.start && startingOn(saved, event.start)),

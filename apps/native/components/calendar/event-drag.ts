@@ -54,8 +54,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
         save("this");
         return;
       }
-      // The answer may be Cancel, and a change to the series shows only
-      // once it has saved: the block waits as it was.
+      // The answer may be Cancel: the block waits as it was.
       putBack();
 
       askEventSaveScope(

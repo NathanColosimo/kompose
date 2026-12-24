@@ -30,6 +30,7 @@ import {
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
 import { eventWithRecurrenceEnd } from "../series-edit";
+import { recurringEventMasterQueryKey } from "./use-recurring-event-master";
 
 export interface UpdateGoogleEventInput {
   accountId: string;
@@ -168,13 +169,22 @@ function showUpdate(
     .getQueriesData<Event[]>({ queryKey })
     .flatMap(([, list]) => list ?? []);
   const edited = events.find(({ id }) => id === eventId);
-  return edited
-    ? showEvents(
-        queryClient,
-        queryKey,
-        eventsWithChanges(events, edited, changes, recurrenceScope)
-      )
-    : [];
+  if (!edited) {
+    return [];
+  }
+  // The question about its days has read the series.
+  const master = queryClient.getQueryData<Event>(
+    recurringEventMasterQueryKey({
+      accountId: update.accountId,
+      calendarId: update.calendarId,
+      recurringEventId: edited.recurringEventId ?? "",
+    })
+  );
+  return showEvents(
+    queryClient,
+    queryKey,
+    eventsWithChanges(events, edited, changes, recurrenceScope, master)
+  );
 }
 
 /**

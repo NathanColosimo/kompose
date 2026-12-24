@@ -131,6 +131,35 @@ test("a new time shows on the days of the series it's saved for", () => {
   ]);
 });
 
+test("the days that were changed on their own go by the series", () => {
+  const series = {
+    ...meeting("2026-10-30"),
+    id: "series",
+    recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"],
+    summary: "Standup",
+  };
+  const at = (date: string) => meeting(date, "10:00", "10:45");
+  // From one day on is a new series, without them.
+  const from = at("2026-11-02");
+  expect(eventsWithChanges(week, monday, from, "following", series)).toEqual([
+    { ...monday, ...at("2026-11-02") },
+    { ...movedDay, ...at("2026-11-03") },
+    { ...renamedDay, ...at("2026-11-04"), summary: "Standup" },
+    { ...thursday, ...at("2026-11-05") },
+  ]);
+  // The rest goes along with one of them.
+  const all = eventsWithChanges(
+    week,
+    movedDay,
+    at("2026-11-03"),
+    "all",
+    series
+  );
+  expect(all.map(({ id }) => id)).toEqual(
+    [friday, monday, movedDay, renamedDay, thursday].map(({ id }) => id)
+  );
+});
+
 test("a new title leaves each day's time, and a day's own title", () => {
   const changes = { summary: "Daily" };
   expect(eventsWithChanges(week, monday, changes, "all")).toEqual(
