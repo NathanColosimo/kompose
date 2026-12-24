@@ -98,14 +98,17 @@ function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
     "pointerdown",
     ({ timeStamp }) => {
       const press = new AbortController();
-      const once = { capture: true, once: true, signal: press.signal };
-      list.addEventListener(
-        "click",
-        (event) => handOver(event, timeStamp),
-        once
-      );
+      list.addEventListener("click", (event) => handOver(event, timeStamp), {
+        capture: true,
+        once: true,
+        signal: press.signal,
+      });
       // One that became a scroll has no click, and mustn't take the next's.
-      list.addEventListener("pointerdown", () => press.abort(), once);
+      list.addEventListener("pointerdown", () => press.abort(), {
+        capture: true,
+        once: true,
+        signal: press.signal,
+      });
     },
     { capture: true, signal: aiming.signal }
   );
