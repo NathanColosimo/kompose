@@ -6,6 +6,7 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { fold } from "@kompose/state/match-parts";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import { searchTasks } from "@kompose/state/task-search";
 import { useRouter } from "expo-router";
 import { useAtomValue } from "jotai";
@@ -135,7 +136,7 @@ function BarCard({ onClose }: { onClose: () => void }) {
   } else {
     // A repeating task is on the calendar, as on the web.
     const open = tasks.filter(
-      (task) => task.status !== "done" && task.seriesMasterId === null
+      (task) => task.status !== "done" && !isDayOfRepeat(task)
     );
     rows = (query ? searchTasks(open, query).todo : open).map((task) => ({
       icon: Circle,

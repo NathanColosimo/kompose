@@ -84,8 +84,7 @@ export function deriveTaskPresentation(
   const targetDate = context.targetDate ?? today;
   const done = task.status === "done";
   const scheduled = task.startDate !== null && task.startTime !== null;
-  const inbox =
-    !done && task.seriesMasterId === null && task.startDate === null;
+  const inbox = !done && task.startDate === null;
   const overdue =
     !done &&
     ((task.dueDate !== null &&

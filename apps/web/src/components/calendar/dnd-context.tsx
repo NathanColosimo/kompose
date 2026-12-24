@@ -31,6 +31,7 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import { formatEventWhen } from "@kompose/state/temporal-utils";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
@@ -272,9 +273,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         return;
       }
 
-      // A dated series occurrence asks this-or-following; one moved to the
-      // inbox has nothing following it.
-      if (task.seriesMasterId && task.startDate) {
+      if (isDayOfRepeat(task)) {
         setPendingUpdate({
           subject: taskDropSubject(task, update, timeZone),
           update,
@@ -322,7 +321,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         return;
       }
 
-      if (payload.task.seriesMasterId && payload.task.startDate) {
+      if (isDayOfRepeat(payload.task)) {
         setPendingUpdate({
           subject: taskDropSubject(payload.task, update, timeZone),
           update,

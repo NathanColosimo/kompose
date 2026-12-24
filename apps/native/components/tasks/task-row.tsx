@@ -2,6 +2,7 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import { matchedNotes } from "@kompose/state/task-search";
 import {
   formatDuration,
@@ -277,7 +278,7 @@ function TaskDetails({
           {`${subtasks.done}/${subtasks.total}`}
         </TaskDetail>
       ) : null}
-      {task.seriesMasterId ? (
+      {isDayOfRepeat(task) ? (
         <Icon
           accessibilityLabel="Repeats"
           as={Repeat}
@@ -368,7 +369,7 @@ export const TaskRow = React.memo(function TaskRowInner({
 
   // A repeating task's day belongs to its series, so it moves from the
   // editor, where the change can be scoped.
-  const canMove = !(isDone || task.seriesMasterId);
+  const canMove = !(isDone || isDayOfRepeat(task));
   const tomorrow = today.add({ days: 1 });
   const isToday = task.startDate?.equals(today) ?? false;
   const quickDay = isToday

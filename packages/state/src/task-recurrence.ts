@@ -1,4 +1,5 @@
 import type {
+  Task,
   TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
@@ -203,10 +204,21 @@ export function toggleTaskRecurrenceDay(
   return [...current, day];
 }
 
+/**
+ * Whether the task is one day of a repeat. One taken off its day has nothing
+ * following it, and is a task like any other.
+ */
+export function isDayOfRepeat(
+  task: Pick<Task, "seriesMasterId" | "startDate">
+): boolean {
+  return task.seriesMasterId !== null && task.startDate !== null;
+}
+
 interface TaskRecurrenceSource {
   id: string;
   recurrence: TaskRecurrence | null | undefined;
   seriesMasterId: string | null;
+  startDate: Temporal.PlainDate | null;
 }
 
 /**
@@ -217,6 +229,11 @@ export function resolveTaskRecurrenceForEditor(
   task: TaskRecurrenceSource,
   tasks: TaskRecurrenceSource[]
 ): TaskRecurrence | null {
+  // Taken off its day it doesn't repeat, though it may hold the series' rule.
+  if (task.seriesMasterId && !task.startDate) {
+    return null;
+  }
+
   if (task.recurrence) {
     return task.recurrence;
   }

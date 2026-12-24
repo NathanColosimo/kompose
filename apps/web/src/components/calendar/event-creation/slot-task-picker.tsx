@@ -11,6 +11,7 @@ import {
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import { slotTasks } from "@kompose/state/slot-tasks";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -120,7 +121,7 @@ export function SlotTaskPicker({
   // A repeating task asks for its scope first, as its drag onto the
   // calendar does.
   const pick = (task: Task) => {
-    if (!task.seriesMasterId) {
+    if (!isDayOfRepeat(task)) {
       place(task, "this");
       return;
     }

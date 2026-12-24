@@ -156,9 +156,12 @@ place that decides where a task shows: its Inbox membership, its section for
 a date, and where search opens it. Date sections, tag sections and search
 all read it.
 
-- **Inbox:** unfinished, non-recurring tasks without a start date, including
-  legacy rows with an orphaned start time. Inbox membership is independent
-  of date sections: a past-due Inbox task also appears in today's Overdue.
+- **Inbox:** unfinished tasks without a start date, including legacy rows
+  with an orphaned start time. A repeat makes only dated tasks, so one of
+  its tasks without a date was taken off its day. It acts as a task that
+  doesn't repeat (`isDayOfRepeat`), because nothing follows it.
+  Inbox membership is independent of date sections: a past-due Inbox task
+  also appears in today's Overdue.
 - **Overdue:** unfinished tasks with a due date before today, or a scheduled
   end (`startDate` + `startTime` + duration, in the user's time zone)
   strictly before now. A due date of today is not overdue. Overdue takes
@@ -178,8 +181,8 @@ all read it.
   `completedAt` only when the status changes, so editing a done task keeps
   it on its day.
 - **Tags:** Todo is every unfinished non-overdue task in the tag, whatever
-  its date; Done is every completed one. Tag lists exclude recurring masters
-  and occurrences.
+  its date; Done is every completed one. Tag lists exclude the dated tasks
+  of a repeat.
 - **Search destinations** don't depend on the selected date. Calendar wins
   for a task with both scheduling fields, then Inbox. Other overdue tasks
   open today's sidebar with an explicit date, before their own start date is

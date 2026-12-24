@@ -5,6 +5,7 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { slotTasks } from "@kompose/state/slot-tasks";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
@@ -119,7 +120,7 @@ function ScheduleTask({
       router.back();
     };
     // A repeating task waits for its scope, as its drag on the calendar does.
-    if (task.seriesMasterId) {
+    if (isDayOfRepeat(task)) {
       askTaskSaveScope(placeWith);
       return;
     }

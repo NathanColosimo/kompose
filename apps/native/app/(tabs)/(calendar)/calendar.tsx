@@ -44,6 +44,7 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { questionBeforeUpdate } from "@kompose/state/subtasks";
+import { isDayOfRepeat } from "@kompose/state/task-recurrence";
 import {
   nearestSlotMinutes,
   todayPlainDate,
@@ -862,7 +863,7 @@ export default function CalendarTab() {
       };
       // Put back first: the answer may be Cancel. Unscheduling asks nothing
       // and changes only this one, as on the web.
-      if (task.seriesMasterId && !change.tray) {
+      if (isDayOfRepeat(task) && !change.tray) {
         putBack();
         askTaskSaveScope((scope) => mutateTask({ ...update, scope }));
         return;

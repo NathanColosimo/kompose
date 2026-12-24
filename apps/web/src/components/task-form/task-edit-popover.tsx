@@ -35,6 +35,7 @@ import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
+  isDayOfRepeat,
   resolveTaskRecurrenceForEditor,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
@@ -447,7 +448,7 @@ function TaskEditForm({
     setTagScope(defaultScope);
     setShowTagScopeDialog(true);
   }, []);
-  const isRecurring = task.seriesMasterId !== null;
+  const isRecurring = isDayOfRepeat(task);
   // Shared with iOS, so both compare edits against the same pattern.
   const resolvedRecurrence = useMemo(
     () => resolveTaskRecurrenceForEditor(task, tasksQuery.data ?? []),
@@ -516,8 +517,15 @@ function TaskEditForm({
     ? outsideParent({ dueDate, startDate }, parent)
     : null;
   const saveBlocked = Boolean(recurrence && !startDate) || datesError !== null;
+  // Off its day, a task can still hold the rule of its whole series. It isn't
+  // shown and isn't saved, or this save would change every day.
+  const isOffItsDay = task.seriesMasterId !== null && !isRecurring;
   // One level deep, and a repeating task has no subtasks.
-  const canHaveSubtasks = !(task.parentTaskId || isRecurring || recurrence);
+  const canHaveSubtasks = !(
+    task.parentTaskId ||
+    task.seriesMasterId ||
+    recurrence
+  );
 
   /** Save the edits, plus any status change, and close immediately. */
   const commitUpdate = useCallback(
@@ -545,7 +553,7 @@ function TaskEditForm({
           dueDate: values.dueDate,
           durationMinutes: normalizedDuration,
           links: values.links,
-          recurrence: values.recurrence,
+          ...(isOffItsDay ? null : { recurrence: values.recurrence }),
           startDate: values.startDate,
           startTime: values.startTime,
           tagIds: values.tagIds,
@@ -555,7 +563,7 @@ function TaskEditForm({
       });
       onClose();
     },
-    [onClose, task, updateTaskOrAsk]
+    [isOffItsDay, onClose, task, updateTaskOrAsk]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */
@@ -676,7 +684,7 @@ function TaskEditForm({
         <SubtaskParentLink onOpen={onShowTask} parent={parent} />
       ) : null}
       <TaskFields
-        canRepeat={!task.parentTaskId && subtasks.length === 0}
+        canRepeat={!(task.parentTaskId || isOffItsDay) && subtasks.length === 0}
         datesError={datesError}
         editForm={form}
         onArrangeChecklist={arrangeChecklist}

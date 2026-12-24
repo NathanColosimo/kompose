@@ -9,6 +9,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
+import { isDayOfRepeat } from "../task-recurrence";
 import { useTasksQuery } from "./use-tasks";
 
 const isTagged = (task: Task, tagId: string): boolean =>
@@ -83,7 +84,8 @@ export function getTagTaskSections(
   // Tags show all dates, so overdue membership is always evaluated for today.
   const todayContext = { ...context, targetDate: context.today };
   for (const task of tasks) {
-    if (task.seriesMasterId !== null || !isTagged(task, tagId)) {
+    // A repeat would fill the list with its days.
+    if (isDayOfRepeat(task) || !isTagged(task, tagId)) {
       continue;
     }
     const { section } = deriveTaskPresentation(task, todayContext);

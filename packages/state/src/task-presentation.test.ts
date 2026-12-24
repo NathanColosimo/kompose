@@ -8,6 +8,7 @@ import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import { Temporal } from "temporal-polyfill";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
+import { resolveTaskRecurrenceForEditor } from "./task-recurrence";
 import {
   createCommandBarTaskOpenRequest,
   deserializeCommandBarTaskOpenRequest,
@@ -341,20 +342,18 @@ for (const row of matrix) {
 
 describe("recurring tasks", () => {
   for (const id of ["master", "occurrence"]) {
-    test(`${id}: Inbox and tag views exclude the series; Today scopes untouched instances`, () => {
+    test(`${id}: Inbox and tag views exclude the days of a series; Today scopes untouched instances`, () => {
       const recurring = { id, seriesMasterId: "master" };
       const cases = [
-        { dueDate: null, expected: null, startDate: null },
         { dueDate: null, expected: null, startDate: past },
         { dueDate: today, expected: "unplanned", startDate: past },
         { dueDate: today, expected: "unplanned", startDate: today },
         { dueDate: null, expected: null, startDate: future },
         { dueDate: past, expected: "overdue", startDate: past },
-        { dueDate: past, expected: "overdue", startDate: null },
       ] satisfies {
         dueDate: Temporal.PlainDate | null;
         expected: Section;
-        startDate: Temporal.PlainDate | null;
+        startDate: Temporal.PlainDate;
       }[];
       for (const { dueDate, expected, startDate } of cases) {
         const task = makeTask({ ...recurring, dueDate, startDate });
@@ -370,6 +369,26 @@ describe("recurring tasks", () => {
       }
     });
   }
+
+  test("a repeating task taken off its day is in the Inbox and its tag's list", () => {
+    const task = makeTask({ id: "occurrence", seriesMasterId: "master" });
+    expect(getTaskSections([task], context).inboxTasks).toEqual([task]);
+    expect(getTagTaskSections([task], tag.id, context).todoTasks).toEqual([
+      task,
+    ]);
+    expect(
+      destinationKey(deriveTaskPresentation(task, context).destination)
+    ).toBe(inboxDestination);
+  });
+
+  test("the first of a series, taken off its day, shows no repeat to edit", () => {
+    const master = makeTask({
+      id: "master",
+      recurrence: { freq: "DAILY", interval: 1 },
+      seriesMasterId: "master",
+    });
+    expect(resolveTaskRecurrenceForEditor(master, [master])).toBeNull();
+  });
 });
 
 describe("time boundaries", () => {
@@ -554,8 +573,16 @@ describe("section grouping and ordering", () => {
     const excluded = [
       makeTask({ id: "untagged", tags: [] }),
       makeTask({ id: "other-tag", tags: [{ ...tag, id: "other" }] }),
-      makeTask({ id: "master", seriesMasterId: "master" }),
-      makeTask({ id: "occurrence", seriesMasterId: "master" }),
+      makeTask({
+        id: "master",
+        seriesMasterId: "master",
+        startDate: today,
+      }),
+      makeTask({
+        id: "occurrence",
+        seriesMasterId: "master",
+        startDate: future,
+      }),
     ];
     const input = Object.freeze([
       todayTimed,

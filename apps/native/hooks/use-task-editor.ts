@@ -16,6 +16,7 @@ import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
   haveTaskTagIdsChanged,
+  isDayOfRepeat,
   taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
@@ -84,7 +85,7 @@ function scopeDecisionFor(draft: TaskDraft, task: Task) {
     decision: getTaskUpdateScopeDecision({
       hasCoreFieldChanges,
       isSeriesMaster: task.seriesMasterId === task.id,
-      isRecurring: task.seriesMasterId !== null,
+      isRecurring: isDayOfRepeat(task),
       nextRecurrence: draft.recurrence,
       nextTagIds: draft.tagIds,
       previousRecurrence: task.recurrence,
@@ -162,8 +163,13 @@ export function useTaskEditor({
   const canNest =
     task !== null &&
     !(task.parentTaskId || task.seriesMasterId || draft.recurrence);
+  // Off its day, a task can still hold the rule of its whole series. It isn't
+  // shown and isn't saved, or this save would change every day.
+  const isOffItsDay = Boolean(task?.seriesMasterId && !task.startDate);
   const canRepeat = !(
-    parent || tasks.some((other) => other.parentTaskId === task?.id)
+    parent ||
+    isOffItsDay ||
+    tasks.some((other) => other.parentTaskId === task?.id)
   );
 
   function updateDraft(updater: (previous: TaskDraft) => TaskDraft) {
@@ -209,13 +215,15 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
+    const { recurrence, ...fields } = writtenFields(nextDraft, null);
     // A question it has to ask first (`TaskQuestionAlerts`) outlives the page.
     updateTaskOrAsk({
       id: target.id,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields(nextDraft, null),
+        ...fields,
+        ...(isOffItsDay ? null : { recurrence }),
       },
     });
     onClose();
