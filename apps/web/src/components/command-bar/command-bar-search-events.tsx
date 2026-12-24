@@ -19,7 +19,7 @@ import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useMemo, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
 import {
@@ -85,6 +85,21 @@ function dayGroups(rows: SearchRow[]) {
 }
 
 /**
+ * The editor is rendered from its row, so its keys would reach the command
+ * list and move the selection or pick a row. Those that save and delete are
+ * heard on the document, so they aren't stopped on the way there. Escape has
+ * closed the editor by then.
+ */
+function keepFromList(event: KeyboardEvent) {
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+    // The list picks a row on any Enter that isn't prevented.
+    event.preventDefault();
+  } else if (event.key !== "Backspace" && event.key !== "Delete") {
+    event.stopPropagation();
+  }
+}
+
+/**
  * Search events in the command bar. Enter or a click opens the event's
  * editor beside its row, over the results, which are there again when it
  * closes. See documents/command-bar.md.
@@ -145,16 +160,9 @@ export function CommandBarSearchEvents({
               source.accessRole
             );
             return (
-              // The editor is rendered from the row, so its keys would
-              // reach the command list's and move its selection or pick
-              // a row. Escape has closed the editor by then.
               // biome-ignore lint/a11y/noStaticElementInteractions: stops keys from the editor, not a control
               // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
-              <div
-                className="contents"
-                key={row.key}
-                onKeyDown={(event) => event.stopPropagation()}
-              >
+              <div className="contents" key={row.key} onKeyDown={keepFromList}>
                 <EventEditPopover
                   accountId={source.accountId}
                   calendarId={source.calendarId}

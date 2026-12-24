@@ -9,7 +9,10 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import {
+  commandBarOpenAtom,
+  commandBarTaskOpenRequestAtom,
+} from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
@@ -873,13 +876,15 @@ export function TaskCreateForm({
     return true;
   }
 
+  const isBarOpen = useAtomValue(commandBarOpenAtom);
   useHotkeys(
     "mod+enter",
     (e) => {
       e.preventDefault();
       submit();
     },
-    { enabled: Boolean(onCreated), enableOnFormTags: true },
+    // Not behind the command bar, where the key is meant for what's in it.
+    { enabled: Boolean(onCreated) && !isBarOpen, enableOnFormTags: true },
     [submit]
   );
   useImperativeHandle(submitRef, () => submit);
