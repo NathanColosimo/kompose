@@ -1,6 +1,6 @@
 "use client";
 
-import { allDayRowLabel } from "@kompose/state/all-day-bars";
+import { allDayRowHides, allDayRowLabel } from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
   eventWindowsAtom,
@@ -15,6 +15,7 @@ import {
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
+import { ChevronDown } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -63,6 +64,10 @@ const DEFAULT_SCROLL_CLEARANCE = 12;
 const keptStatsRowAtom = atomWithStorage("day-stats-row", false, undefined, {
   getOnInit: true,
 });
+/** Whether the all-day row shows every item, until the person changes it. */
+const isRowOpenAtom = atomWithStorage("all-day-row-open", false, undefined, {
+  getOnInit: true,
+});
 /** The all-day row's key among the pinned days. */
 const ALL_DAY_ROW = "all-day";
 /**
@@ -71,6 +76,7 @@ const ALL_DAY_ROW = "all-day";
  */
 let lastScroll = {
   gridTop: 0,
+  isUpright: false,
   top: DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - DEFAULT_SCROLL_CLEARANCE,
 };
 
@@ -79,9 +85,17 @@ function topOnPage(grid: HTMLElement): number {
   return grid.getBoundingClientRect().top + window.scrollY;
 }
 
+function isPageUpright(): boolean {
+  return window.matchMedia("(orientation: portrait)").matches;
+}
+
 function scrollHours(grid: HTMLElement, top: number) {
   grid.scrollTop = top;
-  lastScroll = { gridTop: topOnPage(grid), top: grid.scrollTop };
+  lastScroll = {
+    gridTop: topOnPage(grid),
+    isUpright: isPageUpright(),
+    top: grid.scrollTop,
+  };
 }
 
 /** A short name for the zone on `day`, such as "EST" or "GMT+1". */
@@ -212,9 +226,11 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       // The hours stay where they are on screen when the all-day row or the
       // toolbar above them grows or shrinks: an observer runs before the frame
       // is drawn. Not from `grid.scrollTop`, which a taller grid can have cut
-      // already.
-      const moved = topOnPage(grid) - lastScroll.gridTop;
-      if (moved !== 0) {
+      // already. A turned phone keeps its first hour: the open row is lower
+      // there, and nothing stays where it was on screen.
+      const isTurned = isPageUpright() !== lastScroll.isUpright;
+      const moved = isTurned ? 0 : topOnPage(grid) - lastScroll.gridTop;
+      if (isTurned || moved !== 0) {
         scrollHours(grid, lastScroll.top + moved);
       }
     };
@@ -240,6 +256,13 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     return () => setPins((current) => current.filter((pin) => pin !== layout));
   }
   const pinnedRow = pins.find((pin) => pin.day === ALL_DAY_ROW)?.items;
+  const [isRowOpen, setIsRowOpen] = useAtom(isRowOpenAtom);
+  const rowButtonRef = useRef<HTMLButtonElement>(null);
+  const openRow = () => {
+    setIsRowOpen(true);
+    // The "+N more" that was pressed goes away, and with it the focus.
+    rowButtonRef.current?.focus();
+  };
   const firstDay = visibleDays[0];
   const zoneLabel = useMemo(
     () => (firstDay ? timeZoneLabel(timeZone, firstDay) : ""),
@@ -263,6 +286,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       ? () => chooseDayCount(WEEK_DAYS)
       : undefined;
 
+  const rowLabel = (
+    <span className="flex h-7 items-center text-right leading-3 whitespace-pre-line">
+      {allDayRowLabel(visibleDays.map(String), pinnedRow ?? items)}
+    </span>
+  );
+
   return (
     <div className="flex h-full flex-col">
       {/* Header row */}
@@ -280,11 +309,32 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
             {zoneLabel}
           </span>
           {/* The all-day row always shows, so paging doesn't move the grid. */}
-          <span className="flex h-7 items-center justify-end border-t pr-2 text-right leading-3 whitespace-pre-line">
-            <span className={cn(isOpening && WAITS_FOR_EVENTS)}>
-              {allDayRowLabel(visibleDays.map(String), pinnedRow ?? items)}
-            </span>
-          </span>
+          <div className="flex flex-1 flex-col border-t">
+            {allDayRowHides(visibleDays.map(String), pinnedRow ?? items) ? (
+              <button
+                aria-expanded={isRowOpen}
+                className={cn(
+                  "hover:bg-muted hover:text-foreground flex flex-1 cursor-pointer flex-col items-end pr-2",
+                  isOpening && WAITS_FOR_EVENTS
+                )}
+                onClick={() => setIsRowOpen(!isRowOpen)}
+                ref={rowButtonRef}
+                type="button"
+              >
+                {rowLabel}
+                <ChevronDown
+                  aria-hidden
+                  className={cn("mt-1 size-3.5", isRowOpen && "rotate-180")}
+                />
+              </button>
+            ) : (
+              <div
+                className={cn("self-end pr-2", isOpening && WAITS_FOR_EVENTS)}
+              >
+                {rowLabel}
+              </div>
+            )}
+          </div>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden" ref={headerRef}>
           <div className="flex">
@@ -309,8 +359,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           >
             <AllDayRow
               days={visibleDays}
+              isOpen={isRowOpen}
               isOpening={isOpening}
               items={items}
+              onOpen={openRow}
               pinned={pinnedRow}
               timeZone={timeZone}
             />
