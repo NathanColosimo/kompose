@@ -15,13 +15,15 @@ export const MAX_BAR_TEXT_SCALE = 1.2;
  * first button in.
  */
 export function useWindowButtonsWidth() {
-  const { width } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
+  // By area: a turned iPad may still tell the screen's old width and height.
   // The screen is read inside the comparison: in a variable of its own, React
-  // Compiler keeps its first size, which is wrong once the iPad has turned.
+  // Compiler keeps its first size.
   const isSmallWindow =
     Platform.OS === "ios" &&
     Platform.isPad &&
-    width < Dimensions.get("screen").width;
+    width * height <
+      Dimensions.get("screen").width * Dimensions.get("screen").height;
   return isSmallWindow ? 62 : 0;
 }
 
