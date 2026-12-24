@@ -4,7 +4,6 @@ import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useAtom, useStore } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
-import { AddedNotice } from "@/components/failed-save-notice";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useLastAdd } from "@/hooks/use-last-add";
+import { AddedNotice } from "./added-notice";
 import { CommandBarContent } from "./command-bar-content";
 import { selectLocalTask } from "./command-bar-search-tasks";
 
