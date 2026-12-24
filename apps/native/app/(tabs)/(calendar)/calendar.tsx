@@ -1000,12 +1000,6 @@ export default function CalendarTab() {
           })
         ),
       ]),
-    onSettled: () => {
-      scrollRef.current?.scrollTo({
-        animated: false,
-        y: scrollOffsetRef.current,
-      });
-    },
   });
 
   // The tap that puts a lifted block down isn't also a tap on a slot.
