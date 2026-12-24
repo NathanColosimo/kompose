@@ -10,9 +10,23 @@ function Popover({
 }
 
 function PopoverTrigger({
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
+  return (
+    <PopoverPrimitive.Trigger
+      data-slot="popover-trigger"
+      onKeyDown={(e) => {
+        onKeyDown?.(e);
+        // Enter closed the popover and gave the focus back here. Still held
+        // down, it would open it again.
+        if (e.repeat && e.key === "Enter") {
+          e.preventDefault();
+        }
+      }}
+      {...props}
+    />
+  );
 }
 
 function PopoverContent({

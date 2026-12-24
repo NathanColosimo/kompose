@@ -1321,6 +1321,7 @@ function EventColorAndTitleRow({
   calendarFallbackColor,
   isCreateMode,
   summary,
+  onSave,
   onSelectColor,
   onSummaryChange,
 }: {
@@ -1329,6 +1330,7 @@ function EventColorAndTitleRow({
   calendarFallbackColor: string | undefined;
   isCreateMode: boolean;
   summary: string;
+  onSave: () => void;
   onSelectColor: (colorKey: string | undefined) => void;
   onSummaryChange: (value: string) => void;
 }) {
@@ -1387,12 +1389,23 @@ function EventColorAndTitleRow({
         </PopoverContent>
       </Popover>
 
-      <Input
+      {/* A form of its own, so Enter saves from the title alone. */}
+      <form
         className="flex-1"
-        onChange={(e) => onSummaryChange(e.target.value)}
-        placeholder={isCreateMode ? "Event title (required)" : "Event title"}
-        value={summary}
-      />
+        onSubmit={(e) => {
+          e.preventDefault();
+          // Saving a new event without a title would close it unsaved.
+          if (summary.trim() || !isCreateMode) {
+            onSave();
+          }
+        }}
+      >
+        <Input
+          onChange={(e) => onSummaryChange(e.target.value)}
+          placeholder={isCreateMode ? "Event title (required)" : "Event title"}
+          value={summary}
+        />
+      </form>
     </div>
   );
 }
@@ -2656,6 +2669,7 @@ export function EventEditForm({
         calendarFallbackColor={calendarFallbackColor}
         colorEntries={colorEntries}
         isCreateMode={isCreateMode}
+        onSave={onSave}
         onSelectColor={(colorKey) => {
           hasUserEditedRef.current = true;
           setValue("colorId", colorKey, { shouldDirty: true });

@@ -337,6 +337,7 @@ function CreationChooser({
               <TaskCreateForm
                 createInteropRef={taskInteropRef}
                 initialValues={initialTaskValues}
+                onSave={handleSave}
                 submitRef={taskSubmitRef}
               />
             </TabsContent>

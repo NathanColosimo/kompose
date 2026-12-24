@@ -61,7 +61,7 @@ See [command-bar.md](./command-bar.md#keyboard-navigation) for navigation within
 
 ### Creation forms
 
-**Cmd+Enter** / **Ctrl+Enter** saves from the sidebar `CreateTaskForm` dialog and the calendar `EventCreationPopover`, including when focus is inside a form field.
+**Cmd+Enter** / **Ctrl+Enter** saves from the sidebar `CreateTaskForm` dialog and the calendar `EventCreationPopover`, including when focus is inside a form field. **Enter** alone saves from the title of a task or an event, new or not.
 
 ### Edit Popover (Task or Event)
 
