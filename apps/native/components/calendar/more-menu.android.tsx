@@ -20,7 +20,6 @@ const MARKS = {
   "circle.fill": circle,
   square: checkBoxBlank,
 } as const;
-const MARK_SIZE = 20;
 
 /** A row's place in its menu, which rounds its corners, and how to close it. */
 const RowContext = createContext({
@@ -45,7 +44,7 @@ export const MoreRow: typeof Ios.MoreRow = ({
       shape={shape}
     >
       <DropdownMenuItem.LeadingIcon>
-        <Icon size={MARK_SIZE} source={MARKS[systemImage]} tint={color} />
+        <Icon size={20} source={MARKS[systemImage]} tint={color} />
       </DropdownMenuItem.LeadingIcon>
       <DropdownMenuItem.Text>
         <Text>{title}</Text>
