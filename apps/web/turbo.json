@@ -4,6 +4,7 @@
     "build": {
       "env": [
         "DATABASE_URL",
+        "DATABASE_CA_CERT",
         "REDIS_URL",
         "BETTER_AUTH_SECRET_V2",
         "NEXT_PUBLIC_WEB_URL",

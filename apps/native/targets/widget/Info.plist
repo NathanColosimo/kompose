@@ -6,6 +6,7 @@
 	<array>
 		<string>Geist-Regular.ttf</string>
 		<string>Geist-Medium.ttf</string>
+		<string>Geist-SemiBold.ttf</string>
 	</array>
 	<key>NSExtension</key>
 	<dict>

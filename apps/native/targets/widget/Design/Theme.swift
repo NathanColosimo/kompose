@@ -117,8 +117,8 @@ extension Font {
     .custom(medium ? "Geist-Medium" : "Geist-Regular", fixedSize: size)
   }
 
-  /// The system face with even-width digits, for labels, times and counts.
-  static func label(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font {
-    .system(size: size, weight: weight).monospacedDigit()
+  /// Geist with even-width digits, for labels, times and counts.
+  static func label(_ size: CGFloat, semibold: Bool = false) -> Font {
+    .custom(semibold ? "Geist-SemiBold" : "Geist-Medium", fixedSize: size).monospacedDigit()
   }
 }

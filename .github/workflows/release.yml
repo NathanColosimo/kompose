@@ -154,6 +154,8 @@ jobs:
         working-directory: packages/db
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # drizzle-kit connects without TLS unless told to.
+          PGSSLMODE: require
         run: bunx drizzle-kit migrate
       - name: Promote to production
         if: steps.turn.outputs.ship == 'true'

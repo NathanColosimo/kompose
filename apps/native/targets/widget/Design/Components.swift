@@ -19,7 +19,7 @@ struct Eyebrow: View {
       if let symbol {
         Image(systemName: symbol).font(.system(size: 9, weight: .bold))
       }
-      Text(text).textCase(.uppercase).font(.label(10, .semibold)).kerning(0.6).lineLimit(1)
+      Text(text).textCase(.uppercase).font(.label(10, semibold: true)).kerning(0.6).lineLimit(1)
     }
     .foregroundStyle(color ?? theme.muted)
   }
@@ -43,7 +43,7 @@ struct Pill: View {
       if let symbol {
         Image(systemName: symbol).font(.system(size: height * 0.36, weight: .semibold))
       }
-      Text(title).font(.label(height * 0.4, .semibold)).lineLimit(1)
+      Text(title).font(.label(height * 0.4, semibold: true)).lineLimit(1)
     }
     .foregroundStyle(style == .accent && !theme.isAccented ? theme.background : theme.ink)
     .frame(maxWidth: .infinity)

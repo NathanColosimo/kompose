@@ -62,7 +62,7 @@ struct DayGrid: View {
       ZStack(alignment: .topLeading) {
         Rectangle().fill(theme.line).frame(height: 1).padding(.leading, left)
         Text(hourLabel(startHour + index))
-          .font(.label(9, .medium))
+          .font(.label(9))
           .foregroundStyle(theme.muted)
           .fixedSize()
           .frame(width: gutter, alignment: .trailing)
