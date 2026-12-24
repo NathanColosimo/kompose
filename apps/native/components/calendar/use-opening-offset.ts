@@ -2,6 +2,7 @@ import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { useFocusEffect } from "expo-router";
 import { atom, useAtomValue } from "jotai";
 import { useCallback, useState } from "react";
+import { Platform } from "react-native";
 import {
   initialWindowMetrics,
   useSafeAreaInsets,
@@ -50,14 +51,21 @@ export function useOpeningOffset({
   const isDuo = top === 0 || top === DUO_HEADER_PT;
   // A folded Duo has its tabs at the side.
   const hasTabBar = useWorkspaceRole() === null && top > 0;
+  // Android's pane ends above its tab bar. Told to scroll past the day's end,
+  // its grid stops there and sends no event, so `scrollTop` would stay too far
+  // and a block dragged then could land most of an hour off.
+  const covered =
+    Platform.OS === "android"
+      ? 0
+      : (initialWindowMetrics?.insets.bottom ?? 0) +
+        (hasTabBar ? TAB_BAR_PT : 0);
   const offset =
     now && showsToday
       ? nowScrollTop(
           now.toPlainTime().since("00:00").total("hours"),
           hourHeight,
           height - (isDuo ? DUO_HEADER_PT : top + HEADER_PT) - rowsHeight,
-          (initialWindowMetrics?.insets.bottom ?? 0) +
-            (hasTabBar ? TAB_BAR_PT : 0)
+          covered
         )
       : gridOffset;
   useFocusEffect(
