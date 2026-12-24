@@ -218,7 +218,7 @@ export const TaskEvent = memo(function TaskEventInner({
             <Checkbox
               aria-label={`Done: ${task.title}`}
               checked={isDone}
-              className="border-foreground/60 size-3.5 cursor-pointer"
+              className="border-foreground/60 phone:after:-inset-x-3 phone:after:-inset-y-2 size-3.5 cursor-pointer"
               onClick={handleStatusToggle}
             />
           </span>

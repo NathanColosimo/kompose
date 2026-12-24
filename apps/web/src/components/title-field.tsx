@@ -15,7 +15,10 @@ export function TitleField({
 }) {
   return (
     <Textarea
-      className={cn("min-h-7 py-0.75 wrap-anywhere", className)}
+      className={cn(
+        "phone:min-h-11 phone:py-2.75 min-h-7 py-0.75 wrap-anywhere",
+        className
+      )}
       enterKeyHint="done"
       // Dropped text may still bring line breaks.
       onChange={(event) =>

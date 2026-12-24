@@ -40,7 +40,8 @@ export function GoogleAccountsDropdown() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button className="gap-1.5" size="lg" variant="ghost">
+        {/* On a phone, over the edge of what a touch on the account hits. */}
+        <Button className="phone:z-1 gap-1.5" size="lg" variant="ghost">
           {/* A narrow toolbar (below @md) shows an icon, and a dot for hidden
               calendars, so neither moves what's beside it; screen readers
               still get the words. */}

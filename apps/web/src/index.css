@@ -236,13 +236,13 @@
   }
 }
 
-/* In a phone's row of 48px, a touch above or below a control still hits it. */
+/* In a phone's row of 48px, a touch just beside a control still hits it. */
 @utility tap-row {
   @variant phone {
     position: relative;
     &::after {
       position: absolute;
-      inset: calc((100% - 3rem) / 2) 0;
+      inset: calc((100% - 3rem) / 2) min(0px, calc((100% - 2.75rem) / 2));
       content: "";
     }
   }
@@ -405,9 +405,16 @@
     border-top: 1px solid var(--border);
 
     & button:not([role="tab"]) {
-      min-width: 2.75rem;
-      min-height: 2.75rem;
       font-size: 0.875rem;
+    }
+    & [role="tab"] {
+      /* The three still fit beside each other with the page at 200%. */
+      padding-inline: min(0.625rem, 3vw);
+      &::before {
+        position: absolute;
+        inset: -0.5rem 0;
+        content: "";
+      }
     }
     &:first-child {
       inset-block: calc(var(--slid) - 1rem) auto;
@@ -417,6 +424,34 @@
       border-top: 0;
       border-bottom: 1px solid var(--border);
     }
+  }
+}
+
+/* What a finger hits in an editor, a question, a picker or a menu is at least
+   44px. A radio button's whole row is its label. */
+:is(
+    .phone-sheet,
+    [data-slot$="dialog-content"],
+    [data-slot="popover-content"],
+    [data-slot="combobox-content"],
+    [data-slot="command"],
+    [data-slot="select-content"],
+    [data-slot$="menu-content"]
+  )
+  :is(
+    button,
+    input,
+    [data-slot="button"],
+    [data-slot="input-group"],
+    [role="option"],
+    [role^="menuitem"]
+  ):not([role="checkbox"], [data-slot="radio-group-item"], [role="tab"]) {
+  @variant phone {
+    /* A date picker's days and arrows are narrower where 7 of 44px don't fit.
+       No %: it counts as 0 in a group's own width, and they'd stick out. No
+       rem either: at large text, two short words need no more width than now. */
+    min-width: min(44px, var(--cell-size, 44px));
+    min-height: 2.75rem;
   }
 }
 

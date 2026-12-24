@@ -340,18 +340,10 @@ function TagRow({
 
   if (confirmDelete) {
     return (
-      <div className="bg-destructive/10 flex h-8 items-center gap-1.5 rounded-md px-2">
+      <div className="bg-destructive/10 phone:h-11 flex h-8 items-center gap-1.5 rounded-md px-2">
         <span className="text-destructive/80 flex-1 truncate text-xs">
           Delete &ldquo;{tag.name}&rdquo;?
         </span>
-        <Button
-          onClick={() => setConfirmDelete(false)}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          No
-        </Button>
         <Button
           disabled={isDeletePending}
           onClick={handleDelete}
@@ -361,12 +353,21 @@ function TagRow({
         >
           {isDeletePending ? "…" : "Yes"}
         </Button>
+        {/* Last, where the bin was: a double tap on it deletes nothing. */}
+        <Button
+          onClick={() => setConfirmDelete(false)}
+          size="xs"
+          type="button"
+          variant="ghost"
+        >
+          No
+        </Button>
       </div>
     );
   }
 
   return (
-    <div className="group hover:bg-muted/50 flex h-8 items-center gap-1 rounded-md px-1.5 transition-colors duration-100">
+    <div className="group hover:bg-muted/50 phone:h-11 flex h-8 items-center gap-1 rounded-md px-1.5 transition-colors duration-100">
       <TagStylePickerPopover
         onChange={(change) => onUpdate({ ...change, id: tag.id })}
         value={tag}
@@ -404,7 +405,7 @@ function TagRow({
       )}
 
       <Button
-        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100"
+        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100 pointer-coarse:opacity-100"
         onClick={() => setConfirmDelete(true)}
         size="icon-sm"
         type="button"
@@ -481,7 +482,7 @@ function CreateTagRow({
   }
 
   return (
-    <div className="flex h-8 items-center gap-1 rounded-md px-1.5">
+    <div className="phone:h-11 flex h-8 items-center gap-1 rounded-md px-1.5">
       <TagStylePickerPopover
         onChange={(change) =>
           setStyle((current) => ({ ...current, ...change }))

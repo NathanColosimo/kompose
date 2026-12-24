@@ -80,7 +80,7 @@ export function TagStylePickerPopover({
               <button
                 aria-pressed={isActive}
                 className={cn(
-                  "flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-100",
+                  "phone:w-[min(2.75rem,16vw)] flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-100",
                   isActive
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -113,7 +113,7 @@ function ColorSwatch({
   return (
     <button
       aria-pressed={isActive}
-      className="hover:bg-muted flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-100"
+      className="hover:bg-muted phone:w-[min(2.75rem,16vw)] flex size-7 cursor-pointer items-center justify-center rounded-md transition-colors duration-100"
       onClick={onSelect}
       title={label}
       type="button"

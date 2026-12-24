@@ -48,7 +48,7 @@ const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 // A text area, so that a long item wraps; Enter and pasted line breaks never
 // break its one line.
 const FIELD =
-  "field-sizing-content min-w-0 flex-1 resize-none wrap-anywhere bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground";
+  "field-sizing-content min-w-0 flex-1 resize-none wrap-anywhere bg-transparent py-1 phone:py-3 text-sm outline-none placeholder:text-muted-foreground";
 
 /**
  * The checklist a task's notes start with (`@kompose/state/checklist`), as
@@ -274,7 +274,7 @@ function ChecklistRow({
   return (
     <li
       className={cn(
-        "group hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-start gap-2 rounded-md px-1",
+        "group hover:bg-muted/50 focus-within:bg-muted/50 phone:flex-wrap phone:justify-end relative flex items-start gap-2 rounded-md px-1",
         isDragging && "bg-muted hover:bg-muted focus-within:bg-muted z-10"
       )}
       ref={setNodeRef}
@@ -288,12 +288,16 @@ function ChecklistRow({
       <Checkbox
         aria-label={`Done: ${row.text}`}
         checked={row.done}
-        className="mt-1.5 rounded-full"
+        className="phone:mt-3.5 mt-1.5 rounded-full"
         onCheckedChange={(checked) => onDone(checked === true)}
       />
       <textarea
         aria-label="Checklist item"
-        className={cn(FIELD, row.done && "text-muted-foreground line-through")}
+        className={cn(
+          FIELD,
+          "phone:basis-24",
+          row.done && "text-muted-foreground line-through"
+        )}
         onBlur={onBlur}
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
@@ -307,37 +311,42 @@ function ChecklistRow({
         rows={rowsOf(row.text, 32)}
         value={row.text}
       />
-      {onMakeSubtask ? (
+      {/* On a phone the first two are 36px wide, and the handle's 44 reach the
+          sheet's edge: the text keeps its room. Each says its width, as this
+          box is sized by them and can't count index.css's percentage. */}
+      <div className="phone:-mr-5 phone:-ml-2 phone:gap-0 phone:*:pl-2 phone:mt-0 mt-1.25 flex items-center gap-2">
+        {onMakeSubtask ? (
+          <button
+            aria-label={`Make subtask: ${row.text}`}
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-9! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
+            onClick={onMakeSubtask}
+            title="Make subtask"
+            type="button"
+          >
+            <ListTree className="size-3.5" />
+          </button>
+        ) : null}
         <button
-          aria-label={`Make subtask: ${row.text}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-1.25 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
-          onClick={onMakeSubtask}
-          title="Make subtask"
+          aria-label={`Remove ${row.text}`}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-9! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
+          onClick={onRemove}
           type="button"
         >
-          <ListTree className="size-3.5" />
+          <X className="size-3.5" />
         </button>
-      ) : null}
-      <button
-        aria-label={`Remove ${row.text}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-1.25 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
-        onClick={onRemove}
-        type="button"
-      >
-        <X className="size-3.5" />
-      </button>
-      <button
-        {...listeners}
-        aria-keyshortcuts="ArrowUp ArrowDown"
-        aria-label={`Reorder ${row.text}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-1.25 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
-        onKeyDown={handleHandleKey}
-        ref={setActivatorNodeRef}
-        title="Drag, or press ↑ or ↓, to reorder"
-        type="button"
-      >
-        <GripVertical className="size-3.5" />
-      </button>
+        <button
+          {...listeners}
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          aria-label={`Reorder ${row.text}`}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-11! shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
+          onKeyDown={handleHandleKey}
+          ref={setActivatorNodeRef}
+          title="Drag, or press ↑ or ↓, to reorder"
+          type="button"
+        >
+          <GripVertical className="size-3.5" />
+        </button>
+      </div>
     </li>
   );
 }
