@@ -38,10 +38,10 @@ import { Temporal } from "temporal-polyfill";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
-import { calendarAnnouncements } from "@/lib/drag-announcements";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import { PIXELS_PER_HOUR } from "./constants";
+import { calendarAnnouncements } from "./dnd/announcements";
 import type { DropSlot } from "./dnd/day-column-slots";
 import {
   calendarCollisionDetection,
