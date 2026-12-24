@@ -10,7 +10,6 @@ import { StatusBar } from "expo-status-bar";
 import { Provider as JotaiProvider } from "jotai";
 import React from "react";
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -26,6 +25,7 @@ import { Text } from "@/components/ui/text";
 import { InspectorStack } from "@/components/workspace/inspector";
 import { useNativeRealtimeSync } from "@/hooks/use-realtime-sync";
 import { useWidgetSync } from "@/hooks/use-widget-sync";
+import { Alert, AlertHost } from "@/lib/alert";
 import { setAndroidNavigationBar } from "@/lib/android-navigation-bar";
 import { authClient } from "@/lib/auth-client";
 import { restoreColorScheme, useColorScheme } from "@/lib/color-scheme-context";
@@ -228,6 +228,7 @@ export default function RootLayout() {
       <SessionProviders key={session.data?.user.id}>
         <RootLayoutContent {...session} />
       </SessionProviders>
+      <AlertHost />
     </GestureHandlerRootView>
   );
 }

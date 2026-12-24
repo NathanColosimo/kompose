@@ -1,5 +1,5 @@
 import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
 import { FormSection } from "@/components/form/form";
 import {
   Avatar,
@@ -8,6 +8,7 @@ import {
   SettingsRow,
 } from "@/components/settings/settings-list";
 import { Text } from "@/components/ui/text";
+import { Alert } from "@/lib/alert";
 import { env } from "@/lib/env";
 
 const MCP_URL = `${env.EXPO_PUBLIC_SERVER_URL}/api/mcp`;

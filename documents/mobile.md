@@ -21,8 +21,10 @@ and their composers have
   [BNA UI](https://ui.ahmedbna.com/docs/components). Check there before
   hand-rolling one (`bunx bna-ui add <name> --bun -y`).
 - **What opens over a screen is native:** a pushed page, a short sheet, a
-  native menu, or `Alert`, not a view the app draws. The one chooser the app
-  draws itself is the calendar's slot chooser (see "Calendar tab").
+  native menu, or `Alert`, not a view the app draws. The app draws two
+  itself: the calendar's slot chooser (see "Calendar tab"), and Android's
+  questions (`lib/alert.android.tsx`), whose own dialog holds three answers
+  at most.
 - **Do not use `SafeAreaView`.** A screen's scroll view sets
   `contentInsetAdjustmentBehavior="automatic"`, and header controls are
   `Stack.Toolbar` items. `FormScroll` sets its own insets, on purpose.
@@ -59,7 +61,7 @@ and their composers have
   wait for a save.
 - **Something small that only shows is a short sheet**
   (`useShortSheetScreenOptions`), a short choice is a native menu, and a
-  question is a native `Alert` (`lib/scope-alert.ts`).
+  question is an `Alert` from `lib/alert`, never React Native's own.
 
 ### Opening a page fast
 
@@ -357,6 +359,8 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   not a `Platform.OS` branch in shared code. Its exports are typed
   `typeof Ios.X`, so the two take the same props, except where iOS's is
   React Native's own.
+  The two need the same extension: given `x.ts` and `x.android.tsx`, Metro
+  takes `x.ts` on Android too.
 - **`@expo/ui/swift-ui` crashes a screen on Android,** so import it only in
   a file that has an `.android.tsx` next to it.
 - **A text field is `components/ui/text-input`'s,** not React Native's:

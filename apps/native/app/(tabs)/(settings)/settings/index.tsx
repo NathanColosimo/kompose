@@ -6,7 +6,7 @@ import { sourceHelp } from "@kompose/state/source-priorities";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { Bot, SunMoon } from "lucide-react-native";
-import { Alert, Pressable } from "react-native";
+import { Pressable } from "react-native";
 import { FormItem, FormSection } from "@/components/form/form";
 import {
   linkAccount,
@@ -22,6 +22,7 @@ import { TabTitle } from "@/components/tab-title";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useWorkspacePane } from "@/components/workspace/workspace";
+import { Alert } from "@/lib/alert";
 import { authClient } from "@/lib/auth-client";
 import { colorSchemeOptions, useColorScheme } from "@/lib/color-scheme-context";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";

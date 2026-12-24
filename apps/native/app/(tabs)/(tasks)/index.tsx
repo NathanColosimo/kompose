@@ -19,7 +19,7 @@ import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import React from "react";
 import type { LayoutChangeEvent, ScrollViewInstance } from "react-native";
-import { Alert, RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { SharedValue } from "react-native-reanimated";
@@ -62,6 +62,7 @@ import {
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
+import { Alert } from "@/lib/alert";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import { useWorkspaceRole } from "@/lib/layout";
 import { useAskDeleteTask } from "@/lib/scope-alert";

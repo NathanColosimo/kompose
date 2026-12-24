@@ -4,7 +4,7 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { useRouter } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import React from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import {
   EditorBar,
   FormItem,
@@ -15,6 +15,7 @@ import {
 import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { Alert } from "@/lib/alert";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { TagColorPicker } from "./tag-color-picker";
 import { TagGlyph } from "./tag-glyph";

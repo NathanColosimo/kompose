@@ -4,7 +4,7 @@ import {
 } from "@kompose/state/hooks/use-tasks";
 import { useAtom } from "jotai";
 import React from "react";
-import { Alert } from "react-native";
+import { Alert } from "@/lib/alert";
 
 /**
  * Asks what an update to a task with subtasks waits on (`taskQuestionAtom`)
