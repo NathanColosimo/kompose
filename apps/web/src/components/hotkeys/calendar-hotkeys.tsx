@@ -1,7 +1,7 @@
 "use client";
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
 import {
@@ -14,8 +14,6 @@ import {
 import {
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
-  sidebarRightViewAtom,
-  toggleSidebarRightAtom,
 } from "@/state/sidebar";
 
 /**
@@ -46,9 +44,7 @@ const hotkeyOptions = {
  * See documents/hotkeys.md for the full bindings.
  */
 export function CalendarHotkeys() {
-  const [sidebarLeftOpen, setSidebarLeftOpen] = useAtom(sidebarLeftOpenAtom);
-  const sidebarRightView = useAtomValue(sidebarRightViewAtom);
-  const toggleSidebarRight = useSetAtom(toggleSidebarRightAtom);
+  const setSidebarLeftOpen = useSetAtom(sidebarLeftOpenAtom);
   const chooseDayCount = useSetAtom(chooseDayCountAtom);
   const turnPage = useSetAtom(turnPageAtom);
   const moveDay = useSetAtom(moveDayAtom);
@@ -113,22 +109,6 @@ export function CalendarHotkeys() {
   useHotkeys("l", () => setSidebarLeftOpen((prev) => !prev), hotkeyOptions, [
     setSidebarLeftOpen,
   ]);
-
-  useHotkeys("r", () => toggleSidebarRight(), hotkeyOptions, [
-    toggleSidebarRight,
-  ]);
-
-  // Close both only when both are open; otherwise open both.
-  useHotkeys(
-    "s",
-    () => {
-      const newState = !(sidebarLeftOpen && sidebarRightView !== "closed");
-      setSidebarLeftOpen(newState);
-      toggleSidebarRight(newState);
-    },
-    hotkeyOptions,
-    [setSidebarLeftOpen, toggleSidebarRight, sidebarLeftOpen, sidebarRightView]
-  );
 
   useHotkeys("ArrowLeft", () => turnPage(-1), hotkeyOptions, [turnPage]);
   useHotkeys("ArrowRight", () => turnPage(1), hotkeyOptions, [turnPage]);

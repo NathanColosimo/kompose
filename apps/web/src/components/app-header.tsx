@@ -8,10 +8,9 @@ import type {
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { User } from "better-auth";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useSetAtom } from "jotai";
 import {
   LogOut,
-  PanelRight,
   Plus,
   RotateCw,
   Search,
@@ -64,7 +63,6 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
-import { sidebarRightViewAtom, toggleSidebarRightAtom } from "@/state/sidebar";
 import { TagGlyph } from "./tags/tag-glyph";
 import { TagStylePickerPopover } from "./tags/tag-style-picker";
 
@@ -87,31 +85,10 @@ export function AppHeader({ user }: { user: User }) {
         <div className="flex shrink-0 items-center justify-end gap-1 pr-1">
           <UpdatePromptButton />
           <TagsMenu />
-          <RightSidebarToggleButton />
           <UserMenu user={user} />
         </div>
       </div>
     </header>
-  );
-}
-
-function RightSidebarToggleButton() {
-  const view = useAtomValue(sidebarRightViewAtom);
-  const toggleRightSidebar = useSetAtom(toggleSidebarRightAtom);
-  const isOpen = view !== "closed";
-
-  return (
-    <Button
-      aria-label="Right sidebar"
-      aria-pressed={isOpen}
-      className="text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
-      onClick={() => toggleRightSidebar()}
-      size="icon"
-      type="button"
-      variant="ghost"
-    >
-      <PanelRight className="size-4" />
-    </Button>
   );
 }
 

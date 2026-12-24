@@ -15,7 +15,6 @@ import { CommandBar } from "@/components/command-bar/command-bar";
 import { DashboardQueries } from "@/components/dashboard-queries";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
-import { SidebarRight } from "@/components/sidebar/sidebar-right";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -207,7 +206,6 @@ export default function DashboardLayout({
           >
             {children}
           </SidebarInset>
-          <SidebarRight />
         </CalendarDndProvider>
       </SidebarProvider>
     </div>

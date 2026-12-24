@@ -10,10 +10,7 @@ import { weekOf } from "@kompose/state/temporal-utils";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import type { Temporal } from "temporal-polyfill";
-import {
-  dashboardResponsiveLayoutAtom,
-  sidebarLeftNarrowOpenAtom,
-} from "./sidebar";
+import { maxVisibleDaysAtom, sidebarLeftNarrowOpenAtom } from "./sidebar";
 
 /**
  * What fills the calendar area: the hours grid over `visibleDaysAtom`, the
@@ -35,11 +32,7 @@ export const WEEK_DAYS = 7;
  */
 export const visibleDaysAtom = atom((get) => {
   const selected = get(currentDateAtom);
-  const chosen = get(visibleDaysCountAtom);
-  const count = Math.max(
-    1,
-    Math.min(chosen, get(dashboardResponsiveLayoutAtom).maxDaysForCurrentLayout)
-  );
+  const count = Math.min(get(visibleDaysCountAtom), get(maxVisibleDaysAtom));
   const first = count === WEEK_DAYS ? weekOf(selected) : selected;
   return Array.from({ length: count }, (_, i) => first.add({ days: i }));
 });
