@@ -9,9 +9,15 @@ const today = Temporal.PlainDate.from("2026-12-02");
 const task = (
   title: string,
   start: string | null,
-  rest: { due?: string; status?: "done" | "todo"; time?: string } = {}
+  rest: {
+    due?: string;
+    series?: string;
+    status?: "done" | "todo";
+    time?: string;
+  } = {}
 ) => ({
   dueDate: rest.due ? Temporal.PlainDate.from(rest.due) : null,
+  seriesMasterId: rest.series ?? null,
   startDate: start ? Temporal.PlainDate.from(start) : null,
   startTime: rest.time ? Temporal.PlainTime.from(rest.time) : null,
   status: rest.status ?? ("todo" as const),
@@ -78,4 +84,27 @@ test("lists a task with a start and a due date on its start only", () => {
       task("Started today", "2026-12-02", { due: "2026-12-09" }),
     ])
   ).toEqual([["Draft goals"]]);
+});
+
+test("lists a repeat on each day of the next week, and after that only its next one", () => {
+  const meditate = { series: "meditate" };
+  const rent = { series: "rent" };
+  expect(
+    titles([
+      task("Meditate Wed 2", "2026-12-02", meditate),
+      task("Meditate Thu 3", "2026-12-03", { ...meditate, status: "done" }),
+      task("Meditate Fri 4", "2026-12-04", meditate),
+      task("Meditate Wed 9", "2026-12-09", meditate),
+      task("Meditate Thu 10", "2026-12-10", meditate),
+      task("Rent Jan", "2027-01-01", rent),
+      task("Rent Feb", "2027-02-01", rent),
+      task("Passport", "2027-02-01"),
+      task("Visa", "2027-02-01"),
+    ])
+  ).toEqual([
+    ["Meditate Fri 4"],
+    ["Meditate Wed 9"],
+    ["Rent Jan"],
+    ["Passport", "Visa"],
+  ]);
 });
