@@ -8,7 +8,7 @@ import type {
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { eventReply, withEventReply } from "@kompose/google-cal/event-guests";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
-import type { Event } from "@kompose/google-cal/schema";
+import type { Event, GuestChanges } from "@kompose/google-cal/schema";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   replaceEqualDeep,
@@ -43,6 +43,8 @@ export interface UpdateGoogleEventInput {
   calendarId: string;
   event: Event;
   eventId: string;
+  /** Guests are changed by this alone, never by `event`'s own list. */
+  guests?: GuestChanges;
   recurrenceScope?: "this" | "all" | "following";
 }
 
@@ -252,6 +254,7 @@ export function updateGoogleEventMutationOptions(
         calendarId: variables.calendarId,
         eventId: variables.eventId,
         event: eventWithRecurrenceEnd(sanitizeEventPayload(variables.event)),
+        guests: variables.guests,
         scope: variables.recurrenceScope ?? "this",
       }),
     onMutate: async (variables: UpdateGoogleEventVariables) => {

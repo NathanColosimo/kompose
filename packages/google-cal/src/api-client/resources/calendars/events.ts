@@ -2814,7 +2814,7 @@ export interface EventRetrieveParams {
 export interface EventPatchParams
   extends Pick<
     EventUpdateParams,
-    "attendees" | "attendeesOmitted" | "calendarId" | "sendUpdates"
+    "attendees" | "attendeesOmitted" | "calendarId" | "sendUpdates" | "status"
   > {}
 
 export interface EventUpdateParams {

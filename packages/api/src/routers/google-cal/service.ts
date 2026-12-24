@@ -174,16 +174,18 @@ export const createEvent = Effect.fnUntraced(function* (
 ) {
   const link = yield* getGoogleAccount(userId, input.accountId);
   const google = yield* getGoogleCalendar(link);
-  return yield* google.createEvent(input.calendarId, input.event).pipe(
-    Effect.ensuring(
-      invalidateGoogleCalendarEvents({
-        linkedAccountId: link.id,
-        accountId: input.accountId,
-        calendarIds: [input.calendarId],
-        userId,
-      })
-    )
-  );
+  return yield* google
+    .createEvent(input.calendarId, input.event, input.sendUpdates)
+    .pipe(
+      Effect.ensuring(
+        invalidateGoogleCalendarEvents({
+          linkedAccountId: link.id,
+          accountId: input.accountId,
+          calendarIds: [input.calendarId],
+          userId,
+        })
+      )
+    );
 });
 
 export const deleteEvent = Effect.fnUntraced(function* (
@@ -196,7 +198,13 @@ export const deleteEvent = Effect.fnUntraced(function* (
   yield* ensureGoogleEventEditable(currentEvent);
 
   yield* google
-    .deleteEvent(input.calendarId, input.eventId, input.scope, currentEvent)
+    .deleteEvent(
+      input.calendarId,
+      input.eventId,
+      input.scope,
+      currentEvent,
+      input.sendUpdates
+    )
     .pipe(
       Effect.ensuring(
         invalidateGoogleCalendarEvents({
@@ -260,7 +268,8 @@ export const moveEvent = Effect.fnUntraced(function* (
       input.eventId,
       input.destinationCalendarId,
       input.scope,
-      currentEvent
+      currentEvent,
+      input.sendUpdates
     )
     .pipe(
       Effect.ensuring(
@@ -317,7 +326,8 @@ export const updateEvent = Effect.fnUntraced(function* (
       input.eventId,
       input.event,
       input.scope,
-      currentEvent
+      currentEvent,
+      input.guests
     )
     .pipe(
       Effect.ensuring(
