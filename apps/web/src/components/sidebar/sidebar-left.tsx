@@ -271,7 +271,7 @@ function renderTaskSections({
         <section aria-label={label} className="group/section" key={label}>
           <div data-list-row={label}>
             {/* Not the button's parent itself: that would make it a row. */}
-            <div className="flex items-baseline justify-between">
+            <div className="flex justify-between">
               <h3
                 className={cn(
                   "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
