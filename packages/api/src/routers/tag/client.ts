@@ -37,15 +37,10 @@ export class TagService extends Context.Service<TagService>()("TagService", {
         );
       }
 
-      const existing = yield* dbSelectTagByName(userId, name);
-      if (existing.length > 0) {
-        return yield* Effect.fail(new TagConflictError({ name }));
-      }
-
       const insertRow: TagInsertRow = {
         color: input.color ?? null,
         icon: input.icon,
-        id: uuidv7(),
+        id: input.id ?? uuidv7(),
         name,
         userId,
       };
@@ -53,7 +48,7 @@ export class TagService extends Context.Service<TagService>()("TagService", {
       const [created] = yield* dbInsertTag([insertRow]);
 
       if (!created) {
-        return yield* Effect.die(new Error("Tag insert returned no row"));
+        return yield* Effect.fail(new TagConflictError({ name }));
       }
 
       return created;
