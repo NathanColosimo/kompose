@@ -151,8 +151,7 @@ export function useTags() {
       }
     },
     onSettled: reloadAfterLastSave,
-    onSuccess: (updated) => {
-      replaceTag(updated);
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
     },
   });
