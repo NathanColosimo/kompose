@@ -20,6 +20,7 @@ import Animated, {
   useAnimatedKeyboard,
   useAnimatedStyle,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { DayPicker } from "@/components/form/day-picker";
 import {
@@ -140,9 +141,11 @@ function KeyboardRow({
   children: React.ReactNode;
   shown: boolean;
 }) {
+  const { bottom } = useSafeAreaInsets();
   const keyboard = useAnimatedKeyboard();
+  // With a keyboard attached, none comes up to clear the system's bar.
   const style = useAnimatedStyle(() => ({
-    transform: [{ translateY: -keyboard.height.get() }],
+    transform: [{ translateY: -Math.max(keyboard.height.get(), bottom) }],
   }));
   return (
     <Animated.View

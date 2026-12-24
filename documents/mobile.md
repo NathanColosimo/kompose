@@ -375,13 +375,20 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   its room, and fades a disabled header button. expo-router has a prop for
   each of the menu's other colours, but takes the chosen row's from the
   phone's wallpaper and Delete's from Material, and it draws a disabled button
-  as an enabled one. Make the patch again when you update the router:
+  as an enabled one. The patch also lays out each side of a header at its size
+  from the first frame: expo-router puts it in a Compose host, which has none
+  until it was on screen once, so an opening search first showed half under
+  the bar's edge. Make the patch again when you update the router:
   `lib/patches.test.ts` fails until you do. 59.0.6 fades a disabled button by
   itself.
 - **A patch only Android needs goes in `apps/native/android-patches/`:**
   `bun patch --commit <package> --patches-dir apps/native/android-patches`.
   Without the flag it lands in `patches/`, which costs the iPhone app a new
   App Store build.
+- **After Android recreates the activity, Back empties the page before it
+  slides away,** until the app is left and opened again. `react-native-screens`
+  4.31.0 looks for new surfaces only when the activity resumes, before the new
+  one exists, so it isn't told that a screen is being removed.
 - **Judge it on a release build.** The debug build on an emulator took 3.4 s
   to show the Undo notice, about as long as the notice stays.
 - **To reach a local server,** run `adb reverse tcp:<port> tcp:<port>` after

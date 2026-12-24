@@ -20,10 +20,7 @@ export default function CalendarLayout() {
           name="calendar"
           options={{ ...useTabRootScreenOptions(), title: "Calendar" }}
         />
-        <Stack.Screen
-          name="go-to-date"
-          options={{ ...sheet, title: "Go to date" }}
-        />
+        <Stack.Screen name="go-to-date" options={sheet} />
         <Stack.Screen name="day-numbers" options={sheet} />
       </Stack>
     </TabFrame>

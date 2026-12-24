@@ -79,7 +79,7 @@ import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from "react-native";
-import { RefreshControl, View } from "react-native";
+import { Platform, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
@@ -1233,15 +1233,19 @@ export default function CalendarTab() {
   });
   const { open: openCalendars, paneRef } = useCalendarsPopover();
 
+  // A mutation is pending only a tick after the pull. Android's circle, told
+  // that nothing refreshed yet, went away and came back.
+  const [isPulled, setIsPulled] = useState(false);
   const refreshControl = (alsoOnPull?: () => void) => (
     <RefreshControl
       onRefresh={() => {
         alsoOnPull?.();
         if (!refresh.isPending) {
-          refresh.mutate();
+          setIsPulled(Platform.OS === "android");
+          refresh.mutateAsync().finally(() => setIsPulled(false));
         }
       }}
-      refreshing={refresh.isPending}
+      refreshing={isPulled || refresh.isPending}
       tintColor={refreshTint}
     />
   );

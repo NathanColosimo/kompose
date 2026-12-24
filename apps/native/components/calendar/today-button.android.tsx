@@ -60,8 +60,10 @@ export const TodayButton: typeof Ios.TodayButton = ({ day, onPress, way }) => {
           {isBefore ? chevron : null}
           <View className="border-foreground size-5 items-center justify-center rounded-[5px] border-[1.5px]">
             <Text
+              // Not `maxFontSizeMultiplier`: Android scales the line's height
+              // past it, and the number sank to the box's edge.
+              allowFontScaling={false}
               className="font-sans-semibold text-[10px] leading-[13px]"
-              maxFontSizeMultiplier={1}
             >
               {day}
             </Text>
