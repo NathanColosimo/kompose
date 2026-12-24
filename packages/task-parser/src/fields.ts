@@ -754,11 +754,14 @@ function resolveDueDate(
 ) {
   const due = resolvePieces(pieces, from);
   const { phrase } = pieces;
-  const isDayEnd =
-    due?.time?.equals("00:00") &&
-    // "4pm PT" can be midnight here.
-    (isMidnightAhead(phrase) || (isClockOnly(phrase) && !phrase.zone));
-  return due && isDayEnd ? due.date.subtract({ days: 1 }) : due?.date;
+  if (!due?.time?.equals("00:00")) {
+    return due?.date;
+  }
+  // "4pm PT" can be midnight here.
+  if (isClockOnly(phrase) && !phrase.zone) {
+    return from.toPlainDate();
+  }
+  return isMidnightAhead(phrase) ? due.date.subtract({ days: 1 }) : due.date;
 }
 
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */

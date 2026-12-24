@@ -541,7 +541,7 @@ test.each([
   ["[T:send report] by [U:12am]", "2026-10-23"],
   ["[T:send report] by [U:midnight tomorrow]", "2026-10-24"],
   ["[T:send report] by [U:sunday midnight]", "2026-10-25"],
-  ["[T:send report] [R:every monday] by [U:midnight]", "2026-10-26"],
+  ["[T:send report] [R:every monday] by [U:12am]", "2026-10-26"],
   ["[T:send report] by [U:12:30am]", "2026-10-24"],
 ])("a deadline at midnight ends the day: %s", (marked, dueDate) => {
   expect(fields(marked).dueDate).toBe(dueDate);
