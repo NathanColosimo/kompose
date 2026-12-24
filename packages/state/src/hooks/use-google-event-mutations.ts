@@ -44,6 +44,7 @@ import {
   changesBack,
   describeEventChange,
   hasStill,
+  lastingStep,
   undoFailure,
 } from "../undo";
 
@@ -107,7 +108,7 @@ export function useGoogleEventMutations() {
     restoreGoogleEventMutationOptions(queryClient, { orpc })
   );
 
-  /** Saves changes, and offers to take them back when they're of one event. */
+  /** Saves changes, and offers to take them back, or says that they stay. */
   const saveWithUndo = (
     { recurrenceScope = "this", ...input }: UpdateGoogleEventVariables,
     isQuiet?: boolean
@@ -122,8 +123,12 @@ export function useGoogleEventMutations() {
       if (
         !before ||
         recurrenceScope !== "this" ||
-        !canPutBack(update.changes)
+        !canPutBack(update.changes) ||
+        // Taking back what an editor saved could mail the guests a second time.
+        // A drag can slip, and a wrong time for everyone would be worse.
+        (isQuiet && before.attendees?.length)
       ) {
+        store.set(offerUndoStepAtom, lastingStep(id, after.summary));
         return;
       }
       const step = {
@@ -135,7 +140,13 @@ export function useGoogleEventMutations() {
         id,
         undo: () => {
           const event = cached();
-          if (event && hasStill(event, after, update.changes)) {
+          if (event?.attendees?.length && !before.attendees?.length) {
+            notifyError?.(
+              new Error(
+                `“${eventTitle(event)}” has guests now, so it stays as it is.`
+              )
+            );
+          } else if (event && hasStill(event, after, update.changes)) {
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent
               .mutateAsync({
@@ -183,11 +194,8 @@ export function useGoogleEventMutations() {
     saveWithUndo(update);
 
   /** Saves an editor's changes. */
-  const saveEventEdits = (event: Event, update: UpdateGoogleEventVariables) =>
-    // Taking them back could mail the guests a second time.
-    event.attendees?.length
-      ? updateEvent.mutateAsync(update)
-      : saveWithUndo(update, true);
+  const saveEventEdits = (update: UpdateGoogleEventVariables) =>
+    saveWithUndo(update, true);
 
   /**
    * Deletes an event, and offers Undo. Not for "This and following": it gives

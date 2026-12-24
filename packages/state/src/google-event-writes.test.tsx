@@ -388,13 +388,13 @@ test("undo puts back a dragged event's times and nothing else", async () => {
   expect(told).toEqual(["“Brunch” has changed since, so it stays as it is."]);
 });
 
-const edit = (changes: EventChanges, event: Event = lunch) =>
+const edit = (changes: EventChanges) =>
   settle(() => {
     mutations
-      .saveEventEdits(event, {
+      .saveEventEdits({
         ...calendar,
         changes,
-        eventId: event.id,
+        eventId: lunch.id,
         optimistic: false,
       })
       .catch(() => undefined);
@@ -410,16 +410,41 @@ test("what an event's editor saved is undone without a notice before it", async 
   expect(notice()).toBe("Undone: Edited “Brunch”");
 });
 
-test("a save that failed, made a repeat, or was of an event with guests can't be undone", async () => {
-  const { calls, setDown, undo } = await renderLunch();
-  const dana = { email: "dana@example.com" };
-  await edit({ summary: "Brunch" }, { ...lunch, attendees: [dana] });
-  await edit({ recurrence: ["RRULE:FREQ=DAILY"], summary: "Supper" });
+const attendees = [{ email: "dana@example.com" }];
+
+test("undo says once that a save with a repeat, a new calendar or guests stays, then takes back the one before", async () => {
+  const { calls, client, notice, save, setDown, undo } = await renderLunch();
+  await edit({ location: "Café" });
+  await edit({ recurrence: ["RRULE:FREQ=DAILY"], summary: "Brunch" });
   setDown(true);
-  await edit({ summary: "Dinner" });
+  await edit({ recurrence: ["RRULE:FREQ=WEEKLY"], summary: "Dinner" });
   setDown(false);
   await undo();
-  expect(calls).toHaveLength(3);
+  expect(notice()).toBe("Saving “Brunch” can't be undone");
+  await undo();
+  expect(notice()).toBe("Undone: Edited “Lunch”");
+
+  await moveHome();
+  await undo();
+  expect(notice()).toBe("Saving “Brunch” can't be undone");
+
+  save("lunch", { ...lunch, attendees });
+  await settle(() => client.invalidateQueries());
+  await edit({ summary: "Supper" });
+  const sent = calls.length;
+  await undo();
+  expect(notice()).toBe("Saving “Supper” can't be undone");
+  expect(calls).toHaveLength(sent);
+});
+
+test("a save isn't undone once the event has guests", async () => {
+  const { calls, client, save, told, undo } = await renderLunch();
+  await edit({ summary: "Brunch" });
+  save("lunch", { ...lunch, attendees, summary: "Brunch" });
+  await settle(() => client.invalidateQueries());
+  await undo();
+  expect(calls).toEqual(["update Brunch"]);
+  expect(told).toEqual(["“Brunch” has guests now, so it stays as it is."]);
 });
 
 test("an old copy in a closed search's list isn't what an undo goes by", async () => {

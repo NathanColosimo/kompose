@@ -30,9 +30,9 @@ import {
   tasksQueryOptions,
 } from "../atoms/tasks";
 import type { ChangeUndoStep } from "../atoms/undo";
-import { changeUndoStepAtom } from "../atoms/undo";
+import { changeUndoStepAtom, offerUndoStepAtom } from "../atoms/undo";
 import { useStateConfig } from "../config";
-import { isRefused } from "../errors";
+import { ChangedSinceError, isRefused } from "../errors";
 import type { HeldSave } from "../held-save";
 import { keepUnchanged } from "../keep-unchanged";
 import { refreshQueries } from "../refresh-queries";
@@ -42,6 +42,8 @@ import type { UndoNotice, UndoStep } from "../undo";
 import {
   changedTasks,
   describeAction,
+  holdWords,
+  lastingStep,
   undoDeletes,
   undoFailure,
   undoUpdates,
@@ -320,7 +322,7 @@ export function useTaskMutations() {
     if (offersUndo) {
       const { edits, ticks } = changedTasks(change.before ?? [], listedTasks());
       const id = offersUndo === true ? uuidv7() : offersUndo;
-      change.undoable = [
+      const steps = [
         {
           changed: onlyTick ? [] : edits,
           id: ticks.length > 0 ? uuidv7() : id,
@@ -328,7 +330,8 @@ export function useTaskMutations() {
         },
         { changed: ticks, id },
       ].filter(({ changed }) => changed.length > 0);
-      for (const { changed, ...step } of change.undoable) {
+      change.undoable = [...(change.undoable ?? []), ...steps];
+      for (const { changed, ...step } of steps) {
         changeUndoStep({
           ...step,
           change: (earlier) => [...earlier, ...changed],
@@ -355,10 +358,19 @@ export function useTaskMutations() {
       failureMessage: _failureMessage,
       isUndoQuiet: _isUndoQuiet,
       offersUndo: _offersUndo,
-      undoes: _undoes,
+      undoes,
       ...input
     }: TaskUpdateVariables) => {
       await tasksMade([input.id]);
+      // The list doesn't have what was written elsewhere while this waited for
+      // a connection. Only asked for words: for each of many tasks undone at
+      // once, it would run into the request limit.
+      if (undoes && holdWords(Object.keys(input.task))) {
+        const now = await orpc.tasks.get({ id: input.id });
+        if (undoUpdates(undoes, [now]).length === 0) {
+          throw new ChangedSinceError();
+        }
+      }
       return await orpc.tasks.update(input);
     },
     onError: (err, variables, context) => {
@@ -408,9 +420,6 @@ export function useTaskMutations() {
       scope,
     }: TaskUpdateVariables) => {
       const { status } = task;
-      if (scope !== "this" && !status) {
-        return;
-      }
       // "This and following" shows once the server has made the other days,
       // except a tick, which is this day's alone.
       const { tagIds, ...fields }: TaskUpdateVariables["task"] =
@@ -420,7 +429,7 @@ export function useTaskMutations() {
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       const change = changeList((old) => {
         const before = old.find((t) => t.id === id);
-        if (!before) {
+        if (!(before && (scope === "this" || status))) {
           return old;
         }
         const updated: Task = {
@@ -452,6 +461,21 @@ export function useTaskMutations() {
             : moved;
         });
       });
+      // Nothing can put back what a repeat, or a change to the days after this
+      // one, replaces. A tick is this day's alone.
+      const isLasting = scope !== "this" || Boolean(task.recurrence);
+      if (
+        isLasting &&
+        offersUndo &&
+        Object.keys(task).some((field) => field !== "status")
+      ) {
+        const step = lastingStep(
+          uuidv7(),
+          task.title ?? listedTasks().find((other) => other.id === id)?.title
+        );
+        change.undoable = [{ changed: [], id: step.id }];
+        store.set(offerUndoStepAtom, step);
+      }
       return offerUndo(
         change,
         {
@@ -460,9 +484,7 @@ export function useTaskMutations() {
           offersUndo:
             (scope === "this" || task.recurrence === undefined) && offersUndo,
         },
-        // Nothing can put back what a repeat, or a change to the days after
-        // this one, replaces. A tick is this day's alone.
-        scope !== "this" || Boolean(task.recurrence)
+        isLasting
       );
     },
     onSettled: readAfterLastWrite,

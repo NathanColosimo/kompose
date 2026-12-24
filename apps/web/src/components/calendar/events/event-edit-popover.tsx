@@ -806,7 +806,7 @@ export function EventEditPopover({
         };
         await (edits.calendarChanged
           ? updateEvent.mutateAsync(update)
-          : saveEventEdits(event, update));
+          : saveEventEdits(update));
       }
       if (edits.calendarChanged && event) {
         await moveEvent.mutateAsync({

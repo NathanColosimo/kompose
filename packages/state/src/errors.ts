@@ -28,10 +28,19 @@ export function isUnauthorized(error: Error): boolean {
   return error instanceof ORPCError && error.code === "UNAUTHORIZED";
 }
 
+/** An undo would write over what another device wrote. */
+export class ChangedSinceError extends Error {
+  override message = "It has changed since, so it stays as it is.";
+}
+
 /**
- * Whether the server refused a change of a task, as it would each time: those
- * are all the errors its contract declares. Google's has some that pass.
+ * Whether a change of a task was refused, as it would be each time. From the
+ * server those are all the errors its contract declares. Google's has some
+ * that pass.
  */
 export function isRefused(error: Error): boolean {
-  return error instanceof ORPCError && error.defined;
+  return (
+    error instanceof ChangedSinceError ||
+    (error instanceof ORPCError && error.defined)
+  );
 }

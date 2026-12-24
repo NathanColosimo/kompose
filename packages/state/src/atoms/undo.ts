@@ -11,7 +11,11 @@ type Step = UndoNotice & {
   isQuiet?: boolean;
 };
 
-/** What was done since the app was opened and can be taken back, the latest last. */
+/**
+ * What was done since the app was opened, the latest last. A save that can't be
+ * taken back has no `undo`: without its step, ⌘Z would take back something
+ * older and unrelated.
+ */
 const undoStepsAtom = atom<Step[]>([]);
 
 /** Adds a step, or changes it, and shows it if it's the next to be undone. */
@@ -79,6 +83,13 @@ export const changeUndoStepAtom = atom(
   }
 );
 
-export const undoLastAtom = atom(null, (get) =>
-  get(undoStepsAtom).at(-1)?.undo?.()
-);
+/** Takes the latest step back, or says that it stays and makes way for older ones. */
+export const undoLastAtom = atom(null, (get, set) => {
+  const last = get(undoStepsAtom).at(-1);
+  if (last?.undo) {
+    last.undo();
+  } else if (last) {
+    set(withdrawUndoStepAtom, last.id);
+    getStateConfig(get).undoNotice?.show(last);
+  }
+});

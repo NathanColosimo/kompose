@@ -15,7 +15,7 @@ export interface UndoNotice {
   detail?: string;
   /** "Moved “Buy milk” to tomorrow" */
   message: string;
-  /** Unset on the notice that it's been undone. */
+  /** Unset where it's been undone, or can't be. */
   undo?: () => void;
 }
 
@@ -143,9 +143,13 @@ function tagsOnlyOn(task: Task, other: Task) {
     .join(", ");
 }
 
+/** Whether any of the fields holds what was typed. */
+export const holdWords = (fields: string[]) =>
+  fields.some((field) => ["description", "links", "title"].includes(field));
+
 /** What only an editor changes, or changes at once. */
 const isEdit = (fields: string[]) =>
-  fields.some((field) => ["description", "links", "title"].includes(field)) ||
+  holdWords(fields) ||
   fields.join() === "dueDate" ||
   (fields.length > 1 && fields.includes("tagIds"));
 
@@ -216,6 +220,15 @@ export function undoFailure({ message }: Words, error: Error): Words {
   return { detail: errorMessage(error), message: `Couldn't undo: ${message}` };
 }
 
+/** The step of a save that can't be taken back. */
+export function lastingStep(id: string, title: string | null | undefined) {
+  return {
+    id,
+    isQuiet: true,
+    message: `Saving “${title || "(No title)"}” can't be undone`,
+  };
+}
+
 /** What an action did, for its notice. */
 export function describeAction(
   changed: readonly ChangedTask[],
@@ -266,7 +279,7 @@ export function undoUpdates(
     const now = tasks.find(({ id }) => id === after.id);
     const given = undoable(after);
     const old = changedFields(given, undoable(before));
-    // By value: a link comes back with its fields in another order.
+    // By value: the server sends a link's fields in another order.
     const kept = now && (keepUnchanged(given, undoable(now)) as typeof given);
     if (
       !kept ||

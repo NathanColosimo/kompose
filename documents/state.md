@@ -161,7 +161,10 @@ noise, and ⌘Z then says what it took back.
 - It writes only what the action changed, with the old `updatedAt` and
   `completedAt`, as ordinary updates in the same line.
 - A task that no longer has what the action gave it is left alone: a late
-  undo would overwrite what another device did since.
+  undo would overwrite what another device did since. For typed words the undo
+  asks the server too (`tasks.get`), as the list of a window that's offline is
+  old. Ticks and moves go by the list: 200 requests a minute is the limit, and
+  many can be undone at once.
 - The same action on several tasks is one step when each update has the same
   ID as its `offersUndo`. One that isn't saved leaves the step.
 - A Done saved with other edits is two steps, the tick the first to go, as
@@ -169,6 +172,8 @@ noise, and ⌘Z then says what it took back.
 - Of "This and following" only a tick can be undone: the list doesn't show
   the rest until the server answers. With another repeat not even that, as the
   server makes the day again under a new ID.
+- A save that can't be taken back is a step without an `undo`
+  (`lastingStep`): the first ⌘Z only says so, and the next goes further back.
 - A deleted task comes back through `tasks.restore`, with its ID, times and
   subtasks: a create would stamp it anew. A day of a series stays deleted when
   the other days have changed since, other than ticked, as it could come back
@@ -176,7 +181,9 @@ noise, and ⌘Z then says what it took back.
 - A Google event dragged in the calendar goes through `saveEventDrag`, and an
   editor's Save of one through `saveEventEdits`. Undo puts back the changed
   fields and nothing else. There's none for a Save with a new repeat, video
-  call or calendar, nor for an event with guests, who could be mailed again.
+  call or calendar, nor for one of an event with guests, who could be mailed
+  again. A drag of such an event does have one: a drag can slip, and a wrong
+  time in everyone's calendar is worse than a second mail.
 - A deleted Google event comes back through `events.restore`
   (`deleteEventWithUndo`). Google keeps a deleted event, so it returns with
   its ID and meeting link; a new event with the same fields would have
