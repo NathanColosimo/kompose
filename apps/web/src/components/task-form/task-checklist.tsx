@@ -23,11 +23,10 @@ import {
   writtenItems,
 } from "@kompose/state/checklist";
 import { GripVertical, ListTree, Plus, X } from "lucide-react";
-import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { placeInList, sortAnnouncements } from "@/lib/drag-announcements";
+import { moveByArrow } from "@/lib/move-by-arrow";
 import { cn } from "@/lib/utils";
 
 /** An item's row. Its key stays with it while rows above come and go. */
@@ -270,19 +269,6 @@ function ChecklistRow({
     transition,
   } = useSortable({ id: row.key });
 
-  function handleHandleKey(event: KeyboardEvent<HTMLButtonElement>) {
-    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key] as -1 | 1 | undefined;
-    if (!by) {
-      return;
-    }
-    event.preventDefault();
-    // Moving its row can take the handle out of the document and back,
-    // which drops its focus.
-    const handle = event.currentTarget;
-    flushSync(() => onMove(by));
-    handle.focus();
-  }
-
   return (
     <li
       className={cn(
@@ -342,7 +328,7 @@ function ChecklistRow({
         aria-keyshortcuts="ArrowUp ArrowDown"
         aria-label={`Reorder ${row.text}`}
         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
-        onKeyDown={handleHandleKey}
+        onKeyDown={(event) => moveByArrow(event, onMove)}
         ref={setActivatorNodeRef}
         title="Drag, or press ↑ or ↓, to reorder"
         type="button"

@@ -23,8 +23,10 @@ import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { subtaskTotals, subtaskWhen } from "@kompose/state/subtasks";
 import { useAtomValue } from "jotai";
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
+import { useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { sortAnnouncements } from "@/lib/drag-announcements";
+import { placeInList, sortAnnouncements } from "@/lib/drag-announcements";
+import { moveByArrow } from "@/lib/move-by-arrow";
 import { cn } from "@/lib/utils";
 
 /**
@@ -52,17 +54,19 @@ export function TaskSubtasks({
   );
   const done = subtasks.filter((task) => task.status === "done").length;
   const ids = subtasks.map(({ id }) => id);
+  /** For a screen reader, after an arrow key. */
+  const [movedTo, setMovedTo] = useState("");
+
+  function move(from: number, to: number) {
+    reorderSubtasks.mutate({
+      parentTaskId: parent.id,
+      subtaskIds: arrayMove(ids, from, to),
+    });
+  }
 
   function handleDragEnd({ active, over }: DragEndEvent) {
     if (over && over.id !== active.id) {
-      reorderSubtasks.mutate({
-        parentTaskId: parent.id,
-        subtaskIds: arrayMove(
-          ids,
-          ids.indexOf(String(active.id)),
-          ids.indexOf(String(over.id))
-        ),
-      });
+      move(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)));
     }
   }
 
@@ -81,6 +85,9 @@ export function TaskSubtasks({
           </>
         ) : null}
       </h3>
+      <span className="sr-only" role="status">
+        {movedTo}
+      </span>
       <DndContext
         accessibility={{
           announcements: sortAnnouncements(
@@ -96,9 +103,22 @@ export function TaskSubtasks({
       >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           <ul>
-            {subtasks.map((subtask) => (
+            {subtasks.map((subtask, index) => (
               <SubtaskRow
                 key={subtask.id}
+                onMove={(by) => {
+                  const to = index + by;
+                  if (subtasks[to]) {
+                    move(index, to);
+                    setMovedTo(
+                      placeInList(
+                        subtask.title || "(No title)",
+                        to,
+                        subtasks.length
+                      )
+                    );
+                  }
+                }}
                 onOpen={() => onOpen(subtask.id)}
                 task={subtask}
               />
@@ -118,7 +138,16 @@ export function TaskSubtasks({
   );
 }
 
-function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
+function SubtaskRow({
+  onMove,
+  onOpen,
+  task,
+}: {
+  /** One place up (-1) or down (1). */
+  onMove: (by: -1 | 1) => void;
+  onOpen: () => void;
+  task: Task;
+}) {
   const { updateTask } = useTaskMutations();
   const {
     isDragging,
@@ -189,11 +218,12 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
       </button>
       <button
         {...listeners}
+        aria-keyshortcuts="ArrowUp ArrowDown"
         aria-label={`Reorder ${title}`}
-        className="text-muted-foreground hover:text-foreground shrink-0 cursor-grab touch-none rounded-sm p-0.5 active:cursor-grabbing"
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
+        onKeyDown={(event) => moveByArrow(event, onMove)}
         ref={setActivatorNodeRef}
-        tabIndex={-1}
-        title="Drag to reorder"
+        title="Drag, or press ↑ or ↓, to reorder"
         type="button"
       >
         <GripVertical className="size-3.5" />
