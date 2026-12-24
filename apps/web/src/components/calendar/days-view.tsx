@@ -76,6 +76,7 @@ const ALL_DAY_ROW = "all-day";
  */
 let lastScroll = {
   gridTop: 0,
+  isUpright: false,
   top: DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - DEFAULT_SCROLL_CLEARANCE,
 };
 
@@ -84,9 +85,17 @@ function topOnPage(grid: HTMLElement): number {
   return grid.getBoundingClientRect().top + window.scrollY;
 }
 
+function isPageUpright(): boolean {
+  return window.matchMedia("(orientation: portrait)").matches;
+}
+
 function scrollHours(grid: HTMLElement, top: number) {
   grid.scrollTop = top;
-  lastScroll = { gridTop: topOnPage(grid), top: grid.scrollTop };
+  lastScroll = {
+    gridTop: topOnPage(grid),
+    isUpright: isPageUpright(),
+    top: grid.scrollTop,
+  };
 }
 
 /** A short name for the zone on `day`, such as "EST" or "GMT+1". */
@@ -217,9 +226,11 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       // The hours stay where they are on screen when the all-day row or the
       // toolbar above them grows or shrinks: an observer runs before the frame
       // is drawn. Not from `grid.scrollTop`, which a taller grid can have cut
-      // already.
-      const moved = topOnPage(grid) - lastScroll.gridTop;
-      if (moved !== 0) {
+      // already. A turned phone keeps its first hour: the open row is lower
+      // there, and nothing stays where it was on screen.
+      const isTurned = isPageUpright() !== lastScroll.isUpright;
+      const moved = isTurned ? 0 : topOnPage(grid) - lastScroll.gridTop;
+      if (isTurned || moved !== 0) {
         scrollHours(grid, lastScroll.top + moved);
       }
     };
