@@ -335,15 +335,15 @@ export function Composer({
             style={{ borderWidth: StyleSheet.hairlineWidth }}
           >
             <View className="flex-row items-end gap-1">
-              {/* The field is as tall as this hidden copy of its text, which stops at
-                  three lines; the field scrolls past that. */}
+              {/* The field is as tall as this hidden copy of its text or its
+                  hint, which stops at three lines; the field scrolls past that. */}
               <View className="flex-1 py-1.5 pl-2">
                 <Text
                   accessibilityElementsHidden
-                  className={cn(TITLE_FONT, "opacity-0")}
+                  className={cn(TITLE_FONT, !value && "font-sans", "opacity-0")}
                   numberOfLines={3}
                 >
-                  {`${value}​`}
+                  {`${value || placeholder}​`}
                 </Text>
                 <TextInput
                   accessibilityLabel={fieldLabel}
