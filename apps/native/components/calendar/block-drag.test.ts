@@ -190,7 +190,7 @@ test("a task is over the tray below the grid, or on its button when it is closed
   expect(isOverTray({ ...tray, isOpen: false, x: 40, y: 720 })).toBe(true);
   // Closed, the rest of the tab bar's row is the grid's bottom edge.
   expect(isOverTray({ ...tray, isOpen: false, x: 300, y: 720 })).toBe(false);
-  // Android's button is in the grid's corner, over the tab bar.
+  // The button in the grid's corner, over the tab bar.
   const inGrid = { ...tray, buttonTop: 636 };
   expect(isOverTray({ ...inGrid, isOpen: false, x: 40, y: 660 })).toBe(true);
   expect(isOverTray({ ...inGrid, isOpen: false, x: 300, y: 660 })).toBe(false);
