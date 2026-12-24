@@ -44,42 +44,26 @@ export function useTags() {
     );
   }
 
-  /** Puts `tag` in place of the one with `id`, or with null takes it away:
-   * in the list and in the copy inside each task, which rows and calendar
-   * blocks draw. */
-  function showTag(id: string, tag: TagSelect | null) {
-    const shown = (rows: TagSelect[]) =>
-      rows.flatMap((row) => (row.id === id ? (tag ?? []) : row));
-    queryClient.setQueryData<TagSelect[]>(
-      TAGS_QUERY_KEY,
-      (tags) => tags && shown(tags).sort(byName)
+  /** Shows `tag` in the tag list and on every task that has it. */
+  function replaceTag(tag: TagSelect) {
+    queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags) =>
+      tags?.map((row) => (row.id === tag.id ? tag : row)).sort(byName)
     );
     queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
-      tasks?.map((task) => ({ ...task, tags: shown(task.tags) }))
+      tasks?.map((task) => ({
+        ...task,
+        tags: task.tags.map((row) => (row.id === tag.id ? tag : row)),
+      }))
     );
   }
 
-  /** A read answered now would bring back the tag as it was. */
-  function cancelReads() {
-    return Promise.all([
-      queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY }),
-      queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY }),
-    ]);
+  /** The last tag save on its way reads the tasks again: a read before it
+   * would show its tag as it was. */
+  function refreshTasksAfterLastSave() {
+    if (queryClient.isMutating({ mutationKey: TAG_WRITE_KEY }) === 1) {
+      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+    }
   }
-
-  // Tag saves are sent one at a time, so a failed one is undone before a
-  // later save of the same tag answers. The task list is read again once,
-  // after the last of them: a read while another is on its way would show
-  // that one's tag as it was.
-  const writeOptions = {
-    mutationKey: TAG_WRITE_KEY,
-    scope: { id: "tag-edit" },
-    onSettled: () => {
-      if (queryClient.isMutating({ mutationKey: TAG_WRITE_KEY }) === 1) {
-        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-      }
-    },
-  };
 
   const createTag = useMutation({
     mutationFn: (input: CreateTagInput) => orpc.tags.create(input),
@@ -88,13 +72,26 @@ export function useTags() {
   });
 
   const deleteTag = useMutation({
-    ...writeOptions,
+    mutationKey: TAG_WRITE_KEY,
+    // Sent one at a time, so a failed save is undone before a later one of
+    // the same tag answers.
+    scope: { id: "tag-edit" },
     mutationFn: (id: string) => orpc.tags.delete({ id }),
     onMutate: async (id) => {
-      await cancelReads();
+      // A read answered now would bring back the tag as it was.
+      await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
+      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previous = cachedTag(id);
       const tasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
-      showTag(id, null);
+      queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags) =>
+        tags?.filter((tag) => tag.id !== id)
+      );
+      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (current) =>
+        current?.map((task) => ({
+          ...task,
+          tags: task.tags.filter((tag) => tag.id !== id),
+        }))
+      );
       return { previous, tasks };
     },
     onError: (err, id, context) => {
@@ -105,7 +102,7 @@ export function useTags() {
       }
       addTag(previous);
       // Back where each task had it. What else changed on a task stays.
-      const places = new Map(
+      const tagIndexByTask = new Map(
         tasks?.map((task) => [
           task.id,
           task.tags.findIndex((tag) => tag.id === id),
@@ -113,39 +110,46 @@ export function useTags() {
       );
       queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (current) =>
         current?.map((task) => {
-          const index = places.get(task.id) ?? -1;
+          const index = tagIndexByTask.get(task.id) ?? -1;
           return index === -1 || task.tags.some((tag) => tag.id === id)
             ? task
             : { ...task, tags: task.tags.toSpliced(index, 0, previous) };
         })
       );
     },
+    onSettled: refreshTasksAfterLastSave,
   });
 
   const updateTag = useMutation({
-    ...writeOptions,
+    mutationKey: TAG_WRITE_KEY,
+    // Sent one at a time, so a failed save is undone before a later one of
+    // the same tag answers.
+    scope: { id: "tag-edit" },
     mutationFn: (input: UpdateTagInput) => orpc.tags.update(input),
     onMutate: async (input) => {
-      await cancelReads();
+      // A read answered now would bring back the tag as it was.
+      await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
+      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previous = cachedTag(input.id);
       if (previous) {
-        showTag(input.id, { ...previous, ...input });
+        replaceTag({ ...previous, ...input });
       }
       return previous;
     },
     onError: (err, _input, previous) => {
       notifyError?.(err);
       if (previous) {
-        showTag(previous.id, previous);
+        replaceTag(previous);
       }
     },
     onSuccess: (updated) => {
       // While another tag save is on its way, the tag as it shows may be
       // newer than this answer.
       if (queryClient.isMutating({ mutationKey: TAG_WRITE_KEY }) === 1) {
-        showTag(updated.id, updated);
+        replaceTag(updated);
       }
     },
+    onSettled: refreshTasksAfterLastSave,
   });
 
   return { tagsQuery, createTag, updateTag, deleteTag };
