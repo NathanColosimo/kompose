@@ -300,7 +300,9 @@ export function useEventCreationState(): EventCreationContextValue {
 
       const handleDocumentKeyDown = (e: KeyboardEvent) => {
         if (e.key === "Escape") {
-          // It ends only the drag, and not a selection in the sidebar too.
+          // It ends only the drag, and not a selection in the sidebar or the
+          // browser's full screen too.
+          e.preventDefault();
           e.stopPropagation();
           closePopover();
         }
