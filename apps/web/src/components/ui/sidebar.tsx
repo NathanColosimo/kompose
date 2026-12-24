@@ -60,12 +60,12 @@ function Sidebar({
       style={side === "right" ? rightSidebarStyle : undefined}
     >
       <div
-        className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[collapsible=offcanvas]:w-0"
+        className="relative w-(--sidebar-width) bg-transparent group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[collapsible=offcanvas]:w-0"
         data-slot="sidebar-gap"
       />
       <div
         className={cn(
-          "fixed top-(--header-height,0) bottom-0 z-10 flex h-[calc(100svh-var(--header-height,0))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear",
+          "fixed top-(--header-height,0) bottom-0 z-10 flex h-[calc(100svh-var(--header-height,0))] w-(--sidebar-width)",
           side === "left"
             ? "left-0 overflow-clip border-r group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
             : "right-0 border-l group-data-[collapsible=offcanvas]:-right-(--sidebar-width)"
@@ -88,7 +88,7 @@ function Sidebar({
           <button
             aria-label="Toggle Sidebar"
             className={cn(
-              "hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex",
+              "hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex",
               side === "left"
                 ? "-right-4 cursor-w-resize group-data-[state=collapsed]:cursor-e-resize"
                 : "hover:group-data-[collapsible=offcanvas]:bg-sidebar left-0 cursor-e-resize group-data-[collapsible=offcanvas]:-left-2 group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:cursor-w-resize group-data-[collapsible=offcanvas]:after:left-full"

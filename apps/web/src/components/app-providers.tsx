@@ -84,9 +84,12 @@ export default function AppProviders({
 
   // What a key opens is there at once (`opens` in index.css).
   useEffect(() => {
-    const note = ({ type }: Event) => {
-      document.documentElement.dataset.lastInput =
-        type === "keydown" ? "key" : "pointer";
+    const note = ({ isTrusted, type }: Event) => {
+      // An Escape the app sends itself isn't a key.
+      if (isTrusted) {
+        document.documentElement.dataset.lastInput =
+          type === "keydown" ? "key" : "pointer";
+      }
     };
     window.addEventListener("keydown", note, true);
     window.addEventListener("pointerdown", note, true);

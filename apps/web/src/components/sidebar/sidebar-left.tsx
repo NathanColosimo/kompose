@@ -541,7 +541,8 @@ export function SidebarLeft() {
 
   return (
     <Sidebar onToggle={toggleWidePanel} open={open} side="left">
-      <SidebarPanel className="w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
+      {/* Over the list, which starts 12px to the left as it unfolds. */}
+      <SidebarPanel className="relative z-10 w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupContent className="px-0">
@@ -589,7 +590,15 @@ export function SidebarLeft() {
 
       {/* Folded, the panel is out of the tab order and hidden from screen
           readers; the icon rail stays. */}
-      <SidebarPanel className="min-w-0 flex-1" inert={!open}>
+      <SidebarPanel
+        // The calendar takes its new width in one step, and the list slides
+        // into the room it made. Timed as `opens` (index.css).
+        className={cn(
+          "min-w-0 flex-1 transition-[opacity,translate] delay-[-16ms] duration-140 ease-out [[data-last-input=key]_&]:duration-0",
+          !open && "-translate-x-3 opacity-0"
+        )}
+        inert={!open}
+      >
         <div
           className={cn(
             "flex size-full min-h-[200px] flex-1 flex-col transition-colors",
