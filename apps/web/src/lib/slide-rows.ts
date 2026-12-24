@@ -15,11 +15,18 @@ export const isStill = () =>
 export const rowPlaces = () =>
   new Map(listRows().map((row) => [row, row.getBoundingClientRect()]));
 
+let slides: Animation[] = [];
+
 /**
  * Slides every row and heading to its new place from where it was. One that's
  * in another section now has no old place, and fades in: it's a new element.
  */
 export function slideFrom(places: ReadonlyMap<HTMLElement, DOMRect>) {
+  // A row still on its way would be measured there, not where it comes to rest.
+  for (const slide of slides) {
+    slide.cancel();
+  }
+  slides = [];
   // All read before the first one moves, or each would lay out the list again.
   const moves = listRows().map((row) => ({
     from: places.get(row),
@@ -34,9 +41,11 @@ export function slideFrom(places: ReadonlyMap<HTMLElement, DOMRect>) {
       // Not from the start, when the next row still lies where it goes.
       row.animate({ opacity: [0, 0, 1], offset: [0, 0.4, 1] }, SLIDE_MS);
     } else if (from.top !== to) {
-      row.animate(
-        { transform: [`translateY(${from.top - to}px)`, "none"] },
-        { duration: SLIDE_MS, easing: "ease-out" }
+      slides.push(
+        row.animate(
+          { transform: [`translateY(${from.top - to}px)`, "none"] },
+          { duration: SLIDE_MS, easing: "ease-out" }
+        )
       );
     }
   }
