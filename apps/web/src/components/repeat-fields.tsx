@@ -1,8 +1,16 @@
 "use client";
 
+import { ToggleGroup } from "radix-ui";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+
+/**
+ * The panel's size. On a phone it has room for every row from the start: a
+ * sheet grows upward, and a second tap would hit what moved under the finger.
+ */
+export const REPEAT_PANEL =
+  "w-[360px] max-w-[calc(100vw-1rem)] max-md:min-h-[min(25rem,var(--radix-popover-content-available-height))]";
 
 const NON_DIGITS = /\D/gu;
 
@@ -118,24 +126,32 @@ function RepeatOptions<Value extends string>({
   value: string;
 }) {
   return (
-    <fieldset
+    <ToggleGroup.Root
       aria-label={label}
       className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-1.5"
+      onValueChange={(next) => {
+        // Empty for a press on the lit one, which stays lit.
+        const picked = options.find((option) => option.value === next);
+        if (picked) {
+          onPick(picked.value);
+        }
+      }}
+      type="single"
+      value={value}
     >
       {options.map((option) => (
-        <Button
-          aria-pressed={value === option.value}
-          className="h-8 px-0 text-xs"
-          key={option.value}
-          onClick={() => onPick(option.value)}
-          size="sm"
-          type="button"
-          variant={value === option.value ? "default" : "outline"}
-        >
-          {option.label}
-        </Button>
+        <ToggleGroup.Item asChild key={option.value} value={option.value}>
+          <Button
+            className="h-8 px-0 text-xs"
+            size="sm"
+            type="button"
+            variant={value === option.value ? "default" : "outline"}
+          >
+            {option.label}
+          </Button>
+        </ToggleGroup.Item>
       ))}
-    </fieldset>
+    </ToggleGroup.Root>
   );
 }
 
@@ -153,7 +169,7 @@ export function RepeatFrequencies({
   value,
 }: {
   onPick: (frequency: (typeof FREQUENCIES)[number]["value"]) => void;
-  value: string;
+  value: (typeof FREQUENCIES)[number]["value"] | "custom";
 }) {
   return (
     <RepeatOptions
@@ -181,7 +197,7 @@ export function RepeatEndOptions({
 }) {
   return (
     <>
-      <span className="text-muted-foreground text-xs">Ends</span>
+      <span className="text-muted-foreground block text-xs">Ends</span>
       <RepeatOptions
         label="Ends"
         onPick={onPick}

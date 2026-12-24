@@ -91,6 +91,7 @@ import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import {
   CountField,
+  REPEAT_PANEL,
   RepeatEndOptions,
   RepeatFrequencies,
   RepeatWeekdays,
@@ -430,9 +431,6 @@ function RepeatEnds({
       <RepeatEndOptions
         onPick={(end) => {
           setUntilOpen(end === "until");
-          if (end === endType) {
-            return;
-          }
           if (end === "never") {
             emit({ ...pattern, end: { type: "none" } });
           } else if (end === "until") {
@@ -1417,11 +1415,7 @@ function RepeatControl({
           {waiting ? <span className="truncate">{ruleText}</span> : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-[360px] max-w-[calc(100vw-1rem)]"
-        collisionPadding={8}
-      >
+      <PopoverContent align="end" className={REPEAT_PANEL} collisionPadding={8}>
         <RecurrenceEditor
           allDay={allDay}
           endFrom={
