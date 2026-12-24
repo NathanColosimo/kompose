@@ -1346,7 +1346,7 @@ function LinkListEditor({
             }
           }}
           // The browser alone takes "example.com:8080" for a whole address.
-          pattern={URL_REGEX.source}
+          pattern="https?://\S+"
           placeholder="Add a link"
           ref={fieldRef}
           title="A link that starts with https://"
