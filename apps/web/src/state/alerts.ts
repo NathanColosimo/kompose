@@ -1,11 +1,11 @@
 import { atomWithStorage } from "jotai/utils";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 
-/** In a browser a person turns alerts on, and the browser asks them then. */
-const ARE_ON_FROM_THE_START = isDesktopRuntime();
-
-/** Whether this device tells of tasks and events. */
-export const areAlertsOnAtom = atomWithStorage("alerts", ARE_ON_FROM_THE_START);
+/**
+ * Whether this device tells of tasks and events. In a browser a person turns
+ * it on, and the browser asks them then.
+ */
+export const areAlertsOnAtom = atomWithStorage("alerts", isDesktopRuntime());
 
 /** Null where Kompose can't show a notification. */
 export function alertPermission(): NotificationPermission | null {
