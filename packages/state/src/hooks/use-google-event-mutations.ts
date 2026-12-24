@@ -198,7 +198,7 @@ export function useGoogleEventMutations() {
     saveWithUndo(update, true);
 
   /**
-   * Deletes an event, and offers Undo. Not for "This and following": it gives
+   * Deletes an event, and offers Undo. "This and following" stays: it gives
    * the series an end, and Google doesn't say whether days after it that were
    * changed on their own come back with the rest.
    */
@@ -217,7 +217,9 @@ export function useGoogleEventMutations() {
         reportHeldSaveFailure(notifyError, error, input);
       }
     });
-    if (scope !== "following") {
+    if (scope === "following") {
+      store.set(offerUndoStepAtom, lastingStep(id, event.summary, "Deleting"));
+    } else {
       const step = {
         detail:
           event.recurringEventId &&

@@ -646,5 +646,6 @@ test("a whole series goes and comes back at once, and one day of it alone", asyn
   await settle(() => discard(day("Tue"), "following"));
   expect(app.notice()).toBe("Undone: Deleted “Tue”");
   await app.undo();
+  expect(app.notice()).toBe("Deleting “Tue” can't be undone");
   expect(app.calls.length).toBe(6);
 });

@@ -341,6 +341,17 @@ export function useTaskMutations() {
     return change;
   };
 
+  /** For a write that nothing can take back: undo says so. */
+  const offerLastingStep = (
+    change: ListChange,
+    { id, title, what }: { id: string; title?: string; what?: "Deleting" }
+  ) => {
+    const before = change.before?.find((task) => task.id === id);
+    const step = lastingStep(uuidv7(), title ?? before?.title, what);
+    change.undoable = [{ changed: [], id: step.id }];
+    store.set(offerUndoStepAtom, step);
+  };
+
   /** For a write that failed. */
   const withdrawUndo = (change: ListChange | undefined) => {
     for (const { changed, id } of change?.undoable ?? []) {
@@ -469,12 +480,7 @@ export function useTaskMutations() {
         offersUndo &&
         Object.keys(task).some((field) => field !== "status")
       ) {
-        const step = lastingStep(
-          uuidv7(),
-          task.title ?? listedTasks().find((other) => other.id === id)?.title
-        );
-        change.undoable = [{ changed: [], id: step.id }];
-        store.set(offerUndoStepAtom, step);
+        offerLastingStep(change, { id, title: task.title });
       }
       return offerUndo(
         change,
@@ -567,7 +573,11 @@ export function useTaskMutations() {
             )
           : tasks.filter((t) => t.id !== id && t.parentTaskId !== id);
       });
-      return offerUndo(change, { offersUndo: scope === "this" && offersUndo });
+      if (scope === "following" && offersUndo) {
+        offerLastingStep(change, { id, what: "Deleting" });
+        return change;
+      }
+      return offerUndo(change, { offersUndo });
     },
     onSettled: readAfterLastWrite,
   });

@@ -573,7 +573,10 @@ test("a deleted day of a series comes back, unless the series is another since",
     remove({ id: "2026-12-20", offersUndo: true, scope: "following" })
   );
   expect(list()).toEqual([]);
-  expect(notice?.undo).toBeUndefined();
+  sent = [];
+  await settle(undoLast);
+  expect(notice?.message).toBe("Deleting “Tour” can't be undone");
+  expect(sent).toEqual([]);
 });
 
 test("a task moved again elsewhere stays there", async () => {

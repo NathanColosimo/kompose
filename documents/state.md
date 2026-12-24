@@ -172,7 +172,7 @@ noise, and ⌘Z then says what it took back.
 - Of "This and following" only a tick can be undone: the list doesn't show
   the rest until the server answers. With another repeat not even that, as the
   server makes the day again under a new ID.
-- A save that can't be taken back is a step without an `undo`
+- A save or a delete that can't be taken back is a step without an `undo`
   (`lastingStep`): the first ⌘Z only says so, and the next goes further back.
 - A deleted task comes back through `tasks.restore`, with its ID, times and
   subtasks: a create would stamp it anew. A day of a series stays deleted when

@@ -220,12 +220,16 @@ export function undoFailure({ message }: Words, error: Error): Words {
   return { detail: errorMessage(error), message: `Couldn't undo: ${message}` };
 }
 
-/** The step of a save that can't be taken back. */
-export function lastingStep(id: string, title: string | null | undefined) {
+/** The step of a save or a delete that can't be taken back. */
+export function lastingStep(
+  id: string,
+  title: string | null | undefined,
+  what: "Deleting" | "Saving" = "Saving"
+) {
   return {
     id,
     isQuiet: true,
-    message: `Saving “${title || "(No title)"}” can't be undone`,
+    message: `${what} “${title || "(No title)"}” can't be undone`,
   };
 }
 
