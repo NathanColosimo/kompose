@@ -78,6 +78,7 @@ import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
+import { TitleField } from "@/components/title-field";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -1076,10 +1077,10 @@ function TaskFields({
   return (
     <>
       <div>
-        <Input
+        <TitleField
           aria-describedby={savedTitle === undefined ? undefined : titleNoteId}
           autoFocus={autoFocus}
-          onChange={(e) => setField("title", e.target.value)}
+          onValueChange={(title) => setField("title", title)}
           placeholder="Task title"
           value={values.title}
         />

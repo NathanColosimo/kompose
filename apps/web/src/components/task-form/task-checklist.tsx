@@ -27,6 +27,7 @@ import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
+import { pasteOneLine, rowsOf } from "@/lib/one-line-field";
 import { cn } from "@/lib/utils";
 
 /** An item's row. Its key stays with it while rows above come and go. */
@@ -44,8 +45,10 @@ function rowsFor(items: ChecklistItem[]): Row[] {
 
 const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
+// A text area, so that a long item wraps; Enter and pasted line breaks never
+// break its one line.
 const FIELD =
-  "min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground";
+  "field-sizing-content min-w-0 flex-1 resize-none wrap-anywhere bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground";
 
 /**
  * The checklist a task's notes start with (`@kompose/state/checklist`), as
@@ -67,7 +70,7 @@ export function TaskChecklist({
   const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
   const [adding, setAdding] = useState("");
-  const addRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLTextAreaElement>(null);
   const headingId = useId();
   // Its own context, so a row's drag never reaches the calendar's, which
   // would drag the task the editor belongs to.
@@ -196,13 +199,13 @@ export function TaskChecklist({
           </ul>
         </SortableContext>
       </DndContext>
-      <div className="flex items-center gap-2 px-1">
+      <div className="flex items-start gap-2 px-1">
         <Plus
           aria-hidden
-          className="text-muted-foreground size-4 shrink-0"
+          className="text-muted-foreground mt-1.5 size-4 shrink-0"
           strokeWidth={1.75}
         />
-        <input
+        <textarea
           aria-label="Add checklist item"
           className={FIELD}
           onBlur={add}
@@ -215,8 +218,10 @@ export function TaskChecklist({
             event.preventDefault();
             add();
           }}
+          onPaste={pasteOneLine}
           placeholder={rows.length > 0 ? "Add item" : "Add checklist item"}
           ref={addRef}
+          rows={rowsOf(adding, 32)}
           value={adding}
         />
       </div>
@@ -269,8 +274,8 @@ function ChecklistRow({
   return (
     <li
       className={cn(
-        "group hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-center gap-2 rounded-md px-1",
-        isDragging && "bg-muted z-10"
+        "group hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-start gap-2 rounded-md px-1",
+        isDragging && "bg-muted hover:bg-muted focus-within:bg-muted z-10"
       )}
       ref={setNodeRef}
       style={{
@@ -283,10 +288,10 @@ function ChecklistRow({
       <Checkbox
         aria-label={`Done: ${row.text}`}
         checked={row.done}
-        className="rounded-full"
+        className="mt-1.5 rounded-full"
         onCheckedChange={(checked) => onDone(checked === true)}
       />
-      <input
+      <textarea
         aria-label="Checklist item"
         className={cn(FIELD, row.done && "text-muted-foreground line-through")}
         onBlur={onBlur}
@@ -298,12 +303,14 @@ function ChecklistRow({
           event.preventDefault();
           onEnter();
         }}
+        onPaste={pasteOneLine}
+        rows={rowsOf(row.text, 32)}
         value={row.text}
       />
       {onMakeSubtask ? (
         <button
           aria-label={`Make subtask: ${row.text}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-1.25 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
           onClick={onMakeSubtask}
           title="Make subtask"
           type="button"
@@ -313,7 +320,7 @@ function ChecklistRow({
       ) : null}
       <button
         aria-label={`Remove ${row.text}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-1.25 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
         onClick={onRemove}
         type="button"
       >
@@ -323,7 +330,7 @@ function ChecklistRow({
         {...listeners}
         aria-keyshortcuts="ArrowUp ArrowDown"
         aria-label={`Reorder ${row.text}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 mt-1.25 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
         onKeyDown={handleHandleKey}
         ref={setActivatorNodeRef}
         title="Drag, or press ↑ or ↓, to reorder"
