@@ -4,7 +4,10 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
-import { useTaskChecklist } from "@kompose/state/hooks/use-task-checklist";
+import {
+  asWritten,
+  useTaskChecklist,
+} from "@kompose/state/hooks/use-task-checklist";
 import {
   useTaskMutations,
   useTasksQuery,
@@ -159,6 +162,10 @@ export function useTaskEditor({
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
   const draft = { ...untouched, ...edits };
+  const tasks = tasksQuery.data ?? [];
+  // The list has a tick the moment it's made; `task` is drawn a moment later.
+  const listed = tasks.find((other) => other.id === task?.id) ?? task;
+  const saved = task && { ...task, description: listed?.description ?? null };
   const { arrangeChecklist, makeSubtask, withMovingItems } = useTaskChecklist({
     changeDescription: (change) =>
       updateDraft((current) => ({
@@ -167,14 +174,13 @@ export function useTaskEditor({
       })),
     description: draft.description,
     onSubtaskFailed: Alert.alert,
-    task,
+    task: saved,
   });
   const written = {
     ...draft,
     description: withMovingItems(draft.description),
   };
 
-  const tasks = tasksQuery.data ?? [];
   const parent = tasks.find((other) => other.id === parentTaskId) ?? null;
   const scheduleError = parent ? outsideParent(draft, parent) : null;
   // Subtasks are one level deep, and neither they nor their parent repeats.
@@ -215,8 +221,11 @@ export function useTaskEditor({
       (!draft.recurrence || draft.startDate) &&
       !scheduleError
   );
-  const hasChanges = task
-    ? scopeDecisionFor(written, task).hasChanges
+  const hasChanges = saved
+    ? scopeDecisionFor(
+        { ...written, description: asWritten(written.description) },
+        { ...saved, description: asWritten(saved.description ?? "") }
+      ).hasChanges
     : JSON.stringify({ ...initialDraft, ...edits }) !==
       JSON.stringify(initialDraft);
 
