@@ -15,7 +15,6 @@ import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-co
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
-import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import type {
   DaySegment,
   GoogleEventSource,
@@ -55,7 +54,7 @@ import {
   Utensils,
 } from "lucide-react-native";
 import type { ComponentProps } from "react";
-import { memo, useEffect, useState } from "react";
+import { Fragment, memo, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
@@ -67,16 +66,7 @@ import { formatLongDay, formatShortDate } from "@/lib/time-format";
 import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import { allDayDates } from "./block-drag";
-import {
-  badgeTop,
-  laneCount,
-  laneTitleFits,
-  MORE_BADGE_PT,
-  minBlockHeight,
-  RAIL_MINUTES,
-  RAIL_PT,
-  textAboveBadge,
-} from "./block-fit";
+import { minBlockHeight } from "./block-fit";
 import type { BlockMenuOf } from "./block-menu";
 import { touchSlops } from "./block-touch";
 import type { BlockDetail, BlockDrag } from "./calendar-blocks";
@@ -86,12 +76,15 @@ import {
   LIFTED_Z_INDEX,
   MAX_CALENDAR_TEXT_SCALE,
   minDrawnMinutes,
-  RailBlock,
   TaskBlock,
+  taskMarkSwatch,
   useCalendarTextScale,
+  useEventSurface,
 } from "./calendar-blocks";
+import { dayLayout, HIDDEN_BAR_ROOM_PT } from "./day-layout";
 import { MoreBlocks, MoreRow, MoreTaskRow } from "./more-blocks";
 import { sameDayProps } from "./same-props";
+import { clearSpans } from "./title-pin";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const EVENT_BLOCK_INSET_PX = 1;
@@ -128,8 +121,10 @@ function segmentMinutes({ segmentEnd, segmentStart }: DaySegment): number {
 }
 
 function blockTop(segment: DaySegment, hourHeight: number): number {
+  // Multiplied first: divided first, 20 minutes between two blocks can come
+  // out just under 20 points, and the lower one's title gets the smaller type.
   return (
-    (minutesFromMidnight(segment.segmentStart) / 60) * hourHeight +
+    (minutesFromMidnight(segment.segmentStart) * hourHeight) / 60 +
     EVENT_BLOCK_INSET_PX / 2
   );
 }
@@ -353,14 +348,41 @@ function TimedTaskBlock({
   );
 }
 
-function EventRail({
+const HIDDEN_BAR_PT = 4;
+
+/** Stands for an item with no room for a block; its touches are the "+N"'s. */
+function HiddenBar({
+  color,
+  ...place
+}: {
+  color: string | undefined;
+  height: number;
+  left: number;
+  top: number;
+  zIndex: number;
+}) {
+  return (
+    <View
+      className="outline-background absolute rounded-full"
+      style={{
+        ...place,
+        backgroundColor: useEventSurface(color).bar,
+        // Tells apart bars that lie over each other.
+        outlineWidth: 1,
+        width: HIDDEN_BAR_PT,
+      }}
+    />
+  );
+}
+
+function HiddenEventBar({
   source,
-  ...rail
-}: Omit<ComponentProps<typeof RailBlock>, "color"> & {
+  ...place
+}: Omit<ComponentProps<typeof HiddenBar>, "color"> & {
   source: GoogleEventSource;
 }) {
   const { background } = useGoogleEventColors(source);
-  return <RailBlock color={background} {...rail} />;
+  return <HiddenBar color={background} {...place} />;
 }
 
 export function MoreEventRow({
@@ -926,128 +948,58 @@ export const DayColumn = memo(function DayColumnInner({
       top,
     };
   };
-  const titles = new Map(blocks.map((block) => [block.id, blockTitle(block)]));
-  const layouts = calculateCollisionLayout(
+  const { places, runs } = dayLayout(
     blocks.map(({ id, segment, type }) => ({
       endMinutes: segmentEndMinutes(segment),
       id,
       startMinutes: minutesFromMidnight(segment.segmentStart),
       type,
     })),
-    {
-      laneFits: (id, lanes, rails) =>
-        laneTitleFits(
-          titles.get(id) ?? "",
-          (areaWidth - rails * RAIL_PT) / lanes,
-          textScale
-        ),
-      maxColumns: laneCount(areaWidth, textScale),
-      minDrawnMinutes: minDrawnMinutes(hourHeight),
-      railMinutes: RAIL_MINUTES,
-      stacks: false,
-    }
+    { areaWidth, minDrawnMinutes: minDrawnMinutes(hourHeight), textScale }
   );
-  const hiddenBy = (id: string) => layouts.get(id)?.hiddenBy ?? null;
-  const railOf = (id: string) => layouts.get(id)?.rail ?? null;
-  // Not drawn in a lane: hidden with no rest drawn later, or a rail.
-  const isHidden = (id: string) =>
-    (hiddenBy(id) !== null && layouts.get(id)?.continuesFrom === null) ||
-    railOf(id) !== null;
-  // From where a lane freed, for a block hidden at its start; else all of it.
-  const shownPart = <Segment extends DaySegment>(
-    id: string,
-    segment: Segment
-  ): Segment => {
-    const from = layouts.get(id)?.continuesFrom ?? null;
-    return from === null
-      ? segment
-      : {
-          ...segment,
-          segmentStart: segment.segmentStart.add({
-            minutes: from - minutesFromMidnight(segment.segmentStart),
-          }),
-        };
-  };
-  const drawn = blocks
-    .filter(({ id }) => !isHidden(id))
-    .map(({ id, segment }) => ({ id, segment: shownPart(id, segment) }));
-  const tops = drawn.map(({ segment }) => blockTop(segment, hourHeight));
-  const frames = new Map(
-    drawn.map(({ id, segment }) => {
-      const { bottom, top } = spanOf(segment);
-      const minHeight = minBlockHeight({
-        gap: EVENT_BLOCK_INSET_PX,
-        top,
-        tops,
-      });
-      return [
-        id,
-        { bottom: Math.max(bottom, top + minHeight), id, minHeight, top },
-      ];
-    })
-  );
-  const badges = blocks.flatMap((host) => {
-    const frame = frames.get(host.id);
-    const hidden = blocks.filter(({ id }) => hiddenBy(id) === host.id);
-    if (!frame || hidden.length === 0) {
-      return [];
-    }
-    const rows = [host, ...hidden].sort((a, b) =>
-      Temporal.ZonedDateTime.compare(a.segment.start, b.segment.start)
-    );
-    return [
-      {
-        heading: hoursOf(rows),
-        hidden,
-        host: host.id,
-        rows,
-        top: badgeTop(
-          frame,
-          Math.min(...hidden.map(({ segment }) => spanOf(segment).top))
-        ),
-      },
-    ];
+  const drawn = blocks.flatMap(({ id, segment }) => {
+    const place = places.get(id);
+    return place ? [{ ...place, ...spanOf(segment), id }] : [];
   });
-  const badgeOn = (id: string) => badges.find(({ host }) => host === id);
-  const badgeZIndex =
-    Math.max(0, ...[...layouts.values()].map(({ zIndex }) => zIndex)) + 1;
-  const slops = touchSlops([...frames.values()]);
-  // In points from the block's top. Its badge is the one thing drawn over
-  // a block.
-  const clearSpansOf = (id: string) => {
-    const frame = frames.get(id);
-    if (!frame || frame.bottom - frame.top < PINNED_TITLE_BLOCK_PT) {
-      return;
+  const tops = drawn.map(({ top }) => top);
+  const frames = drawn.map((frame) => {
+    const { bottom, top } = frame;
+    const minHeight = minBlockHeight({ gap: EVENT_BLOCK_INSET_PX, top, tops });
+    return { ...frame, bottom: Math.max(bottom, top + minHeight), minHeight };
+  });
+  const slops = touchSlops(frames);
+  /** Null for an item with no room for a block. */
+  const placeOf = ({ id, segment }: DayBlock) => {
+    const frame = frames.find((each) => each.id === id);
+    if (!frame) {
+      return null;
     }
     const height = frame.bottom - frame.top;
-    const badge = badgeOn(id);
-    if (!badge) {
-      return [{ bottom: height, top: 0 }];
-    }
-    const above = badge.top - frame.top;
-    return [
-      { bottom: above, top: 0 },
-      { bottom: height, top: above + MORE_BADGE_PT.height },
-    ];
-  };
-  const placeOf = (id: string, segment: DayBlock["segment"]) => {
-    const frame = frames.get(id);
-    const badge = badgeOn(id);
-    const room = frame && badge ? textAboveBadge(frame, badge.top) : undefined;
-    const layout = layouts.get(id);
+    const covers = frames
+      .filter(
+        (over) =>
+          over.depth > frame.depth &&
+          over.top < frame.bottom &&
+          over.bottom > frame.top &&
+          over.left < frame.left + frame.width
+      )
+      .map((over) => ({
+        bottom: over.bottom - frame.top,
+        top: over.top - frame.top,
+      }));
     return {
       ...blockFrame(segment, hourHeight),
-      areaWidth,
-      clearSpans: clearSpansOf(id),
-      columnIndex: layout?.columnIndex,
-      columnSpan: layout?.columnSpan,
+      clearSpans:
+        height < PINNED_TITLE_BLOCK_PT ? undefined : clearSpans(height, covers),
       hitSlop: slops.get(id),
-      inset: (layout?.rails ?? 0) * RAIL_PT,
-      minHeight: frame?.minHeight,
-      totalColumns: layout?.totalColumns,
-      uncoveredMinutes:
-        room === undefined ? undefined : (room * 60) / hourHeight,
-      zIndex: layout?.zIndex,
+      left: frame.left,
+      minHeight: frame.minHeight,
+      uncoveredPt:
+        covers.length > 0
+          ? Math.min(...covers.map(({ top }) => top))
+          : undefined,
+      width: frame.width,
+      zIndex: frame.zIndex,
     };
   };
   // Same edges as the all-day row's bars, inside their 1pt ring.
@@ -1098,25 +1050,17 @@ export const DayColumn = memo(function DayColumnInner({
     };
   };
 
-  const pressOf = (block: DayBlock) => {
+  const pressOf = (block: DayBlock) => () => {
     if (block.type === "google-event") {
-      const { source } = block.segment;
-      return {
-        onPress: () => onOpenEvent(source),
-        onPressIn: () => onPrepareEvent(source),
-        onPressOut: endPagePress,
-      };
+      onOpenEvent(block.segment.source);
+    } else if (block.type === "task") {
+      onOpenTask(block.segment.task);
+    } else {
+      onOpenWorkout(block.segment);
     }
-    if (block.type === "task") {
-      const { task } = block.segment;
-      return {
-        onPress: () => onOpenTask(task),
-        onPressIn: () => prefetchPage(`/task/${task.id}`),
-        onPressOut: endPagePress,
-      };
-    }
-    return { onPress: () => onOpenWorkout(block.segment) };
   };
+  // Over every block, and under a lifted one.
+  const zIndex = blocks.length + 1;
 
   return (
     <Pressable
@@ -1149,10 +1093,11 @@ export const DayColumn = memo(function DayColumnInner({
         }}
       >
         {eventBlocks.map((block) => {
-          if (isHidden(block.id)) {
+          const place = placeOf(block);
+          if (!place) {
             return null;
           }
-          const event = shownPart(block.id, block.segment);
+          const event = block.segment;
           const { source } = event;
           return (
             <TimedGoogleEventBlock
@@ -1176,16 +1121,17 @@ export const DayColumn = memo(function DayColumnInner({
               onPressIn={() => onPrepareEvent(source)}
               onPressOut={endPagePress}
               source={source}
-              {...placeOf(block.id, event)}
+              {...place}
             />
           );
         })}
 
         {workoutBlocks.map((block) => {
-          if (isHidden(block.id)) {
+          const place = placeOf(block);
+          if (!place) {
             return null;
           }
-          const workout = shownPart(block.id, block.segment);
+          const workout = block.segment;
           return (
             <EventBlock
               color={workoutColor}
@@ -1193,16 +1139,17 @@ export const DayColumn = memo(function DayColumnInner({
               key={workout.id}
               onPress={() => onOpenWorkout(workout)}
               title={blockTitle(block)}
-              {...placeOf(block.id, workout)}
+              {...place}
             />
           );
         })}
 
         {taskBlocks.map((block) => {
-          if (isHidden(block.id)) {
+          const place = placeOf(block);
+          if (!place) {
             return null;
           }
-          const segment = shownPart(block.id, block.segment);
+          const { segment } = block;
           const { end, start, task } = segment;
           return (
             <TimedTaskBlock
@@ -1218,89 +1165,99 @@ export const DayColumn = memo(function DayColumnInner({
               onPressOut={endPagePress}
               onToggleDone={() => onToggleTask(task)}
               task={task}
-              {...placeOf(task.id, segment)}
+              {...place}
             />
           );
         })}
 
-        {blocks.map((block) => {
-          const rail = railOf(block.id);
-          if (rail === null) {
-            return null;
-          }
-          const { segment } = block;
-          const { bottom, top } = spanOf(segment);
-          const rest = {
-            end: segment.end,
-            height: bottom - top,
-            left: rail * RAIL_PT + 1,
-            start: segment.start,
-            title: blockTitle(block),
-            top,
-            ...pressOf(block),
-          };
-          if (block.type === "google-event") {
-            return (
-              <EventRail
-                key={block.id}
-                source={block.segment.source}
-                {...rest}
-              />
+        {runs.map((run) => {
+          const bars = run.bars.flatMap(({ id, slot }) => {
+            const block = blocks.find((each) => each.id === id);
+            const left = areaWidth - (slot + 1) * HIDDEN_BAR_ROOM_PT + 1;
+            return block ? [{ ...spanOf(block.segment), block, left }] : [];
+          });
+          const hidden = bars.map(({ block }) => block);
+          const heading = hoursOf(hidden);
+          const rows = blocks
+            .filter(
+              (block) =>
+                // A zero-length event overlaps nothing, itself included.
+                hidden.includes(block) ||
+                (minutesFromMidnight(block.segment.segmentStart) <
+                  run.endMinutes &&
+                  segmentEndMinutes(block.segment) > run.startMinutes)
+            )
+            .sort((a, b) =>
+              Temporal.ZonedDateTime.compare(a.segment.start, b.segment.start)
             );
-          }
           return (
-            <RailBlock
-              color={
-                block.type === "task"
-                  ? taskTagSwatch(block.segment.task.tags)
-                  : workoutColor
-              }
-              key={block.id}
-              {...rest}
-            />
+            <Fragment key={hidden[0]?.id}>
+              {bars.map(({ block, bottom, left, top }) => {
+                const place = { height: bottom - top, left, top, zIndex };
+                if (block.type === "google-event") {
+                  return (
+                    <HiddenEventBar
+                      key={block.id}
+                      source={block.segment.source}
+                      {...place}
+                    />
+                  );
+                }
+                return (
+                  <HiddenBar
+                    color={
+                      block.type === "task"
+                        ? taskMarkSwatch(block.segment.task)
+                        : workoutColor
+                    }
+                    key={block.id}
+                    {...place}
+                  />
+                );
+              })}
+              <MoreBlocks
+                bars={bars}
+                heading={heading}
+                label={`${moreLabel(hidden)}, ${heading}`}
+                left={Math.min(...bars.map(({ left }) => left))}
+                right={dayWidth - 1}
+                zIndex={zIndex}
+              >
+                {rows.map((block) => {
+                  const row = {
+                    onPress: pressOf(block),
+                    time: formatTimeRange(
+                      block.segment.start,
+                      block.segment.end
+                    ),
+                  };
+                  if (block.type === "task") {
+                    return (
+                      <MoreTaskRow
+                        key={block.id}
+                        task={block.segment.task}
+                        {...row}
+                      />
+                    );
+                  }
+                  const titled = { ...row, title: blockTitle(block) };
+                  if (block.type === "google-event") {
+                    return (
+                      <MoreEventRow
+                        key={block.id}
+                        source={block.segment.source}
+                        {...titled}
+                      />
+                    );
+                  }
+                  return (
+                    <MoreRow color={workoutColor} key={block.id} {...titled} />
+                  );
+                })}
+              </MoreBlocks>
+            </Fragment>
           );
         })}
-
-        {badges.map((badge) => (
-          <MoreBlocks
-            count={badge.hidden.length}
-            heading={badge.heading}
-            key={badge.host}
-            label={`${moreLabel(badge.hidden)}, ${badge.heading}`}
-            left={areaWidth - MORE_BADGE_PT.width}
-            top={badge.top}
-            zIndex={badgeZIndex}
-          >
-            {badge.rows.map((block) => {
-              const row = {
-                onPress: pressOf(block).onPress,
-                time: formatTimeRange(block.segment.start, block.segment.end),
-              };
-              if (block.type === "task") {
-                return (
-                  <MoreTaskRow
-                    key={block.id}
-                    task={block.segment.task}
-                    {...row}
-                  />
-                );
-              }
-              const titled = { ...row, title: blockTitle(block) };
-              if (block.type === "google-event") {
-                return (
-                  <MoreEventRow
-                    key={block.id}
-                    source={block.segment.source}
-                    {...titled}
-                  />
-                );
-              }
-              return (
-                <MoreRow color={workoutColor} key={block.id} {...titled} />
-              );
-            })}
-          </MoreBlocks>
-        ))}
       </View>
 
       {isToday ? <NowLine hourHeight={hourHeight} timeZone={timeZone} /> : null}

@@ -16,8 +16,11 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/ui/text";
-import { MORE_BADGE_PT } from "./block-fit";
-import { MAX_CALENDAR_TEXT_SCALE, useTaskMarkColor } from "./calendar-blocks";
+import {
+  MAX_CALENDAR_TEXT_SCALE,
+  useCalendarTextScale,
+  useTaskMarkColor,
+} from "./calendar-blocks";
 
 export function MoreTaskRow({
   onPress,
@@ -113,57 +116,78 @@ export function MoreMenu({
   );
 }
 
-/** A badge takes touches this far past its left, top and bottom edges. */
-const BADGE_SLOP_PT = { left: 16, vertical: 8 };
+/** At the default text size. */
+const BADGE_PT = 16;
+/** So much of the last bar to start shows above the count. */
+const BAR_ABOVE_BADGE_PT = 8;
+/** The menu takes touches this far past the bars and the count. */
+const SLOP_PT = 8;
 
+/**
+ * The menu of items with no room for a block, over the bars that stand for
+ * them (`left` to `right`), with their count.
+ */
 export function MoreBlocks({
+  bars,
   children,
-  count,
   heading,
   label,
   left,
-  top,
+  right,
   zIndex,
 }: {
+  /** In start order, in points from midnight. */
+  bars: { bottom: number; top: number }[];
   children: ReactNode;
-  count: number;
   heading: string;
   label: string;
   left: number;
-  top: number;
+  right: number;
   zIndex: number;
 }) {
+  const badge = BADGE_PT * useCalendarTextScale();
+  // Just under the last to start, but not past the foot of the longest: a
+  // block right after them has its title there.
+  const last = bars.at(-1) ?? { bottom: 0, top: 0 };
+  const foot = Math.max(...bars.map((bar) => bar.bottom));
+  const badgeTop = Math.max(
+    Math.min(last.bottom, foot - badge),
+    last.top + BAR_ABOVE_BADGE_PT
+  );
+  const top = Math.min(...bars.map((bar) => bar.top)) - SLOP_PT;
+  const bottom = Math.max(badgeTop + badge, foot) + SLOP_PT;
   return (
     <MoreMenu
       badge={
+        // Wide enough for its number where the bars are not.
         <View
-          className="bg-background rounded-md p-px"
-          style={{
-            ...MORE_BADGE_PT,
-            marginLeft: BADGE_SLOP_PT.left,
-            marginTop: BADGE_SLOP_PT.vertical,
-          }}
+          className="absolute right-px items-end"
+          style={{ height: badge, top: badgeTop - top, width: 2 * badge }}
         >
-          <View className="h-full items-center justify-center rounded-[5px] bg-red-700">
-            <Text
-              className="font-sans-medium text-[11px] leading-[13px] text-white"
-              maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-              numberOfLines={1}
-            >
-              +{count}
-            </Text>
+          <View
+            className="bg-background h-full rounded-md p-px"
+            style={{ minWidth: badge }}
+          >
+            <View className="bg-foreground h-full items-center justify-center rounded-[5px] px-[3px]">
+              <Text
+                className="font-sans-medium text-background text-[11px] leading-[13px]"
+                maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+                numberOfLines={1}
+              >
+                +{bars.length}
+              </Text>
+            </View>
           </View>
         </View>
       }
       heading={heading}
-      hint="Lists them and the one they are hidden behind"
+      hint="Lists everything at this time"
       label={label}
-      // 20 by 16pt: the slop makes it a 36 by 32pt target.
       style={{
-        height: MORE_BADGE_PT.height + 2 * BADGE_SLOP_PT.vertical,
-        left: left - BADGE_SLOP_PT.left,
-        top: top - BADGE_SLOP_PT.vertical,
-        width: MORE_BADGE_PT.width + BADGE_SLOP_PT.left,
+        height: bottom - top,
+        left: left - SLOP_PT,
+        top,
+        width: right - left + SLOP_PT,
         zIndex,
       }}
     >

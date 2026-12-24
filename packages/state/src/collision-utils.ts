@@ -16,10 +16,6 @@
  * still running when it starts, and runs to the right edge. So a long block
  * keeps its full width, and a meeting that starts inside it sits on top with
  * a small indent, leaving the block's edge (and its title, above) in view.
- *
- * With `stacks: false` nothing is stacked: every item that overlaps a
- * member of the latest group joins it, in a lane of its own (`lanesOf`,
- * `fittedLanes`, `laneLayout`).
  */
 
 /** Items starting closer together than this sit side by side. */
@@ -30,6 +26,7 @@ const SIDE_BY_SIDE_THRESHOLD_MINUTES = 30;
  * (20px on web; 15pt on a phone, where a covered strip uses a 12pt line).
  */
 const MIN_SHOWN_MINUTES = 15;
+const MIN_DRAWN_MINUTES = 15;
 
 export interface PositionedItem {
   /** End time in minutes from midnight */
@@ -50,15 +47,13 @@ export interface ItemLayout {
    * in a lane that freed; null when it is drawn from its start, or not at all.
    */
   continuesFrom: number | null;
+  /** The items side by side share this number. */
+  group: number;
   /**
    * The drawn item this one is hidden behind at its start (the last lane's),
    * or null. Still set when the rest of it is drawn later (`continuesFrom`).
    */
   hiddenBy: string | null;
-  /** Which rail, from the left, for a long item drawn as one; null for any other. */
-  rail: number | null;
-  /** Rails beside the group: its lanes split the width left of them. */
-  rails: number;
   /**
    * Indent level: how many groups run underneath this one. Renderers indent
    * by this much, then split the rest of the width into `totalColumns`.
@@ -150,23 +145,11 @@ function splitPoint(
   }
 }
 
-/**
- * Split items into side-by-side groups and give each its indent level; with
- * `stacks` false, into groups of every item that overlaps another, at one
- * level.
- */
-function groupItems(sorted: DrawnItem[], stacks: boolean): Group[] {
+/** Split items into side-by-side groups and give each its indent level. */
+function groupItems(sorted: DrawnItem[]): Group[] {
   const groups: Group[] = [];
   for (const item of sorted) {
     const latest = groups.at(-1);
-    if (!stacks) {
-      if (latest?.members.some((member) => itemsOverlap(member, item))) {
-        latest.members.push(item);
-      } else {
-        groups.push({ depth: 0, members: [item], start: item.startMinutes });
-      }
-      continue;
-    }
     const crowded = latest && crowdedMember(item, latest);
     const split = latest && crowded ? splitPoint(latest, item, crowded) : null;
     if (latest && split !== null) {
@@ -233,8 +216,11 @@ interface Lanes {
   /** Every item hidden at its start, the drawn rest of one included. */
   hiddenBy: Map<string, string>;
   lanes: LaneSegment[][];
-  /** Items still waiting after the final lane frees. */
-  unseen: number;
+}
+
+interface LaneOptions {
+  maxColumns: number;
+  resumes: boolean;
 }
 
 function laneEnd(lane: LaneSegment[]): number {
@@ -243,13 +229,12 @@ function laneEnd(lane: LaneSegment[]): number {
 
 /**
  * `members` come in start order. One that finds no lane is hidden behind
- * the last lane's item; once a lane frees while it still runs, the rest of
- * it is drawn there, so no lane looks free while an item runs.
+ * the last lane's item. If it `resumes`, the rest of it is drawn once a
+ * lane frees while it still runs, so no lane looks free while an item runs.
  */
 function lanesOf(
   members: DrawnItem[],
-  maxColumns: number,
-  minContinuation: number
+  { maxColumns, resumes }: LaneOptions
 ): Lanes {
   const lanes: LaneSegment[][] = [];
   const hiddenBy = new Map<string, string>();
@@ -276,11 +261,7 @@ function lanesOf(
       }
       const { at, lane, rest } = freed;
       waiting.splice(waiting.indexOf(rest), 1);
-      lane.push({
-        end: Math.max(rest.actualEnd, at + minContinuation),
-        item: rest,
-        start: at,
-      });
+      lane.push({ end: rest.actualEnd, item: rest, start: at });
     }
   };
   for (const member of members) {
@@ -299,68 +280,14 @@ function lanesOf(
       const behind = lanes.at(-1)?.at(-1);
       if (behind) {
         hiddenBy.set(member.id, behind.item.id);
-        waiting.push(member);
+        if (resumes) {
+          waiting.push(member);
+        }
       }
     }
   }
   resumeBefore(Number.POSITIVE_INFINITY);
-  return { hiddenBy, lanes, unseen: waiting.length };
-}
-
-/** Fewer lanes while an item drawn in one would have too little room for its title (`laneFits`). */
-function fittedLanes(
-  members: DrawnItem[],
-  { laneFits, maxColumns, minContinuation }: LaneOptions,
-  rails: number
-): Lanes {
-  let columns = Math.min(maxColumns, members.length);
-  while (true) {
-    const fitted = lanesOf(members, columns, minContinuation);
-    const count = fitted.lanes.length;
-    const fits =
-      !laneFits ||
-      fitted.lanes.every((lane) =>
-        lane.every(({ item }) => laneFits(item.id, count, rails))
-      );
-    if (fits || count <= 1) {
-      return fitted;
-    }
-    columns = count - 1;
-  }
-}
-
-/** Items longer than `railMinutes` are rails beside the lanes, where that hides fewer items. */
-function laneLayout(
-  members: DrawnItem[],
-  options: LaneOptions
-): Lanes & { rails: DrawnItem[] } {
-  const all = fittedLanes(members, options, 0);
-  const rails = members.filter(
-    (member) => member.endMinutes - member.startMinutes > options.railMinutes
-  );
-  // Multiple rails can consume a narrow day, leaving no room for a title.
-  if (all.unseen === 0 || rails.length !== 1) {
-    return { ...all, rails: [] };
-  }
-  const rest = fittedLanes(
-    members.filter((member) => !rails.includes(member)),
-    options,
-    rails.length
-  );
-  return rest.unseen < all.unseen ? { ...rest, rails } : { ...all, rails: [] };
-}
-
-/**
- * Whether an item's title can be read in a lane of a group with `lanes`
- * lanes and `rails` rails beside them.
- */
-type LaneFits = (id: string, lanes: number, rails: number) => boolean;
-
-interface LaneOptions {
-  laneFits?: LaneFits;
-  maxColumns: number;
-  minContinuation: number;
-  railMinutes: number;
+  return { hiddenBy, lanes };
 }
 
 /** How many lanes, from `columnIndex` rightwards, are free from `start` to `end`. */
@@ -382,18 +309,15 @@ function freeSpan(
 /** Lanes within a group, then widen each item into free columns. */
 function layoutGroup(
   group: Group,
+  index: number,
   later: Group[],
   options: LaneOptions,
   zIndexOf: Map<string, number>,
   result: Map<string, ItemLayout>
 ): void {
-  const {
-    hiddenBy,
-    lanes: columns,
-    rails,
-  } = laneLayout(group.members, options);
+  const { hiddenBy, lanes: columns } = lanesOf(group.members, options);
   const shared = {
-    rails: rails.length,
+    group: index,
     stackDepth: group.depth,
     totalColumns: columns.length,
   };
@@ -408,7 +332,6 @@ function layoutGroup(
   }
 
   for (const member of group.members) {
-    const rail = rails.indexOf(member);
     const place = placement.get(member.id);
     const behind = hiddenBy.get(member.id) ?? null;
     if (!place) {
@@ -418,9 +341,7 @@ function layoutGroup(
         columnSpan: 1,
         continuesFrom: null,
         hiddenBy: behind,
-        rail: rail >= 0 ? rail : null,
-        uncoveredMinutes:
-          rail >= 0 ? member.endMinutes - member.startMinutes : 0,
+        uncoveredMinutes: 0,
         zIndex: zIndexOf.get(member.id) ?? 1,
       });
       continue;
@@ -432,7 +353,6 @@ function layoutGroup(
       columnSpan: freeSpan(columns, columnIndex, segment),
       continuesFrom: behind === null ? null : segment.start,
       hiddenBy: behind,
-      rail: null,
       uncoveredMinutes:
         behind === null
           ? uncoveredMinutes(member, group, later)
@@ -444,29 +364,25 @@ function layoutGroup(
 
 /**
  * Lay out one day at a time; startMinutes/endMinutes are relative to that day.
- * `minDrawnMinutes` is the shortest block the caller draws (its minimum
- * height in minutes): items are laid out as drawn, so a 5-minute task and
+ * Items are laid out as drawn, 15 minutes at least, so a 5-minute task and
  * the one right after it sit side by side instead of hiding each other.
- * `stacks: false` puts every overlapping item side by side, in at most
- * `maxColumns` lanes, with long items as rails where `railMinutes` says.
+ * An item that finds none of `maxColumns` free is hidden, and `resumes` says
+ * whether the rest of it is drawn when one frees.
  */
 export function calculateCollisionLayout(
   items: PositionedItem[],
   {
-    laneFits,
     maxColumns = Number.POSITIVE_INFINITY,
-    minDrawnMinutes = 15,
-    railMinutes = Number.POSITIVE_INFINITY,
-    stacks = true,
-  }: Partial<Omit<LaneOptions, "minContinuation">> & {
-    minDrawnMinutes?: number;
-    stacks?: boolean;
-  } = {}
+    resumes = true,
+  }: Partial<LaneOptions> = {}
 ): Map<string, ItemLayout> {
   const drawn = items.map((item) => ({
     ...item,
     actualEnd: item.endMinutes,
-    endMinutes: Math.max(item.endMinutes, item.startMinutes + minDrawnMinutes),
+    endMinutes: Math.max(
+      item.endMinutes,
+      item.startMinutes + MIN_DRAWN_MINUTES
+    ),
   }));
   // Earlier first; for equal starts the longer item goes first, underneath.
   const sorted = drawn.sort(
@@ -478,15 +394,13 @@ export function calculateCollisionLayout(
   const zIndexOf = new Map(sorted.map((item, index) => [item.id, index + 1]));
 
   const result = new Map<string, ItemLayout>();
-  const groups = groupItems(sorted, stacks);
-  // Native lanes draw a resumed block at the minimum height too. Stacked
-  // web blocks draw only the remaining time, down to the scheduled end.
-  const minContinuation = stacks ? 0 : minDrawnMinutes;
+  const groups = groupItems(sorted);
   for (const [index, group] of groups.entries()) {
     layoutGroup(
       group,
+      index,
       groups.slice(index + 1),
-      { laneFits, maxColumns, minContinuation, railMinutes },
+      { maxColumns, resumes },
       zIndexOf,
       result
     );

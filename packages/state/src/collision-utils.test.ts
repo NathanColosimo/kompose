@@ -28,22 +28,6 @@ function busyDays(count: number) {
   );
 }
 
-/** Tuesday: a flight all morning, a run, a standup and two meetings. */
-const tuesday = [
-  item("flight", at(7, 15), at(13, 35)),
-  item("run", at(7, 30), at(8, 45)),
-  item("standup", at(9, 30), at(9, 45)),
-  item("deepWork", at(10), at(12)),
-  item("roadmap", at(11), at(12)),
-];
-
-/** The flight and the two meetings alone. */
-const flightDay = [
-  item("flight", at(7, 15), at(13, 35)),
-  item("deepWork", at(10), at(12)),
-  item("roadmap", at(11), at(12)),
-];
-
 describe("calculateCollisionLayout", () => {
   test("puts items that start together side by side", () => {
     const layout = calculateCollisionLayout([
@@ -105,37 +89,6 @@ describe("calculateCollisionLayout", () => {
     // Starts 30 minutes into the 10:00 pair, so it sits one level deeper.
     expect(layout.get("vendor")).toMatchObject({
       stackDepth: 2,
-      totalColumns: 1,
-    });
-  });
-
-  test("puts every overlapping item in a lane of its own when nothing stacks", () => {
-    // A 9–12 summit with a standup and a block of deep work inside it.
-    const layout = calculateCollisionLayout(
-      [
-        item("summit", at(9), at(12)),
-        item("standup", at(9, 30), at(9, 45)),
-        item("deepWork", at(10), at(12)),
-        item("retro", at(14), at(14, 45)),
-      ],
-      { stacks: false }
-    );
-    expect(layout.get("summit")).toMatchObject({
-      columnIndex: 0,
-      stackDepth: 0,
-      totalColumns: 2,
-      uncoveredMinutes: 180,
-    });
-    for (const id of ["standup", "deepWork"]) {
-      expect(layout.get(id)).toMatchObject({
-        columnIndex: 1,
-        stackDepth: 0,
-        totalColumns: 2,
-      });
-    }
-    // Alone at its time, it keeps the whole width.
-    expect(layout.get("retro")).toMatchObject({
-      stackDepth: 0,
       totalColumns: 1,
     });
   });
@@ -247,11 +200,11 @@ describe("calculateCollisionLayout", () => {
   });
 
   test("lays out short items at their drawn height", () => {
-    // A 5-minute task and one right after it, drawn at least 24 minutes tall.
-    const layout = calculateCollisionLayout(
-      [item("first", at(10), at(10, 5)), item("next", at(10, 5), at(10, 10))],
-      { minDrawnMinutes: 24 }
-    );
+    // A 5-minute task and one right after it, each drawn 15 minutes tall.
+    const layout = calculateCollisionLayout([
+      item("first", at(10), at(10, 5)),
+      item("next", at(10, 5), at(10, 10)),
+    ]);
     expect(layout.get("first")?.totalColumns).toBe(2);
     expect(layout.get("next")?.totalColumns).toBe(2);
   });
@@ -264,88 +217,27 @@ describe("calculateCollisionLayout", () => {
     expect(layout.get("a")?.totalColumns).toBe(2);
   });
 
-  test("keeps at most maxColumns lanes, each taken by what starts first", () => {
-    const twoLanes = calculateCollisionLayout(tuesday, {
-      maxColumns: 2,
-      stacks: false,
-    });
-    expect(twoLanes.get("flight")).toMatchObject({
-      columnIndex: 0,
-      hiddenBy: null,
-      totalColumns: 2,
-    });
-    for (const id of ["run", "standup", "deepWork"]) {
-      expect(twoLanes.get(id)).toMatchObject({
-        columnIndex: 1,
-        hiddenBy: null,
-        totalColumns: 2,
-      });
-    }
-    // Behind the last lane's block at 11.
-    expect(twoLanes.get("roadmap")?.hiddenBy).toBe("deepWork");
-
-    // One lane: the flight starts first, and hides all that starts in it.
-    const oneLane = calculateCollisionLayout(tuesday, {
-      maxColumns: 1,
-      stacks: false,
-    });
-    expect(oneLane.get("flight")).toMatchObject({
-      hiddenBy: null,
-      totalColumns: 1,
-    });
-    for (const id of ["run", "standup", "deepWork", "roadmap"]) {
-      expect(oneLane.get(id)?.hiddenBy).toBe("flight");
-    }
-  });
-
-  test("gives a lane free at an item's start to that item", () => {
-    // Monday: slides until 12:30, then lunch and a dentist at 12:30 and
-    // planning from 1. The slides' lane is free at 12:30 for the dentist;
-    // planning finds both lanes taken, and takes the dentist's from 1:15.
-    const monday = [
-      item("deepWork", at(10), at(12)),
-      item("slides", at(11), at(12, 30)),
+  test("hides an item that finds every lane taken until one frees", () => {
+    const items = [
       item("lunch", at(12, 30), at(13, 30)),
       item("dentist", at(12, 30), at(13, 15)),
-      item("planning", at(13), at(14, 30)),
+      item("planning", at(12, 45), at(14, 30)),
     ];
-    const twoLanes = calculateCollisionLayout(monday, {
-      maxColumns: 2,
-      stacks: false,
-    });
-    expect(twoLanes.get("lunch")).toMatchObject({
-      columnIndex: 0,
-      hiddenBy: null,
-    });
-    expect(twoLanes.get("dentist")).toMatchObject({
-      columnIndex: 1,
-      hiddenBy: null,
-    });
-    // Hidden at 1 behind the dentist, which still counts it.
-    expect(twoLanes.get("planning")).toMatchObject({
+    const layout = calculateCollisionLayout(items, { maxColumns: 2 });
+    expect(layout.get("lunch")).toMatchObject({ columnIndex: 0 });
+    expect(layout.get("planning")).toMatchObject({
       columnIndex: 1,
       continuesFrom: at(13, 15),
       hiddenBy: "dentist",
       uncoveredMinutes: 75,
     });
-
-    // One lane: lunch, the longer of the two at 12:30, hides the rest and
-    // counts both; planning, which outlasts it, is also drawn from 1:30.
-    const oneLane = calculateCollisionLayout(monday, {
-      maxColumns: 1,
-      stacks: false,
+    const whole = calculateCollisionLayout(items, {
+      maxColumns: 2,
+      resumes: false,
     });
-    expect(oneLane.get("deepWork")?.hiddenBy).toBeNull();
-    // The slides outlast deep work: drawn from noon.
-    expect(oneLane.get("slides")).toMatchObject({
-      continuesFrom: at(12),
-      hiddenBy: "deepWork",
-    });
-    expect(oneLane.get("lunch")?.hiddenBy).toBeNull();
-    expect(oneLane.get("dentist")?.hiddenBy).toBe("lunch");
-    expect(oneLane.get("planning")).toMatchObject({
-      continuesFrom: at(13, 30),
-      hiddenBy: "lunch",
+    expect(whole.get("planning")).toMatchObject({
+      continuesFrom: null,
+      hiddenBy: "dentist",
     });
   });
 
@@ -359,7 +251,7 @@ describe("calculateCollisionLayout", () => {
           item("short", at(9, 10), at(9, 15)),
           item("next", at(9, 20), at(9, 25)),
         ],
-        { maxColumns, stacks: maxColumns === 1 }
+        { maxColumns }
       );
       expect(layout.get("short")?.continuesFrom).toBeNull();
       expect(layout.get("next")?.hiddenBy).toBeNull();
@@ -383,144 +275,38 @@ describe("calculateCollisionLayout", () => {
       expect(web.get("b")?.uncoveredMinutes).toBe(5);
       expect(web.get("c")?.hiddenBy).toBeNull();
     }
-    const phone = calculateCollisionLayout(items, {
-      maxColumns: 1,
-      stacks: false,
-    });
-    expect(phone.get("b")?.uncoveredMinutes).toBe(15);
-    expect(phone.get("c")?.hiddenBy).toBe("b");
   });
 
   test("leaves no lane free while a hidden item runs", () => {
     for (const items of busyDays(500)) {
       for (const maxColumns of [1, 2, 3]) {
-        const layout = calculateCollisionLayout(items, {
-          maxColumns,
-          minDrawnMinutes: 0,
-          stacks: false,
-        });
-        const drawnFrom = (each: (typeof items)[number]) => {
-          const place = layout.get(each.id);
-          return (
-            place?.continuesFrom ?? (place?.hiddenBy ? null : each.startMinutes)
-          );
+        const layout = calculateCollisionLayout(items, { maxColumns });
+        const isShown = ({ endMinutes, id, startMinutes }: PositionedItem) => {
+          const { continuesFrom, hiddenBy } = layout.get(id) ?? {};
+          const from = hiddenBy ? continuesFrom : startMinutes;
+          return (minute: number) =>
+            from != null &&
+            from <= minute &&
+            minute < Math.max(endMinutes, startMinutes + (hiddenBy ? 0 : 15));
         };
-        for (let minute = at(8); minute < at(13); minute += 5) {
-          const running = items.filter(
-            (each) => each.startMinutes <= minute && each.endMinutes > minute
+        for (const hidden of items.filter(
+          ({ id }) => layout.get(id)?.hiddenBy
+        )) {
+          const { group, totalColumns } = layout.get(hidden.id) ?? {};
+          const beside = items.filter(
+            ({ id }) => layout.get(id)?.group === group
           );
-          const shown = running.filter((each) => {
-            const from = drawnFrom(each);
-            return from !== null && from <= minute;
-          });
-          // Whatever runs unseen is behind a full set of lanes.
-          if (shown.length < running.length) {
-            const lanes = layout.get(running[0]?.id ?? "")?.totalColumns;
-            expect(shown.length).toBe(lanes ?? 0);
+          for (
+            let minute = hidden.startMinutes;
+            minute < hidden.endMinutes;
+            minute += 5
+          ) {
+            if (!isShown(hidden)(minute)) {
+              expect(
+                beside.filter((each) => isShown(each)(minute)).length
+              ).toBe(totalColumns ?? 0);
+            }
           }
-        }
-      }
-    }
-  });
-
-  test("a crowded group of long events keeps a titled lane", () => {
-    const options = { maxColumns: 1, railMinutes: 180, stacks: false };
-    const long = ["a", "b", "c", "d", "e"].map((id) => item(id, at(9), at(14)));
-    for (const group of [long, [...long, item("meeting", at(10), at(11))]]) {
-      const layout = calculateCollisionLayout(group, options);
-      expect(layout.get("a")).toMatchObject({
-        rail: null,
-        rails: 0,
-        totalColumns: 1,
-      });
-    }
-  });
-
-  test("draws a long item that would hide others as a rail beside them", () => {
-    const layout = calculateCollisionLayout(tuesday, {
-      maxColumns: 1,
-      railMinutes: 180,
-      stacks: false,
-    });
-    expect(layout.get("flight")).toMatchObject({ hiddenBy: null, rail: 0 });
-    for (const id of ["run", "standup", "deepWork"]) {
-      expect(layout.get(id)).toMatchObject({
-        hiddenBy: null,
-        rail: null,
-        rails: 1,
-        totalColumns: 1,
-      });
-    }
-    expect(layout.get("roadmap")?.hiddenBy).toBe("deepWork");
-
-    // With room for every lane, nothing is hidden and the flight is a block.
-    const roomy = calculateCollisionLayout(tuesday, {
-      maxColumns: 3,
-      railMinutes: 180,
-      stacks: false,
-    });
-    expect(roomy.get("flight")).toMatchObject({ rail: null, rails: 0 });
-
-    // A 3-hour summit is no longer than that: it keeps its block.
-    const thursday = calculateCollisionLayout(
-      [
-        item("summit", at(9), at(12)),
-        item("standup", at(9, 30), at(9, 45)),
-        item("deepWork", at(10), at(12)),
-      ],
-      { maxColumns: 1, railMinutes: 180, stacks: false }
-    );
-    expect(thursday.get("summit")).toMatchObject({ rail: null, rails: 0 });
-    expect(thursday.get("deepWork")?.hiddenBy).toBe("summit");
-  });
-
-  test("keeps a long item a block where a rail hides no fewer", () => {
-    // Room for two lanes, or a rail and one: with the flight a rail, the
-    // roadmap review is still hidden behind deep work.
-    const layout = calculateCollisionLayout(flightDay, {
-      laneFits: (_id, lanes, rails) => lanes + rails <= 2,
-      maxColumns: 2,
-      railMinutes: 180,
-      stacks: false,
-    });
-    expect(layout.get("flight")).toMatchObject({ rail: null, rails: 0 });
-    expect(layout.get("roadmap")?.hiddenBy).toBe("deepWork");
-  });
-
-  test("keeps no more lanes than leave each title room to be read", () => {
-    // "Roadmap" needs two lanes' width or more.
-    const layout = calculateCollisionLayout(flightDay, {
-      laneFits: (id, lanes) => id !== "roadmap" || lanes <= 2,
-      maxColumns: 3,
-      stacks: false,
-    });
-    expect(layout.get("flight")?.totalColumns).toBe(2);
-    expect(layout.get("roadmap")?.hiddenBy).toBe("deepWork");
-  });
-
-  test("shows an item in a lane wherever items start", () => {
-    for (const items of busyDays(500)) {
-      for (const maxColumns of [1, 2, 3]) {
-        const layout = calculateCollisionLayout(items, {
-          maxColumns,
-          minDrawnMinutes: 0,
-          stacks: false,
-        });
-        for (const each of items) {
-          const behind = layout.get(each.id)?.hiddenBy;
-          if (!behind) {
-            continue;
-          }
-          const host = items.find((other) => other.id === behind);
-          const hostPlace = layout.get(behind);
-          // The host is drawn where the item starts.
-          expect(
-            hostPlace?.hiddenBy === null ||
-              (hostPlace?.continuesFrom ?? Number.POSITIVE_INFINITY) <=
-                each.startMinutes
-          ).toBe(true);
-          expect(host?.startMinutes).toBeLessThanOrEqual(each.startMinutes);
-          expect(host?.endMinutes).toBeGreaterThan(each.startMinutes);
         }
       }
     }
@@ -531,9 +317,8 @@ describe("calculateCollisionLayout", () => {
       columnIndex: 0,
       columnSpan: 1,
       continuesFrom: null,
+      group: 0,
       hiddenBy: null,
-      rail: null,
-      rails: 0,
       stackDepth: 0,
       totalColumns: 1,
       uncoveredMinutes: 30,

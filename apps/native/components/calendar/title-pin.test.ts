@@ -12,6 +12,12 @@ const spans = [
 test("the text stays in its place while the block's top is on screen", () => {
   expect(pinnedTextTop(-40, spans, 18)).toBe(0);
   expect(pinnedTextTop(0, spans, 18)).toBe(0);
+  // A block 15 minutes in covers the rest of its start.
+  const short = [
+    { bottom: 15, top: 0 },
+    { bottom: 480, top: 390 },
+  ];
+  expect(pinnedTextTop(-40, short, 20)).toBe(0);
 });
 
 test("the text follows the top of the screen down a clear span", () => {

@@ -47,7 +47,6 @@ import {
   isStub,
   lineBottoms,
   NARROW_BLOCK_PT,
-  RAIL_BAR_PT,
   SLIM_BLOCK_PT,
   TIME_PT,
   titleWords,
@@ -57,6 +56,7 @@ import {
 import type { BlockMenuSpec } from "./block-menu";
 import type { Carry } from "./carry";
 import { useCarryGesture } from "./carry";
+import type { BlockPlace } from "./day-layout";
 import type { Grab } from "./drag-session";
 import { useGridDrag } from "./drag-session";
 import { GridScrollTopContext } from "./time-grid";
@@ -96,15 +96,12 @@ export function minDrawnMinutes(hourHeight: number): number {
  */
 function shownMinutes(
   minutes: number,
-  { hourHeight, minHeight = 0, uncoveredMinutes }: CardFit
+  { hourHeight, minHeight = 0, uncoveredPt }: CardFit
 ) {
   const pointsPerMinute = hourHeight / DEFAULT_HOUR_PT;
   const timed =
     Math.max(minutes, minDrawnMinutes(hourHeight)) * pointsPerMinute;
-  const uncovered =
-    uncoveredMinutes === undefined
-      ? timed
-      : Math.min(timed, uncoveredMinutes * pointsPerMinute);
+  const uncovered = Math.min(timed, uncoveredPt ?? timed);
   // A short block drawn taller than its time has that room for its text.
   const drawn = Math.max(timed, minHeight);
   return { drawn, text: uncovered < timed ? uncovered : drawn };
@@ -183,46 +180,16 @@ interface CardFit {
   hourHeight: number;
   /** The least it is drawn tall, however short its time; see `minBlockHeight`. */
   minHeight?: number;
-  /** Minutes before a "+N" badge is drawn over it; the text fits that part. */
-  uncoveredMinutes?: number;
+  /** What shows of it above a block drawn over it; the text fits that part. */
+  uncoveredPt?: number;
 }
 
-interface BlockPosition extends CardFit {
-  /** Width of the day's block area in points, less the create strip. */
-  areaWidth: number;
-  columnIndex?: number;
-  columnSpan?: number;
+interface BlockPosition
+  extends CardFit,
+    Pick<BlockPlace, "left" | "width" | "zIndex"> {
   height: number;
   hitSlop?: { bottom: number; top: number };
-  /** Points at the area's left kept for rails beside the lanes. */
-  inset?: number;
   top: number;
-  totalColumns?: number;
-  zIndex?: number;
-}
-
-/**
- * Shared collision layout (packages/state/src/collision-utils.ts) in points:
- * the area split into the group's lanes.
- */
-function positionStyle({
-  areaWidth,
-  columnIndex = 0,
-  columnSpan = 1,
-  height,
-  inset = 0,
-  top,
-  totalColumns = 1,
-  zIndex = 1,
-}: BlockPosition) {
-  const lane = (areaWidth - inset) / totalColumns;
-  return {
-    height,
-    left: inset + lane * columnIndex,
-    top,
-    width: lane * columnSpan,
-    zIndex,
-  };
 }
 
 interface BlockTextProps {
@@ -1096,20 +1063,15 @@ function useBlockDrag(
   position: BlockPosition,
   times: Pick<BlockTextProps, "end" | "minutes" | "start">
 ) {
-  const placement = positionStyle(position);
-  const { hourHeight, minHeight = 0 } = position;
+  const { hourHeight, left, minHeight = 0, width, zIndex } = position;
   const session = useGridDrag();
   const menu = useCardMenu(drag?.menu);
   const [resized, setResized] = useState<BlockChange | null>(null);
   const taken = {
     endMinutes: drag?.endMinutes ?? 0,
     fromRow: false,
-    height: placement.height,
-    hours: {
-      height: Math.max(placement.height, minHeight),
-      left: placement.left,
-      width: placement.width,
-    },
+    height: position.height,
+    hours: { height: Math.max(position.height, minHeight), left, width },
     minHeight,
     row: drag?.row.row ?? { height: 0, left: 0, top: 0, width: 0 },
     rowDay: drag?.row.rowDay ?? 0,
@@ -1118,7 +1080,7 @@ function useBlockDrag(
   const carried = useCarryGesture({
     carry: drag && {
       ...drag.carry,
-      hours: { height: taken.hours.height, minHeight, width: placement.width },
+      hours: { height: taken.hours.height, minHeight, width },
     },
     onEnd: (change, putBack) => {
       drag?.onEnd(change, putBack);
@@ -1132,7 +1094,7 @@ function useBlockDrag(
       return {
         block: taken,
         // The left edge of the block's day.
-        dayLeft: event.absoluteX - event.x - placement.left,
+        dayLeft: event.absoluteX - event.x - left,
       };
     },
   });
@@ -1161,7 +1123,7 @@ function useBlockDrag(
   const { lengthen, minutes } = resized ?? NOT_RESIZED;
   const top = position.top + (minutes * hourHeight) / 60;
   const height = Math.max(
-    placement.height + (lengthen * hourHeight) / 60,
+    position.height + (lengthen * hourHeight) / 60,
     minHeight
   );
   const shown = resized ? changedTimes(times.start, times.end, resized) : times;
@@ -1193,12 +1155,12 @@ function useBlockDrag(
       minutes: times.minutes + lengthen,
       start: shown.start,
       top,
-      width: placement.width,
+      width,
     },
     liftedParts,
     menu,
     pan: carried.pan,
-    placement: { ...placement, height },
+    placement: { height, left, top: position.top, width, zIndex },
     style: [
       // The session's place for it while a handle is dragged, and from the
       // drop until its save draws it there.
@@ -1476,7 +1438,9 @@ export function TaskCard({
   return (
     <LiftedCard lifted={lifted}>
       <View
-        className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${cutTop ? "rounded-t-none border-t-0" : ""} ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
+        // The fade is on the card, so a block under this one doesn't show
+        // through it.
+        className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${done ? "opacity-75" : ""} ${cutTop ? "rounded-t-none border-t-0" : ""} ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
         style={taskCardStyle(color, surface)}
       >
         <PinnedText
@@ -1558,7 +1522,7 @@ export function TaskBlock({
     <GestureDetector gesture={dragged.pan}>
       <AnimatedPressable
         accessible={false}
-        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done ? "opacity-75" : ""}`}
+        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""}`}
         hitSlop={rest.hitSlop}
         onPress={(event) => {
           event.stopPropagation();
@@ -1577,61 +1541,6 @@ export function TaskBlock({
         {dragged.liftedParts ? <LiftedParts {...dragged.liftedParts} /> : null}
       </AnimatedPressable>
     </GestureDetector>
-  );
-}
-
-/** A rail takes touches this far left of it, over the day's edge. */
-const RAIL_TOUCH_LEFT_PT = 6;
-
-export function RailBlock({
-  color,
-  end,
-  height,
-  left,
-  onPress,
-  onPressIn,
-  onPressOut,
-  start,
-  title,
-  top,
-}: {
-  color: string | undefined;
-  end: Temporal.ZonedDateTime;
-  height: number;
-  left: number;
-  onPress: () => void;
-  onPressIn?: () => void;
-  onPressOut?: () => void;
-  start: Temporal.ZonedDateTime;
-  title: string;
-  top: number;
-}) {
-  const surface = useEventSurface(color);
-  const held = useHeldPress();
-  return (
-    <Pressable
-      accessibilityLabel={describeBlock(title, start, end)}
-      accessibilityRole="button"
-      className="absolute rounded-full active:opacity-80"
-      hitSlop={{ left: RAIL_TOUCH_LEFT_PT }}
-      onPress={(event) => {
-        event.stopPropagation();
-        held.hold();
-        onPress();
-      }}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      style={[
-        {
-          backgroundColor: surface.bar,
-          height,
-          left,
-          top,
-          width: RAIL_BAR_PT,
-        },
-        held.isHeld && HELD,
-      ]}
-    />
   );
 }
 
