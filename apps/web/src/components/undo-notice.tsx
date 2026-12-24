@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
 const NOTICE_MS = 6000;
+const FAILURE_MS = 10_000;
 
 /** A click leaves focus where it was. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
@@ -40,7 +41,7 @@ export const undoNotice = {
       ) : null,
       description: notice.detail,
       // Sonner gives a notice its full time again only when that changes.
-      duration: NOTICE_MS + (shows % 2),
+      duration: (notice.isFailure ? FAILURE_MS : NOTICE_MS) + (shows % 2),
       id: shown?.id,
       onAutoClose: forget,
       onDismiss: forget,

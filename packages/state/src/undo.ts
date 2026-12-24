@@ -12,6 +12,8 @@ import { formatDayLabel, formatDuration } from "./temporal-utils";
 
 export interface UndoNotice {
   detail?: string;
+  /** Says that an undo wasn't saved, so it's read for longer. */
+  isFailure?: boolean;
   /** "Moved “Buy milk” to tomorrow" */
   message: string;
   /** Unset on the notice that it's been undone. */
@@ -175,7 +177,11 @@ function describeChange(
 
 /** The notice of an undo that wasn't saved, in place of "Undone: …". */
 export function undoFailure({ message }: Words, error: Error): Words {
-  return { detail: errorMessage(error), message: `Couldn't undo: ${message}` };
+  return {
+    detail: errorMessage(error),
+    isFailure: true,
+    message: `Couldn't undo: ${message}`,
+  };
 }
 
 /** What an action did, for its notice. */

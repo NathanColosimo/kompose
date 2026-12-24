@@ -322,6 +322,7 @@ test("an undo the server refuses doesn't stand before the older ones", async () 
   // Of the two refused, the last.
   expect(notice).toEqual({
     detail: "Not Found",
+    isFailure: true,
     message: "Couldn't undo: Completed “Pack”",
   });
   answer = () => Promise.resolve([]);
