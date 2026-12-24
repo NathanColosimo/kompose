@@ -111,58 +111,6 @@ export function breakAtSoftHyphen(
   return null;
 }
 
-const SPACES = /\s+/u;
-const LAST_WORD = /\S+$/u;
-
-/** A title's words; one, empty, when it has none. */
-export function titleWords(title: string): string[] {
-  return title.trim().split(SPACES);
-}
-
-function countWords(text: string): number {
-  return titleWords(text).filter(Boolean).length;
-}
-
-/**
- * How many of a title's words to draw, from the lines iOS laid it out on
- * when given one line more than `maxLines`. Null when it fits as it is,
- * or "hyphenate" to retry the full title with soft hyphens.
- */
-export function wholeWordsThatFit(
-  lines: string[],
-  maxLines: number,
-  unbrokenTitle?: string
-): number | "hyphenate" | null {
-  let whole = "";
-  for (const [index, line] of lines.slice(0, maxLines).entries()) {
-    const runsOn =
-      index < lines.length - 1 &&
-      !ENDS_BETWEEN_WORDS.test(line) &&
-      !ENDS_AT_HYPHEN.test(line);
-    if (runsOn) {
-      const kept = countWords(whole + line.replace(LAST_WORD, ""));
-      // Try a break before dropping the first word, or a later word that
-      // fits entirely within the visible lines. Only retry if text changes.
-      if (
-        unbrokenTitle &&
-        (kept === 0 || lines.length <= maxLines) &&
-        hyphenate(unbrokenTitle) !== unbrokenTitle
-      ) {
-        return "hyphenate";
-      }
-      return kept;
-    }
-    whole += line;
-  }
-  if (lines.length <= maxLines) {
-    return null;
-  }
-  // A word broken at a hyphen onto the line out of sight isn't whole.
-  return countWords(
-    ENDS_AT_HYPHEN.test(whole) ? whole.replace(LAST_WORD, "") : whole
-  );
-}
-
 /** Words this long or longer may be broken; shorter ones fit a narrow line. */
 const MIN_BROKEN_LETTERS = 6;
 
@@ -171,23 +119,44 @@ export function hyphenate(title: string): string {
   return hyphenateSync(title, { minWordLength: MIN_BROKEN_LETTERS });
 }
 
-/** Fewer letters than this before the ellipsis is a stub ("R…", "Sta…") that names nothing. */
+/** Fewer letters than this on a cut title's one line ("Ro…", "Sta…") name nothing. */
 const MIN_READ_LETTERS = 6;
 const NOT_LETTER_OR_DIGIT = /[^\p{L}\p{N}]/gu;
 
-export function isStub(firstLine: string): boolean {
-  return firstLine.replace(NOT_LETTER_OR_DIGIT, "").length < MIN_READ_LETTERS;
+function isStub(line: string): boolean {
+  return line.replace(NOT_LETTER_OR_DIGIT, "").length < MIN_READ_LETTERS;
 }
 
-const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
-
-/** A dash left at the end goes too: "Review — plans" is cut to "Review…". */
-export function cutTitle(words: string[], count: number): string {
-  const kept = words.slice(0, Math.max(count, 1));
-  while (kept.length > 1 && !HAS_LETTER_OR_DIGIT.test(kept.at(-1) ?? "")) {
-    kept.pop();
+/**
+ * How a title goes on up to `maxLines`, from the `lines` iOS laid `text`
+ * out on when given one more: the number to draw, where iOS cuts off the
+ * rest (none for a title too short to read), or the text to lay out next,
+ * with better places to break its words.
+ */
+export function fitTitle(
+  text: string,
+  lines: string[],
+  maxLines: number
+): number | string {
+  // Not in the last line shown: where iOS cuts that, it is no line's end.
+  const withBreak = breakAtSoftHyphen(text, lines.slice(0, maxLines));
+  if (withBreak !== null) {
+    return withBreak;
   }
-  return `${kept.join(" ")}…`;
+  // A line that ends inside a word, with no hyphen.
+  const broken = lines
+    .slice(0, -1)
+    .findIndex(
+      (line) => !(ENDS_BETWEEN_WORDS.test(line) || ENDS_AT_HYPHEN.test(line))
+    );
+  if (broken === -1 || broken >= maxLines) {
+    return Math.min(lines.length, maxLines);
+  }
+  const hyphenated = hyphenate(text);
+  if (broken < maxLines - 1 && hyphenated !== text) {
+    return hyphenated;
+  }
+  return broken === 0 && isStub(lines[0] ?? "") ? 0 : broken + 1;
 }
 
 /** One 14pt line of title with space around it, as Apple Calendar gives a short event. */
@@ -213,8 +182,5 @@ export function minBlockHeight({
 /** Narrower than this (side by side on a busy day), a block shows its title, not the time. */
 export const NARROW_BLOCK_PT = 72;
 
-/**
- * Narrower than this (a day of the week view), a block sets its title
- * smaller still, so a word of six letters fits a line.
- */
+/** Narrower than this (a phone's week), a block has no room to spare for padding or larger text. */
 export const SLIM_BLOCK_PT = 48;

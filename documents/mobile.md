@@ -261,18 +261,19 @@ thread, and React draws the next neighbours only once it has landed.
 `calendar-blocks.tsx` draws a block, and `block-fit.ts` decides what fits
 it; its tests hold the cases.
 
-- **A title keeps its words whole** (`BlockTitle`). Left to itself iOS
-  cuts the last line mid-word and breaks a long word anywhere, with no
-  hyphen. So:
-  - words go from the title's end until what is left fits;
-  - a long word breaks at a soft hyphen ("Quar-", "terly"), and a word cut
-    there counts as whole;
-  - a first word too long for its line, with no break that fits, is cut on
-    one line ("Stan…");
-  - where that leaves fewer than six letters ("R…", `isStub`), the block
-    draws no title, only its colour;
-  - where no word fits before the ellipsis, iOS ends the line itself.
+- **A title is cut inside its last word** ("Quarterly pl…"), where iOS
+  cuts it, so a short block shows as many letters as it has room for. On
+  the lines above, iOS would break a long word anywhere, with no hyphen.
+  There it breaks at a soft hyphen ("Quar-", "terly"), or the title ends
+  (`fitTitle`).
+- **A block draws no title where fewer than six letters of its first word
+  fit** ("R…"), only its colour.
+- **A title's size comes from its block's shape** (`titleType`), so blocks
+  of one shape look alike. In a phone's week it doesn't grow with the
+  system text size: a 44pt column had no room for most titles.
 - Tried and dropped for titles:
+  - whole words only: a 15-minute block read "Quarterly…" with room for
+    half of the next word;
   - hyphenation rules of our own: they broke "plann-ing" and "Stan-dup".
     The breaks are the `hyphen` package's TeX patterns;
   - iOS's own hyphenation (`NSParagraphStyle.hyphenationFactor`): React
