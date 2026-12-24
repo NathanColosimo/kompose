@@ -1,5 +1,5 @@
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue, useSetAtom } from "jotai";
 import { useLayoutEffect } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { isoStringToZonedDateTime } from "@/lib/temporal-utils";
@@ -26,6 +26,9 @@ export interface NewItemSlot {
   start: Temporal.ZonedDateTime;
 }
 
+/** Not in the slot: each letter typed would draw the whole calendar again. */
+export const newItemTitleAtom = atom("");
+
 /** Null when the item has no place in the calendar; undefined when no form says. */
 export type ShowSlot = (slot: NewItemSlot | null | undefined) => void;
 
@@ -35,12 +38,14 @@ interface FormTime {
   dateTime?: string;
 }
 
-/** Keeps a new item's slot where its form would save it. */
+/** Keeps a new item's slot as its form would save it. */
 export function useSlotFromForm(
   showSlot: ShowSlot | undefined,
+  title: string,
   formStart: FormTime | undefined,
   formEnd: FormTime | undefined
 ) {
+  const setTitle = useSetAtom(newItemTitleAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const allDay = formStart?.date !== undefined;
   const start = formStart?.date ?? formStart?.dateTime;
@@ -58,4 +63,10 @@ export function useSlotFromForm(
     );
     return () => showSlot?.(undefined);
   }, [allDay, end, showSlot, start, timeZone]);
+  useLayoutEffect(() => {
+    if (showSlot) {
+      setTitle(title.trim());
+      return () => setTitle("");
+    }
+  }, [setTitle, showSlot, title]);
 }

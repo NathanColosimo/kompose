@@ -6,11 +6,14 @@ import {
   segmentEndMinutes,
 } from "@kompose/state/day-items";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
+import { useAtomValue } from "jotai";
 import { memo, useEffect, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
+import { BlockContent } from "../events/block-content";
 import type { NewItemSlot } from "./create-form-shared";
+import { newItemTitleAtom } from "./create-form-shared";
 import {
   DEFAULT_EVENT_DURATION_MINUTES,
   useEventCreation,
@@ -90,14 +93,48 @@ export const CreationPreview = memo(function CreationPreviewComponent({
         top: `${top}px`,
       }}
     >
-      {/* What will be created, as a drag or the form changes it. */}
       {!isHover && startsHere ? (
-        <span className="text-foreground/80 block truncate px-1.5 text-[11px] leading-[18px] tabular-nums">
-          {formatTimeRange(shown.start, shown.end)}
-        </span>
+        <SlotContent isShort={height <= 20} segment={segment} slot={shown} />
       ) : null}
     </div>
   );
 });
+
+/**
+ * What will be created, as a drag or the form changes it. A title stands where
+ * it will in the item's block.
+ */
+function SlotContent({
+  isShort,
+  segment,
+  slot,
+}: {
+  isShort: boolean;
+  segment: NonNullable<ReturnType<typeof daySegment>>;
+  slot: NewItemSlot;
+}) {
+  const title = useAtomValue(newItemTitleAtom);
+  return title ? (
+    <div
+      className={cn(
+        // The slot's tint made solid: the title could lie on another one.
+        "h-full rounded-sm bg-[color-mix(in_srgb,var(--primary)_15%,var(--background))] px-1.5",
+        isShort ? "" : "pt-1"
+      )}
+    >
+      <BlockContent
+        end={segment.segmentEnd}
+        shownEnd={slot.end}
+        shownStart={slot.start}
+        start={segment.segmentStart}
+        title={title}
+      />
+    </div>
+  ) : (
+    <span className="text-foreground/80 block truncate px-1.5 text-[11px] leading-[18px] tabular-nums">
+      {formatTimeRange(slot.start, slot.end)}
+    </span>
+  );
+}
 
 CreationPreview.displayName = "CreationPreview";
