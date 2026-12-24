@@ -10,9 +10,10 @@ const MAX_DAY_BARS = 3;
 const MAX_DAY_DOTS = 3;
 
 export function monthGridWeeks(
-  month: Temporal.PlainYearMonth
+  month: Temporal.PlainYearMonth,
+  firstDay?: number
 ): Temporal.PlainDate[][] {
-  const start = weekOf(month.toPlainDate({ day: 1 }));
+  const start = weekOf(month.toPlainDate({ day: 1 }), firstDay);
   return Array.from({ length: MONTH_WEEKS }, (_week, week) =>
     Array.from({ length: 7 }, (_day, day) =>
       start.add({ days: week * 7 + day })

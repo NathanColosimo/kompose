@@ -34,6 +34,7 @@ import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { openDayFromMonthAtom } from "@/state/calendar-navigation";
+import { firstDayAtom } from "@/state/week";
 import { DayItemRow } from "./day-item-row";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
@@ -66,8 +67,8 @@ const longDay = (day: Temporal.PlainDate) =>
   });
 
 /**
- * The selected date's month, in place of the hours grid: six weeks from
- * Sunday, each day's items as bars with "+N" for the rest. A click (or
+ * The selected date's month, in place of the hours grid: six weeks, each
+ * day's items as bars with "+N" for the rest. A click (or
  * Enter) on a day lists its items under the grid; on the day listed, it
  * opens that day. Arrow keys move the day, Escape closes the list.
  */
@@ -79,9 +80,10 @@ export function MonthView() {
   const [isListOpen, setListOpen] = useState(false);
 
   const monthKey = selected.toPlainYearMonth().toString();
+  const firstWeekday = useAtomValue(firstDayAtom);
   const weeks = useMemo(
-    () => monthGridWeeks(Temporal.PlainYearMonth.from(monthKey)),
-    [monthKey]
+    () => monthGridWeeks(Temporal.PlainYearMonth.from(monthKey), firstWeekday),
+    [firstWeekday, monthKey]
   );
   const firstDay = weeks[0]?.[0] ?? selected;
   const lastDay = weeks.at(-1)?.at(-1) ?? selected;

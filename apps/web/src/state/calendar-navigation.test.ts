@@ -25,6 +25,7 @@ import {
   WEEK_DAYS,
 } from "./calendar-navigation";
 import { dashboardViewportWidthAtom } from "./sidebar";
+import { chosenFirstDayAtom } from "./week";
 
 const date = Temporal.PlainDate.from;
 
@@ -33,6 +34,7 @@ function storeShowing(count: number, viewportWidth: number) {
   store.set(dashboardViewportWidthAtom, viewportWidth);
   store.set(currentDateAtom, date("2026-12-09"));
   store.set(visibleDaysCountAtom, count);
+  store.set(chosenFirstDayAtom, 7);
   return store;
 }
 
@@ -69,6 +71,14 @@ describe("calendar navigation", () => {
     // A day at a time is for counts that aren't the week.
     store.set(moveDayAtom, 1);
     expect(store.get(currentDateAtom).toString()).toBe("2026-12-16");
+  });
+
+  test("the week starts on the day chosen in Settings", () => {
+    const store = storeShowing(WEEK_DAYS, 1600);
+    store.set(currentDateAtom, date("2026-12-06"));
+    store.set(chosenFirstDayAtom, 1);
+    const week = store.get(visibleDaysAtom).map(String);
+    expect([week[0], week.at(-1)]).toEqual(["2026-11-30", "2026-12-06"]);
   });
 
   test("a narrow window shows the days that fit from the selected date, and the week when there's room", () => {

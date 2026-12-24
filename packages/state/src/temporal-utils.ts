@@ -11,11 +11,15 @@ export function todayPlainDate(
 }
 
 /**
- * The Sunday a week starts on, in both apps: Hermes has no `Intl.Locale` to
- * ask for the region's first weekday.
+ * The first day of the week `day` is in. Weeks start on `firstDay`: 1 is
+ * Monday, 7 Sunday. The phones' always start on Sunday so far: Hermes has no
+ * `Intl.Locale` to ask for the region's.
  */
-export function weekOf(day: Temporal.PlainDate): Temporal.PlainDate {
-  return day.subtract({ days: day.dayOfWeek % 7 });
+export function weekOf(
+  day: Temporal.PlainDate,
+  firstDay = 7
+): Temporal.PlainDate {
+  return day.subtract({ days: (day.dayOfWeek - firstDay + 7) % 7 });
 }
 
 export function startOfDayZoned(
