@@ -29,7 +29,7 @@ import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { usePageInsets } from "@/lib/page-bar";
 import { askTaskSaveScope } from "@/lib/scope-alert";
-import { formatShortDate, spokenDuration } from "@/lib/time-format";
+import { formatShortDate, formatSlot, spokenDuration } from "@/lib/time-format";
 
 const SLOT_LINE_PT = 32;
 
@@ -199,13 +199,7 @@ function ScheduleTask({
       >
         <Icon as={CalendarClock} className="text-muted-foreground" size={15} />
         <Text className="shrink text-[15px]" numberOfLines={1}>
-          {day.toPlainDateTime(time).toLocaleString(undefined, {
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-            month: "short",
-            weekday: "long",
-          })}
+          {formatSlot(day, time)}
         </Text>
       </View>
     </>

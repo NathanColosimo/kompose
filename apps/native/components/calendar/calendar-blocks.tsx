@@ -33,6 +33,7 @@ import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT_CSS } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { THEME } from "@/lib/theme";
+import { formatPlainTime } from "@/lib/time-format";
 import type { BlockMenuHandle } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
@@ -523,9 +524,7 @@ function BlockTimeRow({
   start: Temporal.ZonedDateTime;
 }) {
   const forms = [
-    clockTime
-      ? formatClockTime(start)
-      : start.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" }),
+    clockTime ? formatClockTime(start) : formatPlainTime(start.toPlainTime()),
   ];
   if (end) {
     // An overnight range keeps AM/PM (and dates when it needs them).

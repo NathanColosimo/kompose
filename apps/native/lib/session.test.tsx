@@ -93,6 +93,7 @@ mock.module("@/components/ui/text", () => ({ Text: () => null }));
 mock.module("@/components/workspace/inspector", () => ({
   InspectorStack: Stack,
 }));
+mock.module("@/hooks/use-hour-cycle", () => ({ useHourCycle: mock() }));
 mock.module("@/hooks/use-widget-sync", () => ({ useWidgetSync: mock() }));
 mock.module("expo-navigation-bar", () => ({ NavigationBar: {} }));
 mock.module("@/lib/color-scheme-context", () => ({

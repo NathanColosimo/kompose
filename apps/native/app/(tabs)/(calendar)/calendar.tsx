@@ -171,6 +171,7 @@ import { prefetchPage } from "@/lib/page-prefetch";
 import { askTaskSaveScope } from "@/lib/scope-alert";
 import { showChoices } from "@/lib/show-choices";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
+import { formatPlainTime, formatSlot } from "@/lib/time-format";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
 const NO_ITEMS: never[] = [];
@@ -190,22 +191,6 @@ function slotTime(minutes: number): Temporal.PlainTime {
     hour: Math.floor(minutes / 60),
     minute: minutes % 60,
   });
-}
-
-function formatSlot(
-  day: Temporal.PlainDate,
-  minutes: number,
-  timeZone: string
-): string {
-  return day
-    .toZonedDateTime({ plainTime: slotTime(minutes), timeZone })
-    .toLocaleString(undefined, {
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      month: "short",
-      weekday: "long",
-    });
 }
 
 /** In minutes from midnight; 11:30 PM at the latest, the day's last slot. */
@@ -801,7 +786,7 @@ export default function CalendarTab() {
           message: eventBlockedReason ?? undefined,
           options: ["New event", "New task", "Pick a task", "Cancel"],
           tintColor: textColor,
-          title: formatSlot(day, slot, timeZone),
+          title: formatSlot(day, slotTime(slot)),
           userInterfaceStyle: colorScheme,
         },
         (choice) =>
@@ -819,7 +804,6 @@ export default function CalendarTab() {
       openCreateTaskAt,
       openScheduleTaskAt,
       textColor,
-      timeZone,
     ]
   );
 
@@ -1467,13 +1451,9 @@ export default function CalendarTab() {
                   })}
                   slotLabel={formatSlot(
                     chosenSlot.day,
-                    chosenSlot.minutes,
-                    timeZone
+                    slotTime(chosenSlot.minutes)
                   )}
-                  timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
-                    undefined,
-                    { hour: "numeric", minute: "2-digit" }
-                  )}
+                  timeLabel={formatPlainTime(slotTime(chosenSlot.minutes))}
                   viewportHeight={chosenSlot.viewportHeight}
                 />
               ) : null}

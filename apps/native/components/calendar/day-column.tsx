@@ -33,6 +33,7 @@ import { calendarEventEditBlockReason } from "@kompose/state/google-event-editab
 import {
   formatClockTime,
   formatDuration,
+  formatStart,
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
@@ -212,11 +213,10 @@ function NowLine({
 /** At the default text size; its text is 11pt. */
 const NOW_PILL_PT = 18;
 
-function formatHourLabel(hour: number): string {
-  return new Temporal.PlainTime(hour, 0).toLocaleString(undefined, {
-    hour: "numeric",
-  });
-}
+/** An hour's label, on a day when every hour comes once. */
+const LABEL_DAY = Temporal.ZonedDateTime.from("2000-01-01[UTC]");
+
+const formatHourLabel = (hour: number) => formatStart(LABEL_DAY.with({ hour }));
 
 /** The faint now line across the days beside today's. */
 const NOW_GUIDE_PT = 1;

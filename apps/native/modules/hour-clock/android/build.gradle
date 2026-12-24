@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.nathancolosimo.kompose'
+version = '1.0.0'
+
+expoModule {
+  v2 true
+}
+
+android {
+  namespace "com.nathancolosimo.kompose.hourclock"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
