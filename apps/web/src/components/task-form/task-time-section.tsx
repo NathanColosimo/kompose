@@ -15,6 +15,7 @@ import {
   blockStateLabel,
   blockTotalLabel,
   equalSplit,
+  splitCounts,
 } from "@kompose/state/task-blocks";
 import {
   formatDuration,
@@ -84,7 +85,7 @@ export function TaskTimeSection({
   const slot = { durationMinutes, startDate, startTime };
   const narrowSide = blocks.length ? "top" : "bottom";
   const minutes = blockMinutes(task);
-  const splits = [2, 3, 4].filter((count) => durationMinutes >= count * 15);
+  const splits = splitCounts(durationMinutes);
 
   return (
     <section aria-label="Time" className="space-y-1" {...feedback}>

@@ -112,6 +112,12 @@ export function addedBlock(
   };
 }
 
+/** How many blocks a task this long can be split into: none is shorter
+ * than 15 minutes. */
+export function splitCounts(durationMinutes: number) {
+  return [2, 3, 4].filter((count) => durationMinutes >= count * 15);
+}
+
 /**
  * The task's slot cut into `count` blocks of equal length (the first takes
  * any leftover minutes), at its time on consecutive days. The user then
