@@ -37,6 +37,7 @@ import {
 import { ROW_LEAVES, ROW_MOVES } from "@/components/tasks/task-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
+import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { impactHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
@@ -45,7 +46,23 @@ import { cn } from "@/lib/utils";
 const CIRCLE = 22;
 /** How wide the handle at an item's trailing edge is to a finger. */
 const HANDLE = 44;
+/** Android draws a line of text 3 points higher in its field than iOS. */
+const TEXT = "flex-1 py-[11px] android:pt-3.5 android:pb-2";
 const HELD_ROW = { opacity: 0 };
+
+/** What stands beside an item's text, level with its first line at any size. */
+function BesideText({ children }: { children: React.ReactNode }) {
+  return (
+    <View className="flex-row items-center pt-3.5 pb-2">
+      {/* As tall as the text's line. */}
+      <Text aria-hidden className="w-0 text-[17px] leading-[1.42]">
+        {"\u200b"}
+      </Text>
+      {/* A finger's target may be taller than the line. */}
+      <View className="-my-3">{children}</View>
+    </View>
+  );
+}
 
 /** An item's row. Its key stays with it while rows above come and go. */
 interface Row extends ChecklistItem {
@@ -231,21 +248,22 @@ export function TaskChecklist({
 
   function itemRow(row: Row) {
     return (
-      <FormItem className="flex-row items-start gap-3 pl-4">
-        <Checkbox
-          accessibilityLabel={`Done: ${row.text}`}
-          checked={row.done}
-          // With the padding, a 44pt target around the 22pt circle, which
-          // is level with the text's first line.
-          hitSlop={{ left: 16, right: 6 }}
-          onCheckedChange={(isDone) => {
-            impactHaptic("Light");
-            changeRow(row.key, { done: isDone }, onArrange);
-          }}
-          size={CIRCLE}
-          style={{ paddingBottom: 7, paddingTop: 15 }}
-        />
-        <View className="flex-1 py-[11px]">
+      <FormItem className="ios:min-h-[52px] flex-row items-start gap-3 pl-4">
+        <BesideText>
+          <Checkbox
+            accessibilityLabel={`Done: ${row.text}`}
+            checked={row.done}
+            // With the padding, a 44pt target around the 22pt circle.
+            hitSlop={{ left: 16, right: 6, top: 4 }}
+            onCheckedChange={(isDone) => {
+              impactHaptic("Light");
+              changeRow(row.key, { done: isDone }, onArrange);
+            }}
+            size={CIRCLE}
+            style={{ paddingBottom: 9, paddingTop: 9 }}
+          />
+        </BesideText>
+        <View className={TEXT}>
           <FormTextArea
             accessibilityLabel="Checklist item"
             className={cn("font-sans text-[17px]", row.done && "line-through")}
@@ -267,16 +285,17 @@ export function TaskChecklist({
             value={row.text}
           />
         </View>
-        {/* The card's gesture picks the row up from here. As tall as puts
-            it level with the text's first line. */}
-        <View
-          accessibilityLabel={`Reorder ${row.text}`}
-          accessible
-          className="items-center justify-center"
-          style={{ height: 52, width: HANDLE }}
-        >
-          <Icon as={Menu} className="text-muted-foreground/60" size={18} />
-        </View>
+        {/* The card's gesture picks the row up from here. */}
+        <BesideText>
+          <View
+            accessibilityLabel={`Reorder ${row.text}`}
+            accessible
+            className="items-center justify-center"
+            style={{ height: 44, width: HANDLE }}
+          >
+            <Icon as={Menu} className="text-muted-foreground/60" size={18} />
+          </View>
+        </BesideText>
       </FormItem>
     );
   }
@@ -333,13 +352,12 @@ export function TaskChecklist({
         </Animated.View>
       </GestureDetector>
       <FormItem className="flex-row items-start gap-3 px-4" revealWhenFocused>
-        <View
-          className="items-center justify-center pt-2"
-          style={{ height: 44, width: CIRCLE }}
-        >
-          <Icon as={Plus} className="text-muted-foreground" size={18} />
-        </View>
-        <View className="flex-1 py-[11px]">
+        <BesideText>
+          <View className="items-center" style={{ width: CIRCLE }}>
+            <Icon as={Plus} className="text-muted-foreground" size={18} />
+          </View>
+        </BesideText>
+        <View className={TEXT}>
           <FormTextArea
             accessibilityLabel="Add checklist item"
             className="font-sans text-[17px]"

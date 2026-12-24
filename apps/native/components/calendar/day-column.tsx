@@ -655,7 +655,7 @@ function DayNumber({ day, isToday }: { day: number; isToday: boolean }) {
   const size = DAY_HEADER_DATE_PT * useCalendarTextScale();
   return (
     <View
-      className={`items-center justify-center rounded-full px-1 ${isToday ? "bg-primary" : ""}`}
+      className={`items-center justify-center px-1 ${isToday ? "bg-primary rounded-full" : ""}`}
       style={{ height: size, minWidth: size }}
     >
       <Text
