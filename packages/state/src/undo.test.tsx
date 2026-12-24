@@ -643,7 +643,7 @@ test("undo deletes every day of an added series, unless one has changed", async 
 test("an add that failed, or was deleted since, leaves the step before it", async () => {
   await settle(() => move(day("2026-12-20")));
   answer = () => Promise.reject(new Error("offline"));
-  await settle(() => add({ id: "taxes", title: "Taxes" }));
+  await settle(() => add({ id: "rent", title: "Rent" }));
   answer = () => Promise.resolve([taxes]);
   await settle(() => add({ id: "taxes", title: "Taxes" }));
   await settle(() => remove({ id: "taxes", scope: "this" }));
