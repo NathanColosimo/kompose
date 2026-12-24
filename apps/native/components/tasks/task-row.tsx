@@ -393,6 +393,12 @@ export const TaskRow = React.memo(function TaskRowInner({
     action();
   }
 
+  function showButtons() {
+    if (swipeable.current) {
+      onShowButtons(swipeable.current);
+    }
+  }
+
   // A full swipe carries the row off the screen, and a list that drops the
   // task takes it from there. A row its list keeps comes back as what the
   // swipe made it: once it is off the screen and past the beat, in which it
@@ -431,14 +437,19 @@ export const TaskRow = React.memo(function TaskRowInner({
           setSwiped((was) => was && { ...was, isOff: true });
         }
       }}
+      onSwipeableOpenStartDrag={(direction) => {
+        if (direction === "left") {
+          showButtons();
+        }
+      }}
       onSwipeableWillOpen={(direction) => {
         if (direction === "right") {
           // Let go past half the row. The tick's beat and its write take
           // about as long as the row takes to leave the screen.
           setSwiped({ isOff: false, wasDone: task.status === "done" });
           actions.onToggleDone(task);
-        } else if (swipeable.current) {
-          onShowButtons(swipeable.current);
+        } else {
+          showButtons();
         }
       }}
       overshootFriction={8}
