@@ -11,9 +11,10 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { CalendarClock, CalendarDays, Clock } from "lucide-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { useAnimatedRef } from "react-native-reanimated";
+import type { SearchBarCommands } from "react-native-screens";
 import { Temporal } from "temporal-polyfill";
 import { LeaveButton } from "@/components/form/form";
 import { TaskDetail, tagDetails } from "@/components/tasks/task-row";
@@ -22,6 +23,7 @@ import { Icon } from "@/components/ui/icon";
 import { NoResults } from "@/components/ui/no-results";
 import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
+import { useBack } from "@/hooks/use-back";
 import { useHeldPress } from "@/hooks/use-held-press";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
@@ -85,6 +87,10 @@ function ScheduleTask({
   const { data: tasks = [], isPending } = useTasksQuery();
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
+  // The bar has its own answer to Back, but React Native's comes first.
+  const bar = useRef<SearchBarCommands>(null);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  useBack(isSearchOpen, () => bar.current?.cancelSearch());
   const list = useAnimatedRef<FlatList>();
   const { coveredTop, paddingBottom } = usePageInsets();
   const query = text.trim();
@@ -152,7 +158,10 @@ function ScheduleTask({
         hideWhenScrolling={false}
         onCancelButtonPress={() => setText("")}
         onChangeText={(event) => setText(event.nativeEvent.text)}
+        onClose={() => setIsSearchOpen(false)}
+        onOpen={() => setIsSearchOpen(true)}
         placeholder="Search tasks"
+        ref={bar}
       />
       <FlatList
         contentContainerStyle={{
