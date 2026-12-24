@@ -281,6 +281,7 @@ export const HourGutter = memo(function HourGutterInner({
           style={{ height: pill, top: nowTop - pill / 2 }}
         >
           <Text
+            adjustsFontSizeToFit
             className="font-sans-medium text-[11px] text-white"
             maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
             numberOfLines={1}
