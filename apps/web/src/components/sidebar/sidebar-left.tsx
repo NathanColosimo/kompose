@@ -263,7 +263,7 @@ function TaskSections({
   }
 
   return (
-    // Keep every keyed task under the same parent. Confirming a block
+    // Keep every keyed task under the same parent. Marking a block worked
     // can move its row out of Overdue while its editor has unsaved work.
     <div className="flex flex-col px-2 pt-2 pb-4">
       {visibleSections.flatMap(({ label, tasks, tone }, section) => [

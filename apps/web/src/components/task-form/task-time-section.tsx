@@ -211,7 +211,6 @@ function BlockRow({
   const end = start.add({ minutes: durationMinutes });
   const { days } = now.toPlainDate().until(startDate);
   const day = ["Today", "Tomorrow"][days] ?? formatPlainDate(startDate, DAY);
-  const duration = formatDuration(durationMinutes);
   const toggleWorked = () => {
     setOpen(false);
     updateBlock.mutate({
@@ -256,7 +255,7 @@ function BlockRow({
               variant="ghost"
             >
               {done ? <CircleDashed /> : <CircleCheck />}
-              {done ? "Mark unconfirmed" : "Mark worked"}
+              {done ? "Mark not worked" : "Mark worked"}
             </Button>
             <Separator />
             <Button
@@ -275,16 +274,15 @@ function BlockRow({
           </PopoverContent>
         ) : null}
       </Popover>
-      {state === "needsConfirming" ? (
+      {state === "unmarked" ? (
         <Button
-          aria-label={`Confirm ${duration} worked`}
           className="text-foreground relative col-start-3 row-start-1 justify-self-end text-xs pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3"
           onClick={toggleWorked}
           size="xs"
           type="button"
           variant="outline"
         >
-          Confirm {duration}
+          {blockStateLabel(block, state)}
         </Button>
       ) : (
         <span className="pointer-events-none col-start-3 row-start-1 flex items-center justify-end gap-1 whitespace-nowrap">

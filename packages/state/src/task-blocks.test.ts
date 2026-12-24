@@ -13,7 +13,7 @@ const mondayNoon = Temporal.ZonedDateTime.from(
   "2026-12-14T12:00[America/New_York]"
 );
 
-test("only confirmed time counts as worked, and a block that ended unconfirmed needs confirming", () => {
+test("only done blocks count as worked, and a block that ended without being marked asks", () => {
   const block = (day: string, done: boolean) => ({
     done,
     durationMinutes: 60,
@@ -30,7 +30,7 @@ test("only confirmed time counts as worked, and a block that ended unconfirmed n
   expect(label(open)).toBe("2h");
   expect(label(worked)).toBe("2h worked");
   expect(label([])).toBe("1h");
-  expect(blockState(today, mondayNoon)).toBe("needsConfirming");
+  expect(blockState(today, mondayNoon)).toBe("unmarked");
   expect(blockState(today, mondayNoon.with({ hour: 9, minute: 30 }))).toBe(
     "planned"
   );

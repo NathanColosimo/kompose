@@ -40,7 +40,7 @@ const task: Task = {
   userId: "user",
 };
 
-test("a sidebar row asks to confirm an unconfirmed block that has ended", () => {
+test("a sidebar row asks whether a block that has ended was worked", () => {
   const store = createStore();
   store.set(stateConfigAtom, { orpc });
   const row = renderToStaticMarkup(
@@ -50,7 +50,7 @@ test("a sidebar row asks to confirm an unconfirmed block that has ended", () => 
       </QueryClientProvider>
     </Provider>
   );
-  expect(row).toContain("Confirm");
+  expect(row).toContain("Worked Jan 1?");
 });
 
 test("Today keeps a task rescheduled for tomorrow through editor dismissal", () => {

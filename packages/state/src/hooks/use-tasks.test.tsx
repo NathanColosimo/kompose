@@ -85,11 +85,11 @@ const task = {
   updatedAt: Temporal.Instant.from("2026-12-01T00:00Z"),
 };
 
-test("a new block can be confirmed before the split saves, without a list refresh in between", async () => {
+test("a new block can be marked worked before the split saves, without a list refresh in between", async () => {
   const split = Promise.withResolvers<void>();
-  const confirm = Promise.withResolvers<void>();
+  const mark = Promise.withResolvers<void>();
   const call = mock((path: string[], _input: unknown) =>
-    path.at(-1) === "split" ? split.promise : confirm.promise
+    path.at(-1) === "split" ? split.promise : mark.promise
   );
   const client = await setup(call);
   client.setQueryData(TASKS_QUERY_KEY, [task]);
@@ -121,21 +121,21 @@ test("a new block can be confirmed before the split saves, without a list refres
   expect(call).toHaveBeenCalledTimes(2);
   expect(client.getQueryState(TASKS_QUERY_KEY)?.isInvalidated).toBe(false);
   await act(() => {
-    confirm.resolve();
+    mark.resolve();
   });
   expect(client.getQueryState(TASKS_QUERY_KEY)?.isInvalidated).toBe(true);
 });
 
-test("list reads during a save keep the confirmation until the last write refreshes it", async () => {
+test("list reads during a save keep the block worked until the last write refreshes it", async () => {
   const block = { ...slot, id: uuidv7(), done: false };
   const before = { ...task, blocks: [block] };
-  const confirm = Promise.withResolvers<void>();
+  const mark = Promise.withResolvers<void>();
   const list = mock(async () => [before]);
   const call = mock((path: string[]) => {
     if (path.at(-1) === "list") {
       return list();
     }
-    return path.at(-1) === "updateBlock" ? confirm.promise : Promise.resolve();
+    return path.at(-1) === "updateBlock" ? mark.promise : Promise.resolve();
   });
   const client = await setup(call);
   client.setQueryData(TASKS_QUERY_KEY, [before]);
@@ -160,7 +160,7 @@ test("list reads during a save keep the confirmation until the last write refres
   expect(observer.getCurrentResult().data?.[0]?.blocks[0]?.done).toBe(true);
   const refreshed = Promise.withResolvers<(typeof before)[]>();
   list.mockReturnValueOnce(refreshed.promise);
-  await act(() => confirm.resolve());
+  await act(() => mark.resolve());
   await act(() => refreshed.resolve([]));
   expect(list).toHaveBeenCalledTimes(2);
   expect(observer.getCurrentResult().data).toEqual([]);
@@ -251,7 +251,7 @@ test("a block outside its parent's dates leaves the cache and server alone", asy
   expect(call).not.toHaveBeenCalled();
 });
 
-test("a failed Add time returns the draft, and the confirmation that fails behind it brings nothing back", async () => {
+test("a failed Add time returns the draft, and marking the block worked, which fails behind it, brings nothing back", async () => {
   const request = Promise.withResolvers<void>();
   const call = mock((path: string[], _input: unknown) =>
     path.at(-1) === "addBlock"
@@ -376,9 +376,9 @@ test("a new subtask stays ahead of the parent when its save answers", async () =
 });
 
 test("a list read with no observer cannot mark a pre-save answer fresh", async () => {
-  const confirm = Promise.withResolvers<void>();
+  const mark = Promise.withResolvers<void>();
   const list = Promise.withResolvers<unknown[]>();
-  const client = await setup(mock(() => confirm.promise));
+  const client = await setup(mock(() => mark.promise));
   const block = { ...slot, id: uuidv7(), done: false };
   const before = [{ ...task, blocks: [block] }];
   client.setQueryData(TASKS_QUERY_KEY, before);
@@ -393,7 +393,7 @@ test("a list read with no observer cannot mark a pre-save answer fresh", async (
     queryKey: TASKS_QUERY_KEY,
     queryFn: () => list.promise,
   });
-  await act(() => confirm.resolve());
+  await act(() => mark.resolve());
   list.resolve(before);
   await read;
   expect(client.getQueryState(TASKS_QUERY_KEY)?.isInvalidated).toBe(true);

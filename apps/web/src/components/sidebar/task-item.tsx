@@ -203,14 +203,14 @@ function TaskSchedule({ task }: { task: Task }) {
   }
   const today = now.toPlainDate();
   const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
-  if (block && blockState(block, now) === "needsConfirming") {
+  if (block && blockState(block, now) === "unmarked") {
     const day = startDate.equals(today)
       ? "today"
       : formatPlainDate(startDate, { day: "numeric", month: "short" });
     return (
       <span className="flex items-center gap-1">
         <CircleDashed className="size-3" />
-        Confirm {day}
+        {`Worked ${day}?`}
       </span>
     );
   }

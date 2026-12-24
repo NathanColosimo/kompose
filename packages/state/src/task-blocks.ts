@@ -11,7 +11,8 @@ import { formatDuration } from "./temporal-utils";
 
 /** A task's scheduled blocks, as the apps show them. See documents/task-blocks.md. */
 
-export type BlockState = "needsConfirming" | "planned" | "worked";
+/** Unmarked: the block has ended and the user hasn't said it was worked. */
+export type BlockState = "planned" | "unmarked" | "worked";
 
 export function blockState(
   block: TaskBlock,
@@ -23,17 +24,15 @@ export function blockState(
   const end = block.startDate
     .toZonedDateTime({ plainTime: block.startTime, timeZone: now.timeZoneId })
     .add({ minutes: block.durationMinutes });
-  return Temporal.ZonedDateTime.compare(end, now) <= 0
-    ? "needsConfirming"
-    : "planned";
+  return Temporal.ZonedDateTime.compare(end, now) <= 0 ? "unmarked" : "planned";
 }
 
 export function blockStateLabel(block: TaskBlock, state: BlockState): string {
   switch (state) {
     case "worked":
       return `Worked ${formatDuration(block.durationMinutes)}`;
-    case "needsConfirming":
-      return "Needs confirming";
+    case "unmarked":
+      return `Worked ${formatDuration(block.durationMinutes)}?`;
     case "planned":
       return "Planned";
     default:
@@ -42,7 +41,7 @@ export function blockStateLabel(block: TaskBlock, state: BlockState): string {
 }
 
 /**
- * "Worked 2h" or "Needs confirming" for a block's list of details; a planned
+ * "Worked 2h" or "Worked 2h?" for a block's list of details; a planned
  * one, like a task with no blocks, says nothing.
  */
 export function blockDetail<Icon>(

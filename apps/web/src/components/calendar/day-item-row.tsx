@@ -206,7 +206,7 @@ function TaskItem({
                 <Details
                   details={[
                     ...blockDetail(block, now, {
-                      needsConfirming: CircleDashed,
+                      unmarked: CircleDashed,
                       worked: CircleCheck,
                     }),
                     ...taskDetails(

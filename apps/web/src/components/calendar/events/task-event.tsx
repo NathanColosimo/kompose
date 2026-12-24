@@ -19,7 +19,7 @@ import {
 } from "@kompose/state/hooks/use-tasks";
 import type { BlockState } from "@kompose/state/task-blocks";
 import { blockState, blockStateLabel } from "@kompose/state/task-blocks";
-import { formatDuration, formatTimeRange } from "@kompose/state/temporal-utils";
+import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import {
   CalendarCheck,
@@ -62,7 +62,7 @@ function taskSurface(task: Task, state?: BlockState | null) {
       swatch
         ? "event-surface pl-2"
         : "border-foreground/20 bg-card text-card-foreground dark:border-foreground/12 border pl-1.5",
-      state === "needsConfirming" &&
+      state === "unmarked" &&
         "border-foreground/30! dark:border-foreground/40! border-dashed!",
       state === "worked" &&
         "[&_.block-meta]:text-muted-foreground bg-[var(--block-fill)] [--block-fill:var(--muted)] dark:[--block-fill:var(--accent)]"
@@ -137,9 +137,7 @@ function BlockStatus({
   taskId: string;
 }) {
   const { updateBlock } = useTaskBlocks();
-  const label = block.done
-    ? blockStateLabel(block, "worked")
-    : `Confirm ${formatDuration(block.durationMinutes)}`;
+  const label = blockStateLabel(block, block.done ? "worked" : "unmarked");
   const text = iconOnly ? null : (
     <span className="truncate @max-[5rem]:hidden">{label}</span>
   );
@@ -157,7 +155,7 @@ function BlockStatus({
   }
   const button = (
     <Button
-      aria-label={`${label} worked`}
+      aria-label={label}
       className={cn(
         "text-foreground border-foreground/20 dark:border-foreground/30 pointer-events-auto relative z-10 min-w-0 shrink text-[11px]",
         iconOnly ? "size-4 p-0" : "max-w-full px-1"
@@ -180,7 +178,7 @@ function BlockStatus({
   return iconOnly ? (
     <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent>{label} worked</TooltipContent>
+      <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   ) : (
     button
@@ -277,7 +275,7 @@ export const TaskEvent = memo(function TaskEventInner({
   const surface = taskSurface(task, state);
 
   return (
-    // The editor trigger covers the block, with Done or Confirm above it.
+    // The editor trigger covers the block, with Done or "Worked 1h?" above it.
     <TaskActionMenu
       editorButtonRef={editorButtonRef}
       surface="calendar"
