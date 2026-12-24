@@ -223,6 +223,13 @@ function CreationChooser({
     if (isSaving || eventBlocked || isPicking) {
       return;
     }
+    // The browser points at what's missing, such as the title.
+    const form = contentRef.current?.querySelector<HTMLFormElement>(
+      '[role="tabpanel"][data-state="active"] form'
+    );
+    if (form?.reportValidity() === false) {
+      return;
+    }
     if (shownMode === "task") {
       const result = taskSubmitRef.current?.() ?? true;
       if (result === true) {
@@ -237,12 +244,8 @@ function CreationChooser({
       const request = eventCloseSaveRequestRef.current?.() ?? {
         type: "none",
       };
-      if (request.type === "invalid") {
-        // The form says why ("Ends before it starts.").
-        return;
-      }
       if (request.type !== "create") {
-        actions.closePopover();
+        // The form says why ("Ends before it starts.").
         return;
       }
       let sendUpdates: SendUpdates | undefined;

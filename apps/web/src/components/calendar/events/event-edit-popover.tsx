@@ -1404,16 +1404,14 @@ function EventTitle({
       className="min-w-0 flex-1"
       onSubmit={(e) => {
         e.preventDefault();
-        // Saving a new event without a title would close it unsaved.
-        if (summary.trim() || !isCreateMode) {
-          onSave();
-        }
+        onSave();
       }}
     >
       <TitleField
         note={isCreateMode ? note : undefined}
         onValueChange={onSummaryChange}
         placeholder={isCreateMode ? "Event title (required)" : "Event title"}
+        required={isCreateMode}
         value={summary}
       />
       <input hidden type="submit" />
