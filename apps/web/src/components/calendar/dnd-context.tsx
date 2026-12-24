@@ -1,6 +1,7 @@
 "use client";
 
 import type {
+  ClientRect,
   Collision,
   DragEndEvent,
   DragMoveEvent,
@@ -151,12 +152,35 @@ function pressPoint(press: Event) {
   return (isHold(press) ? press.touches[0] : press) as MouseEvent | Touch;
 }
 
-/** The menu of an item held and let go where it was. */
-function openHeldMenu(press: Event) {
-  if (press.target instanceof Element) {
-    const { clientX, clientY } = pressPoint(press);
-    openContextMenu(press.target, clientX, clientY);
+/** A menu's width, and a little. */
+const MENU_PX = 150;
+/** From an item's middle to past the handles that are drawn there. */
+const HANDLE_PX = 18;
+
+/**
+ * The menu of an item held and let go where it was. It opens beside the item,
+ * or, where that has no room, beside its handles, which can be dragged while
+ * it's open.
+ */
+function openHeldMenu(press: Event, { left, right, width }: ClientRect) {
+  if (!(press.target instanceof Element)) {
+    return;
   }
+  const { clientX, clientY } = pressPoint(press);
+  const middle = left + width / 2;
+  // On a wide item that's under the finger, out of the handles' reach.
+  if (Math.abs(clientX - middle) > HANDLE_PX + MENU_PX) {
+    openContextMenu(press.target, clientX, clientY, 2);
+    return;
+  }
+  const isNarrow = width < 2 * MENU_PX;
+  const hasRoom = Math.max(left, window.innerWidth - right) > MENU_PX;
+  openContextMenu(
+    press.target,
+    middle,
+    clientY,
+    isNarrow && hasRoom ? width / 2 + 4 : HANDLE_PX
+  );
 }
 
 interface CalendarDndProviderProps {
@@ -383,8 +407,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         store.set(heldAtom, draggedItemKey(drag.data));
       }
       if (drag?.place === undefined) {
-        if (held) {
-          openHeldMenu(activatorEvent);
+        if (held && active.rect.current.initial) {
+          openHeldMenu(activatorEvent, active.rect.current.initial);
         }
         return;
       }
