@@ -70,3 +70,10 @@ export function guestAnswer(guest: EventGuest) {
     ? "Organizer"
     : (ANSWERED[guest.responseStatus ?? ""] ?? "Invited");
 }
+
+/** Said after an event's name and time. An accepted one has no more to say. */
+export function spokenReply(reply: EventReply | null | undefined) {
+  return reply && reply !== "accepted"
+    ? `, ${ANSWERED[reply] ?? "Invited"}`
+    : "";
+}

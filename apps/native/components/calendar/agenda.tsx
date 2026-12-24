@@ -1,5 +1,5 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import { eventReply } from "@kompose/google-cal/event-guests";
+import { eventReply, spokenReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { AgendaRow } from "@kompose/state/agenda-rows";
 import {
@@ -300,11 +300,11 @@ export function EventRow({
   return (
     <ItemRow
       accessibilityLabel={
-        row.type === "event"
+        (row.type === "event"
           ? describeBlock(title, row.item.start, row.item.end, details)
           : [title, "all day", ...details.map((detail) => detail.label)].join(
               ", "
-            )
+            )) + spokenReply(eventReply(source.event))
       }
       color={background}
       details={details}

@@ -1,6 +1,7 @@
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
+import { spokenReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
@@ -1365,7 +1366,7 @@ export function EventBlock({
   return (
     <GestureDetector gesture={dragged.pan}>
       <AnimatedPressable
-        accessibilityLabel={describeBlock(rest.title, start, end, rest.details)}
+        accessibilityLabel={`${describeBlock(rest.title, start, end, rest.details)}${spokenReply(rest.reply)}`}
         accessibilityRole="button"
         // The background ring keeps whatever is underneath from showing
         // through the gap between side-by-side blocks.
@@ -1773,7 +1774,7 @@ export function AllDayBlock({
   const held = useHeldPress();
   return (
     <Pressable
-      accessibilityLabel={`${title}, all day`}
+      accessibilityLabel={`${title}, all day${spokenReply(reply)}`}
       accessibilityRole="button"
       className={held.isHeld ? "opacity-80" : "active:opacity-80"}
       onPress={() => {
