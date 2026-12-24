@@ -67,10 +67,13 @@ export function useTags() {
     ]);
   }
 
-  // The task list is read again once, after the last of several tag saves:
-  // a read while another is on its way would show that one's tag as it was.
+  // Tag saves are sent one at a time, so a failed one is undone before a
+  // later save of the same tag answers. The task list is read again once,
+  // after the last of them: a read while another is on its way would show
+  // that one's tag as it was.
   const writeOptions = {
     mutationKey: TAG_WRITE_KEY,
+    scope: { id: "tag-edit" },
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: TAG_WRITE_KEY }) === 1) {
         queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
