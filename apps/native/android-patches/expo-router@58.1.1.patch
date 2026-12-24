@@ -98,7 +98,7 @@ index 88da15a..84687df 100644
                  // color instead.
                  containerColor: backgroundColor,
 diff --git a/build/layouts/stack-utils/toolbar/processHeaderItemsForPlatform.android.js b/build/layouts/stack-utils/toolbar/processHeaderItemsForPlatform.android.js
-index f48b4f8..fd62278 100644
+index f48b4f8..6c22ec0 100644
 --- a/build/layouts/stack-utils/toolbar/processHeaderItemsForPlatform.android.js
 +++ b/build/layouts/stack-utils/toolbar/processHeaderItemsForPlatform.android.js
 @@ -23,8 +23,17 @@ function _react() {
@@ -119,12 +119,13 @@ index f48b4f8..fd62278 100644
  const _context = require("./context");
  function processHeaderItemsForPlatform(children, placement, colors) {
      if (placement !== 'left' && placement !== 'right') {
-@@ -61,6 +70,21 @@ function HeaderToolbarHostBase({ children, placement, colors, headerProps }) {
+@@ -61,6 +70,22 @@ function HeaderToolbarHostBase({ children, placement, colors, headerProps }) {
          headerProps?.tintColor,
          headerProps?.backgroundColor
      ]);
 +    // A Compose host has no size until its content was on screen once, and the bar drew the frames
-+    // before that out of place. Plain views do without a host, and buttons give it their size.
++    // before that out of place. Plain views do without a host, and icon buttons give it their size.
++    // So a side holds one or the other: beside buttons, a view or a button with a word gets no room.
 +    const items = _react().Children.toArray(children).filter((item)=>!item.props?.hidden);
 +    const buttons = (0, _children.getAllChildrenNotOfType)(items, _StackToolbarView.StackToolbarView);
 +    if (buttons.length === 0) {
@@ -141,10 +142,11 @@ index f48b4f8..fd62278 100644
      return /*#__PURE__*/ (0, _jsxruntime().jsx)(_context.ToolbarPlacementContext.Provider, {
          value: placement,
          children: /*#__PURE__*/ (0, _jsxruntime().jsx)(_context.ToolbarColorContext.Provider, {
-@@ -69,6 +93,10 @@ function HeaderToolbarHostBase({ children, placement, colors, headerProps }) {
+@@ -68,7 +93,10 @@ function HeaderToolbarHostBase({ children, placement, colors, headerProps }) {
+             children: /*#__PURE__*/ (0, _jsxruntime().jsx)(_NativeMenuContext.NativeMenuContext, {
                  value: true,
                  children: /*#__PURE__*/ (0, _jsxruntime().jsx)(Host, {
-                     matchContents: true,
+-                    matchContents: true,
 +                    style: {
 +                        height: 48,
 +                        width: 48 * buttons.length

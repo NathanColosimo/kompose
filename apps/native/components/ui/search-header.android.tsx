@@ -1,8 +1,8 @@
 import { Stack } from "expo-router/stack";
 import { ArrowLeft, X } from "lucide-react-native";
 import { memo } from "react";
-import { Pressable, View } from "react-native";
-import { Icon } from "@/components/ui/icon";
+import { View } from "react-native";
+import { BarButton } from "@/components/ui/bar-button";
 import { useSearchField } from "@/components/ui/search-field";
 import { useBack } from "@/hooks/use-back";
 import { usePaneSize } from "@/lib/layout";
@@ -29,14 +29,11 @@ export const SearchHeader: typeof Ios.SearchHeader = memo(
               className="flex-row items-center"
               style={{ height: 48, width: width - BAR_ROOM_PT }}
             >
-              <Pressable
-                accessibilityLabel="Close search"
-                accessibilityRole="button"
-                className="size-12 items-center justify-center active:opacity-60"
+              <BarButton
+                icon={ArrowLeft}
+                label="Close search"
                 onPress={onClose}
-              >
-                <Icon as={ArrowLeft} size={22} />
-              </Pressable>
+              />
               {field}
             </View>
           </Stack.Toolbar.View>
@@ -47,14 +44,7 @@ export const SearchHeader: typeof Ios.SearchHeader = memo(
           <Stack.Toolbar.View>
             <View className="size-12">
               {hasText ? (
-                <Pressable
-                  accessibilityLabel="Clear text"
-                  accessibilityRole="button"
-                  className="size-12 items-center justify-center active:opacity-60"
-                  onPress={clear}
-                >
-                  <Icon as={X} size={22} />
-                </Pressable>
+                <BarButton icon={X} label="Clear text" onPress={clear} />
               ) : null}
             </View>
           </Stack.Toolbar.View>
