@@ -1,13 +1,17 @@
 import { atomWithStorage } from "jotai/utils";
-import { isDesktopRuntime } from "@/lib/desktop";
+import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 
-/** Whether this browser tells of tasks and events. A person turns it on, and the browser asks them then. */
-export const areAlertsOnAtom = atomWithStorage("alerts", false);
+/** In a browser a person turns alerts on, and the browser asks them then. */
+const ARE_ON_FROM_THE_START = isDesktopRuntime();
+
+/** Whether this device tells of tasks and events. */
+export const areAlertsOnAtom = atomWithStorage("alerts", ARE_ON_FROM_THE_START);
 
 /** Null where Kompose can't show a notification. */
 export function alertPermission(): NotificationPermission | null {
   if (isDesktopRuntime()) {
-    return null;
+    // The page can be newer than the app around it. macOS asks by itself.
+    return "showAlert" in desktopBridge() ? "granted" : null;
   }
   // Android's browsers show only a service worker's, and an iPhone's tab none.
   return "Notification" in window && !navigator.userAgent.includes("Android")

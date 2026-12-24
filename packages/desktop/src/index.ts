@@ -22,6 +22,14 @@ export interface DesktopTaskSelection {
   taskId: string;
 }
 
+/** A notification. The page writes it, and the app opens what it's about. */
+export interface DesktopAlert {
+  body: string;
+  /** What a click opens: a task or event, or a day. */
+  opens: DesktopTaskSelection | string;
+  title: string;
+}
+
 /** The desktop and web apps are updated together. */
 export interface DesktopBridge {
   dismissCommandBar: () => Promise<void>;
@@ -39,6 +47,7 @@ export interface DesktopBridge {
   resizeCommandBar: (height: number) => Promise<void>;
   setShortcut: (id: DesktopCommandBarShortcutPresetId) => Promise<void>;
   setTaskListenerReady: (ready: boolean) => Promise<void>;
+  showAlert: (alert: DesktopAlert) => Promise<void>;
   showMainWindow: () => Promise<void>;
 }
 export type DesktopInvokeMethod = {

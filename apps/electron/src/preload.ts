@@ -34,6 +34,7 @@ const desktop: DesktopBridge = {
   resizeCommandBar: (height) => invoke("resizeCommandBar", height),
   setShortcut: (id) => invoke("setShortcut", id),
   setTaskListenerReady: (ready) => invoke("setTaskListenerReady", ready),
+  showAlert: (alert) => invoke("showAlert", alert),
   showMainWindow: () => invoke("showMainWindow"),
 };
 contextBridge.exposeInMainWorld("komposeDesktop", desktop);
