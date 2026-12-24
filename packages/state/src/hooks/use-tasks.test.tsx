@@ -471,6 +471,30 @@ test("a reload during a write doesn't undo it, and the last write reads again", 
   expect(shown()).toBe("milk done | dad");
 });
 
+// An open editor shows what the list holds in each field not edited there.
+test("a list read between two ticks of a checklist keeps the second", async () => {
+  const first = Promise.withResolvers<unknown>();
+  const { client, reads } = await renderList(
+    mock(() => new Promise<unknown>(() => undefined)).mockReturnValueOnce(
+      first.promise
+    )
+  );
+  const [one, both] = ["- [x] Milk\n- [ ] Eggs", "- [x] Milk\n- [x] Eggs"];
+  await act(() => reads[0]?.resolve([makeTask("shop")]));
+  await act(() => {
+    edit("shop", { description: one });
+    edit("shop", { description: both });
+  });
+  await act(() => first.resolve([]));
+  await act(() => {
+    refreshQueries(client, TASKS_QUERY_KEY, "all");
+  });
+  await act(() => reads[1]?.resolve([makeTask("shop", { description: one })]));
+  expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0]?.description).toBe(
+    both
+  );
+});
+
 test("an add sent again leaves the task the first one made as it is now", async () => {
   const client = await renderRow(() => Promise.reject(new Error("offline")));
   const made = [makeTask("mom", { status: "done" })];

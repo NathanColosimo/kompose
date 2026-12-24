@@ -18,6 +18,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import {
   dedupeLinks,
   getLinkDurationMinutes,
@@ -54,18 +55,13 @@ import Image from "next/image";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import {
   useCallback,
-  useEffect,
   useId,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from "react";
-import type {
-  FieldPathValue,
-  UseFormReturn,
-  UseFormSetValue,
-} from "react-hook-form";
+import type { FieldPathValue, UseFormReturn } from "react-hook-form";
 import { useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
@@ -91,7 +87,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { keepRowsAtom, useToggleDone } from "@/hooks/use-toggle-done";
+import { useMountEffect } from "@/hooks/use-mount-effect";
+import {
+  keepRowsAtom,
+  restartWaitAtom,
+  useToggleDone,
+} from "@/hooks/use-toggle-done";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -111,6 +112,7 @@ import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
 import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
+import { useSyncedFields } from "./use-synced-fields";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
@@ -331,27 +333,6 @@ export function TaskEditPopover({
   );
 }
 
-/**
- * A move or resize while the editor is open updates its times, keeping any
- * other unsaved edits, so Save can't write the old times back.
- */
-function useSyncedSchedule(
-  task: Task,
-  setValue: UseFormSetValue<TaskFormValues>
-) {
-  const scheduleKey = `${task.startDate}|${task.startTime}|${task.durationMinutes}`;
-  const lastScheduleKeyRef = useRef(scheduleKey);
-  useEffect(() => {
-    if (scheduleKey === lastScheduleKeyRef.current) {
-      return;
-    }
-    lastScheduleKeyRef.current = scheduleKey;
-    setValue("startDate", task.startDate ?? null);
-    setValue("startTime", task.startTime ?? null);
-    setValue("durationMinutes", task.durationMinutes);
-  }, [scheduleKey, setValue, task]);
-}
-
 /** Cancel and Save. */
 function TaskEditorCloseActions({
   onCancel,
@@ -422,12 +403,19 @@ function TaskEditForm({
   /** Open and shown, so its keys work. */
   open: boolean;
 }) {
+  // The editor is part of its block or row, and would leave with it when
+  // another device ticks the task.
   useKeepGridLayout();
+  const keepRows = useSetAtom(keepRowsAtom);
+  const restartWait = useSetAtom(restartWaitAtom);
+  useMountEffect(() => {
+    keepRows(initialTask.id);
+    return restartWait;
+  });
   const committed = useRef(false);
   const tasksQuery = useTasksQuery();
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
     useTaskMutations();
-  const keepRows = useSetAtom(keepRowsAtom);
   const toggleDone = useToggleDone();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
@@ -444,7 +432,6 @@ function TaskEditForm({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
-  const pendingUpdateRef = useRef<TaskFormValues | null>(null);
   /** Mark done waiting on the scope dialog for the edits saved with it. */
   const pendingStatusRef = useRef<"done" | "todo" | null>(null);
   const askScope = useCallback((defaultScope: UpdateScope) => {
@@ -500,18 +487,14 @@ function TaskEditForm({
     [open, showDeleteConfirm, showTagScopeDialog]
   );
 
-  const form = useForm<TaskFormValues>({
-    defaultValues: buildTaskEditValues(task, resolvedRecurrence),
-  });
-  const {
-    control,
-    setValue,
-    handleSubmit,
-    getValues,
-    formState: { isDirty },
-  } = form;
+  const saved = useMemo(
+    () => buildTaskEditValues(task, resolvedRecurrence),
+    [resolvedRecurrence, task]
+  );
+  const form = useForm<TaskFormValues>({ defaultValues: saved });
+  const { control, setValue, handleSubmit, getValues } = form;
 
-  useSyncedSchedule(task, setValue);
+  useSyncedFields(saved, form);
 
   const startDate = useWatch({ control, name: "startDate" });
   const dueDate = useWatch({ control, name: "dueDate" });
@@ -539,9 +522,6 @@ function TaskEditForm({
           ? Math.round(values.durationMinutes)
           : (task.durationMinutes ?? 30);
 
-      if (extra.status) {
-        keepRows(task.id);
-      }
       updateTaskOrAsk({
         id: task.id,
         scope,
@@ -562,7 +542,7 @@ function TaskEditForm({
       });
       onClose();
     },
-    [keepRows, onClose, task, updateTaskOrAsk]
+    [onClose, task, updateTaskOrAsk]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */
@@ -605,7 +585,6 @@ function TaskEditForm({
       }
       const decision = scopeDecisionFor(values);
       if (decision.action === "prompt") {
-        pendingUpdateRef.current = values;
         askScope(decision.defaultScope);
         return;
       }
@@ -623,7 +602,10 @@ function TaskEditForm({
     }
     const status = task.status === "done" ? "todo" : "done";
     const values = getValues();
-    const decision = isDirty ? scopeDecisionFor(values) : null;
+    // Against what's saved now, not when the editor opened: another device
+    // can have changed a field that was then set back here.
+    const isEdited = keepUnchanged(saved, values) !== saved;
+    const decision = isEdited ? scopeDecisionFor(values) : null;
     if (!decision) {
       committed.current = true;
       toggleDone(task);
@@ -631,7 +613,6 @@ function TaskEditForm({
       return;
     }
     if (decision.action === "prompt") {
-      pendingUpdateRef.current = values;
       pendingStatusRef.current = status;
       askScope(decision.defaultScope);
       return;
@@ -640,8 +621,8 @@ function TaskEditForm({
   }, [
     commitUpdate,
     getValues,
-    isDirty,
     onClose,
+    saved,
     scopeDecisionFor,
     task,
     toggleDone,
@@ -771,18 +752,12 @@ function TaskEditForm({
         confirmLabel="Apply"
         description={SCOPE_DIALOG_COPY.saveTask.description}
         onConfirm={() => {
-          const pendingUpdate = pendingUpdateRef.current;
-          if (!pendingUpdate) {
-            return;
-          }
           const status = pendingStatusRef.current;
-          pendingUpdateRef.current = null;
           pendingStatusRef.current = null;
-          commitUpdate(pendingUpdate, tagScope, status ? { status } : {});
+          commitUpdate(getValues(), tagScope, status ? { status } : {});
         }}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
-            pendingUpdateRef.current = null;
             pendingStatusRef.current = null;
           }
           setShowTagScopeDialog(nextOpen);
