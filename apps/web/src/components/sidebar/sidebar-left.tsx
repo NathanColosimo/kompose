@@ -7,7 +7,7 @@ import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { CalendarClock, CalendarRange, Inbox, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo } from "react";
@@ -30,6 +30,7 @@ import {
 import { useShowsTaskList } from "@/hooks/use-shows-task-list";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+import { goToTodayAtom } from "@/state/calendar-navigation";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
   defaultSidebarLeftViewSelection,
@@ -376,6 +377,7 @@ export function SidebarLeft() {
   );
   const listDate = useAtomValue(todayListDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
+  const goToToday = useSetAtom(goToTodayAtom);
   const [panelOpen, setOpen] = useAtom(sidebarLeftOpenAtom);
   const isPhone = useAtomValue(isPhoneAtom);
   const phoneLayout = useAtomValue(phoneLayoutAtom);
@@ -425,7 +427,11 @@ export function SidebarLeft() {
 
   const navItems = useMemo(() => {
     const baseItems = navMain.map((item) =>
-      item.id === "today" ? { ...item, title: dateTitle } : item
+      item.id === "today" &&
+      activeViewSelection.type === "base" &&
+      activeViewSelection.id === "today"
+        ? { ...item, title: dateTitle }
+        : item
     );
     const tagItems =
       tagsQuery.data?.map((tag) => ({
@@ -437,7 +443,7 @@ export function SidebarLeft() {
       })) ?? [];
 
     return [...baseItems, ...tagItems];
-  }, [dateTitle, tagsQuery.data]);
+  }, [activeViewSelection, dateTitle, tagsQuery.data]);
 
   const activeItem = useMemo(() => {
     if (activeViewSelection.type === "base") {
@@ -554,6 +560,15 @@ export function SidebarLeft() {
                         if (open && !isPhone && activeItem?.id === item.id) {
                           toggleWidePanel();
                           return;
+                        }
+                        // From another list Today is today, and brings the
+                        // calendar along. Open, it goes with the calendar.
+                        if (
+                          item.id === "today" &&
+                          activeItem?.id !== "today" &&
+                          !listDate.equals(today)
+                        ) {
+                          goToToday();
                         }
                         setActiveViewSelection(
                           getSidebarSelectionFromNavItem(item)
