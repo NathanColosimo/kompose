@@ -54,6 +54,7 @@ import { Text } from "@/components/ui/text";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { usePaneSize } from "@/lib/layout";
+import { SWIPE_IS_NO_PRESS } from "@/lib/swipe-is-no-press";
 import { formatLongDay, plural } from "@/lib/time-format";
 import {
   MAX_CALENDAR_TEXT_SCALE,
@@ -847,6 +848,7 @@ export function MonthView({
             { height: gridHeight - MONTH_WEEKS * smallRowHeight },
             listStyle,
           ]}
+          {...SWIPE_IS_NO_PRESS}
         >
           <MonthDayList
             bottomInset={tabBarHeight}

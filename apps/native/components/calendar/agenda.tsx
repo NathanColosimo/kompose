@@ -62,6 +62,7 @@ import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { useWorkspaceRole } from "@/lib/layout";
+import { SWIPE_IS_NO_PRESS } from "@/lib/swipe-is-no-press";
 import {
   formatLongDay,
   formatPlainTime,
@@ -214,7 +215,7 @@ function ItemRow({
   const surface = useEventSurface(color);
   const held = useHeldPress();
   return (
-    <View className="bg-background">
+    <View className="bg-background" {...SWIPE_IS_NO_PRESS}>
       <Pressable
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
