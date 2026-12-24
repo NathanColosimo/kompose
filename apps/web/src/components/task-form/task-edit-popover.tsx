@@ -600,8 +600,8 @@ function TaskEditForm({
   // Mark done saves unsaved edits with it, so they're never dropped: in one
   // save where it can, through the scope dialog when the task repeats.
   const handleToggleDone = useCallback(() => {
-    // As with Save, the browser points at a link that isn't one yet, which
-    // would be lost.
+    // As with Save, the browser points at a missing title, or at a link that
+    // isn't one yet, which would be lost.
     if (committed.current || !formRef.current?.reportValidity()) {
       return;
     }
@@ -1026,7 +1026,7 @@ function TaskFields({
           onValueChange={(title) => setField("title", title)}
           placeholder="Task title"
           // A new task can take its title from its link.
-          required={savedTitle !== undefined && links.length === 0}
+          required={savedTitle === undefined || links.length === 0}
           value={values.title}
         />
       </EditorRow>
