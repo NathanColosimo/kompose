@@ -36,6 +36,7 @@ import {
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   getGoogleEventsByCalendarQueryKey,
+  getGoogleEventsQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import {
@@ -582,13 +583,21 @@ function useWorkspaceBar({
 
 /**
  * Deferred: switched with the view, the new months brought a second render
- * straight after the first. Until then they count as loading.
+ * straight after the first. Until then they count as loading. Not months that
+ * are still in memory: a day would show its tasks first and its events after.
  */
 function useDeferredEvents({
   visibleCalendars,
   windows,
 }: Parameters<typeof useGoogleEvents>[0]) {
-  const shown = useDeferredValue(windows);
+  const queryClient = useQueryClient();
+  const deferred = useDeferredValue(windows);
+  const areInMemory = visibleCalendars.every((calendar) =>
+    windows.every((window) =>
+      queryClient.getQueryData(getGoogleEventsQueryKey(calendar, window))
+    )
+  );
+  const shown = areInMemory ? windows : deferred;
   const { events, isLoading } = useGoogleEvents({
     visibleCalendars,
     windows: shown,
