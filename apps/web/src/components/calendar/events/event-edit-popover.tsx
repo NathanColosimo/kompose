@@ -1223,6 +1223,7 @@ function EventColorAndTitleRow({
   selectedColorId,
   calendarFallbackColor,
   isCreateMode,
+  readTitle,
   summary,
   onSave,
   onSelectColor,
@@ -1232,18 +1233,21 @@ function EventColorAndTitleRow({
   selectedColorId: string | undefined;
   calendarFallbackColor: string | undefined;
   isCreateMode: boolean;
+  /** What it's saved as, when a part of `summary` was read as a time. */
+  readTitle: string | null;
   summary: string;
   onSave: () => void;
   onSelectColor: (colorKey: string | undefined) => void;
   onSummaryChange: (value: string) => void;
 }) {
+  const readTitleId = useId();
   const displayColor =
     colorEntries.find(([key]) => key === selectedColorId)?.[1]?.background ??
     calendarFallbackColor ??
     undefined;
 
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex flex-wrap items-start gap-x-3">
       <Popover>
         <PopoverTrigger asChild>
           <button
@@ -1304,6 +1308,7 @@ function EventColorAndTitleRow({
         }}
       >
         <TitleField
+          aria-describedby={isCreateMode ? readTitleId : undefined}
           className="mt-0.5"
           onValueChange={onSummaryChange}
           placeholder={isCreateMode ? "Event title (required)" : "Event title"}
@@ -1311,6 +1316,16 @@ function EventColorAndTitleRow({
         />
         <input hidden type="submit" />
       </form>
+      {isCreateMode && (
+        // As under a new task's title.
+        <p
+          className="text-muted-foreground h-5 basis-full truncate pt-1 pl-11 text-xs"
+          id={readTitleId}
+          title={readTitle ?? undefined}
+        >
+          {readTitle && `Saves as ${readTitle}`}
+        </p>
+      )}
     </div>
   );
 }
@@ -2215,6 +2230,7 @@ export function EventEditForm({
   const {
     edit: editTitleTimes,
     fromTaskTab: titleTimesFromTaskTab,
+    readTitle,
     rebase: rebaseTitleTimes,
     savedTitle,
     settle: settleTitle,
@@ -2597,6 +2613,7 @@ export function EventEditForm({
           hasUserEditedRef.current = true;
           setValue("summary", value, { shouldDirty: true });
         }}
+        readTitle={readTitle}
         selectedColorId={watchedValues.colorId}
         summary={watchedValues.summary}
       />
