@@ -354,22 +354,20 @@ export function TaskEditor({
   );
 }
 
-/**
- * `title` is what the composer had typed, and `without` what was taken off
- * its reading there (`readingWithout`).
- */
+/** `without` is what was taken off the title's reading (`readingWithout`). */
 export function NewTaskEditor({
+  edits,
   initialDraft,
   parentTaskId,
-  title,
   without,
 }: {
+  /** What the page opens with already typed and set. */
+  edits: TaskEdits;
   initialDraft: TaskDraft;
   parentTaskId: string | null;
-  title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<TaskEdits>(title ? { title } : {});
+  const editsState = React.useState(edits);
   const reading = useTitleReading({
     // A subtask's "at 9am" is on its preset day, inside the parent.
     day: (parentTaskId && initialDraft.startDate) || undefined,
@@ -380,8 +378,8 @@ export function NewTaskEditor({
     <TaskForm
       editsState={editsState}
       initialDraft={initialDraft}
-      // With the composer's title, the page is opened for the fields under it.
-      opensTyping={!title}
+      // With a title, the page is opened for the fields under it.
+      opensTyping={!edits.title}
       parentTaskId={parentTaskId}
       reading={reading}
       task={null}
