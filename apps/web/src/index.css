@@ -406,7 +406,13 @@
         opacity 200ms,
         --over-a-sheet 0s 9999999s allow-discrete !important;
     }
-    &:not(:has(~ * .phone-sheet-actions)) {
+    /* One that's sliding away has no buttons to stand on any more. */
+    &:not(
+      :has(
+        ~ .phone-sheet:not([data-state="closed"]) .phone-sheet-actions,
+        ~ * > .phone-sheet:not([data-state="closed"]) .phone-sheet-actions
+      )
+    ) {
       & [data-sonner-toaster] {
         top: max(1px, env(safe-area-inset-top)) !important;
         bottom: auto !important;
