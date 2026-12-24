@@ -25,7 +25,7 @@ import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import type { HeldSave } from "../held-save";
-import { reportHeldSaveFailure } from "../held-save";
+import { keepUnchanged } from "../keep-unchanged";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
@@ -42,6 +42,7 @@ interface SubtaskOrder {
 }
 
 interface UseTasksQueryOptions<T> {
+  enabled?: boolean;
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
   /**
@@ -77,7 +78,14 @@ export function useTaskMutations() {
       ...task
     }: CreateTaskInput & HeldSave) => orpc.tasks.create(task),
     onError: (err, variables, context) => {
-      reportHeldSaveFailure(notifyError, err, variables);
+      const { description, failureMessage, title } = variables;
+      if (failureMessage !== null) {
+        notifyError?.(err, {
+          notes: description,
+          title: failureMessage ?? `Couldn't add “${title}”`,
+          tryAgain: () => createTask.mutate(variables),
+        });
+      }
       if (context?.optimisticId) {
         // Not the list from before: it can hold another add that failed since.
         queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
@@ -163,11 +171,34 @@ export function useTaskMutations() {
     mutationKey: TASK_UPDATE_KEY,
     scope: { id: "task-update" },
     mutationFn: (input: TaskUpdateVariables) => orpc.tasks.update(input),
-    onError: (err, _variables, context) => {
-      notifyError?.(err);
+    onError: (err, variables, context) => {
       if (context?.previousTasks) {
         queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
       }
+      const { id, task } = variables;
+      /** What the list holds of everything the edit would write. */
+      const written = (tasks: Task[] = []) => {
+        const current: Record<string, unknown> | undefined = tasks.find(
+          (other) => other.id === id
+        );
+        return [...Object.keys(task), "tags"].map((key) => current?.[key]);
+      };
+      const before = written(
+        context?.previousTasks ?? queryClient.getQueryData(TASKS_QUERY_KEY)
+      );
+      notifyError?.(
+        err,
+        // Only an editor saves a title; a tick or a move holds no words.
+        task.title === undefined
+          ? undefined
+          : {
+              hasChanged: (tasks) =>
+                keepUnchanged(before, written(tasks)) !== before,
+              notes: task.description,
+              title: `Couldn't save “${task.title}”`,
+              tryAgain: () => updateTask.mutate(variables),
+            }
+      );
     },
     onMutate: async ({
       completeOpenSubtasks,
