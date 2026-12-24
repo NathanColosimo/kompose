@@ -124,7 +124,6 @@ export const undoNotice = {
       shownMs = VOICEOVER_NOTICE_MS;
     }
     timers = [
-      setTimeout(() => place(null), shownMs),
       // Several tasks changed together each show the notice again.
       setTimeout(
         () =>
@@ -137,6 +136,11 @@ export const undoNotice = {
         ANNOUNCE_MS
       ),
     ];
+    // A failed undo is offered until it's pressed or swiped away: the
+    // connection can be gone for longer, and a phone has no other way to undo.
+    if (!(notice.undo && notice.isFailure)) {
+      timers.push(setTimeout(() => place(null), shownMs));
+    }
   },
 };
 
