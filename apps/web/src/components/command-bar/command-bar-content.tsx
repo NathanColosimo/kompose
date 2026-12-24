@@ -121,8 +121,9 @@ export function CommandBarContent({
         className={cn(
           // Rows above the pinned one that creates a task stop clear of it.
           "[&_[cmdk-group]:has(~.sticky)_[cmdk-item]]:scroll-mb-36",
-          // One height, since the server's events come after the device's.
-          view === "search-events" && "min-h-80"
+          // One height, whatever each letter finds, and the server's events
+          // after the device's.
+          (search || view === "search-events") && "min-h-80"
         )}
         ref={listRef}
       >
