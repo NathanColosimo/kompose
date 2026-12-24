@@ -1063,6 +1063,7 @@ export default function CalendarTab() {
     count: pager.count,
     days: pager.days,
     firstSlot: pager.days.find((day) => day.inView)?.slot ?? 0,
+    today: todayKey,
   });
   const { allDayHeights, headerHeights } = stripRowHeights({
     allDayRows: allDay.rows,

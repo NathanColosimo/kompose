@@ -70,6 +70,8 @@ interface Strip<T extends AllDayItem> {
   days: StripDay[];
   /** The slot of a page's first day. */
   firstSlot: number;
+  /** YYYY-MM-DD. */
+  today: string;
 }
 
 /** Each item's run of days on each page, as a bar in row 0. */
@@ -151,6 +153,35 @@ function partsOf<T extends AllDayItem>(bar: AllDayBar<T>, free: FreeRows) {
   return parts;
 }
 
+/** An event's days on the page, and one more for each side it goes on past. */
+const reach = (bar: AllDayBar) =>
+  bar.days + Number(bar.continuesBefore) + Number(bar.continuesAfter);
+
+/**
+ * With more items than rows, today's second row shows its first open task
+ * instead of another event of that day alone. Events come first, so two of
+ * them would leave none of today's tasks in sight.
+ */
+function showOpenTask<T extends AllDayItem>(
+  { bars, hidden }: AllDayLayout<T>,
+  { byDay, days, today }: Strip<T>
+) {
+  const slot = days.find(({ key }) => key === today)?.slot;
+  const event = bars.find(
+    (bar) =>
+      bar.slot === slot &&
+      bar.lane === MAX_ALL_DAY_LANES - 1 &&
+      reach(bar) === 1 &&
+      !("task" in bar.item)
+  );
+  const openTask = byDay
+    .get(today)
+    ?.find((item) => "task" in item && item.task.status !== "done");
+  if (event && openTask && hidden[event.slot]) {
+    event.item = openTask;
+  }
+}
+
 /**
  * One bar per item per page (`count` slots from `firstSlot`), in the first row
  * free on all of its days: the earlier, then the longer item first, then in
@@ -182,9 +213,6 @@ export function allDayLayout<T extends AllDayItem>(
     bars.push(bar);
   };
 
-  // An event's days on the page, and one more for each side it goes on past.
-  const reach = (bar: AllDayBar<T>) =>
-    bar.days + Number(bar.continuesBefore) + Number(bar.continuesAfter);
   const split: AllDayBar<T>[] = [];
   for (const bar of pageBars(strip).sort(
     (a, b) => a.slot - b.slot || reach(b) - reach(a)
@@ -203,5 +231,7 @@ export function allDayLayout<T extends AllDayItem>(
       place(part);
     }
   }
-  return { bars: bars.sort((a, b) => a.slot - b.slot), hidden, rows };
+  const layout = { bars: bars.sort((a, b) => a.slot - b.slot), hidden, rows };
+  showOpenTask(layout, strip);
+  return layout;
 }

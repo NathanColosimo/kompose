@@ -9,6 +9,7 @@ import {
   allDayRowItems,
   MAX_ALL_DAY_LANES,
 } from "@kompose/state/all-day-bars";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayItem, DayItem, ItemsByDay } from "@kompose/state/day-items";
 import { allDayKey, currentEvents, eventKey } from "@kompose/state/day-items";
@@ -57,6 +58,7 @@ export function AllDayRow({
   timeZone: string;
 }) {
   const byDay = useMemo(() => allDayRowItems(pinned ?? items), [items, pinned]);
+  const today = useAtomValue(todayPlainDateAtom);
   const { bars, hidden } = useMemo(
     () =>
       allDayLayout({
@@ -64,8 +66,9 @@ export function AllDayRow({
         count: days.length,
         days: days.map((date, slot) => ({ date, key: date.toString(), slot })),
         firstSlot: 0,
+        today: today.toString(),
       }),
-    [byDay, days]
+    [byDay, days, today]
   );
   const live = pinned && currentEvents(items);
   const rowOf = (

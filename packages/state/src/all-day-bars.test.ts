@@ -3,7 +3,12 @@
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import { allDayLayout, allDayRowLabel } from "./all-day-bars";
-import type { AllDayGoogleEvent, ByDay } from "./day-items";
+import type {
+  AllDayGoogleEvent,
+  AllDayItem,
+  AllDayTask,
+  ByDay,
+} from "./day-items";
 
 const FIRST = Temporal.PlainDate.from("2026-12-02");
 
@@ -49,6 +54,34 @@ function layoutOf(days: number, ...list: [string, number, number][]) {
     count: 3,
     days: stripDays(days),
     firstSlot: 0,
+    today: "",
+  });
+}
+
+/**
+ * Three pages of `count` days, as the phone draws them, with these events and
+ * with `tasks` on the first day of the middle page, which `isToday` or isn't.
+ */
+function layoutWithTasks(
+  count: number,
+  list: [string, number, number][],
+  tasks: Record<string, "done" | "todo">,
+  isToday = true
+) {
+  const date = FIRST.add({ days: count });
+  const byDay: ByDay<AllDayItem> = new Map(events(...list));
+  byDay.set(date.toString(), [
+    ...(byDay.get(date.toString()) ?? []),
+    ...Object.entries(tasks).map(
+      ([id, status]) => ({ date, task: { id, status } }) as AllDayTask
+    ),
+  ]);
+  return allDayLayout({
+    byDay,
+    count,
+    days: stripDays(3 * count),
+    firstSlot: 0,
+    today: (isToday ? date : FIRST).toString(),
   });
 }
 
@@ -136,8 +169,54 @@ test("the days an event has left stay one bar where a row has them all free", ()
     count: 7,
     days: stripDays(7),
     firstSlot: 0,
+    today: "",
   });
   expect(summary(layout)).toContain("trip@3+3 lane 1 <");
+});
+
+// The days to a page on the phone; the web has the same.
+test.each([1, 2, 3, 7])(
+  "with %i days shown, today's first open task has a row beside two events",
+  (count) => {
+    const list: [string, number, number][] = [
+      ["offsite", 0, 3 * count],
+      ["holiday", count, 1],
+    ];
+    const tasks = { errand: "todo", report: "todo" } as const;
+    const today = layoutWithTasks(count, list, tasks);
+    const shown = summary(today);
+    expect(shown).toContain(`offsite@${count}+${count} lane 0 < >`);
+    expect(shown).toContain(`errand@${count}+1 lane 1`);
+    expect(today.hidden[count]).toBe(2);
+
+    // On another day the events keep both, and the counts are the same.
+    const another = layoutWithTasks(count, list, tasks, false);
+    expect(summary(another)).toContain(`holiday@${count}+1 lane 1`);
+    expect(another.hidden).toEqual(today.hidden);
+    expect(another.rows).toEqual(today.rows);
+  }
+);
+
+test("today's second event keeps its row if it has other days or no task is open", () => {
+  const longer = layoutWithTasks(
+    3,
+    [
+      ["offsite", 0, 9],
+      ["trip", 3, 2],
+    ],
+    { errand: "todo", report: "todo" }
+  );
+  expect(summary(longer)).toContain("trip@3+2 lane 1");
+
+  const allDone = layoutWithTasks(
+    3,
+    [
+      ["birthday", 3, 1],
+      ["holiday", 3, 1],
+    ],
+    { errand: "done", report: "done" }
+  );
+  expect(summary(allDone)).toContain("holiday@3+1 lane 1");
 });
 
 test("the row's label names tasks only on days that show them", () => {
