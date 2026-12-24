@@ -43,7 +43,7 @@ import {
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
 import { RECURRENCE_SCOPE_OPTIONS } from "../recurrence-scope-options";
-import { describeEventDrag, isEventAt } from "../undo";
+import { describeEventDrag, isEventAt, undoFailure } from "../undo";
 
 /**
  * Extended update input that includes the full Event for client-side sanitization.
@@ -134,10 +134,17 @@ export function useGoogleEventMutations() {
             const { end, start } = before;
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent
-              .mutateAsync({ ...update, event: { ...event, end, start } })
-              .catch(() => {
+              .mutateAsync({
+                ...update,
+                event: { ...event, end, start },
+                failureMessage: null,
+              })
+              .catch((error) => {
                 if (isSaved) {
-                  store.set(offerUndoStepAtom, step);
+                  store.set(offerUndoStepAtom, {
+                    ...step,
+                    ...undoFailure(step, error),
+                  });
                 }
               });
           } else {

@@ -21,6 +21,7 @@ import { atom, useSetAtom, useStore } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { todayPlainDateAtom } from "../atoms/current-date";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import {
   TASK_CREATE_KEY,
@@ -37,7 +38,13 @@ import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
 import type { UndoNotice, UndoStep } from "../undo";
-import { changedTasks, undoDeletes, undoUpdates } from "../undo";
+import {
+  changedTasks,
+  describeAction,
+  undoDeletes,
+  undoFailure,
+  undoUpdates,
+} from "../undo";
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
@@ -282,8 +289,20 @@ export function useTaskMutations() {
 
   const changeUndoStep = (
     id: string,
-    change: (changed: UndoStep["changed"]) => UndoStep["changed"]
-  ) => store.set(changeUndoStepAtom, { change, id, undo });
+    change: (changed: UndoStep["changed"]) => UndoStep["changed"],
+    failure?: Error
+  ) => store.set(changeUndoStepAtom, { change, failure, id, undo });
+
+  /** For an undo that failed: the notice says so, and offers it again. */
+  const offerUndoAgain = ({ changed, id }: UndoStep, failure: Error) => {
+    if (isRefused(failure)) {
+      // Offered again, it would stand before the older steps for good.
+      const action = describeAction(changed, store.get(todayPlainDateAtom));
+      undoNotice?.show(undoFailure(action, failure));
+    } else {
+      changeUndoStep(id, (left) => [...left, ...changed], failure);
+    }
+  };
 
   /** Adds what a write did to a step. */
   const offerUndo = (
@@ -325,14 +344,12 @@ export function useTaskMutations() {
       redo(context);
       const { failureMessage, id, task, undoes } = variables;
       withdrawUndo(context);
-      // Not when refused: it would stand before the older steps for good. And
-      // when the action wasn't saved either, there's nothing left to undo.
-      if (
-        undoes &&
-        !isRefused(err) &&
-        undoUpdates(undoes, listedTasks()).length > 0
-      ) {
-        changeUndoStep(undoes.id, (left) => [...left, ...undoes.changed]);
+      if (undoes) {
+        // When the action wasn't saved either, there's nothing left to undo.
+        if (undoUpdates(undoes, listedTasks()).length > 0) {
+          offerUndoAgain(undoes, err);
+        }
+        return;
       }
       /** What the list holds of everything the edit would write. */
       const written = (tasks: Task[] = []) => {
@@ -512,11 +529,10 @@ export function useTaskMutations() {
     mutationFn: ({ changed }: UndoStep) =>
       orpc.tasks.restore({ tasks: changed.map(({ before }) => before) }),
     onError: (err, step, context) => {
-      notifyError?.(err);
       redo(context);
-      if (!isRefused(err)) {
-        const deleted = undoDeletes(step, listedTasks());
-        changeUndoStep(step.id, (left) => [...left, ...deleted]);
+      const changed = undoDeletes(step, listedTasks());
+      if (changed.length > 0) {
+        offerUndoAgain({ changed, id: step.id }, err);
       }
     },
     onMutate: (step: UndoStep) =>
