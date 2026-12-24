@@ -25,8 +25,10 @@ export function InvitationAnswer({
   const reply = eventReply(event);
   const organizer = event.organizer?.displayName ?? event.organizer?.email;
   return (
-    <div className="bg-muted/40 flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-xs">
-      <div className="min-w-0">
+    <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-xs">
+      {/* At large text the answers go under it: beside them it would be one
+          letter wide. */}
+      <div className="min-w-0 grow basis-20">
         <p className="font-medium">Going?</p>
         {organizer ? (
           <p className="text-muted-foreground wrap-anywhere">
@@ -34,7 +36,7 @@ export function InvitationAnswer({
           </p>
         ) : null}
       </div>
-      <fieldset aria-label="Your answer" className="flex shrink-0 gap-1.5">
+      <fieldset aria-label="Your answer" className="flex flex-wrap gap-1.5">
         {EVENT_ANSWERS.map((answer) => (
           <Button
             aria-pressed={reply === answer}
