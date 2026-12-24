@@ -26,6 +26,7 @@ import { GripVertical, ListTree, Plus, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { EditorRow, FIELD } from "@/components/editor-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { pasteOneLine, rowsOf } from "@/lib/one-line-field";
 import { cn } from "@/lib/utils";
@@ -44,11 +45,6 @@ function rowsFor(items: ChecklistItem[]): Row[] {
 }
 
 const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
-
-// A text area, so that a long item wraps; Enter and pasted line breaks never
-// break its one line.
-export const FIELD =
-  "field-sizing-content min-w-0 flex-1 resize-none wrap-anywhere bg-transparent py-1 phone:py-3 text-sm outline-none placeholder:text-muted-foreground";
 
 /**
  * The checklist a task's notes start with (`@kompose/state/checklist`), as
@@ -144,7 +140,7 @@ export function TaskChecklist({
     >
       {rows.length > 0 ? (
         <h3
-          className="text-muted-foreground mb-1 flex gap-1.5 text-xs font-medium"
+          className="text-muted-foreground mt-2 mb-1 flex gap-1.5 pl-7.5 text-xs font-medium"
           id={headingId}
         >
           Checklist
@@ -199,12 +195,7 @@ export function TaskChecklist({
           </ul>
         </SortableContext>
       </DndContext>
-      <div className="flex items-start gap-2 px-1">
-        <Plus
-          aria-hidden
-          className="text-muted-foreground mt-1.5 size-4 shrink-0"
-          strokeWidth={1.75}
-        />
+      <EditorRow icon={<Plus />}>
         <textarea
           aria-label="Add checklist item"
           className={FIELD}
@@ -224,7 +215,7 @@ export function TaskChecklist({
           rows={rowsOf(adding, 32)}
           value={adding}
         />
-      </div>
+      </EditorRow>
     </section>
   );
 }
@@ -274,8 +265,8 @@ function ChecklistRow({
   return (
     <li
       className={cn(
-        "group hover:bg-muted/50 focus-within:bg-muted/50 phone:flex-wrap phone:justify-end relative flex items-start gap-2 rounded-md px-1",
-        isDragging && "bg-muted hover:bg-muted focus-within:bg-muted z-10"
+        "group phone:flex-wrap phone:justify-end relative flex items-start gap-1 rounded-md px-1",
+        isDragging && "bg-muted z-10"
       )}
       ref={setNodeRef}
       style={{
@@ -295,7 +286,7 @@ function ChecklistRow({
         aria-label="Checklist item"
         className={cn(
           FIELD,
-          "phone:basis-24",
+          "phone:basis-24 flex-1",
           row.done && "text-muted-foreground line-through"
         )}
         onBlur={onBlur}

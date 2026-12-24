@@ -55,6 +55,7 @@ function newTaskDefaults(
 /** A new task for the open list. The trigger is a button that opens it. */
 export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
   const hasChangesRef = useRef<(() => boolean) | null>(null);
   const { isAsking, leave, question } = useDiscardQuestion({
     discard: () => setOpen(false),
@@ -78,7 +79,16 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
       <DialogContent
         className="phone-sheet phone:grid-cols-1 max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-106"
         data-editor=""
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          contentRef.current
+            ?.querySelector("textarea")
+            ?.focus({ focusVisible: false });
+        }}
         overlayClassName="phone-sheet-dim"
+        ref={contentRef}
+        // Cancel is below.
+        showCloseButton={false}
       >
         <SheetHandle />
         <DialogHeader>
@@ -98,6 +108,7 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
           }}
           isAsking={isAsking}
           isClosing={!open}
+          onCancel={() => setOpen(false)}
           onCreated={() => setOpen(false)}
         />
         {question}

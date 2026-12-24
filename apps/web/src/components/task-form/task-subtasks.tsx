@@ -28,12 +28,12 @@ import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import type { RefObject } from "react";
 import { useState } from "react";
 import { uuidv7 } from "uuidv7";
+import { EditorRow, FIELD } from "@/components/editor-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToggleDone } from "@/hooks/use-toggle-done";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
-import { FIELD } from "./task-checklist";
 import { readNewSubtask } from "./task-reading";
 
 /**
@@ -139,19 +139,17 @@ export function TaskSubtasks({
 
   return (
     <section aria-label="Subtasks">
-      <h3 className="text-muted-foreground mb-1 flex gap-1.5 text-xs font-medium">
-        Subtasks
-        {subtasks.length > 0 ? (
-          <>
-            <span className="tabular-nums">
-              {done}/{subtasks.length}
-            </span>
-            <span className="ml-auto font-normal tabular-nums">
-              {subtaskTotals(parent, subtasks)}
-            </span>
-          </>
-        ) : null}
-      </h3>
+      {subtasks.length > 0 ? (
+        <h3 className="text-muted-foreground mt-2 mb-1 flex gap-1.5 pr-1 pl-7.5 text-xs font-medium">
+          Subtasks
+          <span className="tabular-nums">
+            {done}/{subtasks.length}
+          </span>
+          <span className="ml-auto font-normal tabular-nums">
+            {subtaskTotals(parent, subtasks)}
+          </span>
+        </h3>
+      ) : null}
       <DndContext
         collisionDetection={closestCenter}
         onDragEnd={handleDragEnd}
@@ -169,40 +167,37 @@ export function TaskSubtasks({
           </ul>
         </SortableContext>
       </DndContext>
-      <div className="flex items-center gap-2 px-1">
-        <Plus
-          aria-hidden
-          className="text-muted-foreground size-4 shrink-0"
-          strokeWidth={1.75}
-        />
-        <input
-          aria-label="Add subtask"
-          className={FIELD}
-          onChange={(event) => newSubtask.setTyped(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key !== "Enter" ||
-              event.nativeEvent.isComposing ||
-              // Saves the editor, which takes the line along.
-              event.metaKey ||
-              event.ctrlKey
-            ) {
-              return;
-            }
-            // Enter adds it and leaves the line ready for the next.
-            event.preventDefault();
-            newSubtask.add();
-          }}
-          placeholder="Add subtask"
-          ref={fieldRef}
-          value={newSubtask.typed}
-        />
-        {draft ? (
-          <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-            {subtaskWhen(draft, today, timeZone)}
-          </span>
-        ) : null}
-      </div>
+      <EditorRow icon={<Plus />}>
+        <div className="flex items-center gap-2">
+          <input
+            aria-label="Add subtask"
+            className={FIELD}
+            onChange={(event) => newSubtask.setTyped(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key !== "Enter" ||
+                event.nativeEvent.isComposing ||
+                // Saves the editor, which takes the line along.
+                event.metaKey ||
+                event.ctrlKey
+              ) {
+                return;
+              }
+              // Enter adds it and leaves the line ready for the next.
+              event.preventDefault();
+              newSubtask.add();
+            }}
+            placeholder="Add subtask"
+            ref={fieldRef}
+            value={newSubtask.typed}
+          />
+          {draft ? (
+            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+              {subtaskWhen(draft, today, timeZone)}
+            </span>
+          ) : null}
+        </div>
+      </EditorRow>
     </section>
   );
 }
@@ -228,7 +223,7 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
   return (
     <li
       className={cn(
-        "hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-center gap-2 rounded-md px-1",
+        "hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-center gap-2.5 rounded-md px-1",
         isDragging && "bg-muted z-10"
       )}
       ref={setNodeRef}
