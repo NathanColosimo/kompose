@@ -63,7 +63,10 @@ export function dayNamed(text: string, now: Temporal.ZonedDateTime) {
         DAY_NUMBER.test(word) ||
         (word.length > 2 && DAY_WORDS.some((name) => name.startsWith(word)))
     );
-  const { phrase } = readWhen(isDay ? text : "");
+  if (!isDay) {
+    return null;
+  }
+  const { phrase } = readWhen(text);
   const when = resolveWhen(phrase, { now });
   // A month or a week is no day.
   return when && phrase.day?.type !== "period" && !when.time && !when.lastDay
