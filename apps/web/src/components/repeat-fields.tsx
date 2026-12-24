@@ -6,14 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /**
- * The panel's size, with room for every row from the start: a press on Weekly
- * mustn't move what's under it. On a phone, where a sheet grows upward, it's
- * that high already. Elsewhere it opens as much higher as is missing below its
- * button. (Before Radix has measured that, it counts as no room at all, or the
- * panel would go above the button and grow upward too.)
+ * The panel's size. A press on Weekly mustn't move what's under it, so it finds
+ * its place with room for every row (`data-measuring`). With no room below or
+ * beside the editor, it opens as much higher as is missing below its button.
+ * (Before Radix has measured that, it counts as no room at all, or the panel
+ * would go above the button and grow upward too.) On a phone, where a sheet
+ * grows upward, it's at its full height from the first pick on: a second quick
+ * tap then lands on nothing.
  */
 export const REPEAT_PANEL =
-  "[--lift:min(0px,var(--radix-popover-content-available-height,0px)-min(22rem,100vh-1rem))] max-md:[--lift:0px] mt-(--lift) max-h-[calc(var(--radix-popover-content-available-height)-var(--lift))] w-90 max-w-[calc(100vw-1rem)] overflow-y-auto max-md:min-h-[min(29rem,var(--radix-popover-content-available-height))]";
+  "data-measuring:min-h-82 [--lift:min(0px,var(--radix-popover-content-available-height,0px)-min(20.5rem,100vh-1rem))] max-md:[--lift:0px] mt-(--lift) max-h-[calc(var(--radix-popover-content-available-height)-var(--lift))] w-90 max-w-[calc(100vw-1rem)] overflow-y-auto max-md:has-data-picked:min-h-[min(25rem,var(--radix-popover-content-available-height))]";
 
 const NON_DIGITS = /\D/gu;
 
@@ -126,14 +128,17 @@ function RepeatOptions<Value extends string>({
   /** None is lit for a rule the editor can't shape. */
   value: string;
 }) {
+  const [isPicked, setIsPicked] = useState(false);
   return (
     <ToggleGroup.Root
       aria-label={label}
       className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-1.5"
+      data-picked={isPicked || undefined}
       onValueChange={(next) => {
         // Empty for a press on the lit one, which stays lit.
         const picked = options.find((option) => option.value === next);
         if (picked) {
+          setIsPicked(true);
           onPick(picked.value);
         }
       }}

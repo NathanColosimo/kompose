@@ -296,15 +296,6 @@ function RecurrenceEditor({
 
   return (
     <div className="space-y-3">
-      {/* The rule in words, wrapping, so a long one reads in full. It has room
-          for a second line, or picking an end would move the options. */}
-      <div className="flex min-h-8 items-start gap-2 text-xs">
-        <Repeat className="text-muted-foreground mt-px size-3.5 shrink-0" />
-        <span className={summary ? "" : "text-muted-foreground"}>
-          {summary ?? "Doesn't repeat"}
-        </span>
-      </div>
-
       <RepeatFrequencies
         onPick={(freq) => emit(pickRecurrenceFrequency(pattern, freq))}
         value={pattern.freq}
@@ -339,6 +330,11 @@ function RecurrenceEditor({
           timeZone={timeZone}
         />
       )}
+      {/* The rule in words, in full. Last, or a second line would move the
+          options. */}
+      {summary ? (
+        <p className="text-muted-foreground text-xs">{summary}</p>
+      ) : null}
     </div>
   );
 }
