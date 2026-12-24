@@ -1,6 +1,6 @@
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useWindowDimensions } from "react-native";
+import { Dimensions, Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
 
@@ -9,6 +9,21 @@ export const BAR_BUTTON_FONT = { fontFamily: "Geist-Medium" };
 
 /** iOS's bar doesn't grow with the text size and its buttons barely do, so what is drawn in it grows no further than this. */
 export const MAX_BAR_TEXT_SCALE = 1.2;
+
+/**
+ * How far a small iPad window's own buttons, at its top left, move a bar's
+ * first button in.
+ */
+export function useWindowButtonsWidth() {
+  const { width } = useWindowDimensions();
+  // The screen is read inside the comparison: in a variable of its own, React
+  // Compiler keeps its first size, which is wrong once the iPad has turned.
+  const isSmallWindow =
+    Platform.OS === "ios" &&
+    Platform.isPad &&
+    width < Dimensions.get("screen").width;
+  return isSmallWindow ? 62 : 0;
+}
 
 /**
  * A page draws the bar's background itself once it has scrolled

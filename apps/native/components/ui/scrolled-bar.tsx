@@ -12,7 +12,8 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
-import { MAX_BAR_TEXT_SCALE } from "@/lib/stack-options";
+import { useIsInInspector } from "@/lib/layout";
+import { MAX_BAR_TEXT_SCALE, useWindowButtonsWidth } from "@/lib/stack-options";
 
 /** The bar is whole once the page has scrolled this far under it. */
 const FILL_PT = 12;
@@ -67,8 +68,11 @@ export function ScrolledBar({
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const margin = barMargin(useWindowDimensions().width);
+  const windowButtonsWidth = useWindowButtonsWidth();
+  // The inspector is at the window's right, away from its buttons.
+  const beforeBack = useIsInInspector() ? 0 : windowButtonsWidth;
   // Back on the left, `rightButtons` on the right.
-  const leading = margin + BUTTON_PT + TITLE_GAP_PT;
+  const leading = beforeBack + margin + BUTTON_PT + TITLE_GAP_PT;
   const trailing =
     margin +
     rightButtons * BUTTON_PT +

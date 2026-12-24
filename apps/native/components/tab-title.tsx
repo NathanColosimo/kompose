@@ -1,13 +1,13 @@
 import { Stack } from "expo-router/stack";
 import type { ReactElement } from "react";
-import { Dimensions, Platform, useWindowDimensions } from "react-native";
+import { useWindowDimensions } from "react-native";
 import { Text } from "@/components/ui/text";
 import {
   useSidebarButton,
   useWorkspacePane,
 } from "@/components/workspace/workspace";
 import { usePaneSize } from "@/lib/layout";
-import { MAX_BAR_TEXT_SCALE } from "@/lib/stack-options";
+import { MAX_BAR_TEXT_SCALE, useWindowButtonsWidth } from "@/lib/stack-options";
 
 // Room for the bar's margins and each button after the title. iOS folds the
 // buttons into a menu when a title leaves them less.
@@ -19,8 +19,6 @@ const LARGE_TEXT_BUTTON_WIDTH = 58;
 const LARGE_TEXT_PANE_BUTTON_WIDTH = 55;
 /** And for the workspace's sidebar button, before the title. */
 const SIDEBAR_BUTTON_WIDTH = 60;
-/** And for a small iPad window's own buttons, before the title. */
-const WINDOW_BUTTONS_WIDTH = 62;
 /** And for each of `leading` (Today, ‹ and › are about 200 pt). */
 const LEADING_ITEM_WIDTH = 67;
 /** About a title's width per letter, to tell whether `leading` fits. */
@@ -42,15 +40,12 @@ export function useTitleFit({
   title: string;
 }) {
   const { width } = usePaneSize();
-  const { fontScale, width: windowWidth } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
+  const windowButtonsWidth = useWindowButtonsWidth();
   const pane = useWorkspacePane();
   const sidebarButton = useSidebarButton();
-  const hasWindowButtons =
-    Platform.OS === "ios" &&
-    Platform.isPad &&
-    windowWidth < Dimensions.get("screen").width &&
-    (!pane ||
-      (pane.role === "main" && (pane.sidebarOver || !pane.sidebarShown)));
+  const isAtWindowButtons =
+    !pane || (pane.role === "main" && (pane.sidebarOver || !pane.sidebarShown));
   const largeButtonWidth = pane
     ? LARGE_TEXT_PANE_BUTTON_WIDTH
     : LARGE_TEXT_BUTTON_WIDTH;
@@ -58,7 +53,7 @@ export function useTitleFit({
     BAR_MARGINS_WIDTH +
     buttons * (fontScale > 1 ? largeButtonWidth : BUTTON_WIDTH) +
     (sidebarButton ? SIDEBAR_BUTTON_WIDTH : 0) +
-    (hasWindowButtons ? WINDOW_BUTTONS_WIDTH : 0);
+    (isAtWindowButtons ? windowButtonsWidth : 0);
   const leadingWidth = leadingCount * LEADING_ITEM_WIDTH;
   const showsLeading =
     leadingCount > 0 &&
