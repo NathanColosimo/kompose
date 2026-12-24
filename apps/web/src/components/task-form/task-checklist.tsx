@@ -304,7 +304,23 @@ function ChecklistRow({
         <button
           aria-label={`Make subtask: ${row.text}`}
           className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
-          onClick={onMakeSubtask}
+          data-make-subtask=""
+          onClick={(event) => {
+            // This row goes, and its focus with it. On to the next one's.
+            const next = event.currentTarget
+              .closest("li")
+              ?.nextElementSibling?.querySelector<HTMLElement>(
+                "[data-make-subtask]"
+              );
+            onMakeSubtask();
+            next?.focus();
+          }}
+          // Held, Enter would go down the list and turn every line into one.
+          onKeyDown={(event) => {
+            if (event.repeat && event.key === "Enter") {
+              event.preventDefault();
+            }
+          }}
           title="Make subtask"
           type="button"
         >

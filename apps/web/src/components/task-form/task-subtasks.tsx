@@ -99,6 +99,7 @@ export function TaskSubtasks({
       </DndContext>
       <button
         className="text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:ring-ring/50 flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm outline-none focus-visible:ring-2"
+        data-add-subtask=""
         onClick={onAdd}
         type="button"
       >
@@ -190,6 +191,13 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
       </button>
     </li>
   );
+}
+
+/** Puts the focus on "Add subtask" of the task on show, ready for the next. */
+export function focusAddSubtask(editor: HTMLElement | null) {
+  editor
+    ?.querySelector<HTMLElement>("form:not([hidden]) [data-add-subtask]")
+    ?.focus();
 }
 
 /** "‹ In English project 4": back to a subtask's parent. */
