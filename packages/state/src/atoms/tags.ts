@@ -1,5 +1,8 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import type { CreateTagInput } from "@kompose/api/routers/tag/contract";
+import type {
+  CreateTagInput,
+  TagSelect,
+} from "@kompose/api/routers/tag/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { atomWithQuery } from "jotai-tanstack-query";
 import { getStateConfig } from "../config";
@@ -23,10 +26,15 @@ export function tagsMade(queryClient: QueryClient, ids: string[] = []) {
   );
 }
 
+export function byName(a: TagSelect, b: TagSelect) {
+  return a.name.localeCompare(b.name);
+}
+
 /** Tags query shared by the atom below and `useTags`. */
 export function tagsQueryOptions(orpc: AppRouterClient) {
   return {
-    queryFn: () => orpc.tags.list(),
+    // Postgres can put "garden" after "Work": a tag just made would move.
+    queryFn: async () => (await orpc.tags.list()).sort(byName),
     queryKey: TAGS_QUERY_KEY,
     staleTime: 1000 * 60 * 5,
   };
