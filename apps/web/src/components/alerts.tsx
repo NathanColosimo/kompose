@@ -7,12 +7,16 @@ import {
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
 import { useAlerts, useCheckAlerts } from "@kompose/state/hooks/use-alerts";
-import { createCommandBarItemOpenRequest } from "@kompose/state/task-search-routing";
+import {
+  createCommandBarItemOpenRequest,
+  serializeCommandBarItemOpenRequest,
+} from "@kompose/state/task-search-routing";
 import { useAtomValue, useStore } from "jotai";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent } from "react";
 import { Temporal } from "temporal-polyfill";
 import { useIsLastUsedTab } from "@/hooks/use-is-last-used-tab";
+import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { alertPermission, areAlertsOnAtom, toldUpTo } from "@/state/alerts";
 import { applyCommandBarItemOpenRequestAtom } from "@/state/command-bar";
 
@@ -54,6 +58,13 @@ function RunningAlerts() {
     window.removeEventListener("pagehide", giveBack);
     const now = Temporal.Now.zonedDateTimeISO(timeZone);
     for (const { alert, body, title } of alertNotices(current, now)) {
+      if (isDesktopRuntime()) {
+        const opens = alert
+          ? serializeCommandBarItemOpenRequest(openRequest(alert, timeZone))
+          : now.toPlainDate().toString();
+        desktopBridge().showAlert({ body, opens, title });
+        continue;
+      }
       const notice = new Notification(title, { body, icon: "/favicon.ico" });
       notice.addEventListener("click", () => {
         notice.close();
@@ -70,7 +81,7 @@ function RunningAlerts() {
   return null;
 }
 
-/** Tells of tasks and events, once a person turned that on here. */
+/** Tells of tasks and events, where that is on. */
 export function Alerts() {
   const isOn = useAtomValue(areAlertsOnAtom);
   // The browser's own settings can take the permission back.

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { electronClient } from "@better-auth/electron/client";
 import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline";
 import type {
+  DesktopAlert,
   DesktopBridge,
   DesktopCommandBarShortcutPresetId,
   DesktopInvokeMethod,
@@ -29,6 +30,7 @@ import {
   globalShortcut,
   ipcMain,
   Menu,
+  Notification,
   nativeTheme,
   screen,
   session,
@@ -64,6 +66,13 @@ app.setPath(
   "userData",
   join(app.getPath("appData"), app.isPackaged ? "Kompose" : "Kompose Dev")
 );
+
+// The main window's page tells alerts when they're due. Once it has been
+// hidden for a minute, its timers would run only once a minute.
+app.commandLine.appendSwitch("disable-features", "IntensiveWakeUpThrottling");
+// Windows shows notifications only for the ID of the Start menu shortcut,
+// which the installer takes from electron-builder.yml's appId.
+app.setAppUserModelId("com.nathancolosimo.kompose");
 
 let mainWindow: BrowserWindow | null = null;
 let commandWindow: BrowserWindow | null = null;
@@ -545,6 +554,30 @@ function deliverSelection() {
   pendingSelection = null;
 }
 
+// A notification that is garbage-collected no longer hears its click.
+const shownAlerts = new Set<Notification>();
+/** macOS asks for permission at the first one, and drops that one. */
+function showAlert({ body, opens, title }: DesktopAlert) {
+  const notice = new Notification({
+    // Linux draws a notification's body as markup.
+    body:
+      process.platform === "linux"
+        ? body.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+        : body,
+    title,
+  });
+  shownAlerts.add(notice);
+  notice.on("click", () => {
+    shownAlerts.delete(notice);
+    openSelection(opens);
+  });
+  notice.on("failed", (_event, error) => {
+    shownAlerts.delete(notice);
+    console.warn("Alert not shown", error);
+  });
+  notice.show();
+}
+
 app.on("open-url", (event, url) => {
   const date = calendarLinkDate(url);
   if (date) {
@@ -600,6 +633,7 @@ function registerBridge() {
   handle("openTask", (selection) => {
     openSelection(selection as DesktopTaskSelection);
   });
+  handle("showAlert", (alert) => showAlert(alert as DesktopAlert));
   handle("installUpdate", () => {
     if (readyUpdate && updater) {
       quitting = true;
