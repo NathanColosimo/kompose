@@ -573,7 +573,10 @@ function deadlineSlot(
   return {
     at: prose[field].length,
     // "By 3pm, no" before "5pm" has the time it takes back.
-    cue: day || time ? "by" : cue.trim().toLowerCase(),
+    cue:
+      day || time || CORRECTION_PATTERN.test(gap)
+        ? "by"
+        : cue.trim().toLowerCase(),
     field,
     // "Trip dec 28 - 3 jan 10am" is no deadline.
     isRange: RANGE_GAP_PATTERN.test(gap),

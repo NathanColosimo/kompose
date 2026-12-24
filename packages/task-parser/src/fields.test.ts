@@ -530,6 +530,7 @@ test.each([
   ["[T:gift before] [U:friday 2pm] [T:party]", "Gift before 2pm party"],
   ["[T:send report] by 3pm, actually [U:friday 5pm]", "Send report by 5pm"],
   ["[T:send report] by friday 5pm sorry [U:4pm]", "Send report by 4pm"],
+  ["[T:send report], actually by [U:5pm]", "Send report by 5pm"],
   ["[T:cut ham] by [U:3pm]! [D:Get ice] by [U:9am]", "Cut ham by 3pm"],
   ["[T:send report] [S:monday 9am], due [U:friday 5pm]", "Send report"],
   ["[T:send report] [S:friday] by [U:5pm]", "Send report by 5pm"],
