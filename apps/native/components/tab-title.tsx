@@ -68,14 +68,17 @@ function LostConnection({
   const lostConnection = useAtomValue(lostConnectionTextAtom);
   return lostConnection ? (
     <Animated.View
-      className={`absolute ${hasTitle ? "top-full" : "top-1.5"}`}
+      // Android's bar ends right under this line. Without the margin it touched
+      // the calendar's grid.
+      className={`absolute ${hasTitle ? "android:-mt-1 top-full" : "top-1.5"}`}
       entering={FadeIn.duration(200)}
       exiting={FadeOut.duration(150)}
       style={{ width }}
     >
       <Text
+        // Not `maxFontSizeMultiplier`: Android scales the line's height past it.
+        allowFontScaling={false}
         className="text-muted-foreground text-xs"
-        maxFontSizeMultiplier={1}
         numberOfLines={1}
       >
         <Text className="font-sans-medium text-foreground text-xs">
