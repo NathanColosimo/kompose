@@ -251,6 +251,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       <div
         className="phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none h-full pointer-coarse:select-none"
         onScroll={onSwipe}
+        // biome-ignore lint/suspicious/noUnknownAttribute: new in React 19
+        onScrollEnd={onSwipe}
         ref={stripRef}
       >
         {pages.map((page) => {
