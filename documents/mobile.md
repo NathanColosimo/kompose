@@ -375,8 +375,8 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   its room, and fades a disabled header button. expo-router has a prop for
   each of the menu's other colours, but takes the chosen row's from the
   phone's wallpaper and Delete's from Material, and it draws a disabled button
-  as an enabled one. Make the patch again when you update the router: Bun only
-  warns that the old one no longer applies. 59.0.6 fades a disabled button by
+  as an enabled one. Make the patch again when you update the router:
+  `lib/patches.test.ts` fails until you do. 59.0.6 fades a disabled button by
   itself.
 - **A patch only Android needs goes in `apps/native/android-patches/`:**
   `bun patch --commit <package> --patches-dir apps/native/android-patches`.
