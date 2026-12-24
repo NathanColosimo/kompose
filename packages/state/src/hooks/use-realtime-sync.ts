@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { refreshDayData } from "../atoms/day-data";
+import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import {
@@ -83,6 +84,7 @@ function refreshSyncQueries(
   switch (event.type) {
     case "catch-up":
       refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      refreshQueries(queryClient, TAGS_QUERY_KEY);
       refreshQueries(queryClient, GOOGLE_CALENDARS_QUERY_KEY, "all");
       refreshQueries(queryClient, GOOGLE_EVENTS_QUERY_KEY);
       refreshQueries(queryClient, GOOGLE_EVENT_MASTER_QUERY_KEY);
@@ -100,6 +102,11 @@ function refreshSyncQueries(
       }
       return;
     case "tasks":
+      refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      return;
+    case "tags":
+      // A task holds copies of its tags.
+      refreshQueries(queryClient, TAGS_QUERY_KEY);
       refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
       return;
     case "days":

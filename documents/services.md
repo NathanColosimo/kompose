@@ -213,8 +213,8 @@ The handlers' logic is `routers/google-cal/service.ts`.
 ## SSE realtime sync
 
 `sync.events` is a Server-Sent Events stream of `SyncEvent`s
-(`realtime/events.ts`): `google-calendar`, `tasks`, `days`, `reconnect`,
-`keepalive`.
+(`realtime/events.ts`): `google-calendar`, `tasks`, `tags`, `days`,
+`reconnect`, `keepalive`.
 
 1. On connect, the router fires and forgets each plugin's connect work
    (`onClientConnect` in `pluginServers`; see

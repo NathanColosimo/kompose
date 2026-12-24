@@ -14,6 +14,7 @@ import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { DAY_DATA_QUERY_KEY } from "../atoms/day-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../atoms/plugin-connections";
+import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import {
@@ -195,6 +196,14 @@ test("changes during first load replace only the affected reads", async () => {
   }
 });
 
+test("a tag changed on another device refreshes the tags and the tasks that show them", async () => {
+  const { send } = await setup();
+  const reads = [TAGS_QUERY_KEY, TASKS_QUERY_KEY].map(hold);
+  await send({ type: "tags", payload: {} });
+  await answer(...reads);
+  expectRefreshed(reads);
+});
+
 test("a second change supersedes a still pending replacement", async () => {
   const { send } = await setup();
   const events = hold(windowKey);
@@ -233,7 +242,9 @@ test("reopened views load fresh data without waiting for obsolete reads", async 
 
 test("refreshes changes missed during a broken connection after the replacement subscribes", async () => {
   const { advance, call, send, streams } = await setup();
-  const reads = [...listKeys, ...eventKeys, ...dayKeys].map(hold);
+  const reads = [...listKeys, TAGS_QUERY_KEY, ...eventKeys, ...dayKeys].map(
+    hold
+  );
   await send();
   await act(() => streams[0]?.error(new Error("Connection lost")));
   await advance(1000);

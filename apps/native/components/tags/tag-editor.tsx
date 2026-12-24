@@ -65,13 +65,15 @@ function TagTasksRow({ tagId }: { tagId: string }) {
 export function TagEditor({ tag }: { tag: TagSelect | null }) {
   const { createTag, deleteTag, updateTag } = useTags();
 
-  const [draft, setDraft] = React.useState<TagDraft>(
-    tag ?? { color: null, icon: "Tag", name: "" }
-  );
+  // Only what was edited here: the rest can change on another device meanwhile.
+  const [edits, setEdits] = React.useState<Partial<TagDraft>>({});
+  const saved = tag ?? { color: null, icon: "Tag", name: "" };
+  const draft: TagDraft = { ...saved, ...edits };
   const name = draft.name.trim();
-  const hasChanges = tag
-    ? name !== tag.name || draft.icon !== tag.icon || draft.color !== tag.color
-    : name !== "" || draft.icon !== "Tag" || draft.color !== null;
+  const hasChanges =
+    name !== saved.name ||
+    draft.icon !== saved.icon ||
+    draft.color !== saved.color;
   const canSave = name !== "" && hasChanges;
   const leave = useLeaveGuard(hasChanges);
 
@@ -80,7 +82,11 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
       return;
     }
     if (tag) {
-      updateTag.mutate({ ...draft, id: tag.id, name });
+      updateTag.mutate({
+        ...edits,
+        ...(edits.name !== undefined && { name }),
+        id: tag.id,
+      });
     } else {
       createTag.mutate({ ...draft, name });
     }
@@ -116,7 +122,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
                 className="font-sans-medium text-[26px]"
                 focusOnOpen={!tag}
                 onChangeText={(next) =>
-                  setDraft((current) => ({ ...current, name: next }))
+                  setEdits((current) => ({ ...current, name: next }))
                 }
                 onLayout={titleLayout}
                 onSubmitEditing={save}
@@ -137,7 +143,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
           <FormItem className="p-3">
             <TagColorPicker
               onChange={(color) =>
-                setDraft((current) => ({ ...current, color }))
+                setEdits((current) => ({ ...current, color }))
               }
               value={draft.color}
             />
@@ -147,7 +153,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
         <FormSection title="Icon">
           <FormItem className="p-3">
             <TagIconPicker
-              onChange={(icon) => setDraft((current) => ({ ...current, icon }))}
+              onChange={(icon) => setEdits((current) => ({ ...current, icon }))}
               value={draft.icon}
             />
           </FormItem>

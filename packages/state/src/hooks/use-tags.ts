@@ -9,13 +9,15 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
+import {
+  byName,
+  TAG_WRITE_KEY,
+  TAGS_QUERY_KEY,
+  tagsQueryOptions,
+} from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
-
-function byName(a: TagSelect, b: TagSelect) {
-  return a.name.localeCompare(b.name);
-}
+import { refreshQueries } from "../refresh-queries";
 
 export function useTags() {
   const queryClient = useQueryClient();
@@ -47,14 +49,23 @@ export function useTags() {
     );
   }
 
+  function reloadAfterLastSave() {
+    if (queryClient.isMutating({ mutationKey: TAG_WRITE_KEY }) === 1) {
+      refreshQueries(queryClient, TAGS_QUERY_KEY);
+    }
+  }
+
   const createTag = useMutation({
     mutationFn: (input: CreateTagInput) => orpc.tags.create(input),
+    mutationKey: TAG_WRITE_KEY,
     onError: (err) => notifyError?.(err),
+    onSettled: reloadAfterLastSave,
     onSuccess: addTag,
   });
 
   const deleteTag = useMutation({
     mutationFn: (id: string) => orpc.tags.delete({ id }),
+    mutationKey: TAG_WRITE_KEY,
     onMutate: async (id) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       const previous = cachedTag(id);
@@ -69,6 +80,7 @@ export function useTags() {
         addTag(previous);
       }
     },
+    onSettled: reloadAfterLastSave,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
     },
@@ -76,6 +88,7 @@ export function useTags() {
 
   const updateTag = useMutation({
     mutationFn: (input: UpdateTagInput) => orpc.tags.update(input),
+    mutationKey: TAG_WRITE_KEY,
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       const previous = cachedTag(input.id);
@@ -90,8 +103,8 @@ export function useTags() {
         replaceTag(previous);
       }
     },
-    onSuccess: (updated) => {
-      replaceTag(updated);
+    onSettled: reloadAfterLastSave,
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
     },
   });
