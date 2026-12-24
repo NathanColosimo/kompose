@@ -145,7 +145,10 @@ export function BlockContent({
         <div
           className={cn(
             "flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden in-data-dragged:flex-nowrap",
-            isCovered ? "sticky top-1 mt-px self-start" : "self-center"
+            // Centered in the 15 minutes that show at least, at any text size.
+            isCovered
+              ? "sticky top-1 mt-[calc((18px-1rem)/2)] self-start"
+              : "self-center"
           )}
         >
           <span
