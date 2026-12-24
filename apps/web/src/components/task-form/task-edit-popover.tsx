@@ -66,6 +66,7 @@ import Image from "next/image";
 import type { ReactElement, ReactNode, Ref, RefObject } from "react";
 import {
   useCallback,
+  useEffectEvent,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -1250,6 +1251,7 @@ function LinkListEditor({
   onRemoveLink: (index: number) => void;
 }) {
   const [linkInput, setLinkInput] = useState("");
+  const fieldRef = useRef<HTMLInputElement>(null);
 
   const submitUrl = (raw: string) => {
     const trimmed = raw.trim();
@@ -1267,6 +1269,18 @@ function LinkListEditor({
     setLinkInput("");
   };
 
+  // Once the press that left the field is over, just before its click: a new
+  // row would move Save, or the title's checkbox, from under the press.
+  const addLeft = useEffectEvent(() => {
+    if (document.activeElement !== fieldRef.current) {
+      submitUrl(linkInput);
+    }
+  });
+  useMountEffect(() => {
+    window.addEventListener("mouseup", addLeft, true);
+    return () => window.removeEventListener("mouseup", addLeft, true);
+  });
+
   return (
     <EditorRow icon={<Link2 />}>
       {links.map((meta, index) => (
@@ -1282,20 +1296,6 @@ function LinkListEditor({
           className={FIELD}
           // The forms ask for it by name before they close.
           name="link"
-          onBlur={(e) => {
-            // Once the press that left the field is over, just before its
-            // click: a new row would move Save, or the title's checkbox, away.
-            const field = e.currentTarget;
-            window.addEventListener(
-              "mouseup",
-              () => {
-                if (document.activeElement !== field) {
-                  submitUrl(field.value);
-                }
-              },
-              { capture: true, once: true }
-            );
-          }}
           onChange={(e) => setLinkInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -1313,6 +1313,7 @@ function LinkListEditor({
             }
           }}
           placeholder="Add a link"
+          ref={fieldRef}
           type="url"
           value={linkInput}
         />
