@@ -1,5 +1,6 @@
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
-import { useWindowDimensions } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
 import {
@@ -49,8 +50,12 @@ export function useTabRootScreenOptions(): NativeStackNavigationOptions {
 }
 
 export function usePageScreenOptions(): NativeStackNavigationOptions {
+  const reducedMotion = useReducedMotion();
   return {
     ...useTabStackOptions(),
+    // iOS sees to its own slide; Android's animations setting doesn't reach
+    // this one. Not "none": the page came in blank for a frame.
+    animation: Platform.OS === "android" && reducedMotion ? "fade" : "default",
     // Held down, iOS's Back button would list the tabs under their route's
     // name.
     headerBackButtonMenuEnabled: false,
