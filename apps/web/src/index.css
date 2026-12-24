@@ -270,6 +270,13 @@
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
     /* Or Safari bounces the form under a finger that pulls the sheet. */
     @apply overscroll-none;
+    /* Some lists take their height from this. Radix measures the room beside
+       the button, which a sheet doesn't stand in. With hardly any room, a row
+       or two are left and the sheet scrolls. */
+    --radix-popover-content-available-height: max(
+      8rem,
+      calc(var(--visible) - 2.5rem - var(--sheet-end))
+    ) !important;
     position: fixed;
     /* Never above the screen: turned with the keyboard up, Safari reports
        less room than the 3rem a sheet keeps. */
