@@ -149,25 +149,31 @@ function TaskSearchResult({
   return (
     <CommandItem onSelect={handleSelect} value={`task:${task.id}`}>
       <StatusIcon className="text-muted-foreground" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{highlight(task.title, search)}</span>
-        {notes && (
-          <span className="text-muted-foreground block truncate text-xs">
-            {highlight(notes, search)}
+      {/* With large text on a phone what's beside the title goes under it, or
+          the title would have room for a letter or two. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <span className="min-w-0 flex-1 basis-30">
+          <span className="line-clamp-2 wrap-anywhere">
+            {highlight(task.title, search)}
+          </span>
+          {notes && (
+            <span className="text-muted-foreground block truncate text-xs">
+              {highlight(notes, search)}
+            </span>
+          )}
+        </span>
+        {tag && (
+          <span className="max-w-24 truncate text-xs">
+            {highlight(tag.name, search)}
           </span>
         )}
+        {progress && (
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {progress.done}/{progress.total}
+          </span>
+        )}
+        <TaskLocationIndicator destination={destination} today={today} />
       </span>
-      {tag && (
-        <span className="max-w-24 truncate text-xs">
-          {highlight(tag.name, search)}
-        </span>
-      )}
-      {progress && (
-        <span className="text-muted-foreground text-xs tabular-nums">
-          {progress.done}/{progress.total}
-        </span>
-      )}
-      <TaskLocationIndicator destination={destination} today={today} />
     </CommandItem>
   );
 }
