@@ -385,22 +385,22 @@ function ScheduleContent({
   );
 }
 
-/** Selects a section's tasks and asks for their new day. */
+/** Asks for a section's tasks' new day, with them selected meanwhile. */
 export function RescheduleButton({
-  onOpen,
+  taskIds,
   ...props
-}: { onOpen: () => void } & ComponentProps<typeof Button>) {
+}: { taskIds: string[] } & ComponentProps<typeof Button>) {
   const { focusList, schedule } = useSelectedTaskActions();
-  const [isOpen, setIsOpen] = useState(false);
+  const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
+  /** While it's open, what was selected before. */
+  const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
   return (
     <Popover
       onOpenChange={(open) => {
-        setIsOpen(open);
-        if (open) {
-          onOpen();
-        }
+        setBefore(open ? selected : null);
+        setSelected(open ? taskIds : [...(before ?? [])]);
       }}
-      open={isOpen}
+      open={before !== null}
     >
       <PopoverTrigger asChild>
         <Button {...props}>Reschedule</Button>
@@ -414,7 +414,7 @@ export function RescheduleButton({
           }
         }}
         onPick={(date) => {
-          setIsOpen(false);
+          setBefore(null);
           schedule(date);
         }}
       />
