@@ -4,7 +4,7 @@ import {
   isElapsedOffset,
   parsePhrase,
 } from "./datetime/grammar";
-import { crossesMidnight } from "./datetime/resolve";
+import { crossesMidnight, isMidnightAhead } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
@@ -751,6 +751,20 @@ function scheduleAnchor(
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 
+/** "By midnight" ends the day before the one that "call at midnight" starts. */
+function resolveDueDate(
+  pieces: ReturnType<typeof selectSchedule>,
+  from: Temporal.ZonedDateTime
+) {
+  const due = resolvePieces(pieces, from);
+  const { phrase } = pieces;
+  const isDayEnd =
+    due?.time?.equals("00:00") &&
+    // "4pm PT" can be midnight here.
+    (isMidnightAhead(phrase) || (isClockOnly(phrase) && !phrase.zone));
+  return due && isDayEnd ? due.date.subtract({ days: 1 }) : due?.date;
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   defaultDay,
@@ -793,12 +807,12 @@ export function resolveFields({
       timeZone: now.timeZoneId,
     });
   }
-  const due = resolvePieces(duePieces, dueFrom);
+  const dueDate = resolveDueDate(duePieces, dueFrom);
 
   return {
     allDay: takesWholeDays(anchor),
     description: sentence(cleanField(prose.D)) || null,
-    dueDate: due?.date ?? anchor?.lastDay ?? null,
+    dueDate: dueDate ?? anchor?.lastDay ?? null,
     durationMinutes:
       parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor ?? null),
     links,

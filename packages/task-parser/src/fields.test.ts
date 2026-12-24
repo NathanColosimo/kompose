@@ -535,6 +535,17 @@ test.each([
   expect(fields(marked).title).toBe(title);
 });
 
+test.each([
+  ["[T:send report] by [U:midnight]", "2026-10-23"],
+  ["[T:send report] by [U:12am]", "2026-10-23"],
+  ["[T:send report] by [U:midnight tomorrow]", "2026-10-24"],
+  ["[T:send report] by [U:sunday midnight]", "2026-10-25"],
+  ["[T:send report] [R:every monday] by [U:midnight]", "2026-10-26"],
+  ["[T:send report] by [U:12:30am]", "2026-10-24"],
+])("a deadline at midnight ends the day: %s", (marked, dueDate) => {
+  expect(fields(marked).dueDate).toBe(dueDate);
+});
+
 test("a note keeps the clock of a deadline in its own sentence", () => {
   const result = fields(
     "[T:wash shirts], [D:Mia needs them] by [U:friday noon]"
