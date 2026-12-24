@@ -39,6 +39,9 @@ function stripSystemManagedTaskFields<
   return rest;
 }
 
+/** In `tags.list`'s order, which the apps show until a save answers. */
+const withTags = { tags: { orderBy: { name: "asc" } } } as const;
+
 /** Escape LIKE wildcards so a search for "50%" matches literally. */
 const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
 
@@ -78,7 +81,7 @@ const dbSelect = (userId: string, params: TaskListParams) =>
             : EmptyFilter,
           userId,
         },
-        with: { tags: true },
+        with: withTags,
       })
       .pipe(Effect.orDie);
   });
@@ -123,7 +126,7 @@ const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
     return yield* db.query.taskTable
       .findMany({
         where: { id: { in: taskIds }, userId },
-        with: { tags: true },
+        with: withTags,
       })
       .pipe(Effect.orDie);
   });

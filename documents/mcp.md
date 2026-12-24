@@ -56,7 +56,7 @@ Agents get the same task shape as the apps, with each date as ISO text. Array re
 
 ## Task filters
 
-`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; they are read as `Instant`s, and `task.completed_at` holds UTC without an offset. `TaskService.listTasks` passes them to one Drizzle relational query (`db.query.taskTable.findMany`), which loads tags through the many-to-many `tags` relation in `packages/db/src/schema/relations.ts` (`with: { tags: true }`) and applies `limit` per task, so tasks with several tags still count once. Unset params become `EmptyFilter`; relational queries reject `undefined`. The apps still call `tasks.list()` with no params.
+`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; they are read as `Instant`s, and `task.completed_at` holds UTC without an offset. `TaskService.listTasks` passes them to one Drizzle relational query (`db.query.taskTable.findMany`), which loads tags through the many-to-many `tags` relation in `packages/db/src/schema/relations.ts` and applies `limit` per task, so tasks with several tags still count once. Unset params become `EmptyFilter`; relational queries reject `undefined`. The apps still call `tasks.list()` with no params.
 
 ## Transport
 

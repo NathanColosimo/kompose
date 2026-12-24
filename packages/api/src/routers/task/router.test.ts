@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { Layer, ManagedRuntime } from "effect";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import type z from "zod";
 import type {
   CreateTaskInput,
@@ -19,6 +20,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
   let list: (params: ListParams) => Promise<string[]>;
   /** Marks a task done at `completedAt`, which no client can choose. */
   let completeAt: (taskId: string, completedAt: string) => Promise<void>;
+  /** Gives the new tag's ID. */
+  let addTag: (name: string) => Promise<string>;
   let cleanUp: () => Promise<void>;
 
   beforeAll(async () => {
@@ -34,6 +37,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     const { db } = await import("@kompose/db/legacy");
     const { DatabaseLive } = await import("@kompose/db");
     const { user } = await import("@kompose/db/schema/auth");
+    const { tagTable } = await import("@kompose/db/schema/tag");
     const { taskTable } = await import("@kompose/db/schema/task");
     const { eq } = await import("drizzle-orm");
     const { call } = await import("@orpc/server");
@@ -91,6 +95,13 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
         })
         .where(eq(taskTable.id, taskId));
     };
+    addTag = async (name) => {
+      const tagId = uuidv7();
+      await db
+        .insert(tagTable)
+        .values({ icon: "Tag", id: tagId, name, userId: id });
+      return tagId;
+    };
     cleanUp = async () => {
       await db.delete(user).where(eq(user.id, id));
       await runtime.dispose();
@@ -110,6 +121,18 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
       updatedAt: before.updatedAt,
     });
     expect(undone.updatedAt.equals(before.updatedAt)).toBe(true);
+  });
+
+  test("a task's tags come back by name, however they were picked", async () => {
+    const work = await addTag("Work");
+    const errands = await addTag("Errands");
+    const home = await addTag("Home");
+    const names = ({ tags }: Task) => tags.map((tag) => tag.name);
+
+    const task = await create({ tagIds: [work, errands], title: "Post it" });
+    expect(names(task)).toEqual(["Errands", "Work"]);
+    const updated = await update(task.id, { tagIds: [work, home, errands] });
+    expect(names(updated)).toEqual(["Errands", "Home", "Work"]);
   });
 
   test("completedAt follows status changes and nothing else", async () => {
