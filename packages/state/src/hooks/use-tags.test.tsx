@@ -12,7 +12,7 @@ import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import { useTags } from "./use-tags";
-import { useTasksQuery } from "./use-tasks";
+import { useTaskMutations, useTasksQuery } from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 afterAll(() => {
@@ -32,9 +32,11 @@ const work = { ...home, id: uuidv7(), name: "Work" };
 
 let renderer: ReactTestRenderer | undefined;
 let tags: ReturnType<typeof useTags>;
+let taskWrites: ReturnType<typeof useTaskMutations>;
 
 function Harness() {
   tags = useTags();
+  taskWrites = useTaskMutations();
   useTasksQuery();
   return null;
 }
@@ -144,4 +146,45 @@ test("a save's answer doesn't take back a later edit of the tag that is still to
     await rename;
   });
   expect(cached()).toEqual([home, { ...work, color: "rose", name: "Office" }]);
+});
+
+test("a task save that answers while a rename is on its way leaves the new name on the tag's tasks", async () => {
+  const rename = Promise.withResolvers<TagSelect>();
+  const renamed = { ...work, name: "Office" };
+  // The server lists the tag by its old name until the rename lands.
+  let onServer = work;
+  const call = mock((path: readonly string[]) => {
+    if (path[0] === "tags") {
+      return rename.promise;
+    }
+    return Promise.resolve(
+      path[1] === "list"
+        ? [{ id: "tagged", tags: [onServer, home] }, untagged]
+        : untagged
+    );
+  });
+  const { tasks } = await setup(call);
+  const listReads = () =>
+    call.mock.calls.filter(([path]) => path[1] === "list").length;
+
+  await act(async () => {
+    tags.updateTag.mutate({ id: work.id, name: renamed.name });
+    taskWrites.updateTask.mutate({
+      id: untagged.id,
+      scope: "this",
+      task: { title: "Call" },
+    });
+    await new Promise((answered) => setTimeout(answered));
+  });
+  expect(tasks()?.[0]).toEqual({ id: "tagged", tags: [renamed, home] });
+  expect(listReads()).toBe(0);
+
+  // The list is read once, after the last of the two saves.
+  await act(async () => {
+    onServer = renamed;
+    rename.resolve(renamed);
+    await new Promise((read) => setTimeout(read));
+  });
+  expect(listReads()).toBe(1);
+  expect(tasks()?.[0]).toEqual({ id: "tagged", tags: [renamed, home] });
 });
