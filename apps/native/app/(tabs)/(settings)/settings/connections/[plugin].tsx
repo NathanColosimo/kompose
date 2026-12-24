@@ -1,5 +1,6 @@
 import type { PluginConnection } from "@kompose/api/routers/plugins/contract";
 import type { Plugin, PluginId } from "@kompose/plugins";
+import { errorMessage } from "@kompose/state/errors";
 import {
   canLinkAccount,
   describeConnection,
@@ -179,6 +180,9 @@ function emptyNote(plugin: Plugin): string {
   }
 }
 
+const couldNotLink = (error: Error) =>
+  Alert.alert("Couldn't link account", errorMessage(error));
+
 function ConnectionRow({
   connectCronometer,
   connection,
@@ -221,7 +225,7 @@ function ConnectionRow({
               accessibilityLabel={`Reconnect ${label}`}
               disabled={link.isPending}
               label="Reconnect"
-              onPress={() => link.mutate(plugin)}
+              onPress={() => link.mutate(plugin, { onError: couldNotLink })}
             />
           ) : null}
           {plugin.id === "cronometer" &&
@@ -307,7 +311,9 @@ export default function ConnectionScreen() {
           <AddConnectionRow
             disabled={link.isPending}
             label={linkLabel}
-            onPress={() => link.mutate(section.plugin)}
+            onPress={() =>
+              link.mutate(section.plugin, { onError: couldNotLink })
+            }
           />
         ) : null}
         {plugin.link === "device" && requestAccess && empty ? (
