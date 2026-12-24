@@ -46,7 +46,7 @@ function PopupMenuRow({
   onClose: () => void;
   shape: { count: number; index: number };
 }) {
-  const red = useColor("red");
+  const red = useColor("destructive");
   const { color, icon, isOn, title } = item;
   function pick() {
     onClose();

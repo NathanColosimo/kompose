@@ -371,12 +371,13 @@ The app isn't released on Android yet: CI builds and ships iOS only.
 - **A tablet gets the phone's layout.** The iPad's workspace
   (`useIsWorkspace`) hasn't been built for Android.
 - **`apps/native/android-patches/expo-router@58.1.1.patch`** gives a header
-  menu's chosen row and its Delete the app's colours, and fades a disabled
-  header button. expo-router has a prop for each of the menu's other colours,
-  but takes the chosen row's from the phone's wallpaper and Delete's from
-  Material, and it draws a disabled button as an enabled one. Make the patch
-  again when you update the router: Bun only warns that the old one no longer
-  applies. 59.0.6 fades a disabled button by itself.
+  menu's chosen row and its Delete the app's colours, leaves a menu's shadow
+  its room, and fades a disabled header button. expo-router has a prop for
+  each of the menu's other colours, but takes the chosen row's from the
+  phone's wallpaper and Delete's from Material, and it draws a disabled button
+  as an enabled one. Make the patch again when you update the router: Bun only
+  warns that the old one no longer applies. 59.0.6 fades a disabled button by
+  itself.
 - **A patch only Android needs goes in `apps/native/android-patches/`:**
   `bun patch --commit <package> --patches-dir apps/native/android-patches`.
   Without the flag it lands in `patches/`, which costs the iPhone app a new
