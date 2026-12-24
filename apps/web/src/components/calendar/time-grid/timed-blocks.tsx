@@ -157,6 +157,7 @@ function MoreBlocks({
     // The nested editor may refuse dismissal during a save. Closing this
     // list would unmount it and lose its draft if the request fails.
     <Popover
+      modal
       onOpenChange={open && editing ? undefined : setOpen}
       open={open || requested}
     >

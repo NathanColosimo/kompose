@@ -9,7 +9,7 @@ import { eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import {
   Popover,
@@ -140,8 +140,9 @@ function AllDayOverflow({
   items: AllDayGoogleEvent[];
   timeZone: string;
 }) {
+  const list = useRef<HTMLDivElement>(null);
   return (
-    <Popover>
+    <Popover modal>
       <PopoverTrigger asChild>
         <button
           className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-sm px-1 text-[11px]"
@@ -150,7 +151,18 @@ function AllDayOverflow({
           +{count} more
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 gap-1.5 p-2">
+      <PopoverContent
+        align="start"
+        className="w-64 gap-1.5 p-2"
+        // An editor opened from it closes first, or stays while it saves:
+        // closing the list would take the editor's draft with it.
+        onInteractOutside={(event) => {
+          if (list.current?.querySelector("[aria-expanded=true]")) {
+            event.preventDefault();
+          }
+        }}
+        ref={list}
+      >
         <p className="text-muted-foreground px-1 text-xs font-medium">
           {day.toLocaleString(undefined, {
             day: "numeric",

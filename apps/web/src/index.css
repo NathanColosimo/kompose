@@ -211,6 +211,21 @@
   }
 }
 
+/* Radix turns presses off on the body while a menu, a select, a dialog or a
+   modal popover is open, so a click outside only closes it. The page keeps them
+   on for itself, or all of it would be styled again each time; this layer lies
+   over it and takes the click. What's open, and the notices, lie higher. */
+[data-dashboard-layout] {
+  pointer-events: auto;
+}
+body[style*="pointer-events: none"]::after {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: auto;
+  content: "";
+}
+
 /*
  * A timed block on the calendar: a tint of its color (--event), with the
  * full color as a bar on the left. Text stays in the page foreground so

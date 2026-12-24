@@ -224,7 +224,7 @@ function TagsMenu() {
   const tags = tagsQuery.data ?? [];
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover modal onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
         <Button
           aria-label="Tags"

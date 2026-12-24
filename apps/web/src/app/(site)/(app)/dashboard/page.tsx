@@ -225,7 +225,7 @@ function DatePopover() {
   );
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover modal onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
         <Button
           className="min-w-0 shrink gap-1.5 px-2 text-base font-medium"
