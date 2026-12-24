@@ -241,8 +241,8 @@
  */
 @utility block-title {
   /* The lines that fit: tan(atan2()) divides two lengths. The last one may
-     use 3.5px of the block's padding. */
-  --lines: tan(atan2(100cqh + 3.5px - var(--title-top, 0px), 1rem));
+     use most of the padding under it. */
+  --lines: tan(atan2(100cqh + 0.3rem - var(--title-top, 0px), 1rem));
 
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -257,7 +257,7 @@
       1
     );
   }
-  @container (width < 1.6rem) or (height < calc(2rem - 3.5px)) or (
+  @container (width < 1.6rem) or (height < 1.7rem) or (
     (width >= 5.5rem) and (height <= 40px)
   ) {
     white-space: nowrap;
@@ -273,7 +273,7 @@
     padding-top: 1rem;
     text-indent: 0;
   }
-  @container task (width <= 4rem) and (height < calc(3rem - 3.5px)) {
+  @container task (width <= 4rem) and (height < 2.7rem) {
     white-space: nowrap;
   }
 }

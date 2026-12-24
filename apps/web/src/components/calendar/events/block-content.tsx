@@ -187,8 +187,10 @@ export function BlockContent({
     <div className="flex h-full min-w-0">
       <div
         className="[container-type:size] flex min-w-0 flex-1 flex-col gap-px"
-        // As far as a later item drawn over it: 6px lie above the text.
-        style={{ maxHeight: (minutes * PIXELS_PER_HOUR) / 60 - 8 }}
+        // As far as a later item drawn over it, less the padding.
+        style={{
+          maxHeight: `calc(${(minutes * PIXELS_PER_HOUR) / 60}px - 0.5rem)`,
+        }}
       >
         <span
           className={cn(
