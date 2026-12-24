@@ -3,10 +3,7 @@ import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { matchedNotes } from "@kompose/state/task-search";
-import {
-  formatDuration,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { formatDuration, formatPlan } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
@@ -222,7 +219,7 @@ export const tagDetails = (
 function TaskDetails({
   isDone,
   isOverdue,
-  scheduled,
+  planned,
   search,
   subtasks,
   tags,
@@ -231,7 +228,7 @@ function TaskDetails({
 }: {
   isDone: boolean;
   isOverdue: boolean;
-  scheduled: Temporal.ZonedDateTime | null;
+  planned: string | null;
   search: string;
   subtasks: SubtaskFacts | undefined;
   tags: Task["tags"];
@@ -263,9 +260,9 @@ function TaskDetails({
       <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
         {formatDuration(task.durationMinutes)}
       </TaskDetail>
-      {scheduled ? (
+      {planned ? (
         <TaskDetail danger={isPlanPast} icon={CalendarClock}>
-          {formatScheduledAt(scheduled, today)}
+          {planned}
         </TaskDetail>
       ) : null}
       {task.dueDate ? (
@@ -335,6 +332,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   actions,
   completing,
   hiddenTagId,
+  isDayListed,
   isOverdue,
   onShowButtons,
   search,
@@ -348,6 +346,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   completing: boolean;
   /** In a tag's own list, rows don't repeat that tag. */
   hiddenTagId: string | null;
+  /** Whether the list already says the day it's planned for. */
+  isDayListed: boolean;
   /** Whether the list has it under Overdue, for its due date or its plan. */
   isOverdue: boolean;
   onShowButtons: (row: SwipeableMethods) => void;
@@ -360,12 +360,10 @@ export const TaskRow = React.memo(function TaskRowInner({
 }) {
   const swipeable = React.useRef<SwipeableMethods>(null);
   const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
-  const scheduled =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({
-          plainTime: task.startTime,
-          timeZone,
-        })
+  // A day alone on a finished task would read as the day it was finished.
+  const planned =
+    task.startTime || !(isDayListed || task.status === "done")
+      ? formatPlan(task, today, timeZone)
       : null;
   const [isDone, setTapped] = useTapped(completing || task.status === "done");
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
@@ -507,7 +505,7 @@ export const TaskRow = React.memo(function TaskRowInner({
               <TaskDetails
                 isDone={isDone}
                 isOverdue={isOverdue}
-                scheduled={scheduled}
+                planned={planned}
                 search={search}
                 subtasks={subtasks}
                 tags={tags}

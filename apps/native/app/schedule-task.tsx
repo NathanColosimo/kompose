@@ -6,7 +6,11 @@ import {
 } from "@kompose/state/hooks/use-tasks";
 import { slotTasks } from "@kompose/state/slot-tasks";
 import { searchTasks } from "@kompose/state/task-search";
-import { formatDuration } from "@kompose/state/temporal-utils";
+import {
+  formatDuration,
+  formatPlan,
+  getSystemTimeZone,
+} from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
@@ -39,11 +43,14 @@ function TaskChoice({
   isPastDue,
   onPress,
   task,
+  today,
 }: {
   isPastDue: boolean;
   onPress: () => void;
   task: Task;
+  today: Temporal.PlainDate;
 }) {
+  const planned = formatPlan(task, today, getSystemTimeZone());
   const held = useHeldPress();
   return (
     <Pressable
@@ -62,6 +69,9 @@ function TaskChoice({
         <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
           {formatDuration(task.durationMinutes)}
         </TaskDetail>
+        {planned ? (
+          <TaskDetail icon={CalendarClock}>{planned}</TaskDetail>
+        ) : null}
         {task.dueDate ? (
           <TaskDetail danger={isPastDue} icon={CalendarDays}>
             {`Due ${formatShortDate(task.dueDate)}`}
@@ -174,6 +184,7 @@ function ScheduleTask({
               }
               onPress={() => place(row.task)}
               task={row.task}
+              today={today}
             />
           )
         }
