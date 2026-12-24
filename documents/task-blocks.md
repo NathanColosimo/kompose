@@ -18,8 +18,8 @@ work done stays on the calendar when more time is added later. Rows live in
   keeps its blocks down to one; deleting the last leaves it an ordinary task
   at the slot it had.
 - **A done block counts its full duration as worked.** Only the user can
-  confirm the work. An open block (`done = false`) counts toward scheduled
-  time only. The clients use the clock to tell when it needs confirmation.
+  say a block was worked. An open block (`done = false`) counts toward
+  scheduled time only. The clients use the clock to tell when to ask.
   Completing the task leaves its blocks unchanged.
 - **Repeating tasks can't have blocks.** A series edit rewrites each
   occurrence's row and would leave its blocks behind.

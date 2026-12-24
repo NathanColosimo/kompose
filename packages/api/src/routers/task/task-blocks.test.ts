@@ -55,7 +55,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     expect(slot(await mark(firstBlockId, false))).toEqual(slot(task));
   });
 
-  test("splits a task, and its row follows the next open block as blocks are confirmed and moved", async () => {
+  test("splits a task, and its row follows the next open block as blocks are marked done and moved", async () => {
     const api = await newUser();
     const task = await api.create({ ...monday9, title: "Plan launch" });
     const split = await api.split({
@@ -68,12 +68,12 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       throw new Error("No blocks");
     }
 
-    const confirmed = await api.updateBlock({
+    const done = await api.updateBlock({
       block: { done: true },
       blockId: monday.id,
       taskId: task.id,
     });
-    expect(slot(confirmed)).toEqual(["2026-12-15", "09:00:00", 120]);
+    expect(slot(done)).toEqual(["2026-12-15", "09:00:00", 120]);
 
     const moved = await api.updateBlock({
       block: { durationMinutes: 30, startDate: "2026-12-18" },
