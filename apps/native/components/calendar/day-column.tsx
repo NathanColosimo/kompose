@@ -90,7 +90,8 @@ import {
   TaskBlock,
   useCalendarTextScale,
 } from "./calendar-blocks";
-import { MoreBlocks, MoreRow, MoreTaskRow } from "./more-blocks";
+import { MoreBlocks, MoreTaskRow } from "./more-blocks";
+import { MoreRow } from "./more-menu";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const EVENT_BLOCK_INSET_PX = 1;

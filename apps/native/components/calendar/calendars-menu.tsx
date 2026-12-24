@@ -1,6 +1,7 @@
 import { calendarSelectionAtom } from "@kompose/state/atoms/google-data";
 import { Stack } from "expo-router/stack";
 import { useAtom } from "jotai";
+import { BAR_ICONS } from "@/lib/bar-icons";
 
 /**
  * A hook that returns the menu, not a component: `Stack.Toolbar.Menu` only
@@ -13,7 +14,7 @@ export function useCalendarsMenu() {
     useAtom(calendarSelectionAtom);
 
   return (
-    <Stack.Toolbar.Menu icon="calendar.badge.checkmark" title="Calendars">
+    <Stack.Toolbar.Menu icon={BAR_ICONS.calendars} title="Calendars">
       {accounts.map(({ accountId, email, name }) => (
         <Stack.Toolbar.Menu
           inline

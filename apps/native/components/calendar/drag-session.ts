@@ -160,11 +160,19 @@ export function useDragSession({
   trayHeight: SharedValue<number>;
 }) {
   const trayButton = useBesideTabBar();
-  const trayButtonRight =
-    trayButton.side + trayButton.size + TRAY_BUTTON_SLOP_PT;
   const sidebarRight = use(SidebarRightContext);
   // The grid runs under the tab bar, which the bottom inset is as tall as.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
+  // Where the button isn't beside the tab bar, it is this far into the grid.
+  const trayButtonInGrid = Math.max(
+    trayButton.bottom + trayButton.size - tabBarHeight,
+    0
+  );
+  // There, what is beside it is the hours: a task held there would lose its time.
+  const trayButtonRight =
+    trayButton.side +
+    trayButton.size +
+    (trayButtonInGrid > 0 ? 0 : TRAY_BUTTON_SLOP_PT);
   const reducedMotion = useReducedMotion();
   const held = useSharedValue<Held | null>(null);
   /** The block last taken, as it was taken; kept after the drop. */
@@ -309,12 +317,14 @@ export function useDragSession({
         );
       }
       const isOpen = trayHeight.get() > 0;
+      const { gridBottom } = bounds.get();
       return (
         block.part === "body" &&
         (isOpen || block.toTray === true) &&
         isOverTray({
           buttonRight: trayButtonRight,
-          gridBottom: bounds.get().gridBottom,
+          buttonTop: gridBottom - trayButtonInGrid,
+          gridBottom,
           isOpen,
           x,
           y,
@@ -568,6 +578,7 @@ export function useDragSession({
     sidebarRight,
     tabBarHeight,
     taken,
+    trayButtonInGrid,
     trayButtonRight,
     trayHeight,
     turn,

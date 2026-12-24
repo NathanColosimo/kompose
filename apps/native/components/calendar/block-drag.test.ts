@@ -184,12 +184,17 @@ test("a drag that comes back to where it took the block changes nothing", () => 
 });
 
 test("a task is over the tray below the grid, or on its button when it is closed", () => {
-  const tray = { buttonRight: 70, gridBottom: 700 };
+  const tray = { buttonRight: 70, buttonTop: 700, gridBottom: 700 };
   expect(isOverTray({ ...tray, isOpen: true, x: 300, y: 720 })).toBe(true);
   expect(isOverTray({ ...tray, isOpen: true, x: 300, y: 690 })).toBe(false);
   expect(isOverTray({ ...tray, isOpen: false, x: 40, y: 720 })).toBe(true);
   // Closed, the rest of the tab bar's row is the grid's bottom edge.
   expect(isOverTray({ ...tray, isOpen: false, x: 300, y: 720 })).toBe(false);
+  // The button in the grid's corner, over the tab bar.
+  const inGrid = { ...tray, buttonTop: 636 };
+  expect(isOverTray({ ...inGrid, isOpen: false, x: 40, y: 660 })).toBe(true);
+  expect(isOverTray({ ...inGrid, isOpen: false, x: 300, y: 660 })).toBe(false);
+  expect(isOverTray({ ...inGrid, isOpen: true, x: 40, y: 660 })).toBe(false);
 });
 
 test("a task on its way down to the closed tray's button holds the grid still", () => {
