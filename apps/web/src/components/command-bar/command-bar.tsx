@@ -32,9 +32,11 @@ export function CommandBar() {
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogContent
         className="top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
+        onBlur={focusBack.onBlur}
+        onCloseAutoFocus={focusBack.onCloseAutoFocus}
         onEscapeKeyDown={handleEscapeKeyDown}
+        onFocus={focusBack.onFocus}
         showCloseButton={false}
-        {...focusBack}
       >
         <DialogHeader className="sr-only">
           <DialogTitle>Command Palette</DialogTitle>
