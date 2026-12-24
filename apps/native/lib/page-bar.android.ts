@@ -1,5 +1,7 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
+import { useColorScheme } from "@/lib/color-scheme-context";
+import { MENU_BACKGROUND } from "@/lib/theme";
 import type * as Ios from "./page-bar";
 
 /**
@@ -16,8 +18,10 @@ export const usePageInsets: typeof Ios.usePageInsets = () => ({
   paddingBottom: useSafeAreaInsets().bottom,
 });
 
-/** A card's colour: on the page's black, a black sheet has no edge. */
+/** A menu's colour: in dark, a sheet as black as the page has no edge. */
 export const useSheetShape: typeof Ios.useSheetShape = () => ({
-  contentStyle: { backgroundColor: useColor("card") },
+  contentStyle: {
+    backgroundColor: MENU_BACKGROUND[useColorScheme().colorScheme],
+  },
   sheetCornerRadius: 28,
 });
