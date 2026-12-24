@@ -1,7 +1,7 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
-import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
@@ -21,6 +21,7 @@ import { memo, useCallback, useRef } from "react";
 
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+import { tagInk } from "../../tags/tag-glyph";
 import { tagIconMap } from "../../tags/tag-icon-map";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { TaskEditPopover } from "../../task-form/task-edit-popover";
@@ -32,15 +33,17 @@ import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 
-export function taskMarkSwatch(task: Task) {
-  return taskTagSwatch(task.tags) ?? tagColors.sky.swatch;
+/** The color of a task's mark in the month and in lists. */
+export function taskInk(task: Task) {
+  const swatch = taskTagSwatch(task.tags);
+  return swatch ? tagInk(swatch) : "var(--muted-foreground)";
 }
 
 /**
- * A timed task block's surface: tinted like an event when a tag gives it a color,
+ * A task's surface on the calendar: tinted like an event when a tag gives it a color,
  * otherwise a plain card.
  */
-function taskSurface(task: Task) {
+export function taskSurface(task: Task) {
   const swatch = taskTagSwatch(task.tags);
   if (!swatch) {
     return {
