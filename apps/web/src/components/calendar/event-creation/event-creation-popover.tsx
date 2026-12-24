@@ -249,12 +249,7 @@ function CreationChooser({
         className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto p-4"
         collisionPadding={8}
         data-editor=""
-        onCloseAutoFocus={(e) => {
-          // Unless a click has put it somewhere else.
-          if (document.activeElement === document.body) {
-            focusBack.onCloseAutoFocus(e);
-          }
-        }}
+        onCloseAutoFocus={focusBack.onCloseAutoFocus}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
           handleCancel();

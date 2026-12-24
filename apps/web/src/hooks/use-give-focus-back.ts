@@ -22,8 +22,8 @@ export function useGiveFocusBack() {
     onBlur: rememberOutside,
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
-      // An editor the dialog opened as it closed keeps the focus.
-      if (!document.activeElement?.closest('[data-slot="popover-content"]')) {
+      // An editor the dialog opened as it closed, or a click, keeps the focus.
+      if (document.activeElement === document.body) {
         cameFrom.current
           .findLast((element) => element.isConnected)
           ?.focus({

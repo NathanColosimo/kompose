@@ -35,7 +35,7 @@ function DropdownMenuContent({
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
-  const usedKeys = useRef(false);
+  const hadRing = useRef<boolean | undefined>(undefined);
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
@@ -46,10 +46,10 @@ function DropdownMenuContent({
         )}
         data-slot="dropdown-menu-content"
         // Radix gives the focus back to the menu's button next, and the browser
-        // would draw a ring around it, also after the mouse alone.
+        // would draw a ring around it, also after the mouse alone. It gets one
+        // only if it had one as the menu opened.
         onCloseAutoFocus={({ currentTarget }) => {
           if (
-            !usedKeys.current &&
             document.activeElement === document.body &&
             currentTarget instanceof HTMLElement
           ) {
@@ -57,11 +57,15 @@ function DropdownMenuContent({
               .getElementById(
                 currentTarget.getAttribute("aria-labelledby") ?? ""
               )
-              ?.focus({ focusVisible: false, preventScroll: true });
+              ?.focus({ focusVisible: hadRing.current, preventScroll: true });
           }
         }}
-        onKeyDown={() => {
-          usedKeys.current = true;
+        ref={(menu) => {
+          if (menu) {
+            hadRing.current = document.activeElement?.matches(
+              "[data-slot=dropdown-menu-trigger]:focus-visible"
+            );
+          }
         }}
         sideOffset={sideOffset}
         {...props}
