@@ -437,7 +437,13 @@ function EventForm({
           />
         </FormSection>
 
-        <EventGuests event={sourceEvent} />
+        <EventGuests
+          edit={draft.guests}
+          event={sourceEvent}
+          onEdit={(guests) =>
+            updateDraft((current) => ({ ...current, guests }))
+          }
+        />
 
         {/* Last: it takes the height the page has left. */}
         <FormNotes

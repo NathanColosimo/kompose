@@ -20,6 +20,15 @@ export const RECURRENCE_SCOPE_OPTIONS: readonly RecurrenceScopeOption<Recurrence
     { label: "Entire series", value: "all" },
   ] as const;
 
+/** True for both answers: the quieter one is Google's `externalOnly`. */
+export const ALWAYS_EMAILED =
+  "Guests who don't use Google Calendar are always emailed.";
+
+export const EMAIL_GUESTS_COPY = {
+  description: `Google Calendar can email the guests about this change. ${ALWAYS_EMAILED}`,
+  title: "Email the guests?",
+} as const;
+
 export const SCOPE_DIALOG_COPY = {
   answerEvent: {
     description: (answer: EventAnswer) =>

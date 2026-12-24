@@ -1,7 +1,16 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import {
+  enterGuests,
+  guestChanges,
+  guestProblem,
+  NO_GUEST_EDIT,
+  withGuestChanges,
+} from "@kompose/google-cal/event-guests";
 import type {
   Event as GoogleEvent,
+  GuestChanges,
   RecurrenceScope,
+  SendUpdates,
 } from "@kompose/google-cal/schema";
 import { monthWindows, timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
@@ -38,6 +47,7 @@ import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
+  asksToEmailGuests,
   savedSeriesRecurrence,
   seriesEditFields,
 } from "@kompose/state/series-edit";
@@ -45,6 +55,7 @@ import type { ParsedTask } from "@kompose/task-parser/parser";
 import { queryOptions, useQueries } from "@tanstack/react-query";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
+import { Alert, Keyboard } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
   CalendarOption,
@@ -56,7 +67,11 @@ import type {
 import { draftTimes, withEventEdits } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
-import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
+import {
+  askDeleteEvent,
+  askEventSaveScope,
+  askToEmailGuests,
+} from "@/lib/scope-alert";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
@@ -118,6 +133,7 @@ export function newEventDraft(
     description: "",
     endDate: end.toPlainDate(),
     endTime: end.toPlainTime(),
+    guests: NO_GUEST_EDIT,
     location: "",
     mode: "create",
     recurrence: [],
@@ -138,6 +154,7 @@ export function draftFromEvent(
     conferenceData: event.conferenceData ?? null,
     description: event.description ?? "",
     eventId: event.id,
+    guests: NO_GUEST_EDIT,
     location: event.location ?? "",
     mode: "edit",
     readAt: Date.now(),
@@ -391,6 +408,13 @@ export function useEventEditor({
     draft.mode === "edit" &&
     draft.calendar.calendarId !== draft.sourceCalendar.calendarId;
 
+  // An address still in the field counts, as it reads there.
+  const guests = enterGuests(
+    draft.guests,
+    draft.guests.text,
+    sourceEvent?.attendees
+  );
+
   function payloadOf(from: EventDraft, summary = from.summary.trim()) {
     const times = draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
     return {
@@ -405,7 +429,11 @@ export function useEventEditor({
     };
   }
 
-  function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
+  function commitUpdate(
+    current: EditEventDraft,
+    scope: RecurrenceScope,
+    sentGuests: GuestChanges | undefined
+  ) {
     const { accountId, calendarId } = current.sourceCalendar;
     const payload = payloadOf(current);
 
@@ -417,6 +445,7 @@ export function useEventEditor({
         eventId: saved?.id ?? current.eventId,
         failureMessage: saved ? SAVED_NOT_MOVED : MOVE_FAILED,
         scope,
+        sendUpdates: sentGuests?.sendUpdates,
       });
     }
 
@@ -424,6 +453,7 @@ export function useEventEditor({
     // unchanged update copies a rescheduled occurrence's times to its series.
     if (
       calendarMoved &&
+      guests.add.length + guests.remove.length === 0 &&
       JSON.stringify(payload) ===
         JSON.stringify(payloadOf(withEventEdits(initialDraft)))
     ) {
@@ -434,10 +464,15 @@ export function useEventEditor({
 
     // For the series, only what the user changed: a rescheduled
     // occurrence's own title doesn't spread to it, and a field the editor
-    // never showed (guests, say) can't carry an old copy onto the series.
+    // never showed can't carry an old copy onto the series.
     const event =
       scope === "this"
-        ? { ...current.sourceEvent, ...payload }
+        ? {
+            ...current.sourceEvent,
+            ...payload,
+            // For the calendar until Google answers; `guests` changes them.
+            attendees: withGuestChanges(current.sourceEvent.attendees, guests),
+          }
         : {
             id: current.eventId,
             ...seriesEditFields({
@@ -457,12 +492,34 @@ export function useEventEditor({
         },
         eventId: current.eventId,
         failureMessage: SAVE_FAILED,
+        guests: sentGuests,
         recurrenceScope: scope,
       })
       .then(calendarMoved ? move : undefined)
       // Each write reports its own failure.
       .catch(() => null);
     onClose();
+  }
+
+  /** Cancel in the question goes back to the page, which is still open. */
+  function saveIn(current: EditEventDraft, scope: RecurrenceScope) {
+    const { sourceEvent: event } = current;
+    const changes = guestChanges(guests, event);
+    const edited = {
+      calendarChanged: calendarMoved ? current.calendar : undefined,
+      patternChanged: sentRecurrence !== undefined,
+      variables: {
+        event: { ...event, ...payloadOf(current) },
+        guests: changes,
+      },
+    };
+    if (changes && asksToEmailGuests(edited, event, scope)) {
+      askToEmailGuests((sendUpdates) =>
+        commitUpdate(current, scope, { ...changes, sendUpdates })
+      );
+    } else {
+      commitUpdate(current, scope, changes);
+    }
   }
 
   function saveChanges(current: EditEventDraft): EventSaveChanges {
@@ -493,41 +550,61 @@ export function useEventEditor({
   const hasChanges = JSON.stringify(draft) !== JSON.stringify(initialDraft);
   const canSave = savedTitle.length > 0 && endsInOrder && hasChanges;
 
+  function create(sendUpdates?: SendUpdates) {
+    const write = (finalRead: ParsedTask | null) => {
+      const final = readEventTitle(initialDraft, finalRead, appTimeZone);
+      const event = withEventEdits(final.draft, edits);
+      const title = final.title ?? typedTitle;
+      const created = createEvent
+        .mutateAsync({
+          accountId: event.calendar.accountId,
+          calendarId: event.calendar.calendarId,
+          event: {
+            ...payloadOf(event, title),
+            attendees: guests.add.length
+              ? guests.add.map((email) => ({ email }))
+              : undefined,
+          },
+          failureMessage: CREATE_FAILED,
+          sendUpdates,
+        })
+        .catch(() => null);
+      onCreate?.(event, title, created);
+    };
+    onClose();
+    if (reading && reading.parse.status !== "done") {
+      // ✓ can beat the model's first load; wait for its reading of the title.
+      reading.resolve().then(write);
+    } else {
+      write(reading?.parse.task ?? null);
+    }
+  }
+
   function save() {
     if (!canSave) {
       return;
     }
+    if (guests.text) {
+      Alert.alert(guestProblem(guests.text));
+      return;
+    }
+    // Android brings it back between two questions, and the second one jumped.
+    Keyboard.dismiss();
     if (draft.mode === "create") {
-      const create = (finalRead: ParsedTask | null) => {
-        const final = readEventTitle(initialDraft, finalRead, appTimeZone);
-        const event = withEventEdits(final.draft, edits);
-        const title = final.title ?? typedTitle;
-        const created = createEvent
-          .mutateAsync({
-            accountId: event.calendar.accountId,
-            calendarId: event.calendar.calendarId,
-            event: payloadOf(event, title),
-            failureMessage: CREATE_FAILED,
-          })
-          .catch(() => null);
-        onCreate?.(event, title, created);
-      };
-      onClose();
-      if (reading && reading.parse.status !== "done") {
-        // ✓ can beat the model's first load; wait for its reading of the title.
-        reading.resolve().then(create);
+      if (guests.add.length > 0) {
+        askToEmailGuests(create);
       } else {
-        create(reading?.parse.task ?? null);
+        create();
       }
       return;
     }
     if (!repeats(draft)) {
-      commitUpdate(draft, "this");
+      saveIn(draft, "this");
       return;
     }
     askEventSaveScope(
       saveChanges(draft),
-      (scope) => commitUpdate(draft, scope),
+      (scope) => saveIn(draft, scope),
       series.retry
     );
   }
@@ -537,17 +614,18 @@ export function useEventEditor({
       return;
     }
     const { accountId, calendarId } = draft.sourceCalendar;
-    const deleteIn = (scope: RecurrenceScope) => {
+    const deleteIn = (scope: RecurrenceScope, sendUpdates?: SendUpdates) => {
       deleteEvent.mutate({
         accountId,
         calendarId,
         eventId: draft.eventId,
         failureMessage: DELETE_FAILED,
         scope,
+        sendUpdates,
       });
       onClose();
     };
-    askDeleteEvent(repeats(draft), deleteIn);
+    askDeleteEvent(draft.sourceEvent, repeats(draft), deleteIn);
   }
 
   // The day the repeat's unstated days count from: the start, in the

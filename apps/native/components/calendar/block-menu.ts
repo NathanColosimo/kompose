@@ -139,14 +139,18 @@ export function useBlockMenus({
           {
             ...DELETE,
             run: () =>
-              askDeleteEvent(isRecurringGoogleEvent({ event }), (scope) =>
-                removeEvent({
-                  accountId,
-                  calendarId,
-                  eventId: event.id,
-                  failureMessage: DELETE_FAILED,
-                  scope,
-                })
+              askDeleteEvent(
+                event,
+                isRecurringGoogleEvent({ event }),
+                (scope, sendUpdates) =>
+                  removeEvent({
+                    accountId,
+                    calendarId,
+                    eventId: event.id,
+                    failureMessage: DELETE_FAILED,
+                    scope,
+                    sendUpdates,
+                  })
               ),
           },
         ],

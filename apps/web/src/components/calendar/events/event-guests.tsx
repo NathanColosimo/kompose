@@ -1,9 +1,11 @@
 import type { GuestEdit } from "@kompose/google-cal/event-guests";
 import {
+  ENDS_ADDRESS,
   enterGuests,
   eventPeople,
   guestAnswer,
-  readGuestEmails,
+  guestProblem,
+  SEVERAL_WORDS,
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { XIcon } from "lucide-react";
@@ -11,20 +13,6 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-
-const ENDS_ADDRESS = /[,;]\s*$/u;
-const SEVERAL_WORDS = /[\s,;]/u;
-/** In an address, not in a name beside it. */
-const NOT_ASCII = /[^ -~](?=\S*@)|(?<=@\S*)[^ -~]/u;
-
-function problemWith(text: string) {
-  const { rest } = readGuestEmails(text);
-  const letter = NOT_ASCII.exec(rest);
-  if (letter) {
-    return `Can't use “${letter[0]}” in an address: ${rest}`;
-  }
-  return rest && `Not an email address: ${rest}`;
-}
 
 /** Only the organizer changes the guests, so on an invitation it's a list. */
 export function EventGuests({
@@ -50,7 +38,7 @@ export function EventGuests({
   if (!(count || change)) {
     return null;
   }
-  const problem = checked ? problemWith(edit.text) : "";
+  const problem = checked ? guestProblem(edit.text) : "";
   const enter = (text: string) => {
     change?.(enterGuests(edit, text, event?.attendees));
     setChecked(true);

@@ -1,4 +1,5 @@
 import type { SendUpdates } from "@kompose/google-cal/schema";
+import { EMAIL_GUESTS_COPY } from "@kompose/state/recurrence-scope-options";
 import type { RefObject } from "react";
 import { useCallback, useState } from "react";
 import {
@@ -11,7 +12,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ALWAYS_EMAILED } from "./email-guests-box";
 
 /** Asks whether Google emails the guests about a save; undefined is Cancel. */
 export function useSendInvitations(editor: RefObject<HTMLElement | null>) {
@@ -41,10 +41,9 @@ export function useSendInvitations(editor: RefObject<HTMLElement | null>) {
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>Email the guests?</AlertDialogTitle>
+          <AlertDialogTitle>{EMAIL_GUESTS_COPY.title}</AlertDialogTitle>
           <AlertDialogDescription>
-            Google Calendar can email the guests about this change.{" "}
-            {ALWAYS_EMAILED}
+            {EMAIL_GUESTS_COPY.description}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

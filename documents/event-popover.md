@@ -52,7 +52,7 @@ command bar.
 - **"Don't send" is `externalOnly`,** as in Google Calendar. Its guests see a
   change without an email; for all others the email is the only way to hear of
   it. With "none" they'd come at the old time. It's Google's default too, so
-  drags and the phone, which don't ask, leave it out.
+  drags, which don't ask, leave it out.
 
 ## Repeating events
 

@@ -3,7 +3,6 @@ import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
-import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import { seriesEditFields } from "@kompose/state/series-edit";
 import {
@@ -199,48 +198,6 @@ export function eventForScope({
       ? {}
       : { recurrence: edited.recurrence }),
   };
-}
-
-/**
- * Whether a save of an event with guests asks about emailing them. A color is
- * the user's own; guests see everything else. "This and following" makes a new
- * series, which guests get as a new invitation, also for a color.
- */
-export function asksToEmailGuests(
-  save: {
-    calendarChanged?: object;
-    patternChanged: boolean;
-    variables: Pick<UpdateGoogleEventInput, "event" | "guests">;
-  } | null,
-  event: GoogleEvent | undefined,
-  scope: RecurrenceScope
-) {
-  const guests = save?.variables.guests;
-  if (!(save && event && guests)) {
-    return false;
-  }
-  const { event: edited } = save.variables;
-  const {
-    colorId: _color,
-    end,
-    start,
-    ...details
-  } = seriesEditFields({
-    edited: { ...edited, summary: edited.summary ?? "" },
-    occurrence: event,
-  });
-  const at = ({ date, dateTime }: GoogleEvent["start"]) =>
-    date ?? Date.parse(dateTime ?? "");
-  return (
-    scope === "following" ||
-    save.calendarChanged !== undefined ||
-    save.patternChanged ||
-    guests.add.length > 0 ||
-    guests.remove.length > 0 ||
-    at(start) !== at(event.start) ||
-    at(end) !== at(event.end) ||
-    Object.values(details).some((detail) => detail !== undefined)
-  );
 }
 
 /** The same time or date range in the editor and the drop's scope question. */

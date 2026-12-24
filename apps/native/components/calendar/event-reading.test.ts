@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { NO_GUEST_EDIT } from "@kompose/google-cal/event-guests";
 import { readEventTitle, readOnDay } from "@kompose/state/event-reading";
 import { readingWithout } from "@kompose/state/reading-without";
 import { parsedTask } from "@kompose/task-parser/parser";
@@ -21,6 +22,7 @@ function slot(day: string): CreateEventDraft {
     description: "",
     endDate: Temporal.PlainDate.from(day),
     endTime: Temporal.PlainTime.from("15:30"),
+    guests: NO_GUEST_EDIT,
     location: "",
     mode: "create",
     recurrence: [],

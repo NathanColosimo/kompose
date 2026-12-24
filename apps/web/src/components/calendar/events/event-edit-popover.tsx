@@ -5,9 +5,10 @@ import type {
   RespondToEventInput,
 } from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
-import type { EventAnswer, GuestEdit } from "@kompose/google-cal/event-guests";
+import type { EventAnswer } from "@kompose/google-cal/event-guests";
 import {
   enterGuests,
+  guestChanges,
   hasGuestsToEmail,
   NO_GUEST_EDIT,
 } from "@kompose/google-cal/event-guests";
@@ -15,7 +16,6 @@ import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type {
   Event as GoogleEvent,
-  GuestChanges,
   RecurrenceScope,
   SendUpdates,
 } from "@kompose/google-cal/schema";
@@ -66,7 +66,10 @@ import {
   RECURRENCE_SCOPE_OPTIONS,
   SCOPE_DIALOG_COPY,
 } from "@kompose/state/recurrence-scope-options";
-import { savedSeriesRecurrence } from "@kompose/state/series-edit";
+import {
+  asksToEmailGuests,
+  savedSeriesRecurrence,
+} from "@kompose/state/series-edit";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarIcon,
@@ -150,7 +153,6 @@ import { BlockMenuTrigger } from "./block-menu-trigger";
 import { EmailGuestsBox } from "./email-guests-box";
 import type { EventFormValues } from "./event-edit-utils";
 import {
-  asksToEmailGuests,
   buildTemporalPayload,
   eventForScope,
   eventScopeSubject,
@@ -1289,20 +1291,6 @@ function buildCreatePayload(
     },
     type: "create",
   };
-}
-
-/**
- * Sent when there is anyone to email, also with nobody added or removed: with
- * no `sendUpdates`, Google emails the guests who don't use Google Calendar.
- */
-function guestChanges(
-  { add, remove }: GuestEdit,
-  event: GoogleEvent | undefined
-): GuestChanges | undefined {
-  if (add.length || hasGuestsToEmail(event)) {
-    // "none" until the user is asked, which a color alone doesn't do.
-    return { add, remove, sendUpdates: "none" };
-  }
 }
 
 function buildEditPayload(
