@@ -121,8 +121,10 @@ function segmentMinutes({ segmentEnd, segmentStart }: DaySegment): number {
 }
 
 function blockTop(segment: DaySegment, hourHeight: number): number {
+  // Multiplied first: divided first, 20 minutes between two blocks can come
+  // out just under 20 points, and the lower one's title gets the smaller type.
   return (
-    (minutesFromMidnight(segment.segmentStart) / 60) * hourHeight +
+    (minutesFromMidnight(segment.segmentStart) * hourHeight) / 60 +
     EVENT_BLOCK_INSET_PX / 2
   );
 }
