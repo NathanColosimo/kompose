@@ -1,5 +1,5 @@
 import { usePreventRemove, useRouter } from "expo-router";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 import { useIsInInspector } from "@/lib/layout";
 
 export function askDiscard(discard: () => void) {
@@ -10,21 +10,23 @@ export function askDiscard(discard: () => void) {
 }
 
 /**
- * In the inspector a page is also left by Esc, ⌘W, or another page opened
- * in its place, so its unsaved changes are guarded wherever it goes; it
- * returns the way out once they are saved or deleted. A phone keeps iOS's
- * own Back, which the guard would take over, and asks from its own Back
- * (`DiscardChangesBack`).
+ * Whether leaving a page asks about its unsaved changes however it is left.
+ * In the inspector that is also by Esc, ⌘W, or another page opened in its
+ * place; on Android by the system's Back. An iPhone keeps iOS's own Back,
+ * which the guard would take over, and asks from its own (`LeaveButton`).
  */
+export function useIsGuarded() {
+  return useIsInInspector() || Platform.OS === "android";
+}
+
+/** Returns the way out once the changes are saved or deleted. */
 export function useLeaveGuard(hasChanges: boolean) {
   const router = useRouter();
-  const allow = usePreventRemove(
-    useIsInInspector() && hasChanges,
-    ({ repeat }) =>
-      askDiscard(() => {
-        allow();
-        repeat();
-      })
+  const allow = usePreventRemove(useIsGuarded() && hasChanges, ({ repeat }) =>
+    askDiscard(() => {
+      allow();
+      repeat();
+    })
   );
   return () => {
     allow();
