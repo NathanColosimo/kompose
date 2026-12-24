@@ -1,13 +1,22 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
+import { formatDayLabel } from "./temporal-utils";
 
 type SlotTask = Pick<
   Task,
-  "dueDate" | "id" | "startDate" | "startTime" | "status" | "updatedAt"
+  | "createdAt"
+  | "dueDate"
+  | "id"
+  | "seriesMasterId"
+  | "startDate"
+  | "startTime"
+  | "status"
 >;
 
 /** The tasks still to do that have no start time, in the order they are offered. */
 export interface SlotTasks<T> {
+  /** Dated or due on the slot's own day. */
+  day: T[];
   /** Dated or due today or before, the longest waiting first. */
   due: T[];
   /** With no start date and nothing due yet, in the order the Inbox lists them. */
@@ -27,18 +36,29 @@ function wantedBy(task: SlotTask): Temporal.PlainDate | null {
   return startDate ?? dueDate;
 }
 
+const newestFirst = (a: SlotTask, b: SlotTask) =>
+  Temporal.Instant.compare(b.createdAt, a.createdAt);
+
+/**
+ * With one task of each repeat: the slot's day's, or else the last up to
+ * today, or else the next. A daily habit is loaded months ahead, and filled
+ * the list.
+ */
 export function slotTasks<T extends SlotTask>(
   tasks: readonly T[],
-  today: Temporal.PlainDate
+  today: Temporal.PlainDate,
+  slotDay?: Temporal.PlainDate
 ): SlotTasks<T> {
-  const offered: SlotTasks<T> = { due: [], inbox: [], later: [] };
+  const offered: SlotTasks<T> = { day: [], due: [], inbox: [], later: [] };
   const dated: { day: Temporal.PlainDate; task: T }[] = [];
   for (const task of tasks) {
     if (task.status === "done" || task.startTime !== null) {
       continue;
     }
     const day = wantedBy(task);
-    if (day && Temporal.PlainDate.compare(day, today) <= 0) {
+    if (slotDay && (day?.equals(slotDay) || task.startDate?.equals(slotDay))) {
+      offered.day.push(task);
+    } else if (day && Temporal.PlainDate.compare(day, today) <= 0) {
       dated.push({ day, task });
     } else if (task.startDate) {
       offered.later.push(task);
@@ -49,39 +69,65 @@ export function slotTasks<T extends SlotTask>(
   offered.due = dated
     .sort((a, b) => Temporal.PlainDate.compare(a.day, b.day))
     .map(({ task }) => task);
-  offered.inbox.sort((a, b) =>
-    Temporal.Instant.compare(b.updatedAt, a.updatedAt)
-  );
+  offered.inbox.sort(newestFirst);
   offered.later.sort((a, b) =>
     Temporal.PlainDate.compare(a.startDate ?? today, b.startDate ?? today)
   );
-  return offered;
+  const taken = new Map<string, T>();
+  for (const task of [
+    ...offered.day,
+    ...offered.due.toReversed(),
+    ...offered.later,
+  ]) {
+    if (task.seriesMasterId && !taken.has(task.seriesMasterId)) {
+      taken.set(task.seriesMasterId, task);
+    }
+  }
+  const isTaken = (task: T) =>
+    !task.seriesMasterId || taken.get(task.seriesMasterId) === task;
+  return {
+    ...offered,
+    due: offered.due.filter(isTaken),
+    later: offered.later.filter(isTaken),
+  };
+}
+
+/** What a slot on `day` can be filled with, under headings. */
+export function slotSections<T extends SlotTask>(
+  tasks: readonly T[],
+  today: Temporal.PlainDate,
+  day: Temporal.PlainDate
+): { tasks: T[]; title: string }[] {
+  const offered = slotTasks(tasks, today, day);
+  // As Today says it: a day that has only been planned isn't a deadline.
+  const isOverdue = ({ dueDate }: T) =>
+    dueDate !== null && Temporal.PlainDate.compare(dueDate, today) < 0;
+  const others = [
+    ...offered.due.filter((task) => !isOverdue(task)),
+    ...offered.inbox,
+    ...offered.later,
+  ];
+  return [
+    { tasks: offered.day, title: formatDayLabel(day, today) },
+    { tasks: offered.due.filter(isOverdue), title: "Overdue" },
+    { tasks: others.sort(newestFirst), title: "Other tasks" },
+  ].filter((section) => section.tasks.length > 0);
 }
 
 /**
- * The tasks the calendar's tray lists, given the last day in view. It takes
- * one task of a repeat, the last up to today or else the next, and stops a
- * week past that day: a daily habit is loaded months ahead and filled the
- * tray.
+ * The tasks the calendar's tray lists, given the last day in view: up to a
+ * week past that day.
  */
-export function trayTasks<T extends SlotTask & Pick<Task, "seriesMasterId">>(
+export function trayTasks<T extends SlotTask>(
   tasks: readonly T[],
   today: Temporal.PlainDate,
   lastDay: Temporal.PlainDate
 ): T[] {
   const { due, inbox, later } = slotTasks(tasks, today);
   const until = lastDay.add({ weeks: 1 });
-  const lastDue = new Map(due.map((task) => [task.seriesMasterId, task]));
-  const dueOnce = due.filter(
-    (task) => !task.seriesMasterId || lastDue.get(task.seriesMasterId) === task
+  const soon = later.filter(
+    ({ startDate }) =>
+      startDate && Temporal.PlainDate.compare(startDate, until) <= 0
   );
-  const series = new Set(lastDue.keys());
-  const next = later.filter(({ seriesMasterId, startDate }) => {
-    if (seriesMasterId && series.has(seriesMasterId)) {
-      return false;
-    }
-    series.add(seriesMasterId);
-    return startDate && Temporal.PlainDate.compare(startDate, until) <= 0;
-  });
-  return [...dueOnce, ...inbox, ...next];
+  return [...due, ...inbox, ...soon];
 }

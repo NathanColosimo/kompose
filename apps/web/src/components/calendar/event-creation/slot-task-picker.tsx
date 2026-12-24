@@ -10,7 +10,7 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { slotTasks } from "@kompose/state/slot-tasks";
+import { slotSections } from "@kompose/state/slot-tasks";
 import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -107,7 +107,11 @@ export function SlotTaskPicker({
   const [repeating, setRepeating] = useState<Task | null>(null);
   const [scope, setScope] = useState<UpdateScope>("this");
   const query = text.trim();
-  const offered = slotTasks(tasksQuery.data ?? [], today);
+  const sections = slotSections(
+    tasksQuery.data ?? [],
+    today,
+    start.toPlainDate()
+  );
 
   const place = (task: Task, placeScope: UpdateScope) => {
     updateTaskOrAsk({
@@ -128,14 +132,11 @@ export function SlotTaskPicker({
     setRepeating(task);
   };
 
-  const choices = (heading: string | undefined, tasks: Task[]) =>
-    tasks.length > 0 ? (
-      <CommandGroup heading={heading}>
-        {tasks.map((task) => (
-          <TaskChoice key={task.id} onPick={pick} task={task} today={today} />
-        ))}
-      </CommandGroup>
-    ) : null;
+  const found = searchTasks(
+    sections.flatMap(({ tasks }) => tasks),
+    query
+  ).todo;
+  const shown = query ? [{ tasks: found, title: "" }] : sections;
 
   let empty = "Every task still to do has a time.";
   if (query) {
@@ -156,21 +157,18 @@ export function SlotTaskPicker({
         />
         <CommandList className="mt-1">
           <CommandEmpty>{empty}</CommandEmpty>
-          {query ? (
-            choices(
-              undefined,
-              searchTasks(
-                [...offered.due, ...offered.inbox, ...offered.later],
-                query
-              ).todo
-            )
-          ) : (
-            <>
-              {choices("Overdue and today", offered.due)}
-              {choices("Inbox", offered.inbox)}
-              {choices("Later", offered.later)}
-            </>
-          )}
+          {shown.map(({ tasks, title }) => (
+            <CommandGroup heading={title} key={title}>
+              {tasks.map((task) => (
+                <TaskChoice
+                  key={task.id}
+                  onPick={pick}
+                  task={task}
+                  today={today}
+                />
+              ))}
+            </CommandGroup>
+          ))}
         </CommandList>
       </Command>
       <RecurrenceScopeDialog

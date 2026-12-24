@@ -4,7 +4,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
-import { slotTasks } from "@kompose/state/slot-tasks";
+import { slotSections } from "@kompose/state/slot-tasks";
 import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
@@ -89,24 +89,20 @@ function ScheduleTask({
   const headerHeight = useHeaderHeight();
   const query = text.trim();
 
-  const offered = slotTasks(tasks, today);
-  const section = (heading: string, of: Task[]): Row[] =>
-    of.length > 0
-      ? [
-          { count: of.length, heading, key: heading, type: "heading" },
-          ...of.map((task) => ({ key: task.id, task, type: "task" as const })),
-        ]
-      : [];
-  const rows: Row[] = query
-    ? searchTasks(
-        [...offered.due, ...offered.inbox, ...offered.later],
-        query
-      ).todo.map((task) => ({ key: task.id, task, type: "task" }))
-    : [
-        ...section("Overdue and today", offered.due),
-        ...section("Inbox", offered.inbox),
-        ...section("Later", offered.later),
-      ];
+  const sections = slotSections(tasks, today, day);
+  const taskRows = (listed: Task[]): Row[] =>
+    listed.map((task) => ({ key: task.id, task, type: "task" }));
+  const rows = query
+    ? taskRows(
+        searchTasks(
+          sections.flatMap((section) => section.tasks),
+          query
+        ).todo
+      )
+    : sections.flatMap(({ tasks: listed, title }): Row[] => [
+        { count: listed.length, heading: title, key: title, type: "heading" },
+        ...taskRows(listed),
+      ]);
 
   const place = (task: Task) => {
     selectionHaptic();

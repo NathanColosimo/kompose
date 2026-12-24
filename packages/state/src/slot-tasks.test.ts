@@ -2,22 +2,23 @@
 
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { slotTasks, trayTasks } from "./slot-tasks";
+import { slotSections, slotTasks, trayTasks } from "./slot-tasks";
 
 const TODAY = Temporal.PlainDate.from("2026-12-06");
 
 function task(
   title: string,
   at: {
+    added?: string;
     due?: string;
     series?: string;
     start?: string;
     time?: string;
-    updated?: string;
   } = {},
   status: "done" | "todo" = "todo"
 ) {
   return {
+    createdAt: Temporal.Instant.from(at.added ?? "2026-12-01T00:00:00Z"),
     dueDate: at.due ? Temporal.PlainDate.from(at.due) : null,
     id: title,
     seriesMasterId: at.series ?? null,
@@ -25,7 +26,6 @@ function task(
     startTime: at.time ? Temporal.PlainTime.from(at.time) : null,
     status,
     title,
-    updatedAt: Temporal.Instant.from(at.updated ?? "2026-12-01T00:00:00Z"),
   };
 }
 
@@ -69,8 +69,8 @@ test("what is overdue or for today comes first, the longest waiting first", () =
 test("the Inbox is in its own order, and later days soonest first", () => {
   const offered = slotTasks(
     [
-      task("old", { updated: "2026-11-01T00:00:00Z" }),
-      task("new", { updated: "2026-12-05T00:00:00Z" }),
+      task("old", { added: "2026-11-01T00:00:00Z" }),
+      task("new", { added: "2026-12-05T00:00:00Z" }),
       task("due ahead", { due: "2026-12-20" }),
       task("next week", { start: "2026-12-14" }),
       task("tomorrow", { start: "2026-12-07" }),
@@ -79,6 +79,33 @@ test("the Inbox is in its own order, and later days soonest first", () => {
   );
   expect(titles(offered.inbox)).toEqual(["new", "due ahead", "old"]);
   expect(titles(offered.later)).toEqual(["tomorrow", "next week"]);
+});
+
+test("a slot offers its day's tasks, the overdue ones, then the newest, and one of each repeat", () => {
+  const sections = slotSections(
+    [
+      task("water, today", { series: "water", start: "2026-12-06" }),
+      task("water, Tuesday", { series: "water", start: "2026-12-08" }),
+      task("water, Wednesday", { series: "water", start: "2026-12-09" }),
+      task("meditate, missed", { series: "meditate", start: "2026-12-04" }),
+      task("meditate, late", { series: "meditate", start: "2026-12-05" }),
+      task("review, next", { series: "review", start: "2026-12-11" }),
+      task("review, then", { series: "review", start: "2026-12-18" }),
+      task("due Tuesday", { due: "2026-12-08" }),
+      task("due yesterday", { due: "2026-12-05" }),
+      task("due Friday", { due: "2026-12-04", start: "2026-12-09" }),
+      task("today", { added: "2026-12-03T00:00:00Z", start: "2026-12-06" }),
+      task("loose", { added: "2026-12-05T00:00:00Z" }),
+      task("next week", { added: "2026-12-04T00:00:00Z", start: "2026-12-14" }),
+    ],
+    TODAY,
+    Temporal.PlainDate.from("2026-12-08")
+  );
+  expect(sections.map(({ tasks }) => titles(tasks))).toEqual([
+    ["water, Tuesday", "due Tuesday"],
+    ["due Friday", "due yesterday"],
+    ["loose", "next week", "today", "meditate, late", "review, next"],
+  ]);
 });
 
 test("the tray takes one task of each repeat, and a week past the last day shown", () => {
