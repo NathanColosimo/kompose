@@ -37,7 +37,7 @@ struct CurrentBlock: View {
       Spacer(minLength: 6)
       // Both count from the real clock, so they move between timeline entries.
       Agenda.timeLeft(until: block.end)
-        .font(.label(11.5, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+        .font(.label(11.5, semibold: true)).lineLimit(1).minimumScaleFactor(0.8)
       ProgressView(timerInterval: block.start...block.end, countsDown: false, label: { EmptyView() }, currentValueLabel: { EmptyView() })
         .tint(theme.surface(block.color).bar)
         .widgetAccentable()
@@ -74,12 +74,12 @@ struct FreeNow: View {
     VStack(alignment: .leading, spacing: 0) {
       if let next {
         Eyebrow(text: "Free until", symbol: "clock")
-        Text(agenda.time(next.start)).font(.label(30, .semibold)).kerning(-0.6).padding(.top, 6)
+        Text(agenda.time(next.start)).font(.label(30, semibold: true)).kerning(-0.6).padding(.top, 6)
         Text("\(next.title) \(Agenda.relative(to: next.start))")
           .font(.kompose(13)).foregroundStyle(theme.muted).lineLimit(2)
       } else {
         Eyebrow(text: "Free now", symbol: "clock")
-        Text("All day").font(.label(30, .semibold)).kerning(-0.6).padding(.top, 6)
+        Text("All day").font(.label(30, semibold: true)).kerning(-0.6).padding(.top, 6)
         Text("Nothing else on today.").font(.kompose(13)).foregroundStyle(theme.muted)
       }
       Spacer(minLength: 6)

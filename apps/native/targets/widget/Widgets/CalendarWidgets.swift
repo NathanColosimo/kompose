@@ -166,7 +166,7 @@ struct AgendaList: View {
     let shown = blocks.prefix(3)
     VStack(alignment: .leading, spacing: 4) {
       HStack(alignment: .firstTextBaseline, spacing: 5) {
-        Text("\(agenda.calendar.component(.day, from: agenda.now))").font(.label(21, .semibold))
+        Text("\(agenda.calendar.component(.day, from: agenda.now))").font(.label(21, semibold: true))
         Eyebrow(text: agenda.weekday(agenda.now), color: theme.danger).widgetAccentable()
         Spacer()
         if blocks.count > shown.count {

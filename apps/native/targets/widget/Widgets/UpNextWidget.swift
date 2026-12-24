@@ -72,7 +72,7 @@ struct NextBlock: View {
       Text(block.title).font(.kompose(19, medium: true)).lineLimit(2).lineSpacing(-2).padding(.top, 8)
         .fixedSize(horizontal: false, vertical: true)
       if agenda.isToday(block.start) {
-        Agenda.relative(to: block.start).font(.label(11.5, .semibold)).lineLimit(1).padding(.top, 4)
+        Agenda.relative(to: block.start).font(.label(11.5, semibold: true)).lineLimit(1).padding(.top, 4)
       }
       Text(detail(block)).font(.label(11.5)).foregroundStyle(theme.muted).lineLimit(1).padding(.top, 2)
       Spacer(minLength: 6)

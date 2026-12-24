@@ -43,11 +43,11 @@ struct TodayRing: View {
         ProgressRing(value: total == 0 ? 0 : Double(agenda.doneCount) / Double(total))
           .frame(width: 62, height: 62)
           .overlay {
-            (Text("\(agenda.doneCount)").font(.label(17, .semibold))
-              + Text("/\(total)").font(.label(11, .medium)).foregroundStyle(theme.muted))
+            (Text("\(agenda.doneCount)").font(.label(17, semibold: true))
+              + Text("/\(total)").font(.label(11)).foregroundStyle(theme.muted))
           }
         VStack(alignment: .leading, spacing: 0) {
-          Text("\(open.count)").font(.label(24, .semibold))
+          Text("\(open.count)").font(.label(24, semibold: true))
           Text(open.count == 1 ? "task left" : "tasks left").font(.kompose(11.5)).foregroundStyle(theme.muted)
         }
       }
@@ -189,7 +189,7 @@ struct PlanView: View {
     let overdue = agenda.count(.overdue)
     VStack(alignment: .leading, spacing: 0) {
       Eyebrow(text: "To plan", symbol: "tray")
-      Text("\(unplanned)").font(.label(40, .semibold)).kerning(-1).padding(.top, 4)
+      Text("\(unplanned)").font(.label(40, semibold: true)).kerning(-1).padding(.top, 4)
       Text(unplanned == 1 ? "task without a time" : "tasks without a time")
         .font(.kompose(13)).foregroundStyle(theme.muted)
       Spacer(minLength: 4)
