@@ -23,7 +23,7 @@ import Animated from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
 import { formatLongDay } from "@/lib/time-format";
-import { ALL_DAY_BAR_PT, ALL_DAY_MORE_PT, allDayBarTop } from "./all-day-bars";
+import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import { EVENT_FROM_ROW_MINUTES } from "./block-drag";
 import type { BlockMenuOf, BlockMenuSpec } from "./block-menu";
@@ -302,14 +302,14 @@ export function AllDayRow({
   return (
     <DayStripRow
       over={layout.bars.map((bar) => {
-        if (bar.lane >= MAX_ALL_DAY_LANES) {
-          return null;
-        }
         // A bar that goes on past its page runs to the page's edge.
         const left = bar.continuesBefore ? 0 : inset.left;
         const right = bar.continuesAfter ? 0 : inset.right;
         const width = bar.days * dayWidth - left - right;
         const { item } = bar;
+        // An event's own date is its first day, which can be a page back.
+        const firstDay =
+          days.find((day) => day.slot === bar.slot)?.date ?? item.date;
         const id = allDayKey(item);
         const what =
           "task" in item ? { task: item.task } : { source: item.source };
@@ -331,7 +331,7 @@ export function AllDayRow({
             return;
           }
           // As of the day the finger took it by, which a time is given on.
-          const date = item.date.add({ days: rowDay });
+          const date = firstDay.add({ days: rowDay });
           if ("task" in item) {
             onDragTask({ ...item, date }, change, putBack);
           } else {
@@ -348,7 +348,7 @@ export function AllDayRow({
               canMove
                 ? {
                     carry: {
-                      from: { day: item.date, length: minutes },
+                      from: { day: firstDay, length: minutes },
                       id,
                       what,
                     },
@@ -357,7 +357,7 @@ export function AllDayRow({
                     onEnd,
                     onHold: () =>
                       onBarHeld(
-                        item.date,
+                        firstDay,
                         id,
                         "source" in item ? item.source : undefined
                       ),
@@ -412,7 +412,7 @@ export function AllDayRow({
               onOpen={onOpen}
               onOpenTask={onOpenTask}
               style={{
-                height: ALL_DAY_MORE_PT * scale,
+                height: ALL_DAY_BAR_PT * scale,
                 left: inset.left,
                 top: allDayBarTop(MAX_ALL_DAY_LANES, scale),
                 // The day's width, less its border and the bars' edges.
