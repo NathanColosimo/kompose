@@ -592,7 +592,7 @@ export function SidebarLeft() {
       <SidebarPanel className="min-w-0 flex-1" inert={!open}>
         <div
           className={cn(
-            "flex size-full min-h-[200px] flex-1 flex-col transition-colors",
+            "@container flex size-full min-h-[200px] flex-1 flex-col transition-colors",
             isOver ? "bg-primary/10" : ""
           )}
           ref={setNodeRef}
@@ -626,10 +626,13 @@ export function SidebarLeft() {
               ) : null}
             </div>
           </SidebarHeader>
-          <SidebarContent className="flex-1">
-            <SidebarGroup className="flex-1 px-0">
+          {/* A scrollbar has its room from the start, or titles would wrap anew
+              as it comes. */}
+          <SidebarContent className="flex-1 [scrollbar-gutter:stable]">
+            <SidebarGroup className="flex-1 overflow-x-clip px-0">
+              {/* The rows' margin lies in that room. On a Mac there's none. */}
               <SidebarGroupContent
-                className="flex-1"
+                className="w-[calc(100%+min(0.5rem,100cqw-100%))] flex-1"
                 key={activeItem?.id ?? "inbox"}
               >
                 {content}

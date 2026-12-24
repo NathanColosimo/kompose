@@ -76,7 +76,7 @@ function Sidebar({
           // The 1px border stays outside the lists so text doesn't rewrap
           // during a fold. Clipping keeps scrollIntoView from moving the rail.
           className={cn(
-            "bg-sidebar flex size-full",
+            "bg-sidebar flex size-full select-none",
             side === "left"
               ? "min-w-[calc(var(--sidebar-width)-1px)] flex-row"
               : "flex-col"
