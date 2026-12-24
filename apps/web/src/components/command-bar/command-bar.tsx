@@ -31,8 +31,6 @@ function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
         {last && last.addedAt > seenAt && (
           <AddedNotice
             added={last.added}
-            // As on the desktop, only under an empty bar.
-            className="hidden rounded-none border-x-0 border-b-0 shadow-none group-has-[input:placeholder-shown]/bar:flex"
             key={last.addedAt}
             onOpen={(request) =>
               selectLocalTask(store, request, pathname, push)

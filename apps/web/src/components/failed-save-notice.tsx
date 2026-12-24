@@ -3,10 +3,6 @@ import { errorMessage } from "@kompose/state/errors";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-
-export const NOTICE_CARD =
-  "bg-popover text-popover-foreground flex w-full flex-col rounded-lg border p-4 text-sm shadow-lg [-webkit-app-region:no-drag]";
 
 /** A click leaves focus where it was, so typing carries on there. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
@@ -32,7 +28,7 @@ export function FailedSaveNotice({
     onClose();
   };
   return (
-    <div className={cn(NOTICE_CARD, "gap-3")}>
+    <div className="bg-popover text-popover-foreground flex w-full flex-col gap-3 rounded-lg border p-4 text-sm shadow-lg [-webkit-app-region:no-drag]">
       <div className="flex max-h-40 flex-col gap-1 overflow-y-auto wrap-anywhere">
         <p className="font-medium">{failed.title}</p>
         <p className="text-muted-foreground">

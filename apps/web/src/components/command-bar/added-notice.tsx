@@ -18,10 +18,8 @@ import { useAtomValue } from "jotai";
 import { CalendarClockIcon, CalendarIcon, InboxIcon } from "lucide-react";
 import type { Temporal } from "temporal-polyfill";
 import { newEventWords } from "@/components/calendar/events/event-edit-utils";
-import { NOTICE_CARD } from "@/components/failed-save-notice";
 import { Button } from "@/components/ui/button";
 import type { Added } from "@/hooks/use-last-add";
-import { cn } from "@/lib/utils";
 
 function addedTask(
   { dueDate, recurrence, startDate, startTime, title }: CreateTaskInput,
@@ -56,15 +54,17 @@ function addedEvent(event: CreateEventInput["event"], timeZone: string) {
   return { facts: [when, repeat], Icon: CalendarIcon, title: event.summary };
 }
 
-/** What the command bar just added, and where to find it. */
+/**
+ * What the command bar just added, and where to find it. Only under an empty
+ * bar: an add that waited for its text to be read can come while the next one
+ * is being typed.
+ */
 export function AddedNotice({
   added,
-  className,
   onOpen,
   waiting,
 }: {
   added: Added;
-  className?: string;
   onOpen: (request: CommandBarTaskOpenRequest) => void;
   /** How many tasks wait for the connection, with this one. */
   waiting: number;
@@ -77,13 +77,7 @@ export function AddedNotice({
       : addedEvent(added.event, timeZone);
   return (
     // Fades in, so an add that fails at once doesn't first flash as added.
-    <div
-      className={cn(
-        NOTICE_CARD,
-        "flex-row items-center gap-3 transition-opacity duration-200 starting:opacity-0",
-        className
-      )}
-    >
+    <div className="hidden items-center gap-3 border-t p-4 text-sm transition-opacity duration-200 group-has-[input:placeholder-shown]/bar:flex starting:opacity-0">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="line-clamp-2 font-medium wrap-anywhere">
           Added “{title}”

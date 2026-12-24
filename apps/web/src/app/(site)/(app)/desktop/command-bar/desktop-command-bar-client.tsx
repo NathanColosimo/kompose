@@ -157,7 +157,7 @@ export default function DesktopCommandBarClient() {
 
   return (
     <div
-      className="inline-block"
+      className="group/bar bg-popover text-popover-foreground inline-block rounded-xl"
       data-command-bar-surface
       onInput={() => setSeenAt(Date.now())}
       ref={surfaceRef}
@@ -173,7 +173,7 @@ export default function DesktopCommandBarClient() {
           selectionMode="desktop-popup"
         />
       ) : (
-        <div className="bg-popover text-popover-foreground rounded-xl border p-4 text-sm">
+        <div className="p-4 text-sm">
           {view === "feedback" ? (
             <SessionFeedback
               error={Boolean(sessionError)}
@@ -190,31 +190,28 @@ export default function DesktopCommandBarClient() {
           )}
         </div>
       )}
-      <div aria-live="polite">
+      <div aria-live="polite" className="[-webkit-app-region:no-drag]">
         {toasts.map(({ id, jsx }) => (
-          <div className="mt-2" key={id}>
+          <div
+            className="*:rounded-none *:border-x-0 *:border-b-0 *:bg-transparent *:shadow-none"
+            key={id}
+          >
             {jsx}
           </div>
         ))}
         {last && (
-          // Only under an empty bar: an add that waited for its text to be
-          // read can come while the next one is being typed.
-          <div
-            className="mt-2 hidden in-[:has(input:placeholder-shown)]:block"
+          <AddedNotice
+            added={last.added}
             key={last.addedAt}
-          >
-            <AddedNotice
-              added={last.added}
-              onOpen={async (request) => {
-                await desktopBridge().openTask(
-                  serializeCommandBarTaskOpenRequest(request)
-                );
-                // It starts afresh the next time it's opened.
-                setOpen(false);
-              }}
-              waiting={last.waiting}
-            />
-          </div>
+            onOpen={async (request) => {
+              await desktopBridge().openTask(
+                serializeCommandBarTaskOpenRequest(request)
+              );
+              // It starts afresh the next time it's opened.
+              setOpen(false);
+            }}
+            waiting={last.waiting}
+          />
         )}
       </div>
     </div>
