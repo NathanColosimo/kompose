@@ -8,10 +8,10 @@ import {
   Icon,
   Text,
 } from "@expo/ui/jetpack-compose";
-import { verticalScroll } from "@expo/ui/jetpack-compose/modifiers";
 import { Children, createContext, use, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ComposeHost } from "@/components/ui/compose-host";
+import { MENU_MODIFIERS } from "@/components/ui/popup-menu";
 import type * as Ios from "./more-menu";
 
 const MARKS = {
@@ -82,7 +82,7 @@ export const MoreMenu: typeof Ios.MoreMenu = ({
         <ComposeHost pointerEvents="none" style={StyleSheet.absoluteFill}>
           <DropdownMenuPopup
             expanded
-            modifiers={[verticalScroll()]}
+            modifiers={MENU_MODIFIERS}
             onDismissRequest={close}
           >
             <DropdownMenuGroup shapes={{ count: 1, index: 0 }}>

@@ -8,7 +8,11 @@ import {
   Spacer,
   Text,
 } from "@expo/ui/jetpack-compose";
-import { height, verticalScroll } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  height,
+  padding,
+  verticalScroll,
+} from "@expo/ui/jetpack-compose/modifiers";
 import type { ComponentProps } from "react";
 import { Fragment } from "react";
 import { StyleSheet } from "react-native";
@@ -26,6 +30,9 @@ export interface PopupMenuItem {
   run: () => void;
   title: string;
 }
+
+/** A menu taller than the screen scrolls. What scrolls is cut off at its edge, so its shadow has room there. */
+export const MENU_MODIFIERS = [verticalScroll(), padding(0, 0, 0, 8)];
 
 /** Compose's `MenuDefaults.GroupSpacing`. */
 const GROUP_GAP = 2;
@@ -97,7 +104,7 @@ export function PopupMenu({
     <ComposeHost pointerEvents="none" style={StyleSheet.absoluteFill}>
       <DropdownMenuPopup
         expanded
-        modifiers={[verticalScroll()]}
+        modifiers={MENU_MODIFIERS}
         onDismissRequest={onClose}
       >
         {shown.map((items, index) => (

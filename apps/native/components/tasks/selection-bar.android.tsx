@@ -33,6 +33,8 @@ export const SelectionBar: typeof Ios.SelectionBar = ({
   return (
     <Stack.Toolbar
       {...useBarMenuColors()}
+      // The toolbar has no shadow, so a menu's white shows no edge on the page.
+      backgroundColor={useColor("secondary")}
       placement="bottom"
       tintColor={useColor("foreground")}
     >
