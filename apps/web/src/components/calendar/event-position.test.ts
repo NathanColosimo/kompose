@@ -104,3 +104,23 @@ test("visible and overflow editors follow a reschedule across days without movin
     tomorrow
   );
 });
+
+test("every block of a deep pile keeps its left edge in view", () => {
+  const items = googleEventsByDay(
+    [0, 1, 2, 3, 4, 5, 6].map((n) => event(`${n}`, `1${n}:00`, "20:00")),
+    [],
+    "UTC"
+  );
+  const rows = (items.timed.get(date) ?? []).map((item) => ({
+    type: "event" as const,
+    item,
+  }));
+  const { visible } = layoutBlocks(rows, 4);
+  expect(
+    visible.map(({ layout, row }) => blockStyle(layout, row.item, 9).left)
+  ).toEqual(
+    [1, 10, 19, 28, 37, 41, 45].map((left) =>
+      expect.stringContaining(` + ${left}px)`)
+    )
+  );
+});
