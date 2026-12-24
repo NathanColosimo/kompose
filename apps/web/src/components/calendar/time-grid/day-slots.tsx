@@ -5,9 +5,6 @@ import { Temporal } from "temporal-polyfill";
 import { PIXELS_PER_HOUR } from "../constants";
 import { MINUTES_STEP } from "../dnd/helpers";
 
-/** Pixels, not rem, so the day matches PIXELS_PER_HOUR at any font size. */
-const dayStyle = { height: 24 * PIXELS_PER_HOUR };
-
 export interface DaySlotsProps {
   date: Temporal.PlainDate;
   onSlotHover?: (dateTime: Temporal.ZonedDateTime) => void;
@@ -94,7 +91,8 @@ export const DaySlots = memo(function DaySlotsInner({
       onMouseEnter={handleMouseMove}
       onMouseLeave={onSlotLeave}
       onMouseMove={handleMouseMove}
-      style={dayStyle}
+      // Pixels, not rem, so the day matches the hours at any font size.
+      style={{ height: 24 * PIXELS_PER_HOUR }}
       tabIndex={-1}
       type="button"
     />

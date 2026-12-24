@@ -68,7 +68,6 @@ export const TimeGutter = memo(function TimeGutterInner({
 });
 
 const HALF_HOURS = Array.from({ length: 48 }, (_, i) => i);
-const halfHourStyle = { height: PIXELS_PER_HOUR / 2 };
 
 /** A line each half hour, drawn once behind all the days. */
 export function HourLines() {
@@ -78,7 +77,7 @@ export function HourLines() {
         <div
           className="border-border/50 border-t"
           key={halfHour}
-          style={halfHourStyle}
+          style={{ height: PIXELS_PER_HOUR / 2 }}
         />
       ))}
     </div>
