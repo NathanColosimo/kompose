@@ -11,7 +11,7 @@ import type {
   NativeSyntheticEvent,
   RefreshControlProps,
 } from "react-native";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
@@ -76,6 +76,7 @@ export function TimeGrid({
   scrollEnabled,
   scrollRef,
   scrollTop,
+  underRows,
   viewportHeight,
 }: {
   /** The grid, 24 hours tall. */
@@ -93,6 +94,8 @@ export function TimeGrid({
   scrollRef: AnimatedRef<Animated.ScrollView>;
   /** Set to how far the grid is scrolled, in points from midnight. */
   scrollTop: SharedValue<number>;
+  /** How far the grid goes up under the rows over it (`useStillHours`). */
+  underRows: number;
   /** Set to the height of the grid's part on screen. */
   viewportHeight: SharedValue<number>;
 }) {
@@ -200,9 +203,17 @@ export function TimeGrid({
             height === null ? null : layout.height
           );
         }}
+        style={{ marginTop: -underRows }}
       >
         <Animated.ScrollView
           className="flex-1"
+          // Android scrolls before it lays out, so at the day's end the grid
+          // needs the room for the next drawing's scroll now, or stops short.
+          // With it, iOS drew the hours elsewhere for a frame.
+          contentContainerStyle={{
+            paddingBottom:
+              Platform.OS === "android" ? Math.max(0, underRows) : 0,
+          }}
           contentInset={{ bottom: tabBarHeight + openingRoom }}
           contentOffset={contentOffset}
           onScroll={onScroll}
