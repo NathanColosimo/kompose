@@ -4,7 +4,10 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { withoutItem } from "@kompose/state/checklist";
 import { stateConfigAtom } from "@kompose/state/config";
-import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskMutations,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -55,6 +58,13 @@ let editor: ReturnType<typeof useTaskEditor>;
 /** Whether ✓ was lit, in each drawing. */
 let lit: boolean[];
 let updateTask: ReturnType<typeof useTaskMutations>["updateTask"];
+/** The route: its copy of the task is drawn a moment after the list's. */
+function Page({ edits }: { edits: TaskEdits }) {
+  const { data = [] } = useTasksQuery();
+  return (
+    <Editor edits={edits} task={data.find(({ id }) => id === "trip") ?? trip} />
+  );
+}
 function Editor({ edits, task }: { edits: TaskEdits; task: Task }) {
   ({ updateTask } = useTaskMutations());
   editor = useTaskEditor({
@@ -68,7 +78,8 @@ function Editor({ edits, task }: { edits: TaskEdits; task: Task }) {
   return null;
 }
 
-let isOffline = false;
+/** The answer to every update. */
+let updated: Promise<Task[]>;
 /** Turns, not a time: a step (an answer, a save) takes one or two, however slow. */
 async function settled(turns = 10) {
   await new Promise((resolve) => setTimeout(resolve));
@@ -96,12 +107,12 @@ async function open(opened = trip, edits: TaskEdits = {}) {
           return Promise.resolve(server);
         }
         writes.push([method, input]);
-        if (method === "update" && isOffline) {
-          return Promise.reject(new Error("fetch failed: offline"));
-        }
         if (method === "update") {
           const { task } = input as { task: Pick<Task, "description"> };
-          server = { ...server, ...task };
+          return updated.then((tasks) => {
+            server = { ...server, ...task };
+            return tasks;
+          });
         }
         return method === "create" ? created.promise : Promise.resolve([]);
       },
@@ -109,16 +120,28 @@ async function open(opened = trip, edits: TaskEdits = {}) {
   });
   alert.mockClear();
   lit = [];
+  updated = Promise.resolve([]);
   createRoot({ addEventListener: mock(), nodeType: 9 }).render(
     <Provider store={store}>
       <QueryClientProvider client={client}>
-        <Editor edits={edits} task={opened} />
+        <Page edits={edits} />
       </QueryClientProvider>
     </Provider>
   );
   await settled();
-  return { created, writes };
+  /** What an agent or another device writes. */
+  const change = async (task: Partial<Task>) => {
+    server = { ...server, ...task };
+    await client.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
+    await settled();
+  };
+  return { change, created, writes };
 }
+
+const tick = (text: string) =>
+  editor.arrangeChecklist(
+    editor.draft.description.replace(`[ ] ${text}`, `[x] ${text}`)
+  );
 
 /** Makes an item a subtask. */
 async function move(text: string) {
@@ -203,12 +226,86 @@ test.each([
   }
 );
 
-test("a tick that couldn't be saved leaves ✓ to save it", async () => {
+test("a tick that couldn't be saved stays for ✓, with a title typed meanwhile", async () => {
   await open();
-  isOffline = true;
-  editor.arrangeChecklist("- [ ] Book the ferry\n- [x] Pack");
+  const answer = Promise.withResolvers<Task[]>();
+  updated = answer.promise;
+  tick("Pack");
   await settled();
-  isOffline = false;
-  expect(editor.draft.description).toContain("[x] Pack");
+  editor.updateDraft((current) => ({ ...current, title: "Trip to Oslo" }));
+  answer.reject(new Error("fetch failed: offline"));
+  await settled();
+  expect(editor.draft).toMatchObject({
+    description: "- [ ] Book the ferry\n- [x] Pack",
+    title: "Trip to Oslo",
+  });
   expect(editor.hasChanges).toBe(true);
+});
+
+test.each([
+  {
+    edit: async () => tick("Pack"),
+    what: "a tick",
+  },
+  {
+    edit: async ({ created }: Awaited<ReturnType<typeof open>>) => {
+      await move("Pack");
+      created.resolve([]);
+    },
+    what: "a new subtask",
+  },
+  {
+    edit: async ({ created }: Awaited<ReturnType<typeof open>>) => {
+      await move("Book the ferry");
+      tick("Pack");
+      await settled();
+      created.reject(new Error("fetch failed: offline"));
+    },
+    what: "a tick and a subtask that failed",
+  },
+  {
+    edit: async () => {
+      editor.updateDraft((current) => ({ ...current, title: "Trip to" }));
+      await settled();
+      editor.updateDraft((current) => ({ ...current, title: trip.title }));
+    },
+    what: "a title typed and set back",
+  },
+])("the page follows the task after $what", async ({ edit }) => {
+  const opened = await open();
+  await edit(opened);
+  await settled();
+  const written = {
+    description: "- [ ] Book the ferry\n- [ ] Passports\n\nFrom an agent",
+    title: "Trip to Oslo",
+  };
+  await opened.change(written);
+  expect(editor.draft).toMatchObject(written);
+  expect(editor.hasChanges).toBe(false);
+});
+
+test("words typed while a tick is on its way stay to be saved", async () => {
+  const { change } = await open();
+  tick("Pack");
+  const typed = "- [ ] Book the ferry\n- [x] Pack\n\nTwo cabins";
+  editor.updateDraft((current) => ({ ...current, description: typed }));
+  await settled();
+  await change({ title: "Trip to Oslo" });
+  expect(editor.draft.description).toBe(typed);
+  expect(editor.hasChanges).toBe(true);
+});
+
+test("saving a new title keeps the item another device added after a tick", async () => {
+  const { change, writes } = await open();
+  tick("Pack");
+  editor.updateDraft((current) => ({ ...current, title: "Trip to Oslo" }));
+  await settled();
+  const description = "- [ ] Book the ferry\n- [x] Pack\n- [ ] Passports";
+  await change({ description });
+  editor.save();
+  await settled();
+  expect(writes.at(-1)).toMatchObject([
+    "update",
+    { task: { description, title: "Trip to Oslo" } },
+  ]);
 });

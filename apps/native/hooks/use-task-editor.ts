@@ -3,6 +3,7 @@ import type {
   Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import { TASK_WRITE_KEY } from "@kompose/state/atoms/tasks";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import {
   asWritten,
@@ -22,7 +23,9 @@ import {
   taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
+import { useIsMutating } from "@tanstack/react-query";
 import type { Dispatch, SetStateAction } from "react";
+import { useEffect } from "react";
 import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { useAskFailedAdd } from "@/lib/failed-add";
@@ -108,7 +111,7 @@ export type TaskEdits = Partial<TaskDraft>;
  */
 export function changedFields<Draft extends object>(
   shown: Draft,
-  next: Draft
+  next: Partial<Draft>
 ): Partial<Draft> {
   // Object.entries and fromEntries widen the draft's keys to string.
   return Object.fromEntries(
@@ -160,12 +163,17 @@ export function useTaskEditor({
   const askFailedAdd = useAskFailedAdd();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
-  const untouched = withReading(initialDraft, read, linkMeta);
-  const draft = { ...untouched, ...edits };
   const tasks = tasksQuery.data ?? [];
-  // The list has a tick the moment it's made; `task` is drawn a moment later.
-  const listed = tasks.find((other) => other.id === task?.id) ?? task;
-  const saved = task && { ...task, description: listed?.description ?? null };
+  // The list has a change, and loses one that failed, a moment before `task`
+  // and `initialDraft` are drawn again.
+  const listed = tasks.find((other) => other.id === task?.id);
+  const saved = task && { ...task, ...listed, recurrence: task.recurrence };
+  const untouched = withReading(
+    saved ? draftFromTask(saved) : initialDraft,
+    read,
+    linkMeta
+  );
+  const draft = { ...untouched, ...edits };
   const { arrangeChecklist, makeSubtask, withMovingItems } = useTaskChecklist({
     changeDescription: (change) =>
       updateDraft((current) => ({
@@ -175,6 +183,18 @@ export function useTaskEditor({
     description: draft.description,
     onSubtaskFailed: Alert.alert,
     task: saved,
+  });
+  // An edit that's the same as the saved task isn't one: the page follows the
+  // task again. Not while a save is on its way, as it can still fail. In an
+  // effect, because the edits belong to the component above.
+  const isSaving = useIsMutating({ mutationKey: TASK_WRITE_KEY }) > 0;
+  const hasSavedEdits =
+    Object.keys(changedFields(untouched, edits)).length <
+    Object.keys(edits).length;
+  useEffect(() => {
+    if (task && hasSavedEdits && !isSaving) {
+      setEdits((current) => changedFields(untouched, current));
+    }
   });
   const written = {
     ...draft,
