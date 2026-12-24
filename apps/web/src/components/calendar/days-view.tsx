@@ -7,7 +7,13 @@ import {
 } from "@kompose/state/atoms/current-date";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import {
+  memo,
+  useDeferredValue,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
 import {
@@ -209,6 +215,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     windows,
     pages.flatMap((page) => page.days)
   );
+  // The days waiting to either side follow, so those in view aren't held up.
+  const itemsAround = useDeferredValue(isPhone ? items : null) ?? items;
   // Another editor can open while this one waits for a save.
   function pinLayout(day: string, snapshot: ItemsByDay) {
     const layout = { day, days: visibleDays, items: snapshot, columns };
@@ -265,7 +273,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
               hoursClassName={inView ? roomForSheet : undefined}
               hoursRef={inView ? scrollRef : undefined}
               inView={inView}
-              items={items}
+              items={inView ? items : itemsAround}
               key={page.slot}
               left={left}
               onHoursScroll={({ currentTarget: grid }) => {
