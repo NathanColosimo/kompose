@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useMemo } from "react";
 import { toast } from "sonner";
+import { hasOpenEditor } from "@/lib/utils";
 import { createAppQueryClient, orpc } from "@/utils/orpc";
 import { DesktopAuth } from "./desktop-auth";
 import { Toaster } from "./ui/sonner";
@@ -32,6 +33,13 @@ const webSubscribeToResume: SubscribeToResume = (refresh) => {
     window.removeEventListener("focus", onFocus);
   };
 };
+
+/**
+ * Focus alone isn't enough: a click that brings it would land on a day that
+ * has just moved.
+ */
+const webCanMoveCalendar = (wasSuspended: boolean) =>
+  (wasSuspended || document.visibilityState === "hidden") && !hasOpenEditor();
 
 const ReactQueryDevtools = dynamic(
   () =>
@@ -85,6 +93,7 @@ export default function AppProviders({
   return (
     <QueryClientProvider client={queryClient}>
       <StateProvider
+        canMoveCalendar={webCanMoveCalendar}
         config={config}
         storage={webStorage}
         subscribeToResume={webSubscribeToResume}
