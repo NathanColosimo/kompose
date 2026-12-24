@@ -252,9 +252,12 @@ test("native backgrounding disconnects after 30 seconds and catches up on return
   const { advance, call, closed, render, send } = await setup();
   const lists = listKeys.map(hold);
   await answer(...lists);
-  for (const read of lists) {
-    read.stop();
-  }
+  // The calendars of an account that's gone would fail. They stay in memory,
+  // but nothing reads them any more.
+  const gone = hold(getGoogleCalendarsQueryKey("gone"));
+  gone.requests[0]?.("old");
+  gone.stop();
+  lists[0]?.stop();
   await send();
   await render({ foreground: false });
   await advance(29_999);
@@ -271,6 +274,7 @@ test("native backgrounding disconnects after 30 seconds and catches up on return
   await send();
   await answer(...lists);
   expectRefreshed(lists);
+  expect(gone.requests).toHaveLength(1);
 });
 
 test("browser blur disconnects at 30 seconds despite keepalives and reconnects on focus", async () => {

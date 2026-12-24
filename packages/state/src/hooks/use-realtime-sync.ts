@@ -83,7 +83,9 @@ function refreshSyncQueries(
   switch (event.type) {
     case "catch-up":
       refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
-      refreshQueries(queryClient, GOOGLE_CALENDARS_QUERY_KEY, "all");
+      // Only those in use: the others stay in memory, and one of an account
+      // that's gone would fail each time.
+      refreshQueries(queryClient, GOOGLE_CALENDARS_QUERY_KEY);
       refreshQueries(queryClient, GOOGLE_EVENTS_QUERY_KEY);
       refreshQueries(queryClient, GOOGLE_EVENT_MASTER_QUERY_KEY);
       refreshDayData(queryClient);

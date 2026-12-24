@@ -3,13 +3,14 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQueries } from "@tanstack/react-query";
+import { useAtomValue } from "jotai";
 import { useCallback, useMemo } from "react";
 import { googleColorsQuery } from "../atoms/google-colors";
-import type {
-  CalendarWithSource,
-  GoogleEventWithSource,
+import type { GoogleEventWithSource } from "../atoms/google-data";
+import {
+  googleCalendarsLoadingAtom,
+  googleCalendarsQuery,
 } from "../atoms/google-data";
-import { googleCalendarsQuery } from "../atoms/google-data";
 import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import { useStateConfig } from "../config";
 import type { GoogleEventsWindow } from "../google-calendar-query-keys";
@@ -32,34 +33,29 @@ export function useGoogleEvents({
   // Read here with the events. `googleCalendarsDataAtom` hears of an answer a
   // moment after the cache has it, and a calendar drawn in between had its
   // events in gray.
-  const accountIds = useMemo(
-    () => [...new Set(visibleCalendars.map(({ accountId }) => accountId))],
-    [visibleCalendars]
-  );
+  const accountIds = [
+    ...new Set(visibleCalendars.map(({ accountId }) => accountId)),
+  ];
   const { calendars, unlistedAccountIds } = useQueries({
-    combine: useCallback(
-      (lists: UseQueryResult<CalendarWithSource[]>[]) => ({
-        calendars: lists.flatMap(({ data }) => data ?? []),
-        // Not `isPending`, which is true again when a list that failed is
-        // asked for afresh: events on the screen would go away.
-        unlistedAccountIds: accountIds.filter(
-          (_, index) => !(lists[index]?.isFetched || lists[index]?.failureCount)
-        ),
-      }),
-      [accountIds]
-    ),
+    combine: (lists) => ({
+      calendars: lists.flatMap(({ data }) => data ?? []),
+      // Not `isPending`, which is true again when a list that failed is
+      // asked for afresh: events on the screen would go away.
+      unlistedAccountIds: accountIds.filter(
+        (_, index) => !(lists[index]?.isFetched || lists[index]?.failureCount)
+      ),
+    }),
     queries: accountIds.map((accountId) =>
       googleCalendarsQuery(orpc, accountId)
     ),
   });
 
   // Asked for by the first event drawn, the colors that single events can
-  // have came after it, and the event changed color.
+  // have came after it, and the event changed color. Nothing is read from them
+  // here, so an answer draws nothing.
   useQueries({
-    queries: accountIds.map((accountId) => ({
-      ...googleColorsQuery(orpc, accountId),
-      notifyOnChangeProps: [],
-    })),
+    combine: () => null,
+    queries: accountIds.map((accountId) => googleColorsQuery(orpc, accountId)),
   });
 
   const sources = useMemo(
@@ -131,6 +127,6 @@ export function useGoogleEvents({
   return {
     calendars,
     events,
-    isLoading: isLoading || unlistedAccountIds.length > 0,
+    isLoading: useAtomValue(googleCalendarsLoadingAtom) || isLoading,
   };
 }
