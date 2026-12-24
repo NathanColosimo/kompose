@@ -155,7 +155,7 @@ export function useRealtimeSync({
   userId,
 }: RealtimeSyncOptions) {
   const queryClient = useQueryClient();
-  const { orpc } = useStateConfig();
+  const { orpc, renewConnections } = useStateConfig();
   const setLostConnection = useSetAtom(lostConnectionAtom);
   const activityHandler = React.useRef<(() => void) | undefined>(undefined);
   const isForeground = React.useEffectEvent(
@@ -179,6 +179,7 @@ export function useRealtimeSync({
     let lostTimer: ReturnType<typeof setTimeout> | undefined;
     let backgroundDisconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let connection: AbortController | undefined;
+    let keepsConnection = false;
 
     const disconnect = () => {
       clearTimeout(reconnectTimer);
@@ -191,6 +192,12 @@ export function useRealtimeSync({
       stopListening?.();
       stopListening = afterSilence(seconds, () => {
         failWaitingRequests();
+        // Every second time at most: on a very slow line setting up a
+        // connection takes longer than a try, and the next one can use it.
+        if (!keepsConnection) {
+          renewConnections?.();
+        }
+        keepsConnection = !keepsConnection;
         disconnect();
       });
     };
@@ -250,6 +257,7 @@ export function useRealtimeSync({
 
     const handleEvent = async (event: SyncEvent, signal: AbortSignal) => {
       heardFromServer();
+      keepsConnection = false;
       disconnectAfterSilence(SILENCE_LIMIT_S);
       stopLostTimer();
       if (hasMissedChanges) {
@@ -380,7 +388,7 @@ export function useRealtimeSync({
         );
       }
     };
-  }, [enabled, orpc, queryClient, setLostConnection, userId]);
+  }, [enabled, orpc, queryClient, renewConnections, setLostConnection, userId]);
 
   React.useEffect(() => {
     if (foreground !== undefined) {

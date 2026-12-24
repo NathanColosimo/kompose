@@ -36,6 +36,7 @@ mock.module("@/lib/env", () => ({
 const rpc = mock((url: string) =>
   url.endsWith("/tasks/delete") ? deletion.promise : pending
 );
+mock.module("expo", () => ({ requireOptionalNativeModule: () => null }));
 mock.module("expo/fetch", () => ({ fetch: rpc }));
 
 let client: QueryClient;

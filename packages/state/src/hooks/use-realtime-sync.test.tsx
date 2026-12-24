@@ -97,9 +97,11 @@ async function setup(listTasks?: () => Promise<unknown>) {
       );
     }
   );
+  const renewConnections = mock();
   const store = createStore();
   store.set(stateConfigAtom, {
     orpc: createORPCClient<AppRouterClient>({ call }),
+    renewConnections,
   });
   const render = async (options: RealtimeSyncOptions = {}) => {
     const tree = (
@@ -127,7 +129,16 @@ async function setup(listTasks?: () => Promise<unknown>) {
     });
   };
   const lost = () => store.get(lostConnectionAtom);
-  return { advance, call, closed, lost, render, send, streams };
+  return {
+    advance,
+    call,
+    closed,
+    lost,
+    render,
+    renewConnections,
+    send,
+    streams,
+  };
 }
 
 const work = { accountId: "a", calendarId: "work" };
@@ -394,7 +405,7 @@ test("browser blur disconnects at 30 seconds despite keepalives and reconnects o
 });
 
 test("times out stalled headers and restarts the timeout and backoff on a keepalive", async () => {
-  const { advance, call, send, streams } = await setup();
+  const { advance, call, renewConnections, send, streams } = await setup();
   call.mockImplementationOnce(
     (_path, _input, { signal }) =>
       new Promise((_, reject) => {
@@ -406,8 +417,10 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
   const pending = call.mock.calls[1]?.[2].signal;
   await advance(11_999);
   expect(pending?.aborted).toBe(false);
+  expect(renewConnections).not.toHaveBeenCalled();
   await advance(1);
   expect(pending?.aborted).toBe(true);
+  expect(renewConnections).toHaveBeenCalledTimes(1);
   await advance(1000);
   expect(call).toHaveBeenCalledTimes(3);
 
@@ -419,6 +432,35 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
   await advance(1);
   await advance(1000);
   expect(call).toHaveBeenCalledTimes(4);
+});
+
+test("keeps a new connection for the try after it, as a slow line may still be setting it up", async () => {
+  const { advance, call, renewConnections, send, streams } = await setup();
+  const openStream = call.getMockImplementation();
+  call.mockImplementation(
+    (_path, _input, { signal }) =>
+      new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason));
+      })
+  );
+  await act(() => streams[0]?.close());
+  // Tries after 1, 2 and 4 seconds, each given up after 12.
+  for (const [wait, renewed] of [
+    [1, 1],
+    [2, 1],
+    [4, 2],
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: each try follows the last.
+    await advance(wait * 1000);
+    await advance(12_000);
+    expect(renewConnections).toHaveBeenCalledTimes(renewed);
+  }
+
+  call.mockImplementation(openStream as NonNullable<typeof openStream>);
+  await advance(8000);
+  await send();
+  await advance(20_000);
+  expect(renewConnections).toHaveBeenCalledTimes(3);
 });
 
 test("waits longer each time a stream ends right after it opened", async () => {

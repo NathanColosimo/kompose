@@ -38,7 +38,7 @@ import {
 } from "@/lib/stack-options";
 import { storage } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
-import { createQueryClient, orpc } from "@/utils/orpc";
+import { createQueryClient, orpc, renewConnections } from "@/utils/orpc";
 
 SplashScreen.preventAutoHideAsync();
 const appearanceReady = restoreColorScheme();
@@ -203,6 +203,7 @@ const stateConfig: StateConfig = {
     Alert.alert(errorMessage(error));
   },
   orpc,
+  renewConnections,
 };
 
 function SessionProviders({ children }: { children: React.ReactNode }) {
