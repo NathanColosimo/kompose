@@ -5,8 +5,10 @@ import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 const STACKED_AREA_PT = 90;
 /** What a block over another leaves of it in view: its edge and colour bar. */
 const STACK_INDENT_PT = 9;
-/** Deeper blocks step in no further: what's left has to hold a title. */
-const MAX_STACK_INDENT_LEVELS = 4;
+/** Blocks deeper than this step in by less: what's left has to hold a title. */
+const FULL_INDENT_LEVELS = 4;
+/** Just the colour bar of the block under it, or that one goes out of view. */
+const DEEP_STACK_INDENT_PT = 4;
 
 /** Beside a narrow block's title: its ring, border, colour bar and padding. */
 const NARROW_CHROME_PT = 11;
@@ -175,7 +177,9 @@ export function dayLayout(
         )
         .map(({ id }) => (slots.get(id) ?? 0) + 1)
     );
-    const indent = Math.min(depth, MAX_STACK_INDENT_LEVELS) * STACK_INDENT_PT;
+    const levels = Math.min(depth, FULL_INDENT_LEVELS);
+    const indent =
+      levels * STACK_INDENT_PT + (depth - levels) * DEEP_STACK_INDENT_PT;
     // The left lane under it stays in view at its left. A right one would
     // seem to end where it starts, so it leaves a strip of that at its right.
     const coversLane = items.some((under) => {

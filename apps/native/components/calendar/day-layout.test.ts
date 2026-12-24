@@ -39,6 +39,15 @@ test("a short block lies over a long one, which keeps its width", () => {
   ).toEqual({ across: { reply: [9, 95], workshop: [0, 104] }, bars: [] });
 });
 
+test("every block of a deep pile keeps its left edge in view", () => {
+  // One every half hour from 9, all until 5.
+  const pile = Array.from({ length: 8 }, (_, index) =>
+    item(String(index), at(9, 30 * index), at(17))
+  );
+  const lefts = Object.values(laid(104, ...pile).across).map(([left]) => left);
+  expect(lefts).toEqual([0, 9, 18, 27, 36, 40, 44, 48]);
+});
+
 test("those with no lane are bars, and the lanes leave them room", () => {
   expect(
     laid(
