@@ -12,11 +12,11 @@ import {
   Route,
 } from "lucide-react";
 import type { ReactElement } from "react";
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import { useIsMobile } from "@/lib/use-mobile";
+import { useEditorPlace } from "@/hooks/use-editor-place";
 import { cn } from "@/lib/utils";
 import { DetailList } from "../detail-list";
 import { eventColor } from "./block-content";
@@ -66,21 +66,20 @@ export function WorkoutPopover({
 }) {
   const titleId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const narrowWindow = useIsMobile();
+  const [open, setOpen] = useState(false);
+  const { content } = useEditorPlace(open, () => trigger.current);
   return (
-    <Popover>
+    <Popover onOpenChange={setOpen} open={open}>
       <BlockMenuTrigger trigger={trigger}>{children}</BlockMenuTrigger>
       <PopoverContent
-        align={narrowWindow ? "center" : "start"}
+        {...content}
         aria-labelledby={titleId}
         className="max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
-        collisionPadding={8}
         // Focus stays on the trigger, and its text names the workout.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           trigger.current?.focus({ preventScroll: true });
         }}
-        side={narrowWindow ? "bottom" : "right"}
       >
         <WorkoutDetails
           details={details}
