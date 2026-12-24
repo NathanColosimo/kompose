@@ -28,10 +28,12 @@ export function TitleField({
         aria-describedby={note === undefined ? undefined : noteId}
         className={cn(FIELD, TITLE)}
         enterKeyHint="done"
-        // Dropped text may still bring line breaks.
-        onChange={(event) =>
-          onValueChange(event.target.value.replaceAll("\n", " "))
-        }
+        onChange={(event) => {
+          // Dropped text may still bring line breaks.
+          const title = event.target.value.replaceAll("\n", " ");
+          // To `required`, spaces are a title.
+          onValueChange(title.trim() ? title : "");
+        }}
         // Its cursor starts before the text, where Tab would then type.
         onFocus={({ currentTarget: field }) => {
           if (field.selectionEnd === 0) {
