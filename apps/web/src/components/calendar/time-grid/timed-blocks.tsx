@@ -13,7 +13,7 @@ import { DayItemRow } from "../day-item-row";
 import type { TimedRow } from "../event-position";
 import { blockStyle, layoutBlocks } from "../event-position";
 import { GoogleCalendarEvent } from "../events/google-event";
-import { TaskEvent } from "../events/task-event";
+import { opensFromSearch, TaskEvent } from "../events/task-event";
 import { WorkoutEvent } from "../events/workout-event";
 
 function timedRows(day: string, items: ItemsByDay) {
@@ -96,7 +96,8 @@ export const TimedBlocks = memo(function TimedBlocksInner({
         "row" in block &&
         !hidden?.has(block.row) &&
         block.row.type === "task" &&
-        block.row.item.task.id === request.taskId
+        block.row.item.task.id === request.taskId &&
+        opensFromSearch(block.row.item)
     )
       ? request.taskId
       : undefined;
@@ -200,7 +201,10 @@ function MoreBlocks({
   const [open, setOpen] = useState(false);
   const current = rows.filter(({ row }) => !hidden?.has(row));
   const requested = current.some(
-    ({ row }) => row.type === "task" && row.item.task.id === requestedTask
+    ({ row }) =>
+      row.type === "task" &&
+      row.item.task.id === requestedTask &&
+      opensFromSearch(row.item)
   );
   return (
     // The nested editor may refuse dismissal during a save. Closing this

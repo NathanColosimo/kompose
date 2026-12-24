@@ -44,6 +44,28 @@ export function blockStateLabel(block: TaskBlock, state: BlockState): string {
   }
 }
 
+/**
+ * "Worked 2h" or "Needs confirming" for a block's list of details; a planned
+ * one, like a task with no blocks, says nothing.
+ */
+export function blockDetail<Icon>(
+  block: TaskBlock | null,
+  now: Temporal.ZonedDateTime,
+  icons: Record<Exclude<BlockState, "planned">, Icon>
+) {
+  const state = block && blockState(block, now);
+  if (!(block && state) || state === "planned") {
+    return [];
+  }
+  return [
+    {
+      icon: icons[state],
+      label: blockStateLabel(block, state),
+      needsLabel: true,
+    },
+  ];
+}
+
 /** A task's length and how much of it is worked: without blocks, its own
  * length and nothing. With them, `durationMinutes` is only one block's. */
 export function blockMinutes({

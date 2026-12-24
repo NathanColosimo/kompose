@@ -1,7 +1,6 @@
 "use client";
 
 import type { Task } from "@kompose/api/routers/task/contract";
-import { mirroredBlock } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
@@ -13,9 +12,11 @@ import type {
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
+import { blockDetail } from "@kompose/state/task-blocks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
+import { CircleCheck, CircleDashed } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
@@ -27,7 +28,11 @@ import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import type { BlockDetail } from "./events/block-content";
 import { detailKey, eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
-import { blockDetail, taskDetails, taskMarkSwatch } from "./events/task-event";
+import {
+  opensFromSearch,
+  taskDetails,
+  taskMarkSwatch,
+} from "./events/task-event";
 import {
   WORKOUT_COLOR,
   WORKOUT_STAT_ICONS,
@@ -184,12 +189,7 @@ function TaskItem({
         <TaskEditPopover
           align="start"
           side="right"
-          // Search opens one editor: the block the task's row shows.
-          surface={
-            block && block.id !== mirroredBlock(task.blocks)?.id
-              ? null
-              : "calendar"
-          }
+          surface={opensFromSearch({ block, task }) ? "calendar" : null}
           task={task}
         >
           <button
@@ -205,7 +205,10 @@ function TaskItem({
               details={
                 <Details
                   details={[
-                    ...blockDetail(block, now),
+                    ...blockDetail(block, now, {
+                      needsConfirming: CircleDashed,
+                      worked: CircleCheck,
+                    }),
                     ...taskDetails(
                       task,
                       readChecklist(task.description ?? "").items,

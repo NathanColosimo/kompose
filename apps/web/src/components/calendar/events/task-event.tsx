@@ -30,7 +30,6 @@ import {
   ListTree,
 } from "lucide-react";
 import { memo, useCallback, useRef } from "react";
-import type { Temporal } from "temporal-polyfill";
 
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
@@ -72,25 +71,12 @@ function taskSurface(task: Task, state?: BlockState | null) {
   };
 }
 
-/**
- * "Worked 2h" or "Needs confirming" on a block; a planned one, like a task
- * with no blocks, says nothing.
- */
-export function blockDetail(
-  block: TaskBlock | null,
-  now: Temporal.ZonedDateTime
-): BlockDetail[] {
-  const state = block && blockState(block, now);
-  if (!(block && state) || state === "planned") {
-    return [];
-  }
-  return [
-    {
-      icon: state === "worked" ? CircleCheck : CircleDashed,
-      label: blockStateLabel(block, state),
-      needsLabel: true,
-    },
-  ];
+/** Search opens one editor for a task: the block its row shows. */
+export function opensFromSearch({
+  block,
+  task,
+}: Pick<TaskSegment, "block" | "task">) {
+  return !block || block.id === mirroredBlock(task.blocks)?.id;
 }
 
 /**
@@ -342,12 +328,7 @@ export const TaskEvent = memo(function TaskEventInner({
             <TaskEditPopover
               align="start"
               side="right"
-              // Search opens one editor: the block the task's row shows.
-              surface={
-                block && block.id !== mirroredBlock(task.blocks)?.id
-                  ? null
-                  : "calendar"
-              }
+              surface={opensFromSearch({ block, task }) ? "calendar" : null}
               task={task}
             >
               <button

@@ -272,8 +272,12 @@ export function taskMinutes(task: Task): number {
 }
 
 /** Where a timed task is drawn: each of its blocks, or its own slot. */
-export function taskSlots(task: Task) {
-  const { blocks, durationMinutes, startDate, startTime } = task;
+export function taskSlots({
+  blocks,
+  durationMinutes,
+  startDate,
+  startTime,
+}: Pick<Task, "blocks" | "durationMinutes" | "startDate" | "startTime">) {
   if (blocks.length > 0) {
     return blocks.map((block) => ({ ...block, block }));
   }

@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 import { mayTouchDays } from "./use-day-items";
 
@@ -21,10 +20,7 @@ test("a task shows on a day it has a block, whichever block its row copies", () 
     durationMinutes: 60,
     startDate: date("2026-12-15"),
     startTime: Temporal.PlainTime.from("09:00"),
-  } as Pick<
-    Task,
-    "blocks" | "durationMinutes" | "startDate" | "startTime"
-  > as Task;
+  };
   const monday = date("2026-12-14");
   expect(mayTouchDays(task, monday, monday)).toBe(true);
   // It allows a day after each block for a clock change.

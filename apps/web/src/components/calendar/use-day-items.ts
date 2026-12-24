@@ -1,4 +1,3 @@
-import type { Task } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { workoutsAtom } from "@kompose/state/atoms/day-data";
 import {
@@ -23,7 +22,7 @@ import { Temporal } from "temporal-polyfill";
 // of the hours grid. Allow an extra day for a clock change during a task.
 // A task with blocks is drawn by them, not by the slot its row copies.
 export function mayTouchDays(
-  task: Task,
+  task: Parameters<typeof taskSlots>[0],
   first: Temporal.PlainDate,
   last: Temporal.PlainDate
 ) {
