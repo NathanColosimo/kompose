@@ -131,9 +131,18 @@ export function CalendarHotkeys() {
   );
 
   // The browser's own would scroll a narrow window's strip of days as well.
-  const arrowOptions = { ...hotkeyOptions, preventDefault: true };
-  useHotkeys("ArrowLeft", () => turnPage(-1), arrowOptions, [turnPage]);
-  useHotkeys("ArrowRight", () => turnPage(1), arrowOptions, [turnPage]);
+  useHotkeys(
+    "ArrowLeft",
+    () => turnPage(-1),
+    { ...hotkeyOptions, preventDefault: true },
+    [turnPage]
+  );
+  useHotkeys(
+    "ArrowRight",
+    () => turnPage(1),
+    { ...hotkeyOptions, preventDefault: true },
+    [turnPage]
+  );
 
   useHotkeys("shift+ArrowLeft", () => moveDay(-1), hotkeyOptions, [moveDay]);
   useHotkeys("shift+ArrowRight", () => moveDay(1), hotkeyOptions, [moveDay]);

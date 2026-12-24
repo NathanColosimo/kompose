@@ -10,6 +10,7 @@ import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   memo,
   useDeferredValue,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -187,6 +188,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     visibleDays,
   ]);
 
+  // An all-day row that gets lower with midnight at the top scrolls nothing.
+  const alignAgain = useEffectEvent(() => alignPages());
   // biome-ignore lint/correctness/useExhaustiveDependencies: a swipe hands both refs to the next page
   useLayoutEffect(() => {
     const grid = scrollRef.current;
@@ -204,6 +207,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       if (moved !== 0 || grid.scrollTop === 0) {
         scrollHours(grid, lastScroll.top + moved);
       }
+      alignAgain();
     };
     measure();
 
@@ -229,7 +233,11 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     return () => setPins((current) => current.filter((pin) => pin !== layout));
   }
 
-  /** Brings the days waiting to either side level with the hours in view. */
+  /**
+   * Brings the days waiting to either side level with the hours in view. With
+   * midnight in sight and fewer all-day items, theirs can't scroll up that far.
+   * They start lower instead, and close the gap once they are in view.
+   */
   function alignPages() {
     const strip = stripRef.current;
     const hours = scrollRef.current;
@@ -237,13 +245,24 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       return;
     }
     const { left, width } = strip.getBoundingClientRect();
-    const { top } = hours.getBoundingClientRect();
-    for (const other of strip.querySelectorAll("[data-hours-scroller]")) {
-      const rect = other.getBoundingClientRect();
+    let { top } = hours.getBoundingClientRect();
+    if (isAtRest) {
+      hours.style.marginTop = "";
+      top = hours.previousElementSibling?.getBoundingClientRect().bottom ?? top;
+    }
+    for (const other of strip.querySelectorAll<HTMLElement>(
+      "[data-hours-scroller]"
+    )) {
+      const header = other.previousElementSibling?.getBoundingClientRect();
       // In mid-swipe the days just left are still in sight, and would jump.
-      const isInSight = Math.abs(rect.left - left) < width;
-      if (other !== hours && (isAtRest || !isInSight)) {
-        other.scrollTop = hours.scrollTop + rect.top - top;
+      if (
+        header &&
+        other !== hours &&
+        (isAtRest || Math.abs(header.left - left) >= width)
+      ) {
+        const midnight = top - hours.scrollTop - header.bottom;
+        other.style.marginTop = `${Math.max(midnight, 0)}px`;
+        other.scrollTop = -midnight;
       }
     }
   }
@@ -254,7 +273,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       {/* On a phone a sideways swipe goes to the next days. Safari
           would select their text under a held finger; a mouse still can. */}
       <div
-        className="phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none h-full pointer-coarse:select-none"
+        className="days-strip phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none h-full pointer-coarse:select-none"
         onScroll={onSwipe}
         ref={stripRef}
       >
@@ -274,7 +293,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
               inView={inView}
               items={inView && !isCovered ? items : itemsAround}
               key={page.slot}
-              left={`${page.slot * 100}%`}
+              left={`calc(${page.slot} * var(--page-step, 100%))`}
               onHoursScroll={({ currentTarget: grid }) => {
                 // Not where a taller grid cut it before `measure` has run.
                 if (topOnPage(grid) === lastScroll.gridTop) {

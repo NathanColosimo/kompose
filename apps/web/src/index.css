@@ -341,7 +341,23 @@
 /* On a phone the hour labels stay put as the days slide: each page of days
    (days-page.tsx) moves its own back by as much as it has moved, and clips
    them at its edge. No script could keep up with a finger. Where the browser
-   has no view-timeline, they slide with their page. */
+   has no view-timeline, they slide with their page. Else the place they left
+   lies over the page beside it, so that one day follows the other, with a line
+   between them. */
+.days-strip {
+  @variant phone {
+    @supports (view-timeline: --days-page inline) {
+      --page-step: calc(100% - 3rem + 1px);
+    }
+  }
+}
+.days-edge {
+  @variant phone {
+    @supports (view-timeline: --days-page inline) {
+      box-shadow: -1px 0 var(--border);
+    }
+  }
+}
 .hour-labels {
   @variant phone {
     @supports (view-timeline: --days-page inline) {

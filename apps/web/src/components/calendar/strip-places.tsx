@@ -12,9 +12,9 @@ export function StripPlaces({ restSlot }: { restSlot: number }) {
     const place = middle - PLACES + index;
     return (
       <div
-        className="phone:absolute phone:inset-y-0 phone:w-full phone:snap-start phone:snap-always"
+        className="phone:absolute phone:inset-y-0 phone:w-[var(--page-step,100%)] phone:snap-start phone:snap-always"
         key={place}
-        style={{ left: `${place * 100}%` }}
+        style={{ left: `calc(${place} * var(--page-step, 100%))` }}
       />
     );
   });

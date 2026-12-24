@@ -102,15 +102,15 @@ export function DaysPage({
 
   return (
     <div
-      className="phone:@container phone:absolute phone:inset-y-0 phone:w-full phone:overflow-clip phone:[view-timeline:--days-page_inline] flex h-full flex-col"
+      className="phone:@container phone:isolate phone:absolute phone:inset-y-0 phone:w-full phone:overflow-clip phone:[view-timeline:--days-page_inline] flex h-full flex-col"
       inert={!inView}
       style={{ left }}
     >
       {/* Header row */}
-      <div className="bg-background sticky top-0 z-10 flex shrink-0 border-b">
+      <div className="sticky top-0 z-10 flex shrink-0">
         {/* Above the hour labels: the time zone, and a label for the
             all-day row. */}
-        <div className="hour-labels text-muted-foreground phone:w-12 flex w-16 shrink-0 flex-col border-r text-[10px]">
+        <div className="hour-labels bg-background text-muted-foreground phone:w-12 flex w-16 shrink-0 flex-col border-r border-b text-[10px]">
           <span
             className={cn(
               "flex shrink-0 items-center justify-end pr-2",
@@ -126,7 +126,7 @@ export function DaysPage({
           </span>
         </div>
         <div
-          className="phone:isolate min-w-0 flex-1 overflow-hidden"
+          className="days-edge bg-background phone:isolate min-w-0 flex-1 overflow-hidden border-b"
           ref={headerRef}
         >
           <div className="flex">
@@ -163,6 +163,8 @@ export function DaysPage({
       <div
         className={cn(
           "min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden",
+          inView &&
+            "phone:transition-[margin] phone:duration-200 phone:ease-out",
           hoursClassName
         )}
         // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
@@ -176,7 +178,7 @@ export function DaysPage({
             className="hour-labels border-r"
             showsNow={days.some((day) => day.equals(today))}
           />
-          <div className="phone:isolate flex min-w-0 flex-1">
+          <div className="days-edge phone:isolate flex min-w-0 flex-1">
             {days.map((day) => {
               const dayKey = day.toString();
               const pinned = pinnedItems(dayKey);
