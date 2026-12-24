@@ -273,6 +273,13 @@
       width: 1.25rem;
       content: "";
     }
+    /* No room for any word: one line can't wrap. */
+    @container (width < 1.6rem) and (height >= 1.7rem) {
+      &::before {
+        display: block;
+        height: 1rem;
+      }
+    }
   }
 }
 
