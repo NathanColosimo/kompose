@@ -5,9 +5,9 @@ import type {
   DeleteEventInput,
   RestoreEventInput,
 } from "@kompose/api/routers/google-cal/contract";
+import { withChanges } from "@kompose/google-cal/event-changes";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
-import type { Event } from "@kompose/google-cal/schema";
+import type { Event, EventChanges } from "@kompose/google-cal/schema";
 import { ORPCError } from "@orpc/client";
 import type { QueryClient } from "@tanstack/react-query";
 import {
@@ -17,7 +17,6 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useStore } from "jotai";
-import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
 import { offerUndoStepAtom, withdrawUndoStepAtom } from "../atoms/undo";
@@ -28,12 +27,8 @@ import {
   getGoogleEventsByCalendarQueryKey,
   getGoogleEventWindowsQueryKey,
   invalidateGoogleEventQueries,
+  isMonthWithEvent,
 } from "../google-calendar-query-keys";
-import {
-  parseGoogleEventRecurrenceRule,
-  recurrenceEndDay,
-  recurrenceUntilValue,
-} from "../google-event-recurrence";
 import {
   afterEarlierWrites,
   GOOGLE_EVENT_CREATE_KEY,
@@ -43,15 +38,13 @@ import {
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
 import { RECURRENCE_SCOPE_OPTIONS } from "../recurrence-scope-options";
+import { eventWithRecurrenceEnd } from "../series-edit";
 import { describeEventDrag, isEventAt, undoFailure } from "../undo";
 
-/**
- * Extended update input that includes the full Event for client-side sanitization.
- */
 export interface UpdateGoogleEventInput {
   accountId: string;
   calendarId: string;
-  event: Event;
+  changes: EventChanges;
   eventId: string;
   recurrenceScope?: "this" | "all" | "following";
 }
@@ -120,23 +113,24 @@ export function useGoogleEventMutations() {
       store.set(withdrawUndoStepAtom, id);
     });
     if (before && (update.recurrenceScope ?? "this") === "this") {
+      const after = withChanges(before, update.changes);
       const step = {
         ...describeEventDrag(
           before,
-          update.event,
+          after,
           store.get(todayPlainDateAtom),
           store.get(timezoneAtom)
         ),
         id,
         undo: () => {
           const event = cached();
-          if (event && isEventAt(event, update.event)) {
+          if (event && isEventAt(event, after)) {
             const { end, start } = before;
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent
               .mutateAsync({
                 ...update,
-                event: { ...event, end, start },
+                changes: { end, start },
                 failureMessage: null,
               })
               .catch((error) => {
@@ -150,7 +144,7 @@ export function useGoogleEventMutations() {
           } else {
             notifyError?.(
               new Error(
-                `“${update.event.summary || "(No title)"}” has changed since, so it stays as it is.`
+                `“${before.summary || "(No title)"}” has changed since, so it stays as it is.`
               )
             );
           }
@@ -242,9 +236,9 @@ function editCachedEvents(
   );
 }
 
-/** Each cached list of a calendar's events that has the event, with its copy. */
-interface CachedCopy {
-  event: Event;
+/** A cached list of a calendar's events, with the copy it had of one. */
+interface CachedCopy<T = Event> {
+  event: T;
   key: readonly unknown[];
 }
 
@@ -337,41 +331,45 @@ function newestCachedEvent(
     .find(({ id }) => id === eventId);
 }
 
-/** `events` with `next` for the event `written`, unless it's changed since. */
-function replaceUnchanged(events: Event[], written: Event, next: Event) {
-  // `replaceEqualDeep` keeps the cached copy when it's equal.
-  return events.map((event) =>
-    event.id === written.id && replaceEqualDeep(event, written) === event
-      ? next
-      : event
-  );
+/**
+ * Shows the event as it is now, in each cached list that has it and each
+ * cached month it's in, and gives what those had. A write's months are read
+ * again one by one: an event moved to another month would be gone while only
+ * the one it left is in.
+ */
+function showEvent(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[],
+  event: Event
+): CachedCopy<Event | undefined>[] {
+  return queryClient
+    .getQueriesData<Event[]>({ queryKey })
+    .flatMap(([key, events]) => {
+      const old = events?.find((cached) => cached.id === event.id);
+      if (!(events && (old || isMonthWithEvent(key, event)))) {
+        return [];
+      }
+      queryClient.setQueryData<Event[]>(
+        key,
+        old
+          ? events.map((cached) => (cached === old ? event : cached))
+          : [...events, event]
+      );
+      return [{ event: old, key }];
+    });
 }
 
-/** All-day toggles change UNTIL's date form along with the event's start. */
-function eventWithRecurrenceEnd<T extends Pick<Event, "recurrence" | "start">>(
-  event: T
-): T {
-  if (!(event.recurrence && event.start)) {
-    return event;
-  }
-  const allDay = Boolean(event.start.date);
-  const timeZone = event.start.timeZone ?? Temporal.Now.timeZoneId();
-  return {
-    ...event,
-    recurrence: event.recurrence.map((rule) => {
-      const { end } = parseGoogleEventRecurrenceRule(rule);
-      if (end.type !== "until" || (end.date.length === 8) === allDay) {
-        return rule;
-      }
-      const day = recurrenceEndDay(end.date, timeZone);
-      return day
-        ? rule.replace(
-            `UNTIL=${end.date}`,
-            `UNTIL=${recurrenceUntilValue(day, allDay, timeZone)}`
-          )
-        : rule;
-    }),
-  };
+/**
+ * `events` with `next` for the event `written`, or without it, unless it's
+ * changed since.
+ */
+function replaceUnchanged(events: Event[], written: Event, next?: Event) {
+  // `replaceEqualDeep` keeps the cached copy when it's equal.
+  return events.flatMap((event) =>
+    event.id === written.id && replaceEqualDeep(event, written) === event
+      ? (next ?? [])
+      : event
+  );
 }
 
 /**
@@ -453,7 +451,7 @@ export function updateGoogleEventMutationOptions(
         accountId: variables.accountId,
         calendarId: variables.calendarId,
         eventId: variables.eventId,
-        event: eventWithRecurrenceEnd(sanitizeEventPayload(variables.event)),
+        changes: variables.changes,
         scope: variables.recurrenceScope ?? "this",
       });
     },
@@ -470,23 +468,23 @@ export function updateGoogleEventMutationOptions(
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);
       await queryClient.cancelQueries({ queryKey });
 
-      const previous = cachedCopies(
+      const [cached] = cachedCopies(
         queryClient,
         queryKey,
         ({ id }) => id === variables.eventId
       );
-      editCachedEvents(queryClient, queryKey, (events) =>
-        events.map((event) =>
-          event.id === variables.eventId ? variables.event : event
-        )
-      );
-
-      return { previous };
+      if (!cached) {
+        return { previous: [] };
+      }
+      const shown = withChanges(cached.event, variables.changes);
+      return { previous: showEvent(queryClient, queryKey, shown), shown };
     },
     onError: (
       err: Error,
       variables: UpdateGoogleEventVariables,
-      context: { previous: CachedCopy[] } | undefined
+      context:
+        | { previous: CachedCopy<Event | undefined>[]; shown?: Event }
+        | undefined
     ) => {
       if (err instanceof NeverCreatedError) {
         return;
@@ -494,10 +492,11 @@ export function updateGoogleEventMutationOptions(
       reportHeldSaveFailure(notifyError, err, variables);
       // Each list gets its own old copy back, and only where the edit
       // still shows: a newer copy a refetch brought stays.
-      for (const { event: old, key } of context?.previous ?? []) {
+      const { previous = [], shown } = context ?? {};
+      for (const { event: old, key } of previous) {
         queryClient.setQueryData<Event[]>(
           key,
-          (events) => events && replaceUnchanged(events, variables.event, old)
+          (events) => events && shown && replaceUnchanged(events, shown, old)
         );
       }
     },
@@ -511,9 +510,7 @@ export function updateGoogleEventMutationOptions(
         return;
       }
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);
-      editCachedEvents(queryClient, queryKey, (events) =>
-        events.map((event) => (event.id === saved.id ? saved : event))
-      );
+      showEvent(queryClient, queryKey, saved);
     },
     onSettled: (
       _data: unknown,

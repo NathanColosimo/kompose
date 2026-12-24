@@ -195,6 +195,27 @@ export const CreateEventInputSchema = EventSchema.omit({
 
 export type CreateEvent = z.infer<typeof CreateEventInputSchema>;
 
+const textChangeSchema = z.string().nullable().optional();
+
+/** What a save changes in an event: null clears a field, one left out stays. */
+export const EventChangesSchema = EventSchema.pick({
+  conferenceData: true,
+  recurrence: true,
+})
+  .extend({
+    colorId: textChangeSchema,
+    description: textChangeSchema,
+    end: EventSchema.shape.end.optional(),
+    location: textChangeSchema,
+    start: EventSchema.shape.start.optional(),
+    summary: textChangeSchema,
+  })
+  .refine(({ end, start }) => !end === !start, {
+    message: "A new time needs both its start and its end.",
+  });
+
+export type EventChanges = z.infer<typeof EventChangesSchema>;
+
 /** A new event can come with its ID, in the form Google takes. */
 export const NewEventInputSchema = CreateEventInputSchema.extend({
   id: z

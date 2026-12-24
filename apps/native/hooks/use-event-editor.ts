@@ -40,8 +40,8 @@ import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
+  eventChanges,
   savedSeriesRecurrence,
-  seriesEditFields,
 } from "@kompose/state/series-edit";
 import { changedFields } from "@kompose/state/task-edits";
 import type { ParsedTask } from "@kompose/task-parser/parser";
@@ -349,17 +349,21 @@ export function useEventEditor({
       colorId: from.colorId ?? undefined,
       conferenceData: from.conferenceData ?? undefined,
       description: from.description.trim() || undefined,
-      end: times.end,
+      end: withEditedTime(sourceEvent?.end, times.end),
       location: from.location.trim() || undefined,
       recurrence: recurrenceToSend(from, seriesRecurrence),
-      start: times.start,
+      start: withEditedTime(sourceEvent?.start, times.start),
       summary,
     };
   }
 
   function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
     const { accountId, calendarId } = current.sourceCalendar;
-    const payload = payloadOf(current);
+    const changes = eventChanges(
+      payloadOf(withEventEdits(initialDraft)),
+      payloadOf(current),
+      current.sourceEvent
+    );
 
     function move(saved?: GoogleEvent) {
       moveEvent.mutate({
@@ -372,41 +376,18 @@ export function useEventEditor({
       });
     }
 
-    // Compare what the form would send with and without edits. Even an
-    // unchanged update copies a rescheduled occurrence's times to its series.
-    if (
-      calendarMoved &&
-      JSON.stringify(payload) ===
-        JSON.stringify(payloadOf(withEventEdits(initialDraft)))
-    ) {
-      move();
-      onClose();
+    onClose();
+    if (Object.keys(changes).length === 0) {
+      if (calendarMoved) {
+        move();
+      }
       return;
     }
-
-    // For the series, only what the user changed: a rescheduled
-    // occurrence's own title doesn't spread to it, and a field the editor
-    // never showed (guests, say) can't carry an old copy onto the series.
-    const event =
-      scope === "this"
-        ? { ...current.sourceEvent, ...payload }
-        : {
-            id: current.eventId,
-            ...seriesEditFields({
-              edited: payload,
-              occurrence: current.sourceEvent,
-            }),
-            recurrence: payload.recurrence,
-          };
     updateEvent
       .mutateAsync({
         accountId,
         calendarId,
-        event: {
-          ...event,
-          end: withEditedTime(current.sourceEvent.end, payload.end),
-          start: withEditedTime(current.sourceEvent.start, payload.start),
-        },
+        changes,
         eventId: current.eventId,
         failureMessage: SAVE_FAILED,
         recurrenceScope: scope,
@@ -414,7 +395,6 @@ export function useEventEditor({
       .then(calendarMoved ? move : undefined)
       // Each write reports its own failure.
       .catch(() => null);
-    onClose();
   }
 
   function saveChanges(current: EditEventDraft): EventSaveChanges {

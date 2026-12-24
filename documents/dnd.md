@@ -95,8 +95,8 @@ The slot under a drag is worked out from geometry in
 - The series loads from the moment an occurrence's drag starts, so the
   dialog usually opens with its choices ready. It stays open while the save
   runs, and a failure keeps it open with the app's error toast.
-- For the series, a drop sends only its new time (`eventForScope`), so an
-  occurrence renamed on its own keeps its title, guests and place.
+- A drop sends only the event's new time, so what changed elsewhere
+  meanwhile stays, and an occurrence's own title doesn't reach its series.
 - Task payloads carry `Temporal.PlainDate` and `Temporal.PlainTime`; Google
   payloads carry offset date-time strings plus `timeZone`
   ([temporal.md](./temporal.md#task-scheduling)).

@@ -4,6 +4,7 @@
   "exports": {
     "./client": "./src/client.ts",
     "./colors": "./src/colors.ts",
+    "./event-changes": "./src/event-changes.ts",
     "./event-guests": "./src/event-guests.ts",
     "./event-span": "./src/event-span.ts",
     "./event-title": "./src/event-title.ts",

@@ -41,16 +41,17 @@ three scopes. The web asks from the same shared functions.
   entire series: Google moves a series to another calendar only as a whole.
 - When no scope can take the save (the series hasn't loaded, or the edit
   moves both the day and the calendar), the alert says which.
-- A series save sends only what changed. An occurrence's unchanged title,
-  guests and other details stay out of the series payload.
+- A save sends only what the user changed (`eventChanges`), so an
+  occurrence's own title, guests and other details stay out of its series.
 - The repeat is sent only when the user changed it. The rows parse and
   build the primary rule and keep its unsupported parts and the other
   recurrence lines. Moving the start doesn't rewrite weekdays, month days,
   UNTIL, COUNT or exception dates.
 - Entire series applies edited times to the series' first event, keeping
-  its date. This and following ends the old series and starts a new one.
+  its date. This and following ends the old series and starts a new one, at
+  the series' own time unless the time was edited: an occurrence that was
+  moved before goes back to it.
 - A drag on the calendar asks the same question
   (`apps/native/components/calendar/event-drag.ts`), with all three scopes
   for a new length. Its series loads while the event is lifted; if it
-  hasn't loaded by the drop, the alert says so and nothing changes. A
-  series change from a drag sends only the new start and end.
+  hasn't loaded by the drop, the alert says so and nothing changes.

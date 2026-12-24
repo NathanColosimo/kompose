@@ -3,6 +3,7 @@ import {
   ColorsSchema,
   CreateCalendarInputSchema,
   CreateEventInputSchema,
+  EventChangesSchema,
   EventSchema,
   NewEventInputSchema,
   RecurrenceScopeSchema,
@@ -110,13 +111,18 @@ export const createEvent = google
   .input(CreateEventInputSchemaFull)
   .output(EventSchema);
 
-export const UpdateEventInputSchema = z.object({
+const EventToUpdateSchema = z.object({
   accountId: z.string(),
   calendarId: z.string(),
-  event: CreateEventInputSchema,
   eventId: z.string(),
   scope: RecurrenceScopeSchema,
 });
+
+export const UpdateEventInputSchema = z.union([
+  EventToUpdateSchema.extend({ changes: EventChangesSchema }),
+  // From an app older than `changes`: see `changesFromEvent`.
+  EventToUpdateSchema.extend({ event: CreateEventInputSchema }),
+]);
 
 export const updateEvent = googleEventEdit
   .input(UpdateEventInputSchema)

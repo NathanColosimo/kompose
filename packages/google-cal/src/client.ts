@@ -5,6 +5,7 @@ import {
   ConflictError,
   GoogleCalendar as GoogleCalendarClient,
 } from "./api-client";
+import { startingOn, withChanges } from "./event-changes";
 import {
   sanitizeEventPayload,
   truncateRecurrenceForFollowing,
@@ -15,6 +16,7 @@ import type {
   CreateCalendar,
   CreateEvent,
   Event,
+  EventChanges,
   NewEvent,
   RecurrenceScope,
 } from "./schema";
@@ -33,109 +35,16 @@ interface GoogleWatchChannelResult {
   resourceId: string;
 }
 
-function pickTimeZone(
-  edited?: { timeZone?: string },
-  master?: { timeZone?: string }
-): string | undefined {
-  return edited?.timeZone ?? master?.timeZone;
-}
-
-function extractDatePart(dateTime: string): string | null {
-  const idx = dateTime.indexOf("T");
-  return idx > 0 ? dateTime.slice(0, idx) : null;
-}
-
-function combineDateAndTime(
-  master: { dateTime?: string; date?: string; timeZone?: string },
-  edited: { dateTime?: string; date?: string; timeZone?: string }
-): { dateTime?: string; date?: string; timeZone?: string } {
-  // All-day: keep the master date
-  if (master.date) {
-    return { date: master.date };
-  }
-  if (!(master.dateTime && edited.dateTime)) {
-    return {
-      dateTime: edited.dateTime ?? master.dateTime,
-      date: edited.date ?? master.date,
-      timeZone: pickTimeZone(edited, master),
-    };
-  }
-
-  const masterDatePart = extractDatePart(master.dateTime);
-  if (!masterDatePart) {
-    return {
-      dateTime: edited.dateTime,
-      timeZone: pickTimeZone(edited, master),
-    };
-  }
-  const timePartWithOffset = edited.dateTime.slice(11);
-  return {
-    dateTime: `${masterDatePart}T${timePartWithOffset}`,
-    timeZone: pickTimeZone(edited, master),
-  };
-}
-
-function computeDurationMs(
-  start?: { dateTime?: string },
-  end?: { dateTime?: string }
-): number | null {
-  if (start?.dateTime && end?.dateTime) {
-    const s = Date.parse(start.dateTime);
-    const e = Date.parse(end.dateTime);
-    if (!(Number.isNaN(s) || Number.isNaN(e))) {
-      return e - s;
-    }
-  }
-  return null;
-}
-
-function mergeStartEnd(
-  masterStart: { dateTime?: string; date?: string; timeZone?: string },
-  masterEnd: { dateTime?: string; date?: string; timeZone?: string },
-  editedStart: { dateTime?: string; date?: string; timeZone?: string },
-  editedEnd: { dateTime?: string; date?: string; timeZone?: string }
-): {
-  start: { dateTime?: string; date?: string; timeZone?: string };
-  end: { dateTime?: string; date?: string; timeZone?: string };
-} {
-  // All-day: keep master dates
-  if (masterStart.date || masterEnd.date) {
-    return {
-      start: { date: masterStart.date },
-      end: { date: masterEnd.date },
-    };
-  }
-
-  const mergedStart = combineDateAndTime(masterStart, editedStart);
-  const durationMs =
-    computeDurationMs(editedStart, editedEnd) ??
-    computeDurationMs(masterStart, masterEnd);
-
-  if (durationMs !== null && mergedStart.dateTime) {
-    const startDate = new Date(mergedStart.dateTime);
-    const endDate = new Date(startDate.getTime() + durationMs);
-    return {
-      start: mergedStart,
-      end: {
-        dateTime: endDate.toISOString(),
-        timeZone: mergedStart.timeZone ?? pickTimeZone(editedEnd, masterEnd),
-      },
-    };
-  }
-
-  return {
-    start: mergedStart,
-    end: combineDateAndTime(masterEnd, editedEnd),
-  };
-}
-
 function getConferenceDataVersion(event: {
   conferenceData?: unknown;
 }): number | undefined {
   return event.conferenceData ? 1 : undefined;
 }
 
-function summarizeEventForDebug(event: CreateEvent) {
+/** What a create or a change sends. */
+type EventWrite = EventChanges & Partial<Omit<CreateEvent, keyof EventChanges>>;
+
+function summarizeEventForDebug(event: EventWrite) {
   return {
     summary: event.summary,
     eventType: event.eventType ?? "default",
@@ -152,53 +61,36 @@ function logGoogleEventUpdateFailure(params: {
   operation: "create" | "update";
   calendarId: string;
   eventId?: string;
-  scope?: string;
-  event: CreateEvent;
+  event: EventWrite;
   cause: unknown;
 }) {
   console.error("[GoogleCalendar] Event mutation failed", {
     operation: params.operation,
     calendarId: params.calendarId,
     eventId: params.eventId,
-    scope: params.scope,
     event: summarizeEventForDebug(params.event),
     cause: params.cause,
   });
 }
 
+/** Both forms, so that a time made all day, or timed, loses the other one. */
+const wholeTime = ({ date, dateTime, ...rest }: Event["start"]) => ({
+  ...rest,
+  date: date ?? null,
+  dateTime: dateTime ?? null,
+});
+
 /**
- * Settings Kompose doesn't show. An update replaces the whole event in Google,
- * which resets each of these it isn't sent, so a save sends Google's own copy:
- * the client's may be older, or from before it carried them.
+ * Google's docs don't say whether null clears these, so a save after which
+ * one is still there fails. One meeting may show its series' value instead.
  */
-function settingsKeptInGoogle(event: Event) {
-  return {
-    guestsCanInviteOthers: event.guestsCanInviteOthers,
-    guestsCanModify: event.guestsCanModify,
-    guestsCanSeeOtherGuests: event.guestsCanSeeOtherGuests,
-    reminders: event.reminders,
-    transparency: event.transparency,
-    visibility: event.visibility,
-  };
-}
-
-function buildThisOccurrenceUpdatePayload(
-  event: CreateEvent,
-  currentEvent: Event
-): CreateEvent {
-  const kept = { ...event, ...settingsKeptInGoogle(currentEvent) };
-  if (!currentEvent.recurringEventId) {
-    return kept;
-  }
-
-  const { recurrence: _recurrence, ...singleOccurrence } = kept;
-  return {
-    ...singleOccurrence,
-    recurringEventId: currentEvent.recurringEventId,
-    ...(currentEvent.originalStartTime
-      ? { originalStartTime: currentEvent.originalStartTime }
-      : {}),
-  };
+function isCleared(changes: EventChanges, saved: Event) {
+  const texts = ["colorId", "description", "location", "summary"] as const;
+  return (
+    (Boolean(saved.recurringEventId) ||
+      texts.every((field) => changes[field] !== null || !saved[field])) &&
+    (!changes.start || !changes.start.date === !saved.start.date)
+  );
 }
 
 // -- Service Definition --
@@ -299,7 +191,7 @@ export interface GoogleCalendarService {
   readonly updateEvent: (
     calendarId: string,
     eventId: string,
-    event: CreateEvent,
+    changes: EventChanges,
     scope: RecurrenceScope,
     currentEvent: Event
   ) => Effect.Effect<Event, GoogleApiError | GoogleCalendarZodError>;
@@ -648,75 +540,60 @@ export function makeGoogleCalendarService(
       : created;
   });
 
-  const writeEventUpdate = (params: {
-    calendarId: string;
-    eventId: string;
-    event: CreateEvent;
-    scope: "this" | "all" | "following-truncate";
-  }) =>
+  const patchEvent = (
+    calendarId: string,
+    eventId: string,
+    changes: EventWrite
+  ) =>
     Effect.gen(function* () {
-      const { calendarId, eventId, event } = params;
-      yield* Effect.annotateCurrentSpan(
-        "eventType",
-        event.eventType ?? "default"
-      );
-      const conferenceDataVersion = getConferenceDataVersion(event);
+      const { end, start } = changes;
       const response = yield* Effect.tryPromise({
         try: () =>
-          client.calendars.events.update(eventId, {
-            ...event,
+          client.calendars.events.patch(eventId, {
+            ...changes,
+            ...(start && end
+              ? { end: wholeTime(end), start: wholeTime(start) }
+              : {}),
             calendarId,
-            ...(conferenceDataVersion ? { conferenceDataVersion } : {}),
+            conferenceDataVersion: getConferenceDataVersion(changes),
           }),
         catch: (cause) => {
           logGoogleEventUpdateFailure({
-            ...params,
             operation: "update",
+            calendarId,
+            eventId,
+            event: changes,
             cause,
           });
           return new GoogleApiError({ cause });
         },
       });
-
-      return yield* parseEventResponse(response);
+      const saved = yield* parseEventResponse(response);
+      if (!isCleared(changes, saved)) {
+        return yield* Effect.fail(
+          new GoogleApiError({
+            cause: new Error("Google kept a field that was cleared"),
+          })
+        );
+      }
+      return saved;
     });
 
+  /** A new time applies to the series' first event, which keeps its date. */
   const updateEventAll = (
     calendarId: string,
-    event: CreateEvent,
+    { end, recurrence, start, ...changes }: EventChanges,
     master: Event
   ) =>
-    Effect.gen(function* () {
-      // Preserve the master date, but apply edited times and duration.
-      const { start: mergedStart, end: mergedEnd } = mergeStartEnd(
-        master.start,
-        master.end,
-        event.start,
-        event.end
-      );
-
-      const recurrence = event.recurrence?.length
-        ? event.recurrence
-        : master.recurrence;
-      const payload = sanitizeEventPayload({
-        ...master,
-        ...event,
-        ...settingsKeptInGoogle(master),
-        start: mergedStart,
-        end: mergedEnd,
-        recurrence,
-      });
-      return yield* writeEventUpdate({
-        calendarId,
-        eventId: master.id,
-        event: payload,
-        scope: "all",
-      });
+    patchEvent(calendarId, master.id, {
+      ...changes,
+      ...(start && end ? startingOn({ end, start }, master.start) : {}),
+      ...(recurrence?.length ? { recurrence } : {}),
     });
 
   const updateEventFollowing = (
     calendarId: string,
-    event: CreateEvent,
+    changes: EventChanges,
     currentEvent: Event
   ) =>
     Effect.gen(function* () {
@@ -729,11 +606,8 @@ export function makeGoogleCalendarService(
         );
       }
 
-      const startIso =
-        currentEvent.originalStartTime?.dateTime ??
-        currentEvent.originalStartTime?.date ??
-        currentEvent.start.dateTime ??
-        currentEvent.start.date;
+      const seriesStart = currentEvent.originalStartTime ?? currentEvent.start;
+      const startIso = seriesStart.dateTime ?? seriesStart.date;
       const masterStartIso = master.start.dateTime ?? master.start.date;
 
       if (!(startIso && masterStartIso)) {
@@ -749,12 +623,11 @@ export function makeGoogleCalendarService(
 
       // First occurrence → "following" is the same as "all"
       if (occurrenceStart.getTime() <= masterStart.getTime()) {
-        return yield* updateEventAll(calendarId, event, master);
+        return yield* updateEventAll(calendarId, changes, master);
       }
 
-      const originalRecurrence = [...master.recurrence];
-      const recurrence = event.recurrence?.length
-        ? event.recurrence
+      const recurrence = changes.recurrence?.length
+        ? changes.recurrence
         : master.recurrence;
 
       const truncatedRecurrence = truncateRecurrenceForFollowing(
@@ -763,46 +636,25 @@ export function makeGoogleCalendarService(
         Boolean(master.start.date)
       );
 
-      const truncatedPayload = sanitizeEventPayload({
-        ...master,
+      yield* patchEvent(calendarId, master.id, {
         recurrence: truncatedRecurrence,
       });
-      yield* writeEventUpdate({
+
+      const createRequest = createEventRequest(
         calendarId,
-        eventId: master.id,
-        event: truncatedPayload,
-        scope: "following-truncate",
-      });
-
-      const newSeriesPayload = sanitizeEventPayload({
-        ...master,
-        ...event,
-        ...settingsKeptInGoogle(master),
-        recurrence,
-      });
-      const createRequest = createEventRequest(calendarId, newSeriesPayload);
-
-      const restorePayload = sanitizeEventPayload({
-        ...master,
-        recurrence: originalRecurrence,
-      });
-      const restoreConferenceDataVersion =
-        getConferenceDataVersion(restorePayload);
-
-      const restoreMasterRecurrence = Effect.tryPromise({
-        try: () =>
-          client.calendars.events.update(master.id, {
-            ...restorePayload,
-            calendarId,
-            ...(restoreConferenceDataVersion
-              ? { conferenceDataVersion: restoreConferenceDataVersion }
-              : {}),
-          }),
-        catch: (restoreCause) => new GoogleApiError({ cause: restoreCause }),
-      }).pipe(
-        Effect.catch(() => Effect.succeed(undefined)),
-        Effect.asVoid
+        sanitizeEventPayload({
+          // The series' own time: this one's may have been moved.
+          ...withChanges(
+            { ...master, ...startingOn(master, seriesStart) },
+            changes
+          ),
+          recurrence,
+        })
       );
+
+      const restoreMasterRecurrence = patchEvent(calendarId, master.id, {
+        recurrence: master.recurrence,
+      }).pipe(Effect.ignore);
 
       const createResponse = yield* createRequest.pipe(
         Effect.catch((createError) =>
@@ -817,7 +669,7 @@ export function makeGoogleCalendarService(
   const updateEvent = Effect.fn("GoogleCalendar.updateEvent")(function* (
     calendarId: string,
     eventId: string,
-    event: CreateEvent,
+    changes: EventChanges,
     scope: RecurrenceScope,
     currentEvent: Event
   ) {
@@ -826,18 +678,22 @@ export function makeGoogleCalendarService(
     yield* Effect.annotateCurrentSpan("scope", scope);
     switch (scope) {
       case "this":
-        return yield* writeEventUpdate({
-          calendarId,
-          eventId,
-          event: buildThisOccurrenceUpdatePayload(event, currentEvent),
-          scope,
+        return yield* patchEvent(calendarId, eventId, {
+          ...changes,
+          ...(currentEvent.recurringEventId
+            ? {
+                originalStartTime: currentEvent.originalStartTime,
+                recurrence: undefined,
+                recurringEventId: currentEvent.recurringEventId,
+              }
+            : {}),
         });
       case "all": {
         const master = yield* getMasterRecurrence(calendarId, currentEvent);
-        return yield* updateEventAll(calendarId, event, master);
+        return yield* updateEventAll(calendarId, changes, master);
       }
       case "following":
-        return yield* updateEventFollowing(calendarId, event, currentEvent);
+        return yield* updateEventFollowing(calendarId, changes, currentEvent);
       default:
         return yield* Effect.fail(
           new GoogleApiError({ cause: new Error("Invalid recurrence scope") })
@@ -892,16 +748,8 @@ export function makeGoogleCalendarService(
         Boolean(master.start.date)
       );
 
-      yield* Effect.tryPromise({
-        try: () =>
-          client.calendars.events.update(master.id, {
-            ...sanitizeEventPayload({
-              ...master,
-              recurrence: truncatedRecurrence,
-            }),
-            calendarId,
-          }),
-        catch: (cause) => new GoogleApiError({ cause }),
+      yield* patchEvent(calendarId, master.id, {
+        recurrence: truncatedRecurrence,
       });
     });
 
@@ -1050,26 +898,15 @@ export function makeGoogleCalendarService(
       const occurrenceStart = new Date(originalStartIso);
 
       // 1) Cut off the original series up to the edited occurrence.
-      const originalRecurrence = [...master.recurrence];
       const truncatedRecurrence = truncateRecurrenceForFollowing(
         master.recurrence,
         occurrenceStart,
         Boolean(master.start.date)
       );
 
-      const truncatedMasterResponse = yield* Effect.tryPromise({
-        try: () =>
-          client.calendars.events.update(master.id, {
-            ...sanitizeEventPayload({
-              ...master,
-              recurrence: truncatedRecurrence,
-            }),
-            calendarId,
-          }),
-        catch: (cause) => new GoogleApiError({ cause }),
+      yield* patchEvent(calendarId, master.id, {
+        recurrence: truncatedRecurrence,
       });
-
-      yield* parseEventResponse(truncatedMasterResponse);
 
       // 2) Create a new series in the destination calendar starting at this occurrence.
       const newSeriesPayload = sanitizeEventPayload({
@@ -1078,20 +915,9 @@ export function makeGoogleCalendarService(
         recurrence: master.recurrence,
       });
 
-      const restoreMasterRecurrence = Effect.tryPromise({
-        try: () =>
-          client.calendars.events.update(master.id, {
-            ...sanitizeEventPayload({
-              ...master,
-              recurrence: originalRecurrence,
-            }),
-            calendarId,
-          }),
-        catch: (restoreCause) => new GoogleApiError({ cause: restoreCause }),
-      }).pipe(
-        Effect.catch(() => Effect.succeed(undefined)),
-        Effect.asVoid
-      );
+      const restoreMasterRecurrence = patchEvent(calendarId, master.id, {
+        recurrence: master.recurrence,
+      }).pipe(Effect.ignore);
 
       const createResponse = yield* Effect.tryPromise({
         try: () =>

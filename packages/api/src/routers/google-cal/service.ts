@@ -1,4 +1,5 @@
 import { makeGoogleCalendarService } from "@kompose/google-cal/client";
+import { changesFromEvent } from "@kompose/google-cal/event-changes";
 import type { Event } from "@kompose/google-cal/schema";
 import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 import type { InferContractRouterInputs } from "@orpc/contract";
@@ -311,7 +312,9 @@ export const updateEvent = Effect.fnUntraced(function* (
     .updateEvent(
       input.calendarId,
       input.eventId,
-      input.event,
+      "changes" in input
+        ? input.changes
+        : changesFromEvent(input.event, input.scope, currentEvent),
       input.scope,
       currentEvent
     )

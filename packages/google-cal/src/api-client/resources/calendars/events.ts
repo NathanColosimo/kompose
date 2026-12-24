@@ -115,16 +115,16 @@ export class Events extends APIResource {
   }
 
   /**
-   * Changes only the fields sent. Not in the generated code.
+   * Changes only the fields sent. Null clears one. Not in the generated code.
    */
   patch(
     eventID: string,
-    { calendarId, sendUpdates, ...body }: EventPatchParams,
+    { calendarId, conferenceDataVersion, sendUpdates, ...body }: EventPatchParams,
     options?: RequestOptions,
   ): APIPromise<Event> {
     return this._client.patch(
       path`/calendars/${calendarId}/events/${eventID}`,
-      { query: { sendUpdates }, body, ...options },
+      { query: { conferenceDataVersion, sendUpdates }, body, ...options },
     );
   }
 
@@ -2812,7 +2812,10 @@ export interface EventRetrieveParams {
 }
 
 export interface EventPatchParams
-  extends Pick<EventUpdateParams, "calendarId" | "sendUpdates" | "status"> {}
+  extends Pick<
+    EventUpdateParams,
+    "calendarId" | "conferenceDataVersion" | "sendUpdates" | "status"
+  > {}
 
 export interface EventUpdateParams {
   /**

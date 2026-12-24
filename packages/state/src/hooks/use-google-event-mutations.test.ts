@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
 import { NewEventInputSchema } from "@kompose/google-cal/schema";
 import {
@@ -178,7 +177,7 @@ async function update(params: {
   await observer
     .mutate({
       ...calendar,
-      event: { ...standup, summary: "Planning" },
+      changes: { summary: "Planning" },
       eventId: "event",
       ...params.variables,
     })
@@ -199,8 +198,8 @@ const anotherEvent = (queryClient: QueryClient) =>
     { id: "new" },
   ]);
 
-test("an update sends its scope and event, not the editor's options", async () => {
-  const planning = sanitizeEventPayload({ ...standup, summary: "Planning" });
+test("an update sends its scope and changes, not the editor's options", async () => {
+  const planning = { summary: "Planning" };
   const { sent } = await update({
     answer: failed,
     variables: {
@@ -210,12 +209,12 @@ test("an update sends its scope and event, not the editor's options", async () =
     },
   });
   expect(sent).toEqual([
-    { ...calendar, event: planning, eventId: "event", scope: "all" },
+    { ...calendar, changes: planning, eventId: "event", scope: "all" },
   ]);
   // With no scope given, the save is for this occurrence.
   const { sent: plain } = await update({ answer: failed });
   expect(plain).toEqual([
-    { ...calendar, event: planning, eventId: "event", scope: "this" },
+    { ...calendar, changes: planning, eventId: "event", scope: "this" },
   ]);
 });
 
@@ -274,6 +273,32 @@ test("a failed optimistic update puts each list's own copy back", async () => {
   });
   expect(octoberAfter).toEqual([older]);
   expect(after).toEqual([standup]);
+});
+
+test("an event moved to another month is in both months until they're read again", async () => {
+  // The month it left can answer first, and it would be in neither.
+  const changes = {
+    end: { dateTime: "2026-10-30T09:30:00-04:00" },
+    start: { dateTime: "2026-10-30T09:00:00-04:00" },
+  };
+  const moved: Event = { ...standup, ...changes };
+  const move = (answer: () => Promise<unknown>, optimistic: boolean) =>
+    update({
+      answer,
+      before: (queryClient) => queryClient.setQueryData(october, []),
+      variables: { changes, optimistic },
+    });
+  const saved = () => Promise.resolve(moved);
+  const moves = await Promise.all([
+    move(saved, true),
+    move(saved, false),
+    move(failed, true),
+  ]);
+  expect(moves.map((lists) => [lists.after, lists.octoberAfter])).toEqual([
+    [[moved], [moved]],
+    [[moved], [moved]],
+    [[standup], []],
+  ]);
 });
 
 test("a failed optimistic update keeps a newer copy of the event", async () => {
@@ -435,7 +460,7 @@ test("every write marks the calendar's events and series stale, saved or failed"
       new MutationObserver(
         queryClient,
         updateGoogleEventMutationOptions(queryClient, config(orpc))
-      ).mutate({ ...calendar, event: standup, eventId: "event" }),
+      ).mutate({ ...calendar, changes: {}, eventId: "event" }),
   };
   const answers = [() => Promise.resolve(standup), failed];
   const routes: Route[] = ["create", "delete", "update"];
@@ -499,7 +524,7 @@ test("a write made offline fails at once instead of waiting for the connection",
               queryClient,
               config(stubbedServer(queryClient, "update", offline).orpc)
             )
-          ).mutate({ ...calendar, event: standup, eventId: "event" })
+          ).mutate({ ...calendar, changes: {}, eventId: "event" })
         ),
         settled(
           new MutationObserver(
@@ -535,22 +560,5 @@ test("a create after toggling All day encodes the end for the final start form",
   });
   expect(sent).toMatchObject([
     { event: { recurrence: ["RRULE:FREQ=DAILY;UNTIL=20261121T045959Z"] } },
-  ]);
-});
-
-test("an update made all day keeps its end day and other recurrence lines", async () => {
-  const skipped = "EXDATE;VALUE=DATE:20261115";
-  const { sent } = await update({
-    answer: failed,
-    variables: {
-      event: {
-        ...standup,
-        recurrence: ["RRULE:FREQ=DAILY;UNTIL=20261121T045959Z", skipped],
-        start: { date: "2026-11-10", timeZone: "America/New_York" },
-      },
-    },
-  });
-  expect(sent).toMatchObject([
-    { event: { recurrence: ["RRULE:FREQ=DAILY;UNTIL=20261120", skipped] } },
   ]);
 });

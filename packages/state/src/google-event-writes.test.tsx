@@ -1,5 +1,10 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
-import type { Event, RecurrenceScope } from "@kompose/google-cal/schema";
+import { withChanges } from "@kompose/google-cal/event-changes";
+import type {
+  Event,
+  EventChanges,
+  RecurrenceScope,
+} from "@kompose/google-cal/schema";
 import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -146,15 +151,16 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
           }
           return null;
         },
-        update: async (input: { event: Event; eventId: string }) => {
-          calls.push(`update ${input.event.summary}`);
+        update: async (input: { changes: EventChanges; eventId: string }) => {
+          calls.push(`update ${input.changes.summary}`);
           if (isDown) {
             await wait(5);
             throw new Error("Google is down");
           }
           // Of two sent together, the first lands last.
           await wait(calls.length === 2 ? 10 : 0);
-          return save(input.eventId, input.event);
+          const event = stored.get(input.eventId);
+          return event && save(event.id, withChanges(event, input.changes));
         },
       },
     },
@@ -222,7 +228,7 @@ const rename = (summary: string, optimistic?: boolean) =>
   settle(() =>
     mutations.updateEvent.mutate({
       ...calendar,
-      event: { ...lunch, summary },
+      changes: { summary },
       eventId: lunch.id,
       optimistic,
     })
@@ -346,7 +352,7 @@ const drag = (times: Pick<Event, "end" | "start">) =>
   settle(() => {
     mutations.saveEventDrag({
       ...calendar,
-      event: { ...lunch, ...times },
+      changes: times,
       eventId: lunch.id,
     });
   });
@@ -379,7 +385,7 @@ test("undo puts back a dragged event's times and nothing else", async () => {
   await settle(() => client.invalidateQueries());
   await undo();
   expect(events).toMatchObject([at("17:00", "17:30")]);
-  expect(told).toEqual(["“Lunch” has changed since, so it stays as it is."]);
+  expect(told).toEqual(["“Brunch” has changed since, so it stays as it is."]);
 });
 
 test("an old copy in a closed search's list isn't what an undo goes by", async () => {
@@ -415,7 +421,7 @@ test("neither a drag nor its undo saved leaves nothing to undo", async () => {
   await act(async () => {
     mutations.saveEventDrag({
       ...calendar,
-      event: { ...lunch, ...at("15:00", "15:30") },
+      changes: at("15:00", "15:30"),
       eventId: lunch.id,
     });
     await wait(0);
@@ -562,7 +568,7 @@ test("a whole series goes and comes back at once, and one day of it alone", asyn
     app.store.set(undoLastAtom);
     mutations.updateEvent.mutate({
       ...calendar,
-      event: { ...day("Wed"), summary: "Thu" },
+      changes: { summary: "Thu" },
       eventId: "Wed",
     });
   });

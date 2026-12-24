@@ -9,9 +9,9 @@ command bar.
 
 ## Saving (edit mode)
 
-- **Save only submits if the user edited something.** "Edited" means any
-  interaction, even a value changed and changed back. Opening and closing
-  without edits calls nothing.
+- **Save sends only what the user edited** (`eventChanges`), so what
+  changed elsewhere while the editor was open stays. With nothing edited,
+  or a value put back, it calls nothing.
 - **The editor stays open until the save succeeds** ("Saving…", fields
   read-only). A failure keeps it open with the edits and shows an error
   toast. If the edits saved but the move to another calendar that followed

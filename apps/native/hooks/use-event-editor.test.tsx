@@ -103,10 +103,15 @@ test("putting the repeat back still moves without updating", async () => {
 
 test("a move after an edit uses the saved ID and reports partial success", async () => {
   const { message, writes } = await failedMove({ summary: "Changed" });
-  expect(writes).toMatchObject([
+  expect(writes).toEqual([
     [
       "update",
-      { eventId: "exception", event: { summary: "Changed" }, scope: "all" },
+      {
+        ...source,
+        changes: { summary: "Changed" },
+        eventId: "exception",
+        scope: "all",
+      },
     ],
     ["move", { ...move, eventId: "series" }],
   ]);
