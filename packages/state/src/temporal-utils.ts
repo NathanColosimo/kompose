@@ -50,12 +50,10 @@ export function formatDuration(minutes: number): string {
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
 }
 
-type HourCycle = "h12" | "h23" | undefined;
-
-let hourCycle: HourCycle;
+let hourCycle: "h12" | "h23" | undefined;
 
 /** Sets the clock every time is written in; undefined is the locale's own. */
-export function setHourCycle(next: HourCycle) {
+export function setHourCycle(next: typeof hourCycle) {
   hourCycle = next;
   hourReadsAloneIn.clear();
 }
@@ -207,12 +205,14 @@ export function formatTimeRange(
     .toPlainDate()
     .until(end.toPlainDate(), { largestUnit: "days" }).days;
   const withDate = rangeShowsDates(start, end);
-  const isOnTheHour = start.minute === 0 && end.minute === 0;
   const format = dateTimeFormat(locale, {
     day: withDate ? "numeric" : undefined,
     month: withDate ? "short" : undefined,
     hour: "numeric",
-    minute: isOnTheHour && hourReadsAlone(locale) ? undefined : "2-digit",
+    minute:
+      start.minute === 0 && end.minute === 0 && hourReadsAlone(locale)
+        ? undefined
+        : "2-digit",
     timeZone: start.timeZoneId,
   });
   const endParts = formatParts(format, end.epochMilliseconds, false);

@@ -3,24 +3,24 @@ import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import HourClock from "@/modules/hour-clock";
 
+let hourCycle: "h12" | "h23" | undefined;
+
 /**
- * The clock the phone is set to. Hermes asks iOS for it, but on Android it
- * goes by the language alone, so there every format is told.
+ * Hermes goes by the language alone, so every format is told what the phone is
+ * set to. iOS's switch doesn't reach Hermes either, and isn't read yet.
  */
 function readHourCycle() {
-  if (!HourClock) {
-    return;
+  if (HourClock) {
+    hourCycle = HourClock.is24Hour() ? "h23" : "h12";
+    setHourCycle(hourCycle);
   }
-  return HourClock.is24Hour() ? ("h23" as const) : ("h12" as const);
 }
 
-let hourCycle = readHourCycle();
-setHourCycle(hourCycle);
+readHourCycle();
 
 function followPhone(onChange: () => void) {
   const subscription = AppState.addEventListener("change", () => {
-    hourCycle = readHourCycle();
-    setHourCycle(hourCycle);
+    readHourCycle();
     onChange();
   });
   return () => subscription.remove();

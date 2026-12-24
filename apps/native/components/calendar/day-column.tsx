@@ -213,11 +213,6 @@ function NowLine({
 /** At the default text size; its text is 11pt. */
 const NOW_PILL_PT = 18;
 
-/** An hour's label, on a day when every hour comes once. */
-const LABEL_DAY = Temporal.ZonedDateTime.from("2000-01-01[UTC]");
-
-const formatHourLabel = (hour: number) => formatStart(LABEL_DAY.with({ hour }));
-
 /** The faint now line across the days beside today's. */
 const NOW_GUIDE_PT = 1;
 
@@ -257,7 +252,15 @@ export const HourGutter = memo(function HourGutterInner({
               numberOfLines={1}
               style={{ transform: [{ translateY: -hourHeight / 2 }] }}
             >
-              {formatHourLabel(hour)}
+              {formatStart(
+                Temporal.ZonedDateTime.from({
+                  day: 1,
+                  hour,
+                  month: 1,
+                  timeZone: "UTC",
+                  year: 2000,
+                })
+              )}
             </Text>
           )}
         </View>
