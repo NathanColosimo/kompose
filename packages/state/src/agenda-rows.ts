@@ -10,15 +10,10 @@ export type AgendaRow = { day: Temporal.PlainDate; key: string } & (
   | DayItem
 );
 
-/** Within a day, keep a task's editor through a split or last deletion.
- * Across days (month bars), each block always needs its own identity. */
-export function itemKey(row: DayItem, dayRows?: readonly DayItem[]): string {
+/** An item's own identity. Each block of a task has its own. */
+export function itemKey(row: DayItem): string {
   if (row.type === "task" && row.item.block) {
-    const { task, block } = row.item;
-    const first = dayRows?.find(
-      (other) => other.type === "task" && other.item.task.id === task.id
-    );
-    return row === first ? task.id : block.id;
+    return row.item.block.id;
   }
   if ("task" in row.item) {
     return row.item.task.id;
@@ -26,6 +21,23 @@ export function itemKey(row: DayItem, dayRows?: readonly DayItem[]): string {
   return row.type === "workout"
     ? `workout-${row.item.id}`
     : eventKey(row.item.source);
+}
+
+/**
+ * A row's key in one day's list. A task's first block that day keeps the
+ * task's own key, so its open editor survives a split or the last deletion.
+ */
+export function dayRowKey(row: DayItem, dayRows: readonly DayItem[]): string {
+  if (row.type === "task" && row.item.block) {
+    const { task } = row.item;
+    const first = dayRows.find(
+      (other) => other.type === "task" && other.item.task.id === task.id
+    );
+    if (row === first) {
+      return task.id;
+    }
+  }
+  return itemKey(row);
 }
 
 export const AGENDA_PAGE_DAYS = 30;

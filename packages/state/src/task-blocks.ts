@@ -50,8 +50,11 @@ export function blockDetail<Icon>(
   now: Temporal.ZonedDateTime,
   icons: Record<Exclude<BlockState, "planned">, Icon>
 ) {
-  const state = block && blockState(block, now);
-  if (!(block && state) || state === "planned") {
+  if (!block) {
+    return [];
+  }
+  const state = blockState(block, now);
+  if (state === "planned") {
     return [];
   }
   return [
@@ -80,7 +83,9 @@ export function blockMinutes({
   return { total, worked };
 }
 
-export function blockTotalLabel(task: Parameters<typeof blockMinutes>[0]) {
+export function blockTotalLabel(
+  task: Pick<Task, "blocks" | "durationMinutes">
+) {
   const { total, worked } = blockMinutes(task);
   if (!worked) {
     return formatDuration(total);

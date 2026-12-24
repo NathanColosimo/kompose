@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
-import { agendaRows, itemKey } from "./agenda-rows";
+import { agendaRows, dayRowKey } from "./agenda-rows";
 import { googleEventsByDay, tasksByDay } from "./day-items";
 
 const TIME_ZONE = "America/New_York";
@@ -68,7 +68,7 @@ test("adding a later block today keeps the first agenda row's editor", () => {
     done: false,
   }));
   const day = week([{ ...draft, blocks }]).filter((row) => row.type === "task");
-  expect(day.map((row) => itemKey(row, day))).toEqual(["draft", "11:00"]);
+  expect(day.map((row) => dayRowKey(row, day))).toEqual(["draft", "11:00"]);
 });
 
 test("ticking the first of two tasks at the same time keeps the top row in place", () => {

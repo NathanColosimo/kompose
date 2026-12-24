@@ -40,16 +40,14 @@ export function outsideParent(
     : parentRangeMessage(parent);
 }
 
-type TaskTime = Pick<Task, "blocks" | "durationMinutes" | "status">;
-
 /**
  * "30m of 2h 30m done": the length of `task` and its subtasks together, and
  * how much is done: all of a done task, and of an open one the time worked
  * in its blocks.
  */
 export function subtaskTotals(
-  task: TaskTime,
-  subtasks: readonly TaskTime[]
+  task: Pick<Task, "blocks" | "durationMinutes" | "status">,
+  subtasks: readonly Pick<Task, "blocks" | "durationMinutes" | "status">[]
 ): string {
   let done = 0;
   let total = 0;

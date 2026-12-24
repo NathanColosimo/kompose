@@ -1,4 +1,4 @@
-import { itemKey } from "@kompose/state/agenda-rows";
+import { dayRowKey } from "@kompose/state/agenda-rows";
 import type {
   ItemLayout,
   PositionedItem,
@@ -40,7 +40,7 @@ export function layoutBlocks(
   }
 
   const blocks = rows.map((row): PositionedItem & { row: TimedRow } => {
-    const id = itemKey(row, rows);
+    const id = dayRowKey(row, rows);
     const event = row.type === "event" && live.get(id);
     const { segmentStart, segmentEnd } = row.item;
     return {

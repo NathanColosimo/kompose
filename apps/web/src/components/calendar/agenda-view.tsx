@@ -4,7 +4,7 @@ import type { AgendaRow } from "@kompose/state/agenda-rows";
 import {
   AGENDA_PAGE_DAYS,
   agendaRows,
-  itemKey,
+  dayRowKey,
 } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
@@ -158,7 +158,7 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
             {rows.length > 0 ? (
               <ul className="py-1">
                 {rows.map((row) => (
-                  <li key={itemKey(row, rows)}>
+                  <li key={dayRowKey(row, rows)}>
                     <DayItemRow row={row} timeZone={timeZone} />
                   </li>
                 ))}

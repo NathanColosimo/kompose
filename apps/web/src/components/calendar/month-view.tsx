@@ -3,7 +3,7 @@
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import { itemKey } from "@kompose/state/agenda-rows";
+import { dayRowKey, itemKey } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
   monthWindows,
@@ -492,7 +492,7 @@ function DayList({
   const itemList = (dayRows: DayItem[]) => (
     <ul className="py-1">
       {dayRows.map((row) => (
-        <li key={itemKey(row, dayRows)}>
+        <li key={dayRowKey(row, dayRows)}>
           <DayItemRow row={row} timeZone={timeZone} />
         </li>
       ))}
