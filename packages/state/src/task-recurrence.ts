@@ -4,14 +4,14 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 
-export const TASK_RECURRENCE_DAYS = [
-  { label: "Mon", shortLabel: "M", value: "MO" },
-  { label: "Tue", shortLabel: "T", value: "TU" },
-  { label: "Wed", shortLabel: "W", value: "WE" },
-  { label: "Thu", shortLabel: "T", value: "TH" },
-  { label: "Fri", shortLabel: "F", value: "FR" },
-  { label: "Sat", shortLabel: "S", value: "SA" },
-  { label: "Sun", shortLabel: "S", value: "SU" },
+const TASK_RECURRENCE_DAYS = [
+  { label: "Mon", value: "MO" },
+  { label: "Tue", value: "TU" },
+  { label: "Wed", value: "WE" },
+  { label: "Thu", value: "TH" },
+  { label: "Fri", value: "FR" },
+  { label: "Sat", value: "SA" },
+  { label: "Sun", value: "SU" },
 ] as const;
 
 export type TaskRecurrenceDayCode =
@@ -174,11 +174,12 @@ export function getTaskRecurrenceDisplayText(
     case "DAILY":
       return interval > 1 ? `${prefix}days` : "Daily";
     case "WEEKLY": {
-      const days = normalizeByDay(value.byDay)
-        .map(
-          (code) =>
-            TASK_RECURRENCE_DAYS.find((day) => day.value === code)?.label
-        )
+      // In week order, whatever order they were picked in.
+      const picked = normalizeByDay(value.byDay);
+      const days = TASK_RECURRENCE_DAYS.filter((day) =>
+        picked.includes(day.value)
+      )
+        .map((day) => day.label)
         .join(", ");
       return interval > 1 ? `${prefix}weeks on ${days}` : `Weekly on ${days}`;
     }
@@ -333,7 +334,6 @@ export type TaskUpdateScopeDecision =
 
 export function getTaskUpdateScopeDecision(params: {
   isRecurring: boolean;
-  isSeriesMaster: boolean;
   hasCoreFieldChanges: boolean;
   previousRecurrence: TaskRecurrence | null | undefined;
   nextRecurrence: TaskRecurrence | null | undefined;
@@ -359,12 +359,9 @@ export function getTaskUpdateScopeDecision(params: {
     return { action: "apply", scope: "this" };
   }
 
-  if (params.isSeriesMaster) {
-    return { action: "prompt", defaultScope: "this" };
-  }
-
   return {
     action: "prompt",
+    // Only the days to come can follow a new rule, from the first day too.
     defaultScope: recurrenceChanged ? "following" : "this",
   };
 }

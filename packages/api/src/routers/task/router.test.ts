@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  test,
+} from "bun:test";
 import { Layer, ManagedRuntime } from "effect";
 import { Temporal } from "temporal-polyfill";
 import type z from "zod";
@@ -19,6 +27,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
   let list: (params: ListParams) => Promise<string[]>;
   /** Marks a task done at `completedAt`, which no client can choose. */
   let completeAt: (taskId: string, completedAt: string) => Promise<void>;
+  let updateFollowing: (id: string, task: TaskChanges) => Promise<Task[]>;
+  let search: (query: string) => Promise<Task[]>;
   let cleanUp: () => Promise<void>;
 
   beforeAll(async () => {
@@ -91,6 +101,14 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
         })
         .where(eq(taskTable.id, taskId));
     };
+    updateFollowing = (taskId, task) =>
+      call(
+        taskRouter.update,
+        { id: taskId, scope: "following", task },
+        { context }
+      );
+    search = (query) =>
+      call(taskRouter.list, { params: { query } }, { context });
     cleanUp = async () => {
       await db.delete(user).where(eq(user.id, id));
       await runtime.dispose();
@@ -160,5 +178,111 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
       "filter: Dec 7",
       "filter: Dec 8",
     ]);
+  });
+
+  describe("a series of five days", () => {
+    let title: string;
+    /** The days that are left of it, in order. */
+    const days = async () =>
+      (await search(title)).sort((a, b) =>
+        String(a.startDate).localeCompare(String(b.startDate))
+      );
+    const dates = (tasks: Task[]) =>
+      tasks.map((task) => String(task.startDate));
+    const on = (date: string, tasks: Task[]) => {
+      const task = tasks.find((day) => String(day.startDate) === date);
+      if (!task) {
+        throw new Error(`Nothing on ${date}`);
+      }
+      return task;
+    };
+
+    beforeEach(async () => {
+      title = `Water the plants ${crypto.randomUUID()}`;
+      await create({
+        description: "- [ ] Ferns",
+        dueDate: Temporal.PlainDate.from("2026-12-01"),
+        recurrence: { count: 5, freq: "DAILY", interval: 1 },
+        startDate: Temporal.PlainDate.from("2026-12-01"),
+        startTime: Temporal.PlainTime.from("09:00"),
+        title,
+      });
+    });
+
+    test.each([
+      { day: "2026-12-01", earlier: [] },
+      { day: "2026-12-03", earlier: ["2026-12-01", "2026-12-02"] },
+    ])(
+      "keeps $day as a single task when its repeat is cleared",
+      async ({ day, earlier }) => {
+        const before = await days();
+        // Edited on its own, so it outlives the series.
+        await update(on("2026-12-04", before).id, { durationMinutes: 45 });
+
+        await updateFollowing(on(day, before).id, {
+          description: "- [x] Ferns",
+          dueDate: null,
+          recurrence: null,
+          startTime: null,
+          status: "done",
+          title: `${title}, once`,
+        });
+
+        const after = await days();
+        expect(dates(after)).toEqual([...earlier, day, "2026-12-04"]);
+        expect(on(day, after)).toMatchObject({
+          description: "- [x] Ferns",
+          dueDate: null,
+          id: on(day, before).id,
+          recurrence: null,
+          seriesMasterId: null,
+          startTime: null,
+          status: "done",
+          title: `${title}, once`,
+        });
+        expect(after.slice(0, earlier.length)).toEqual(
+          before.slice(0, earlier.length)
+        );
+      }
+    );
+
+    // The apps read the repeat from the first day. Without it they show none,
+    // and send that back with every other edit.
+    test("keeps every day when one is edited after the first lost the repeat", async () => {
+      const before = await days();
+      await update(on("2026-12-01", before).id, { recurrence: null });
+      await updateFollowing(on("2026-12-03", before).id, {
+        durationMinutes: 45,
+        recurrence: null,
+      });
+      expect((await days()).map((task) => task.durationMinutes)).toEqual([
+        30, 30, 45, 45, 45,
+      ]);
+    });
+
+    test("keeps what else was edited when its repeat changes", async () => {
+      await updateFollowing(on("2026-12-03", await days()).id, {
+        description: null,
+        dueDate: null,
+        recurrence: { count: 2, freq: "DAILY", interval: 2 },
+        startDate: Temporal.PlainDate.from("2026-12-04"),
+        startTime: null,
+      });
+
+      const after = await days();
+      expect(dates(after)).toEqual([
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-04",
+        "2026-12-06",
+      ]);
+      for (const task of after.slice(2)) {
+        expect(task).toMatchObject({
+          description: null,
+          dueDate: null,
+          startTime: null,
+        });
+      }
+    });
   });
 });
