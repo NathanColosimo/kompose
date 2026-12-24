@@ -40,7 +40,6 @@ interface EventCreationState {
 }
 
 interface EventCreationActions {
-  cancelCreation: () => void;
   closePopover: () => void;
   /**
    * Open the new-event popover for a 30-minute range at `start`. "waiting"
@@ -216,6 +215,11 @@ export function useEventCreationState(): EventCreationContextValue {
     });
   }, []);
 
+  const closePopover = useCallback(() => {
+    documentListenerCleanupRef.current?.();
+    setState(initialState);
+  }, []);
+
   // Start at the pressed slot. The move and up listeners go on the document
   // so the drag continues while the cursor crosses existing events.
   const onSlotMouseDown = useCallback(
@@ -294,16 +298,32 @@ export function useEventCreationState(): EventCreationContextValue {
         onSlotMouseUp();
       };
 
+      const handleDocumentKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          // It ends only the drag, and not a selection in the sidebar too.
+          e.stopPropagation();
+          closePopover();
+        }
+      };
+
+      document.addEventListener("keydown", handleDocumentKeyDown, true);
       document.addEventListener("mousemove", handleDocumentMouseMove);
       document.addEventListener("mouseup", handleDocumentMouseUp);
 
       documentListenerCleanupRef.current = () => {
+        document.removeEventListener("keydown", handleDocumentKeyDown, true);
         document.removeEventListener("mousemove", handleDocumentMouseMove);
         document.removeEventListener("mouseup", handleDocumentMouseUp);
         documentListenerCleanupRef.current = null;
       };
     },
-    [defaultCalendar, isLoadingCalendars, onSlotDragMove, onSlotMouseUp]
+    [
+      closePopover,
+      defaultCalendar,
+      isLoadingCalendars,
+      onSlotDragMove,
+      onSlotMouseUp,
+    ]
   );
 
   const createAt = useCallback(
@@ -328,23 +348,12 @@ export function useEventCreationState(): EventCreationContextValue {
     [defaultCalendar, isLoadingCalendars]
   );
 
-  const cancelCreation = useCallback(() => {
-    documentListenerCleanupRef.current?.();
-    setState(initialState);
-  }, []);
-
-  const closePopover = useCallback(() => {
-    documentListenerCleanupRef.current?.();
-    setState(initialState);
-  }, []);
-
   const setPreviewElement = useCallback((element: HTMLDivElement | null) => {
     setState((prev) => ({ ...prev, previewElement: element }));
   }, []);
 
   const actions: EventCreationActions = useMemo(
     () => ({
-      cancelCreation,
       closePopover,
       createAt,
       onSlotDragMove,
@@ -360,7 +369,6 @@ export function useEventCreationState(): EventCreationContextValue {
       onSlotMouseDown,
       onSlotDragMove,
       onSlotMouseUp,
-      cancelCreation,
       closePopover,
       createAt,
       setPreviewElement,
