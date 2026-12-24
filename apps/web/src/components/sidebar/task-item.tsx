@@ -6,9 +6,9 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { taskAtomFamily } from "@kompose/state/atoms/kept-rows";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
-import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
   formatDuration,
   formatScheduledAt,
@@ -22,10 +22,10 @@ import {
   ListChecks,
   ListTree,
 } from "lucide-react";
-import type { MouseEvent } from "react";
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
+import { useToggleDone } from "@/hooks/use-toggle-done";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
@@ -36,13 +36,15 @@ import { Checkbox } from "../ui/checkbox";
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
   hiddenTagId?: string;
+  /** The task as it was listed: a row that stays put shows it as it is now. */
   task: Task;
 }
 
 export const TaskItem = memo(function TaskItemInner({
   hiddenTagId,
-  task,
+  task: listed,
 }: TaskItemProps) {
+  const task = useAtomValue(taskAtomFamily(listed.id)) ?? listed;
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
 
@@ -54,33 +56,8 @@ export const TaskItem = memo(function TaskItemInner({
     id: `task-${task.id}`,
   });
 
-  const { updateTaskOrAsk } = useTaskMutations();
+  const toggleDone = useToggleDone();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-  const keyboardToggle = useRef<HTMLButtonElement | null>(null);
-
-  // Changing sections remounts the row. Check focus before removal and
-  // focus the replacement once React has committed the new section.
-  useLayoutEffect(
-    () => () => {
-      const checkbox = keyboardToggle.current;
-      if (checkbox?.matches(":focus-visible")) {
-        queueMicrotask(() => {
-          document.querySelector<HTMLButtonElement>(`#${checkbox.id}`)?.focus();
-        });
-      }
-    },
-    []
-  );
-
-  function handleStatusToggle(event: MouseEvent<HTMLButtonElement>) {
-    keyboardToggle.current = event.detail === 0 ? event.currentTarget : null;
-    const newStatus = task.status === "done" ? "todo" : "done";
-    updateTaskOrAsk({
-      id: task.id,
-      scope: "this",
-      task: { status: newStatus },
-    });
-  }
 
   const scheduledZdt =
     task.startDate && task.startTime
@@ -112,6 +89,7 @@ export const TaskItem = memo(function TaskItemInner({
           // Hide original when dragging - DragOverlay shows the preview
           isDragging ? "opacity-0" : ""
         )}
+        data-list-row={task.id}
         ref={setNodeRef}
         {...ownPresses(listeners)}
       >
@@ -119,8 +97,7 @@ export const TaskItem = memo(function TaskItemInner({
           aria-label={`Done: ${task.title}`}
           checked={isDone}
           className="border-muted-foreground group-hover:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
-          id={`sidebar-task-${task.id}`}
-          onClick={handleStatusToggle}
+          onClick={() => toggleDone(task)}
         />
 
         <TaskEditPopover surface="sidebar" task={task}>

@@ -9,6 +9,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
+import { listedTasksAtom } from "../atoms/kept-rows";
 import { useTasksQuery } from "./use-tasks";
 
 interface TaskSections {
@@ -55,6 +56,7 @@ interface UseTaskSectionsOptions {
  */
 export function useTaskSections(options: UseTaskSectionsOptions = {}) {
   const tasksQuery = useTasksQuery();
+  const tasks = useAtomValue(listedTasksAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const targetDate = options.targetDate ?? today;
@@ -63,13 +65,13 @@ export function useTaskSections(options: UseTaskSectionsOptions = {}) {
   const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
     useMemo(
       () =>
-        getTaskSections(tasksQuery.data ?? [], {
+        getTaskSections(tasks, {
           now: nowZdt,
           targetDate,
           timeZone,
           today,
         }),
-      [tasksQuery.data, timeZone, targetDate, today, nowZdt]
+      [tasks, timeZone, targetDate, today, nowZdt]
     );
 
   return {

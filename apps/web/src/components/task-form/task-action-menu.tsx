@@ -24,6 +24,7 @@ import {
   ContextMenuTrigger,
   useContextMenuActions,
 } from "@/components/ui/context-menu";
+import { useToggleDone } from "@/hooks/use-toggle-done";
 import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
@@ -45,6 +46,7 @@ export function TaskActionMenu({
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const { deleteTask, updateTaskOrAsk } = useTaskMutations();
+  const toggleDone = useToggleDone();
   const [isAskingDelete, setIsAskingDelete] = useState(false);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
@@ -68,9 +70,7 @@ export function TaskActionMenu({
               Open
             </ContextMenuItem>
           ) : null}
-          <ContextMenuItem
-            onSelect={() => update({ status: isDone ? "todo" : "done" })}
-          >
+          <ContextMenuItem onSelect={() => toggleDone(task)}>
             {isDone ? <Undo2 /> : <Check />}
             {isDone ? "Mark as not done" : "Mark as done"}
           </ContextMenuItem>
