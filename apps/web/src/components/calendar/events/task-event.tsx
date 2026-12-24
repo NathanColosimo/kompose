@@ -97,6 +97,15 @@ export function taskDetails(
   return details;
 }
 
+/**
+ * The checkbox's place, beside the title. In a narrow block it lies over the
+ * title's first line, which starts after it (`/task` in BlockContent). There
+ * Safari on an iPhone can paint the title's background over it, unless it has a
+ * layer of its own.
+ */
+const CHECKBOX =
+  "relative z-10 flex shrink-0 @max-[5.5rem]/task:-mr-5 @max-[5.5rem]/task:supports-[-webkit-touch-callout:none]:will-change-transform";
+
 export const TaskEvent = memo(function TaskEventInner({
   task,
   segmentStart,
@@ -203,24 +212,28 @@ export const TaskEvent = memo(function TaskEventInner({
       >
         <div
           className={cn(
-            "@container relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",
+            "relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5 [container:task/size]",
             surface.className,
             isShort ? "items-center py-0" : "items-start py-1"
           )}
           style={surface.style}
         >
-          {/* Narrow blocks give the checkbox's room to the title; the editor
-            has Done too. */}
           <span
             className={cn(
-              "relative z-10 flex shrink-0 @max-[5.5rem]:hidden",
-              isShort ? null : "mt-px"
+              CHECKBOX,
+              isShort ? "" : "mt-px",
+              // Beside its title, not under what covers the rest of the block.
+              isShort && uncoveredMinutes < segmentDurationMinutes
+                ? "mt-0.5 self-start"
+                : ""
             )}
           >
             <Checkbox
               aria-label={`Done: ${task.title}`}
               checked={isDone}
-              className="border-foreground/60 size-3.5 cursor-pointer"
+              // Easy to hit, but in a narrow block not over the edge that
+              // resizes it.
+              className="border-foreground/60 size-3.5 cursor-pointer pointer-fine:@max-[5.5rem]/task:after:inset-x-0"
               onClick={handleStatusToggle}
             />
           </span>
@@ -295,21 +308,19 @@ export function TaskEventPreview({
     <div className="h-full pt-px">
       <div
         className={cn(
-          "@container flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",
+          "flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5 [container:task/size]",
           surface.className,
           isShort ? "items-center py-0" : "items-start py-1"
         )}
         style={surface.style}
       >
-        <Checkbox
-          checked={isDone}
-          className={cn(
-            // Hidden sooner than at rest (5.5rem), so the time always fits.
-            "border-foreground/60 size-3.5 @max-[8rem]:hidden",
-            isShort ? "" : "mt-px"
-          )}
-          tabIndex={-1}
-        />
+        <span className={cn(CHECKBOX, isShort ? "" : "mt-px")}>
+          <Checkbox
+            checked={isDone}
+            className="border-foreground/60 size-3.5"
+            tabIndex={-1}
+          />
+        </span>
         <div className="h-full min-w-0 flex-1">
           <BlockContent
             description={checklist.notes}
