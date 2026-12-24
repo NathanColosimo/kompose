@@ -151,6 +151,12 @@ test("a word iOS breaks past a soft hyphen breaks at the hyphen instead", () => 
   ).toBe("Quar\u00ADter\u00ADly plan-\u200Bning");
 });
 
+test("a line that ends at a set break gets no second one", () => {
+  expect(
+    breakAtSoftHyphen("In\u00ADter-\u200Bview", ["In\u00ADter-\u200B", "view"])
+  ).toBeNull();
+});
+
 test("a title iOS broke only at soft hyphens and spaces needs no break set", () => {
   expect(
     breakAtSoftHyphen("Quar\u00ADter\u00ADly", ["Quar\u00AD", "ter\u00ADly"])
