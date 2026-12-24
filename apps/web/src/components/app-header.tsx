@@ -22,7 +22,6 @@ import {
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useCallback, useRef, useState } from "react";
-import { toast } from "sonner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -61,8 +60,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useMountEffect } from "@/hooks/use-mount-effect";
-import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
+import { logOut } from "@/lib/log-out";
 import { cn } from "@/lib/utils";
 import { sidebarRightViewAtom, toggleSidebarRightAtom } from "@/state/sidebar";
 import { TagGlyph } from "./tags/tag-glyph";
@@ -138,23 +137,6 @@ function UserMenu({ user }: { user: User }) {
   const { push } = useRouter();
   const { theme, setTheme } = useTheme();
 
-  const handleLogout = async () => {
-    try {
-      const { error } = await authClient.signOut();
-      if (error) {
-        toast.error(error.message || "Failed to sign out.");
-        return;
-      }
-      // Not left to the dashboard layout: it only learns of the sign-out
-      // from a session check, which can fail.
-      window.location.replace("/login");
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to sign out."
-      );
-    }
-  };
-
   const avatarSrc = user.image || "";
 
   const initials = user.name
@@ -209,7 +191,7 @@ function UserMenu({ user }: { user: User }) {
           <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={handleLogout}>
+        <DropdownMenuItem onClick={logOut}>
           <LogOut />
           Log out
         </DropdownMenuItem>

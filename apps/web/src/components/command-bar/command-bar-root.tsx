@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
+import { useCommands } from "./command-bar-commands";
 import type { CommandBarView } from "./command-bar-content";
 import { Found } from "./command-bar-found";
 
@@ -106,27 +107,32 @@ export function CommandBarRoot({
     );
   });
 
+  // The desktop popup can't show them either.
+  const { above, below } = useCommands(hasCalendar ? search : "");
+  const group = (rows: Action[]) =>
+    rows.length > 0 && (
+      <CommandGroup heading="Actions">
+        {rows.map((action) => (
+          <CommandItem
+            key={action.label}
+            onSelect={action.onSelect}
+            value={`action:${action.label}`}
+          >
+            <action.icon className="text-muted-foreground" />
+            <span>{action.label}</span>
+            {action.shortcut && (
+              <CommandShortcut>
+                <Kbd>{action.shortcut.toUpperCase()}</Kbd>
+              </CommandShortcut>
+            )}
+          </CommandItem>
+        ))}
+      </CommandGroup>
+    );
+
   return (
     <>
-      {shown.length > 0 && (
-        <CommandGroup heading="Actions">
-          {shown.map((action) => (
-            <CommandItem
-              key={action.label}
-              onSelect={action.onSelect}
-              value={`action:${action.label}`}
-            >
-              <action.icon className="text-muted-foreground" />
-              <span>{action.label}</span>
-              {action.shortcut && (
-                <CommandShortcut>
-                  <Kbd>{action.shortcut}</Kbd>
-                </CommandShortcut>
-              )}
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      )}
+      {group([...above, ...shown])}
       {search.trim() && (
         <Found
           hasCalendar={hasCalendar}
@@ -137,6 +143,7 @@ export function CommandBarRoot({
           selectionMode={selectionMode}
         >
           {children}
+          {group(below)}
         </Found>
       )}
     </>
