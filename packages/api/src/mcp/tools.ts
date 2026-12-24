@@ -65,7 +65,7 @@ const mcpRouter = {
   deleteTaskBlock: tool(taskRouter.deleteBlock, {
     annotations: {
       destructiveHint: true,
-      idempotentHint: false,
+      idempotentHint: true,
       openWorldHint: false,
     },
     description: `Delete one block of a task. ${BLOCKS} A task left with no blocks stays where its last block was. Returns the task.`,
