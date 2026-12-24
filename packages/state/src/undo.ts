@@ -224,7 +224,7 @@ export function undoFailure({ message }: Words, error: Error): Words {
 export function lastingStep(
   id: string,
   title: string | null | undefined,
-  what: "Deleting" | "Saving" = "Saving"
+  what: "Adding" | "Deleting" | "Saving" = "Saving"
 ) {
   return {
     id,
@@ -353,6 +353,18 @@ export function undoDeletes(
     const parent = tasks.find(({ id }) => id === before.parentTaskId);
     const dates = parent && moveSubtaskInsideParent(before, parent);
     return [{ ...each, before: { ...before, ...dates } }];
+  });
+}
+
+/** Whether an add's tasks are as it made them, without a new day or subtask. */
+export function areAsAdded(added: readonly Task[], tasks: readonly Task[]) {
+  return !tasks.some((task) => {
+    const old = added.find(({ id }) => id === task.id);
+    return old
+      ? isChanged(old, task)
+      : added.some(({ id }) =>
+          [task.parentTaskId, task.seriesMasterId].includes(id)
+        );
   });
 }
 

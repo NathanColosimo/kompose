@@ -92,17 +92,35 @@ export function useGoogleEventMutations() {
   const store = useStore();
   const { orpc, notifyError, undoNotice } = useStateConfig();
 
-  const createEvent = useMutation(
-    createGoogleEventMutationOptions(queryClient, { notifyError, orpc })
-  );
+  const createOptions = createGoogleEventMutationOptions(queryClient, {
+    notifyError,
+    orpc,
+  });
+  const createEvent = useMutation({
+    ...createOptions,
+    onSuccess: (created: Event, variables: CreateGoogleEventVariables) => {
+      createOptions.onSuccess(created, variables);
+      const { id, summary } = created;
+      // Without it, ⌘Z would go on to a task that was added before.
+      store.set(offerUndoStepAtom, lastingStep(id, summary, "Adding"));
+    },
+  });
 
   const updateEvent = useMutation(
     updateGoogleEventMutationOptions(queryClient, { notifyError, orpc })
   );
 
-  const deleteEvent = useMutation(
-    deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc })
-  );
+  const deleteOptions = deleteGoogleEventMutationOptions(queryClient, {
+    notifyError,
+    orpc,
+  });
+  const deleteEvent = useMutation({
+    ...deleteOptions,
+    onMutate: (variables: DeleteEventInput & HeldSave) => {
+      store.set(withdrawUndoStepAtom, variables.eventId);
+      return deleteOptions.onMutate(variables);
+    },
+  });
 
   const restoreEvent = useMutation(
     restoreGoogleEventMutationOptions(queryClient, { orpc })

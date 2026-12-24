@@ -472,6 +472,16 @@ test("an old copy in a closed search's list isn't what an undo goes by", async (
   expect(told).toEqual(["“Lunch” has changed since, so it stays as it is."]);
 });
 
+test("undo says that an added event stays", async () => {
+  const { answer, notice, undo } = await render();
+  await make();
+  await answer("made");
+  expect(notice()).toBeNull();
+  await undo();
+  expect(notice()).toBe("Adding “Lunch” can't be undone");
+  expect(events).toMatchObject([lunch]);
+});
+
 test("neither a drag nor its undo saved leaves nothing to undo", async () => {
   const { answer, notice, setDown, store, told, undo } = await render();
   await make();

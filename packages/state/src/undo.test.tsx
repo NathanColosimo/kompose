@@ -69,6 +69,7 @@ const taxes: Task = {
 let renderer: ReactTestRenderer | undefined;
 let client: QueryClient;
 let store: ReturnType<typeof createStore>;
+let add: ReturnType<typeof useTaskMutations>["createTask"]["mutate"];
 let update: ReturnType<typeof useTaskMutations>["updateTask"]["mutate"];
 let remove: ReturnType<typeof useTaskMutations>["deleteTask"]["mutate"];
 let notice: UndoNotice | null;
@@ -80,7 +81,8 @@ let answer: () => Promise<unknown>;
 let onServer: Task;
 
 function Row() {
-  const { deleteTask, updateTask } = useTaskMutations();
+  const { createTask, deleteTask, updateTask } = useTaskMutations();
+  add = createTask.mutate;
   remove = deleteTask.mutate;
   update = updateTask.mutate;
   return null;
@@ -577,6 +579,76 @@ test("a deleted day of a series comes back, unless the series is another since",
   await settle(undoLast);
   expect(notice?.message).toBe("Deleting “Tour” can't be undone");
   expect(sent).toEqual([]);
+});
+
+test("undo deletes a task just added, once the server has it", async () => {
+  const made = Promise.withResolvers<Task[]>();
+  answer = () => made.promise;
+  await settle(() => add({ id: "taxes", title: "Taxes" }));
+  expect(notice).toBeNull();
+  expect(list()?.[0]?.title).toBe("Taxes");
+  // Only if that's the latest, as the command bar asks for.
+  await settle(() => store.set(undoLastAtom, "trip"));
+  expect(list()).toHaveLength(4);
+  await settle(() => store.set(undoLastAtom, "taxes"));
+  expect(notice).toEqual({ message: "Undone: Added “Taxes”" });
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(sent).toHaveLength(1);
+  await settle(() => made.resolve([taxes]));
+  expect(sent[1]).toEqual({ id: "taxes", scope: "this" } as never);
+  expect(list()).toEqual([trip, pack, packed]);
+});
+
+test.each([
+  ["changed on another device", [{ ...taxes, title: "Taxes 2026" }]],
+  ["given a subtask", [taxes, { ...pack, id: "form", parentTaskId: "taxes" }]],
+])("undo leaves an added task that was %s", async (_, since) => {
+  answer = () => Promise.resolve([taxes]);
+  await settle(() => add({ id: "taxes", title: "Taxes" }));
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [...since, trip]);
+  await settle(undoLast);
+  expect(errors).toEqual(["“Taxes” has changed since, so it stays as it is."]);
+  expect(list()).toHaveLength(since.length + 1);
+  expect(sent).toHaveLength(1);
+});
+
+test("undo deletes every day of an added series, unless one has changed", async () => {
+  const recurrence = { freq: "DAILY", interval: 1 } as const;
+  const days = ["2026-12-20", "2026-12-21"].map((date) => ({
+    ...taxes,
+    id: date,
+    seriesMasterId: "2026-12-20",
+    startDate: day(date),
+  }));
+  answer = () => Promise.resolve(days);
+  const addDays = () =>
+    settle(() => add({ id: "2026-12-20", recurrence, title: "Taxes" }));
+  await addDays();
+  expect(list()).toHaveLength(5);
+  await settle(undoLast);
+  expect(sent[1]).toEqual({ id: "2026-12-20", scope: "following" } as never);
+  expect(list()).toEqual([trip, pack, packed]);
+
+  await addDays();
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
+    tasks?.map((task) =>
+      task.id === "2026-12-21" ? { ...task, title: "Tax return" } : task
+    )
+  );
+  await settle(undoLast);
+  expect(errors).toHaveLength(1);
+  expect(list()).toHaveLength(5);
+});
+
+test("an add that failed, or was deleted since, leaves the step before it", async () => {
+  await settle(() => move(day("2026-12-20")));
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(() => add({ id: "taxes", title: "Taxes" }));
+  answer = () => Promise.resolve([taxes]);
+  await settle(() => add({ id: "taxes", title: "Taxes" }));
+  await settle(() => remove({ id: "taxes", scope: "this" }));
+  await settle(undoLast);
+  expect(list()?.[0]?.startDate).toEqual(trip.startDate);
 });
 
 test("a task moved again elsewhere stays there", async () => {

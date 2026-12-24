@@ -83,9 +83,15 @@ export const changeUndoStepAtom = atom(
   }
 );
 
-/** Takes the latest step back, or says that it stays and makes way for older ones. */
-export const undoLastAtom = atom(null, (get, set) => {
+/**
+ * Takes the latest step back, or says that it stays and makes way for older
+ * ones. With `only`, that step or none.
+ */
+export const undoLastAtom = atom(null, (get, set, only?: string) => {
   const last = get(undoStepsAtom).at(-1);
+  if (only && last?.id !== only) {
+    return;
+  }
   if (last?.undo) {
     last.undo();
   } else if (last) {

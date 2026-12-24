@@ -158,7 +158,7 @@ function smartFieldClassName(parse: MagicParse) {
 }
 
 interface CommandBarCreateTaskProps {
-  onCreated: () => void;
+  onCreated: (id: string) => void;
   onUpdateSearch: (next: string) => void;
   search: string;
 }
@@ -221,11 +221,11 @@ export function CommandBarCreateTask({
     onUpdateSearch(`${prefix}#${tag.name} `);
   };
 
-  const createFrom = (input: TaskDraft) => {
+  const createFrom = (input: TaskDraft, id: string) => {
     createTask.mutate({
       ...buildTaskDataFromParsed(input, linkMetaMap),
       failureMessage: `Couldn't add “${text}”`,
-      id: uuidv7(),
+      id,
     });
   };
 
@@ -234,14 +234,15 @@ export function CommandBarCreateTask({
       return;
     }
     // Clearing the input removes this item before the next keypress.
-    onCreated();
+    const id = uuidv7();
+    onCreated(id);
     if (magic.parse.status === "done") {
-      createFrom(parsed);
+      createFrom(parsed, id);
       return;
     }
     // Enter can beat the parse (or the model download); wait for it.
     startResolving(async () => {
-      createFrom(draft(text, await magic.resolve()));
+      createFrom(draft(text, await magic.resolve()), id);
     });
   };
 

@@ -30,7 +30,11 @@ import {
   tasksQueryOptions,
 } from "../atoms/tasks";
 import type { ChangeUndoStep } from "../atoms/undo";
-import { changeUndoStepAtom, offerUndoStepAtom } from "../atoms/undo";
+import {
+  changeUndoStepAtom,
+  offerUndoStepAtom,
+  withdrawUndoStepAtom,
+} from "../atoms/undo";
 import { useStateConfig } from "../config";
 import { ChangedSinceError, isRefused } from "../errors";
 import type { HeldSave } from "../held-save";
@@ -40,6 +44,7 @@ import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
 import type { UndoNotice, UndoStep } from "../undo";
 import {
+  areAsAdded,
   changedTasks,
   describeAction,
   holdWords,
@@ -60,6 +65,8 @@ const IN_ORDER = { id: "task-update" };
 
 /** What a write does to the task list, and the list it did it to. */
 interface ListChange {
+  /** What an add made. */
+  added?: Task[];
   before: Task[] | undefined;
   edit: (tasks: Task[]) => Task[];
   /** What Undo offers to take back of it. */
@@ -173,6 +180,27 @@ export function useTaskMutations() {
         .map((making) => making.continue())
     );
 
+  /** Has undo delete what an add made, unless something changed in it since. */
+  const offerUndoOfAdd = (
+    { id, recurrence, title }: CreateTaskVariables,
+    change: ListChange
+  ) => {
+    const name = `“${title || "(No title)"}”`;
+    const message = `Added ${name}`;
+    const undo = () => {
+      store.set(withdrawUndoStepAtom, id);
+      if (areAsAdded(change.added ?? [], listedTasks())) {
+        undoNotice?.show({ message: `Undone: ${message}` });
+        deleteTask.mutate({ id, scope: recurrence ? "following" : "this" });
+      } else {
+        notifyError?.(
+          new Error(`${name} has changed since, so it stays as it is.`)
+        );
+      }
+    };
+    store.set(offerUndoStepAtom, { id, isQuiet: true, message, undo });
+  };
+
   const createTask = useMutation({
     mutationKey: TASK_CREATE_KEY,
     mutationFn: async ({
@@ -183,7 +211,8 @@ export function useTaskMutations() {
       return await orpc.tasks.create(task);
     },
     onError: (err, variables, context) => {
-      const { description, failureMessage, title } = variables;
+      const { description, failureMessage, id, title } = variables;
+      store.set(withdrawUndoStepAtom, id);
       if (failureMessage !== null) {
         notifyError?.(err, {
           notes: description,
@@ -194,10 +223,6 @@ export function useTaskMutations() {
       redo(context);
     },
     onMutate: (task: CreateTaskVariables) => {
-      if (task.recurrence) {
-        return changeList((tasks) => tasks);
-      }
-
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       const optimisticTags =
@@ -229,10 +254,12 @@ export function useTaskMutations() {
 
       const change = changeList((tasks) =>
         // Sent again, it can be there already: only an answer was lost.
-        tasks.some(({ id }) => id === task.id)
+        task.recurrence || tasks.some(({ id }) => id === task.id)
           ? tasks
           : [optimisticTask, ...tasks]
       );
+      change.added = [optimisticTask];
+      offerUndoOfAdd(task, change);
       if (!change.before) {
         // A list of only this task would pass for all of them, so the row joins
         // the first load. The save ends that load, so it can't join too late.
@@ -245,6 +272,7 @@ export function useTaskMutations() {
     },
     onSettled: readAfterLastWrite,
     onSuccess: (created, _variables, change) => {
+      change.added = created;
       const ids = new Set(created.map(({ id }) => id));
       redo(change, (tasks) => [
         ...created,
@@ -561,6 +589,8 @@ export function useTaskMutations() {
     },
     // What the server deletes.
     onMutate: ({ id, offersUndo, scope }: DeleteTaskVariables) => {
+      // Its add has nothing left to take back.
+      store.set(withdrawUndoStepAtom, id);
       const change = changeList((tasks) => {
         const deleted = tasks.find((t) => t.id === id);
         const from = deleted?.startDate;

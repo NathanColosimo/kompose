@@ -1,6 +1,9 @@
 "use client";
 
+import { undoLastAtom } from "@kompose/state/atoms/undo";
+import { useSetAtom } from "jotai";
 import { useCallback, useRef, useState } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
 import { CommandBarCreateTask } from "./command-bar-create-task";
 import { CommandBarRoot } from "./command-bar-root";
@@ -74,7 +77,19 @@ export function CommandBarContent({
     // has to land in the search field, not on the page's shortcuts.
     inputRef.current?.focus();
   }, []);
-  const handleCreated = useCallback(() => setSearch(""), []);
+  // What was just added, until something is typed again.
+  const [addedId, setAddedId] = useState<string>();
+  const handleCreated = useCallback((id: string) => {
+    setSearch("");
+    setAddedId(id);
+  }, []);
+  const undoLast = useSetAtom(undoLastAtom);
+  useHotkeys("mod+z", () => undoLast(addedId), {
+    enabled: addedId !== undefined && selectionMode === "local",
+    enableOnFormTags: true,
+    preventDefault: true,
+    useKey: true,
+  });
 
   let placeholder = "Type a command…";
   if (view === "search-tasks") {
@@ -95,7 +110,10 @@ export function CommandBarContent({
     >
       <CommandInput
         autoFocus
-        onValueChange={setSearch}
+        onValueChange={(typed) => {
+          setSearch(typed);
+          setAddedId(undefined);
+        }}
         placeholder={placeholder}
         ref={inputRef}
         value={search}
