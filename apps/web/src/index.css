@@ -377,8 +377,10 @@
 }
 
 /* A sheet covers the place of a phone's notices, some with its own buttons
-   there. They go to the top meanwhile, over the dimmed page. */
-body:has(> .phone-sheet, > * > .phone-sheet) {
+   there. They go to the top meanwhile, over the dimmed page. Their wrapper asks
+   for a sheet beside it: with `:has()` on the body or the app, each new notice
+   restyles the whole page. */
+[data-notices]:has(~ .phone-sheet, ~ * > .phone-sheet) {
   @variant phone {
     & [data-sonner-toaster] {
       top: max(1px, env(safe-area-inset-top)) !important;

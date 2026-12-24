@@ -10,6 +10,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
+import { Portal } from "radix-ui";
 import { DismissableLayer } from "radix-ui/internal";
 import { useMemo } from "react";
 import { toast } from "sonner";
@@ -131,9 +132,11 @@ export default function AppProviders({
         // Radix would take a press on a toast for one outside an open editor
         // and close it, and would ignore one while the command bar is open. Not
         // with the class, which is turned off then.
-        <DismissableLayer.Branch style={{ pointerEvents: "auto" }}>
-          <Toaster />
-        </DismissableLayer.Branch>
+        <Portal.Root asChild data-notices>
+          <DismissableLayer.Branch style={{ pointerEvents: "auto" }}>
+            <Toaster />
+          </DismissableLayer.Branch>
+        </Portal.Root>
       )}
     </QueryClientProvider>
   );
