@@ -480,11 +480,34 @@ test("an old copy in a closed search's list isn't what an undo goes by", async (
 test("undo says that an added event stays", async () => {
   const { answer, notice, undo } = await render();
   await make();
-  await answer("made");
   expect(notice()).toBeNull();
+  // Before Google has answered, too.
   await undo();
   expect(notice()).toBe("Adding “Lunch” can't be undone");
+  await answer("made");
   expect(events).toMatchObject([lunch]);
+});
+
+test("undo takes back a drag made while an event was being added, and one before an add that's refused", async () => {
+  const { answer, notice, undo } = await renderLunch();
+  const addDinner = (id: string) =>
+    settle(() =>
+      mutations.createEvent.mutate({
+        ...calendar,
+        event: { ...lunch, id, summary: "Dinner" },
+      })
+    );
+  await addDinner("dinner");
+  await drag(at("15:00", "15:30"));
+  await answer("made");
+  await undo();
+  expect(notice()).toBe("Undone: Moved “Lunch” to Mon, Nov 9 at 3:00 PM");
+
+  await drag(at("08:00", "08:30"));
+  await addDinner("supper");
+  await answer("refused");
+  await undo();
+  expect(notice()).toBe("Undone: Moved “Lunch” to Mon, Nov 9 at 8:00 AM");
 });
 
 test("neither a drag nor its undo saved leaves nothing to undo", async () => {

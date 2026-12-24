@@ -98,11 +98,17 @@ export function useGoogleEventMutations() {
   });
   const createEvent = useMutation({
     ...createOptions,
-    onSuccess: (created: Event, variables: CreateGoogleEventVariables) => {
-      createOptions.onSuccess(created, variables);
-      const { id, summary } = created;
+    onError: (error: Error, variables: CreateGoogleEventVariables) => {
+      store.set(withdrawUndoStepAtom, variables.event.id);
+      createOptions.onError(error, variables);
+    },
+    onMutate: (variables: CreateGoogleEventVariables) => {
       // Without it, ⌘Z would go on to a task that was added before.
-      store.set(offerUndoStepAtom, lastingStep(id, summary, "Adding"));
+      store.set(
+        offerUndoStepAtom,
+        lastingStep(variables.event.id, variables.event.summary, "Adding")
+      );
+      return createOptions.onMutate(variables);
     },
   });
 
