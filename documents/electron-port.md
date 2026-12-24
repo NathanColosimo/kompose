@@ -98,5 +98,4 @@ See [command-bar.md](./command-bar.md#desktop-global-shortcut-electron) for popu
 
 The main window reopens where it was last closed, and the popup reopens where it
 was last dragged when that spot is on the display under the cursor. Both are
-clamped into the display's work area. The popup's height follows its content;
-growth near the bottom edge shifts it up until it shrinks again.
+clamped into the display's work area.

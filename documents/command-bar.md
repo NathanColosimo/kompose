@@ -140,8 +140,6 @@ The model returns the input's URLs as `links: string[]`. On task creation, `task
 - Esc from Search or Create returns to the root list; Esc from the root
   dismisses the popup. On macOS, dismissal gives focus back to the app that
   had it before, without showing the main Kompose window.
-- The popup sizes itself to the dialog's content with a `ResizeObserver`,
-  up to 520px tall.
 - Shortcut presets in Settings: `CommandOrControl+Shift+K` (default),
   `Control+Space` and `Alt+Space`. Electron's `globalShortcut` registers
   them and `conf` saves the choice. A failed registration keeps the old
