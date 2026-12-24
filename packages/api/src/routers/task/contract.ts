@@ -42,6 +42,9 @@ const NOTES_FORMAT =
 
 const taskInsertSchemaWithTagIds = taskInsertSchema.extend({
   description: taskInsertSchema.shape.description.describe(NOTES_FORMAT),
+  id: taskInsertSchema.shape.id.describe(
+    "Leave out. The apps choose it, so that a create they send again returns the task already made."
+  ),
   tagIds: tagIdsSchema.optional(),
 });
 

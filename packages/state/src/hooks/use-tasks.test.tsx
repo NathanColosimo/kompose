@@ -120,8 +120,8 @@ test("adds that fail together leave the list as it was", async () => {
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, []);
   await act(async () => {
     await Promise.allSettled([
-      createTask.mutateAsync({ title: "Call mom" }),
-      createTask.mutateAsync({ title: "Buy milk" }),
+      createTask.mutateAsync({ id: "mom", title: "Call mom" }),
+      createTask.mutateAsync({ id: "milk", title: "Buy milk" }),
     ]);
   });
   expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)).toEqual([]);
@@ -137,7 +137,7 @@ describe("an add during the first load", () => {
     });
     await act(() => {
       for (const title of titles) {
-        createTask.mutate({ title });
+        createTask.mutate({ id: title, title });
       }
     });
     return { ...list, saves };
@@ -177,6 +177,7 @@ describe("an add during the first load", () => {
 });
 
 const WORDS = { description: "Oil is in the garage", title: "Fix the door" };
+const ADD = { ...WORDS, id: "door" };
 const SAVE = {
   id: "door",
   scope: "this" as const,
@@ -191,17 +192,17 @@ test.each([
     title: "Couldn't save “Fix the door”",
   },
   {
-    send: () => createTask.mutateAsync(WORDS),
-    sent: WORDS,
+    send: () => createTask.mutateAsync(ADD),
+    sent: ADD,
     title: "Couldn't add “Fix the door”",
   },
   {
     send: () =>
       createTask.mutateAsync({
-        ...WORDS,
+        ...ADD,
         failureMessage: "Couldn't add “Fix the door friday”",
       }),
-    sent: WORDS,
+    sent: ADD,
     title: "Couldn't add “Fix the door friday”",
   },
 ])(
@@ -239,7 +240,7 @@ test("an add with no message says nothing: its caller does", async () => {
   await renderRow(() => Promise.reject(new Error("offline")), notifyError);
   await act(async () => {
     await createTask
-      .mutateAsync({ ...WORDS, failureMessage: null })
+      .mutateAsync({ ...ADD, failureMessage: null })
       .catch(() => undefined);
   });
   expect(notifyError).not.toHaveBeenCalled();
@@ -382,7 +383,7 @@ test("a tick that fails during an earlier add leaves the new task there once", a
   );
   await act(() => reads[0]?.resolve([makeTask("mom")]));
   await act(() => {
-    createTask.mutate({ title: "milk" });
+    createTask.mutate({ id: "milk", title: "milk" });
     edit("mom", { status: "done" }).catch(() => undefined);
   });
   await act(() => ticked.reject(new Error("offline")));
@@ -418,6 +419,7 @@ test("a repeating task shows once saved, and goes once deleted, during another s
   await act(() => {
     edit("milk", { status: "done" });
     createTask.mutate({
+      id: "water 22",
       recurrence: { freq: "DAILY", interval: 1 },
       title: "water",
     });
@@ -469,6 +471,71 @@ test("a reload during a write doesn't undo it, and the last write reads again", 
   expect(shown()).toBe("milk done | dad");
 });
 
+test("an add sent again leaves the task the first one made as it is now", async () => {
+  const client = await renderRow(() => Promise.reject(new Error("offline")));
+  const made = [makeTask("mom", { status: "done" })];
+  client.setQueryData(TASKS_QUERY_KEY, made);
+  const sent = createTask.mutateAsync({ id: "mom", title: "mom" });
+  expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)).toEqual(made);
+  await act(() => expect(sent).rejects.toThrow("offline"));
+  expect(client.getQueryData<Task[]>(TASKS_QUERY_KEY)).toEqual(made);
+});
+
+test.each([
+  {
+    name: "a tick",
+    change: () => edit("mom", { status: "done" }),
+    sends: "update",
+    shows: "mom done | milk",
+  },
+  {
+    name: "a delete",
+    change: () => deleteTask.mutateAsync({ id: "mom", scope: "this" }),
+    sends: "delete",
+    shows: "milk",
+  },
+  {
+    name: "a subtask of it",
+    change: () =>
+      createTask.mutateAsync({
+        id: "number",
+        parentTaskId: "mom",
+        title: "number",
+      }),
+    sends: "create",
+    shows: "number | mom | milk",
+  },
+  {
+    name: "a new order",
+    change: () => order("mom"),
+    sends: "reorderSubtasks",
+    shows: "mom -1 | milk",
+  },
+])(
+  "$name waits until the new task is made, and stays on screen",
+  async ({ change, sends, shows }) => {
+    const made = Promise.withResolvers<unknown>();
+    const sent: string[] = [];
+    const { reads, shown } = await renderList(([, name = ""]) => {
+      sent.push(name);
+      return sent.length === 1 ? made.promise : new Promise(() => undefined);
+    });
+    await act(() => reads[0]?.resolve([makeTask("milk")]));
+    await act(() => {
+      createTask.mutate({ id: "mom", title: "mom" });
+    });
+    await act(() => {
+      change();
+    });
+    expect(sent).toEqual(["create"]);
+    expect(shown()).toBe(shows);
+
+    await act(() => made.resolve([makeTask("mom")]));
+    expect(sent).toEqual(["create", sends]);
+    expect(shown()).toBe(shows);
+  }
+);
+
 test.each([
   {
     what: "order",
@@ -501,7 +568,11 @@ test("an edit that fails after an add did leaves the add out", async () => {
   client.setQueryData<unknown[]>(TASKS_QUERY_KEY, [parent]);
   await act(async () => {
     await Promise.allSettled([
-      createTask.mutateAsync({ parentTaskId: "trip", title: "Call mom" }),
+      createTask.mutateAsync({
+        id: "mom",
+        parentTaskId: "trip",
+        title: "Call mom",
+      }),
       updateTask.mutateAsync({
         id: "trip",
         scope: "this",

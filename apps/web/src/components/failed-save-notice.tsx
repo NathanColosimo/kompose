@@ -1,6 +1,8 @@
+import { tasksQueryOptions } from "@kompose/state/atoms/tasks";
 import type { FailedSave } from "@kompose/state/config";
+import { useStateConfig } from "@kompose/state/config";
 import { errorMessage } from "@kompose/state/errors";
-import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
+import { useQuery } from "@tanstack/react-query";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -17,7 +19,11 @@ export function FailedSaveNotice({
   failed: FailedSave;
   onClose: () => void;
 }) {
-  const { data: hasChanged } = useTasksQuery({
+  const { orpc } = useStateConfig();
+  // Not `useTasksQuery`: every page carries this notice, and that would bring
+  // all of the app's task code along.
+  const { data: hasChanged } = useQuery({
+    ...tasksQueryOptions(orpc),
     // The desktop command bar has no list, and a failed add needs none.
     enabled: failed.hasChanged !== undefined,
     select: (tasks) => failed.hasChanged?.(tasks) ?? false,

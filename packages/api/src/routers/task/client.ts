@@ -128,6 +128,18 @@ const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
       .pipe(Effect.orDie);
   });
 
+/** What a create with this ID made: the task, or every one of its series. */
+const dbSelectMade = (userId: string, taskId: string) =>
+  Effect.gen(function* () {
+    const db = yield* Database;
+    return yield* db.query.taskTable
+      .findMany({
+        where: { OR: [{ id: taskId }, { seriesMasterId: taskId }], userId },
+        with: { tags: true },
+      })
+      .pipe(Effect.orDie);
+  });
+
 const dbInsert = (values: TaskInsertRow[]) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -573,15 +585,14 @@ function buildSeriesOccurrenceUpdate(
 /** Build task rows for a recurring series */
 function buildRecurringTaskRows(
   userId: string,
-  input: TaskInsert,
+  input: TaskInsertRow,
   recurrence: TaskRecurrence,
   startDate: Temporal.PlainDate
 ): TaskInsertRow[] {
-  const masterId = uuidv7();
   const occurrenceDates = generateOccurrences(recurrence, startDate);
 
   return occurrenceDates.map((date, index) => {
-    const id = index === 0 ? masterId : uuidv7();
+    const id = index === 0 ? input.id : uuidv7();
     return {
       ...input,
       // Keep the due date offset aligned with each occurrence's start date.
@@ -593,7 +604,7 @@ function buildRecurringTaskRows(
       id,
       isException: false,
       recurrence: index === 0 ? recurrence : null,
-      seriesMasterId: masterId,
+      seriesMasterId: input.id,
       startDate: date,
       userId,
     };
@@ -935,9 +946,15 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       input: TaskInsertInput
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
-      const { tagIds, ...unsafeTaskInput } = input;
+      const { id = uuidv7(), tagIds, ...unsafeTaskInput } = input;
+      const made = yield* dbSelectMade(userId, id);
+      if (made.length > 0) {
+        // Sent again, after its answer was lost.
+        return made;
+      }
       const taskInput = {
         ...stripSystemManagedTaskFields(unsafeTaskInput),
+        id,
         completedAt: input.status === "done" ? Temporal.Now.instant() : null,
       };
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
@@ -950,45 +967,36 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         });
       }
 
-      // Non-recurring task: simple insert
-      if (!taskInput.recurrence) {
-        const masterId = uuidv7();
-        const tasks = yield* dbInsert([{ ...taskInput, id: masterId, userId }]);
-        if (normalizedTagIds) {
-          yield* insertTaskTagsForTasks([masterId], normalizedTagIds);
+      let rows: TaskInsertRow[] = [{ ...taskInput, userId }];
+      if (taskInput.recurrence) {
+        if (!taskInput.startDate) {
+          return yield* Effect.fail(
+            new InvalidTaskError({
+              message: "Recurring tasks require a startDate",
+            })
+          );
         }
-        return yield* dbSelectByIdsWithTags(
+        rows = buildRecurringTaskRows(
           userId,
-          tasks.map((task) => task.id)
+          taskInput,
+          taskInput.recurrence,
+          taskInput.startDate
         );
       }
 
-      // Recurring task: validate and generate occurrences
-      if (!taskInput.startDate) {
-        return yield* Effect.fail(
-          new InvalidTaskError({
-            message: "Recurring tasks require a startDate",
-          })
-        );
-      }
-
-      const taskRows = buildRecurringTaskRows(
-        userId,
-        taskInput,
-        taskInput.recurrence,
-        taskInput.startDate
-      );
-      const tasks = yield* dbInsert(taskRows);
-      if (normalizedTagIds) {
-        yield* insertTaskTagsForTasks(
-          tasks.map((task) => task.id),
-          normalizedTagIds
-        );
-      }
-      return yield* dbSelectByIdsWithTags(
-        userId,
-        tasks.map((task) => task.id)
-      );
+      const db = yield* Database;
+      const ids = rows.map((row) => row.id);
+      // Together, as a create sent again returns the tasks it finds. Queries
+      // made inside a transaction's effect join it.
+      yield* db
+        .transaction(() =>
+          Effect.andThen(
+            dbInsert(rows),
+            insertTaskTagsForTasks(ids, normalizedTagIds ?? [])
+          )
+        )
+        .pipe(Effect.orDie);
+      return yield* dbSelectByIdsWithTags(userId, ids);
     });
 
     const updateTask = Effect.fn("TaskService.updateTask")(function* (

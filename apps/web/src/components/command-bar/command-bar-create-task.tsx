@@ -29,6 +29,7 @@ import {
 import type { ReactNode } from "react";
 import { useMemo, useTransition } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -224,6 +225,7 @@ export function CommandBarCreateTask({
     createTask.mutate({
       ...buildTaskDataFromParsed(input, linkMetaMap),
       failureMessage: `Couldn't add “${text}”`,
+      id: uuidv7(),
     });
   };
 
