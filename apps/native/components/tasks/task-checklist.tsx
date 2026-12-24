@@ -55,7 +55,7 @@ function BesideText({ children }: { children: React.ReactNode }) {
   return (
     <View className="flex-row items-center pt-3.5 pb-2">
       {/* As tall as the text's line. */}
-      <Text aria-hidden className="text-[17px] leading-[1.42]">
+      <Text aria-hidden className="w-0 text-[17px] leading-[1.42]">
         {"\u200b"}
       </Text>
       {/* A finger's target may be taller than the line. */}
@@ -248,7 +248,7 @@ export function TaskChecklist({
 
   function itemRow(row: Row) {
     return (
-      <FormItem className="flex-row items-start gap-3 pl-4">
+      <FormItem className="ios:min-h-[52px] flex-row items-start gap-3 pl-4">
         <BesideText>
           <Checkbox
             accessibilityLabel={`Done: ${row.text}`}
