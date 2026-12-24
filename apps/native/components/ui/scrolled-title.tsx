@@ -56,7 +56,7 @@ export function ScrolledTitle({
   return (
     <Animated.View
       // The native bar's buttons are VoiceOver's; the heading has the title.
-      accessibilityElementsHidden
+      aria-hidden
       className="absolute inset-x-0 flex-row items-center"
       style={[
         {

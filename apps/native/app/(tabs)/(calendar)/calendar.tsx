@@ -1289,7 +1289,7 @@ export default function CalendarTab() {
           it. */}
       <GestureDetector gesture={pager.gesture}>
         <View
-          accessibilityElementsHidden={view !== "days"}
+          aria-hidden={view !== "days"}
           className={
             isAgenda ? "absolute inset-0 opacity-0" : "absolute inset-0"
           }

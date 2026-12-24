@@ -71,7 +71,7 @@ export function MoreMenu({
           label={
             <RNHostView boundedByHost matchContents>
               <View
-                accessibilityElementsHidden
+                aria-hidden
                 style={{ height: style.height, width: style.width }}
               >
                 {badge}

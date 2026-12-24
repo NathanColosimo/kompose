@@ -475,7 +475,7 @@ function TaskList({
 
   return (
     <Animated.View
-      accessibilityElementsHidden={!isShown}
+      aria-hidden={!isShown}
       // Without it React Native drops the view while it has no style, and
       // showing or hiding the list moves every row to another parent.
       collapsable={false}

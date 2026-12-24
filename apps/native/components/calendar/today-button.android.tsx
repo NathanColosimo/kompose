@@ -42,8 +42,8 @@ export const TodayButton: typeof Ios.TodayButton = ({ day, onPress, way }) => {
   const isRow = drawnWay === "left" || drawnWay === "right";
   return (
     <Animated.View
+      aria-hidden={!isShown}
       className="absolute"
-      importantForAccessibility={isShown ? "auto" : "no-hide-descendants"}
       pointerEvents={isShown ? "box-none" : "none"}
       style={{
         bottom,
