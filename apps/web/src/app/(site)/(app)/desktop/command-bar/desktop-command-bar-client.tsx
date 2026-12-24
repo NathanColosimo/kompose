@@ -8,6 +8,7 @@ import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { focusManager } from "@tanstack/react-query";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
+import { FocusScope } from "radix-ui/internal";
 import { useCallback, useEffect, useState } from "react";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
@@ -147,14 +148,19 @@ export default function DesktopCommandBarClient() {
   }
 
   return (
-    <div
+    <FocusScope.Root
       className="inline-block"
       data-command-bar-surface
+      // Tab past the last button would leave the page. That counts as the window
+      // losing the focus, which empties the popup while it stays open.
+      loop
       ref={surfaceRef}
       style={{
         maxWidth: "100vw",
         width: "32rem",
       }}
+      // A click beside the field doesn't move the focus to the popup itself.
+      tabIndex={undefined}
     >
       {view === "content" ? (
         <CommandBarContent
@@ -180,6 +186,6 @@ export default function DesktopCommandBarClient() {
           )}
         </div>
       )}
-    </div>
+    </FocusScope.Root>
   );
 }
