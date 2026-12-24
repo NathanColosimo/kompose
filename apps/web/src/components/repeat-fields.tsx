@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
  * panel would go above the button and grow upward too.)
  */
 export const REPEAT_PANEL =
-  "[--lift:min(0px,var(--radix-popover-content-available-height,0px)-min(22rem,100vh-1rem))] max-md:[--lift:0px] mt-(--lift) max-h-[calc(var(--radix-popover-content-available-height)-var(--lift))] w-[360px] max-w-[calc(100vw-1rem)] overflow-y-auto max-md:min-h-[min(27rem,var(--radix-popover-content-available-height))]";
+  "[--lift:min(0px,var(--radix-popover-content-available-height,0px)-min(22rem,100vh-1rem))] max-md:[--lift:0px] mt-(--lift) max-h-[calc(var(--radix-popover-content-available-height)-var(--lift))] w-[360px] max-w-[calc(100vw-1rem)] overflow-y-auto max-md:min-h-[min(29rem,var(--radix-popover-content-available-height))]";
 
 const NON_DIGITS = /\D/gu;
 
