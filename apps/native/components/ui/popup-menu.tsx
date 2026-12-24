@@ -13,10 +13,12 @@ import {
   padding,
   verticalScroll,
 } from "@expo/ui/jetpack-compose/modifiers";
+import { useSetAtom } from "jotai";
 import type { ComponentProps } from "react";
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import { StyleSheet } from "react-native";
 import { ComposeHost } from "@/components/ui/compose-host";
+import { isMenuOpenAtom } from "@/components/ui/menu-open";
 import { useColor } from "@/hooks/use-color";
 
 export interface PopupMenuItem {
@@ -99,6 +101,11 @@ export function PopupMenu({
   groups: PopupMenuItem[][];
   onClose: () => void;
 }) {
+  const setIsMenuOpen = useSetAtom(isMenuOpenAtom);
+  useEffect(() => {
+    setIsMenuOpen(true);
+    return () => setIsMenuOpen(false);
+  }, [setIsMenuOpen]);
   const shown = groups.filter((items) => items.length > 0);
   return (
     <ComposeHost pointerEvents="none" style={StyleSheet.absoluteFill}>

@@ -16,7 +16,7 @@ import {
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtom, useAtomValue } from "jotai";
+import { atom, useAtom, useAtomValue } from "jotai";
 import React from "react";
 import type { LayoutChangeEvent, ScrollViewInstance } from "react-native";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -49,6 +49,7 @@ import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
+import { isMenuOpenAtom } from "@/components/ui/menu-open";
 import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
@@ -78,6 +79,15 @@ interface TaskSection {
 const KEPT_ROWS = 30;
 /** A screenful. */
 const FIRST_ROWS = 12;
+
+/**
+ * The list holds still while something is carried out of the sidebar, and
+ * under a finger whose hold has opened a row's menu: Android would go on to
+ * pull the list, and leave the pull's circle on the screen.
+ */
+const isScrollableAtom = atom(
+  (get) => !(get(sidebarDraggingAtom) || get(isMenuOpenAtom))
+);
 
 // Beside the screen, where `removeClippedSubviews` takes a hidden list's rows
 // out of the window but keeps them built (`display: none` takes them down).
@@ -648,8 +658,7 @@ export default function TasksScreen() {
   // came 300 to 500 ms later.
   const isWaiting = pane?.buttonsSettled === false;
   const inSidebar = pane?.role === "sidebar";
-  // The sidebar holds still while something is carried.
-  const isDragging = useAtomValue(sidebarDraggingAtom);
+  const isScrollable = useAtomValue(isScrollableAtom);
   React.useEffect(() => {
     if (!isLoaded || isWaiting || drawnLists >= 2 * lists.length) {
       return;
@@ -891,7 +900,7 @@ export default function TasksScreen() {
           />
         }
         removeClippedSubviews
-        scrollEnabled={!isDragging}
+        scrollEnabled={isScrollable}
         scrollEventThrottle={100}
       >
         {search || inSidebar ? null : (
