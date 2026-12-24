@@ -8,6 +8,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { useSteadyItems } from "@kompose/state/hooks/use-steady-items";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useStore } from "jotai";
 import type { UIEvent } from "react";
@@ -20,6 +21,7 @@ import {
   scrollToNowRequestedAtom,
 } from "@/state/calendar-navigation";
 import { DayItemRow } from "./day-item-row";
+import { GridEditContext } from "./time-grid/grid-edit";
 import { useDayItems } from "./use-day-items";
 
 type HeadingRow = Extract<AgendaRow, { type: "day" | "gap" }>;
@@ -68,9 +70,13 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     [lastMonth, start, timeZone]
   );
   const { isLoading, items } = useDayItems(windows);
+  const { latest, pin, placed } = useSteadyItems(items);
   const sections = useMemo(
-    () => daySections(agendaRows({ earlier: 0, items, later, start, today })),
-    [items, later, start, today]
+    () =>
+      daySections(
+        agendaRows({ earlier: 0, items: placed, later, start, today })
+      ),
+    [later, placed, start, today]
   );
 
   const showMore = useCallback(
@@ -148,20 +154,25 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
             Loading events…
           </p>
         ) : null}
-        {sections.map(({ heading, rows }) => (
-          <section data-day={heading.day.toString()} key={heading.key}>
-            <DayHeading heading={heading} today={today} />
-            {rows.length > 0 ? (
-              <ul className="py-1">
-                {rows.map((row) => (
-                  <li key={row.key}>
-                    <DayItemRow row={row} timeZone={timeZone} />
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
-        ))}
+        <GridEditContext value={pin}>
+          {sections.map(({ heading, rows }) => (
+            <section data-day={heading.day.toString()} key={heading.key}>
+              <DayHeading heading={heading} today={today} />
+              {rows.length > 0 ? (
+                <ul className="py-1">
+                  {rows.map((row) => (
+                    <li key={row.key}>
+                      <DayItemRow
+                        row={latest(row, heading.day)}
+                        timeZone={timeZone}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          ))}
+        </GridEditContext>
         <div className="px-3 pt-4">
           <Button onClick={showMore} ref={loadAtEnd} variant="outline">
             Show {AGENDA_PAGE_DAYS} more days
