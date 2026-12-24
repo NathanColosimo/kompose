@@ -27,7 +27,7 @@ export interface NewItemSlot {
 }
 
 /** Not in the slot: each letter typed would draw the whole calendar again. */
-export const newItemTitleAtom = atom("");
+export const newItemAtom = atom({ isTask: false, title: "" });
 
 /** Null when the item has no place in the calendar; undefined when no form says. */
 export type ShowSlot = (slot: NewItemSlot | null | undefined) => void;
@@ -41,11 +41,11 @@ interface FormTime {
 /** Keeps a new item's slot as its form would save it. */
 export function useSlotFromForm(
   showSlot: ShowSlot | undefined,
-  title: string,
+  { isTask, title }: { isTask: boolean; title: string },
   formStart: FormTime | undefined,
   formEnd: FormTime | undefined
 ) {
-  const setTitle = useSetAtom(newItemTitleAtom);
+  const setNewItem = useSetAtom(newItemAtom);
   const timeZone = useAtomValue(timezoneAtom);
   const allDay = formStart?.date !== undefined;
   const start = formStart?.date ?? formStart?.dateTime;
@@ -65,8 +65,8 @@ export function useSlotFromForm(
   }, [allDay, end, showSlot, start, timeZone]);
   useLayoutEffect(() => {
     if (showSlot) {
-      setTitle(title.trim());
-      return () => setTitle("");
+      setNewItem({ isTask, title: title.trim() });
+      return () => setNewItem({ isTask, title: "" });
     }
-  }, [setTitle, showSlot, title]);
+  }, [isTask, setNewItem, showSlot, title]);
 }

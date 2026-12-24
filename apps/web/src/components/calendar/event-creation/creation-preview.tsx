@@ -9,11 +9,13 @@ import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { memo, useEffect, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
 import { BlockContent } from "../events/block-content";
+import { TASK_CHECKBOX } from "../events/task-event";
 import type { NewItemSlot } from "./create-form-shared";
-import { newItemTitleAtom } from "./create-form-shared";
+import { newItemAtom } from "./create-form-shared";
 import {
   DEFAULT_EVENT_DURATION_MINUTES,
   useEventCreation,
@@ -113,22 +115,30 @@ function SlotContent({
   segment: NonNullable<ReturnType<typeof daySegment>>;
   slot: NewItemSlot;
 }) {
-  const title = useAtomValue(newItemTitleAtom);
+  const { isTask, title } = useAtomValue(newItemAtom);
   return title ? (
     <div
       className={cn(
         // The slot's tint made solid: the title could lie on another one.
-        "h-full rounded-sm bg-[color-mix(in_srgb,var(--primary)_15%,var(--background))] px-1.5",
-        isShort ? "" : "pt-1"
+        "@container flex h-full gap-1.5 rounded-sm bg-(--block-fill) pr-1.5 [--block-fill:color-mix(in_srgb,var(--primary)_15%,var(--background))]",
+        isTask ? "pl-1" : "pl-1.5",
+        isShort ? "items-center" : "items-start pt-1"
       )}
     >
-      <BlockContent
-        end={segment.segmentEnd}
-        shownEnd={slot.end}
-        shownStart={slot.start}
-        start={segment.segmentStart}
-        title={title}
-      />
+      {isTask ? (
+        <span className={cn(TASK_CHECKBOX, isShort ? "" : "mt-px")}>
+          <Checkbox className="border-foreground/60 size-3.5" tabIndex={-1} />
+        </span>
+      ) : null}
+      <div className="h-full min-w-0 flex-1">
+        <BlockContent
+          end={segment.segmentEnd}
+          shownEnd={slot.end}
+          shownStart={slot.start}
+          start={segment.segmentStart}
+          title={title}
+        />
+      </div>
     </div>
   ) : (
     <span className="text-foreground/80 block truncate px-1.5 text-[11px] leading-[18px] tabular-nums">

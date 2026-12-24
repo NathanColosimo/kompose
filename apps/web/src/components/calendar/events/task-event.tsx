@@ -99,6 +99,9 @@ export function taskDetails(
   return details;
 }
 
+/** Narrow blocks give the checkbox's room to the title; the editor has Done too. */
+export const TASK_CHECKBOX = "relative z-10 flex shrink-0 @max-[5.5rem]:hidden";
+
 export const TaskEvent = memo(function TaskEventInner({
   task,
   segmentStart,
@@ -207,14 +210,7 @@ export const TaskEvent = memo(function TaskEventInner({
           )}
           style={surface.style}
         >
-          {/* Narrow blocks give the checkbox's room to the title; the editor
-            has Done too. */}
-          <span
-            className={cn(
-              "relative z-10 flex shrink-0 @max-[5.5rem]:hidden",
-              isShort ? null : "mt-px"
-            )}
-          >
+          <span className={cn(TASK_CHECKBOX, isShort ? "" : "mt-px")}>
             <Checkbox
               aria-label={`Done: ${task.title}`}
               checked={isDone}

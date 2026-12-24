@@ -2605,7 +2605,7 @@ export function EventEditForm({
   const formStartDay = eventStartDay(range?.startPayload, seriesTimeZone);
   useSlotFromForm(
     showSlot,
-    watchedValues.summary,
+    { isTask: false, title: watchedValues.summary },
     range?.startPayload,
     range?.endPayload
   );

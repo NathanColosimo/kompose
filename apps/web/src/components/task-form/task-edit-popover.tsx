@@ -855,7 +855,7 @@ export function TaskCreateForm({
   const end = start?.add({ minutes: values.durationMinutes });
   useSlotFromForm(
     showSlot,
-    title,
+    { isTask: true, title },
     { dateTime: start?.toInstant().toString() },
     { dateTime: end?.toInstant().toString() }
   );
