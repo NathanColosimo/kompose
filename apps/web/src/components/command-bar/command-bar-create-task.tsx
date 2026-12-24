@@ -221,7 +221,10 @@ export function CommandBarCreateTask({
   };
 
   const createFrom = (input: TaskDraft) => {
-    createTask.mutate(buildTaskDataFromParsed(input, linkMetaMap));
+    createTask.mutate({
+      ...buildTaskDataFromParsed(input, linkMetaMap),
+      failureMessage: `Couldn't add “${text}”`,
+    });
   };
 
   const handleCreate = () => {
