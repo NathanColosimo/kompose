@@ -50,7 +50,7 @@ const SWIPE_FLICK = 500;
 const NOTICE_MS = 6000;
 /** To get to the Undo button takes longer. */
 const VOICEOVER_NOTICE_MS = 30_000;
-/** Of "Undone: …", which has nothing to press. */
+/** Of "Undone: …", with nothing to press and no error to read. */
 const UNDONE_MS = 2500;
 const ANNOUNCE_MS = 100;
 
@@ -118,7 +118,7 @@ export const undoNotice = {
   show: (notice: Notice) => {
     place(notice);
     let shownMs = NOTICE_MS;
-    if (!notice.undo) {
+    if (!(notice.undo || notice.detail)) {
       shownMs = UNDONE_MS;
     } else if (isVoiceOverOn) {
       shownMs = VOICEOVER_NOTICE_MS;
