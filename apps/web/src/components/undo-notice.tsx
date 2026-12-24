@@ -1,13 +1,9 @@
 import type { UndoNotice } from "@kompose/state/undo";
-import type { MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { undoInList } from "@/lib/slide-rows";
 
 const NOTICE_MS = 6000;
-
-/** A click leaves focus where it was. */
-const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 let shown: { id: number | string; notice: UndoNotice } | null = null;
 let shows = 0;
@@ -33,7 +29,8 @@ export const undoNotice = {
         <Button
           className="ml-auto"
           onClick={() => undoInList(undo)}
-          onMouseDown={keepFocus}
+          // Focus stays where it was.
+          onMouseDown={(event) => event.preventDefault()}
           size="sm"
           variant="outline"
         >
