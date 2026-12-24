@@ -54,6 +54,7 @@ export function usePager(pageAt: (offset: number) => string) {
     return { isDrawn: drawsAround || !offset, offset, slot: pageSlot };
   });
 
+  const placedWidth = useRef(0);
   const placeStrip = useEffectEvent((strip: HTMLDivElement, width: number) => {
     strip.scrollLeft = slot * width;
   });
@@ -62,19 +63,17 @@ export function usePager(pageAt: (offset: number) => string) {
     if (!(isPhone && strip)) {
       return;
     }
-    let placedWidth = 0;
+    placedWidth.current = 0;
     const place = () => {
       // Not clientWidth: rounded, it's off by a page after some hundred.
       const { width } = strip.getBoundingClientRect();
       // On a new height it would stop a finger's scroll.
-      if (width !== placedWidth) {
-        placedWidth = width;
+      if (width !== placedWidth.current) {
+        placedWidth.current = width;
         placeStrip(strip, width);
       }
     };
     place();
-    // As the phone is turned, Safari cuts the scroll to the end of the shorter
-    // strip, which would read as a swipe. An observer runs before that.
     const observer = new ResizeObserver(place);
     observer.observe(strip);
     return () => observer.disconnect();
@@ -82,8 +81,9 @@ export function usePager(pageAt: (offset: number) => string) {
 
   const onSwipe = ({ currentTarget: strip }: UIEvent<HTMLDivElement>) => {
     const { width } = strip.getBoundingClientRect();
-    // A window made wide has no strip, and the scroll falls to 0.
-    if (strip.scrollWidth <= Math.ceil(width)) {
+    // As the phone is turned, Safari cuts the scroll to the end of the shorter
+    // strip, and a window made wide has none. Neither is a swipe.
+    if (width !== placedWidth.current) {
       return;
     }
     const reached = Math.round(strip.scrollLeft / width);
