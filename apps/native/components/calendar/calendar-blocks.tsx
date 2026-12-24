@@ -1444,9 +1444,9 @@ export function taskCardStyle(
 
 interface TaskCardProps extends CardProps, Pick<BlockTextProps, "description"> {
   done: boolean;
-  /** A split task's block that ended unconfirmed: drawn as a draft of the work. */
-  needsConfirming?: boolean;
   onToggleDone: () => void;
+  /** A split task's block that ended without being marked worked: drawn as a draft of the work. */
+  unmarked?: boolean;
 }
 
 export function TaskCard({
@@ -1460,11 +1460,11 @@ export function TaskCard({
   height,
   lifted,
   minutes,
-  needsConfirming,
   onToggleDone,
   start,
   title,
   top,
+  unmarked,
   width,
   ...fit
 }: TaskCardProps) {
@@ -1483,7 +1483,7 @@ export function TaskCard({
           taskCardStyle(color, surface),
           // iOS draws a dashed border only where its sides are alike, so
           // the colour bar gives way to it.
-          needsConfirming && {
+          unmarked && {
             borderColor: surface.border,
             borderLeftColor: surface.border,
             borderLeftWidth: 1,
@@ -1570,7 +1570,7 @@ export function TaskBlock({
     <GestureDetector gesture={dragged.pan}>
       <AnimatedPressable
         accessible={false}
-        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done || rest.needsConfirming ? "opacity-75" : ""}`}
+        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done || rest.unmarked ? "opacity-75" : ""}`}
         hitSlop={rest.hitSlop}
         onPress={(event) => {
           event.stopPropagation();

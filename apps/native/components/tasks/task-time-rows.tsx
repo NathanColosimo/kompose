@@ -136,7 +136,7 @@ function BlockRow({
         actions={[
           {
             id: "toggle",
-            title: block.done ? "Mark unconfirmed" : "Mark worked",
+            title: block.done ? "Mark not worked" : "Mark worked",
           },
           {
             attributes: { destructive: true },

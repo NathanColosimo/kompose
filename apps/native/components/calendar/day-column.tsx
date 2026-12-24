@@ -368,9 +368,7 @@ function TaskSegmentBlock({
         ...blockDetail(block, now, BLOCK_STATE_ICONS),
         ...(rest.details ?? []),
       ]}
-      needsConfirming={
-        block !== null && blockState(block, now) === "needsConfirming"
-      }
+      unmarked={block !== null && blockState(block, now) === "unmarked"}
     />
   );
 }
@@ -470,7 +468,7 @@ function SleepBand({
 }
 
 export const BLOCK_STATE_ICONS = {
-  needsConfirming: CircleDashed,
+  unmarked: CircleDashed,
   worked: CircleCheck,
 };
 
