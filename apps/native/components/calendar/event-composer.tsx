@@ -273,7 +273,11 @@ export function EventComposer({
         placeholder={EVENT_TITLE_EXAMPLE}
         value={summary}
       >
-        <FormTitleReading saved={savedTitle} typed={summary}>
+        <FormTitleReading
+          isReading={reading.parse.status === "reading"}
+          saved={savedTitle}
+          typed={summary}
+        >
           <ComposerChips>
             <ComposerChip
               label={describeWhen(draft, timeZone)}
