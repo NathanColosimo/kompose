@@ -13,7 +13,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  enterAgrees,
 } from "@/components/ui/alert-dialog";
 
 /**
@@ -35,7 +34,7 @@ export function TaskDeleteQuestion({
 }) {
   const hasSubtasks = useAtomValue(subtaskFactsAtomFamily(taskId))?.total;
   return (
-    <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus} {...enterAgrees}>
+    <AlertDialogContent enterAgrees onCloseAutoFocus={onCloseAutoFocus}>
       <AlertDialogHeader>
         <AlertDialogTitle>Delete task?</AlertDialogTitle>
         <AlertDialogDescription>
