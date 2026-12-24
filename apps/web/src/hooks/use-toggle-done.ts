@@ -7,29 +7,27 @@ import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { atom, useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { flushSync } from "react-dom";
+import {
+  isStill,
+  listRows,
+  rowPlaces,
+  SLIDE_MS,
+  slideFrom,
+} from "@/lib/slide-rows";
 
 /** Ticked rows stay put until the list has been left alone for this long. */
 const STAY_MS = 1000;
 const CHECK_MS = 100;
-// Then they're gone in about the time a row on the phone takes
-// (`ROW_MOVE_MS`), with a frame or two before each part starts.
+// Then they fade and the rest closes up (`SLIDE_MS`), in about the time a row
+// on the phone takes (`ROW_MOVE_MS`), with a frame or two before each part.
 const FADE_MS = 40;
-const SLIDE_MS = 110;
 /** People take about this long to see the list move and aim anew. */
 const AIM_MS = 300;
 
-const listRows = () => [
-  ...document.querySelectorAll<HTMLElement>("[data-list-row]"),
-];
-
-const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** Slides every row and heading that `letGo` moves to its new place. */
-function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
-  const before = listRows();
-  const places = new Map(
-    before.map((row) => [row.dataset.listRow, row.getBoundingClientRect()])
-  );
+/** Slides the rows to where `letGo` puts them. */
+function closeUp(letGo: () => void) {
+  const places = rowPlaces();
+  const before = [...places.keys()];
   const focused = before.findIndex((row) =>
     row.querySelector(":focus-visible")
   );
@@ -57,13 +55,7 @@ function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
     );
   }
 
-  // All read before the first one moves, or each would lay out the list again.
-  // A ticked row that is now under Done has no old place: it isn't the same.
-  const moves = listRows().map((row) => {
-    const id = row.dataset.listRow ?? "";
-    const from = leaving.has(id) ? undefined : places.get(id);
-    return { from, row, to: row.getBoundingClientRect().top };
-  });
+  const moves = slideFrom(places);
   // A press goes to the row that was there when it was aimed, wherever that
   // row is. Where a row has left, it goes to the one that took its place, once
   // that's there.
@@ -109,20 +101,6 @@ function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
     },
     { capture: true, signal: aiming.signal }
   );
-
-  if (isStill()) {
-    return;
-  }
-  for (const { from, row, to } of moves) {
-    if (!from) {
-      row.animate({ opacity: [0, 1] }, SLIDE_MS);
-    } else if (from.top !== to) {
-      row.animate(
-        { transform: [`translateY(${from.top - to}px)`, "none"] },
-        { duration: SLIDE_MS, easing: "ease-out" }
-      );
-    }
-  }
 }
 
 let leave: ReturnType<typeof setTimeout> | undefined;
@@ -174,7 +152,7 @@ export const restartWaitAtom = atom(
           )
         );
       leave = setTimeout(() => {
-        closeUp(leaving, () => set(keptRowsAtom, new Map()));
+        closeUp(() => set(keptRowsAtom, new Map()));
         stopFades();
       }, FADE_MS);
     };
@@ -230,6 +208,7 @@ export function useToggleDone() {
       const before = keepRows(id);
       updateTaskOrAsk({
         id,
+        offersUndo: true,
         scope: "this",
         task:
           before && before.status !== status

@@ -17,9 +17,10 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { atom, useSetAtom } from "jotai";
+import { atom, useSetAtom, useStore } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import {
   TASK_CREATE_KEY,
@@ -27,12 +28,16 @@ import {
   TASKS_QUERY_KEY,
   tasksQueryOptions,
 } from "../atoms/tasks";
+import { changeUndoStepAtom } from "../atoms/undo";
 import { useStateConfig } from "../config";
+import { isRefused } from "../errors";
 import type { HeldSave } from "../held-save";
 import { keepUnchanged } from "../keep-unchanged";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
+import type { UndoNotice, UndoStep } from "../undo";
+import { changedTasks, undoUpdates } from "../undo";
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
@@ -47,6 +52,8 @@ const IN_ORDER = { id: "task-update" };
 interface ListChange {
   before: Task[] | undefined;
   edit: (tasks: Task[]) => Task[];
+  /** What Undo offers to take back of it. */
+  undoable?: UndoStep;
 }
 
 /**
@@ -89,8 +96,9 @@ export function useTasksQuery<T = Task[]>(
  */
 export function useTaskMutations() {
   const queryClient = useQueryClient();
-  const { orpc, notifyError } = useStateConfig();
+  const { orpc, notifyError, undoNotice } = useStateConfig();
   const setQuestion = useSetAtom(taskQuestionAtom);
+  const store = useStore();
 
   /** Shows a write in the list before the server answers. */
   const changeList = (edit: ListChange["edit"]): ListChange => {
@@ -231,11 +239,43 @@ export function useTaskMutations() {
     },
   });
 
+  const listedTasks = () =>
+    queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [];
+
+  /** Takes a step back, except for a task that has changed since. */
+  const undo = (step: UndoNotice & UndoStep) => {
+    const updates = undoUpdates(step, listedTasks());
+    if (updates.length > 0) {
+      undoNotice?.show({ message: `Undone: ${step.message}` });
+    }
+    changeUndoStep(step.id, () => []);
+    const kept = step.changed.find(
+      ({ after }) => !updates.some(({ id }) => id === after.id)
+    );
+    if (kept) {
+      notifyError?.(
+        new Error(
+          `“${kept.after.title}” has changed since, so it stays as it is.`
+        )
+      );
+    }
+    for (const update of updates) {
+      updateTask.mutate(update);
+    }
+  };
+
+  const changeUndoStep = (
+    id: string,
+    change: (changed: UndoStep["changed"]) => UndoStep["changed"]
+  ) => store.set(changeUndoStepAtom, { change, id, undo });
+
   const updateTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
     scope: IN_ORDER,
     mutationFn: async ({
       failureMessage: _failureMessage,
+      offersUndo: _offersUndo,
+      undoes: _undoes,
       ...input
     }: TaskUpdateVariables) => {
       await tasksMade([input.id]);
@@ -243,7 +283,19 @@ export function useTaskMutations() {
     },
     onError: (err, variables, context) => {
       redo(context);
-      const { failureMessage, id, task } = variables;
+      const { failureMessage, id, task, undoes } = variables;
+      if (context?.undoable) {
+        changeUndoStep(context.undoable.id, () => []);
+      }
+      // Not when refused: it would stand before the older steps for good. And
+      // when the action wasn't saved either, there's nothing left to undo.
+      if (
+        undoes &&
+        !isRefused(err) &&
+        undoUpdates(undoes, listedTasks()).length > 0
+      ) {
+        changeUndoStep(undoes.id, (left) => [...left, ...undoes.changed]);
+      }
       /** What the list holds of everything the edit would write. */
       const written = (tasks: Task[] = []) => {
         const current: Record<string, unknown> | undefined = tasks.find(
@@ -274,25 +326,30 @@ export function useTaskMutations() {
       completeOpenSubtasks,
       id,
       moveSubtasksInside,
-      task: { tagIds, ...fields },
+      offersUndo,
+      task,
       scope,
     }: TaskUpdateVariables) => {
-      // Only optimistic update for scope="this" (single task)
-      if (scope !== "this") {
+      const { status } = task;
+      if (scope !== "this" && !status) {
         return;
       }
+      // "This and following" shows once the server has made the other days,
+      // except a tick, which is this day's alone.
+      const { tagIds, ...fields }: TaskUpdateVariables["task"] =
+        scope === "this" ? task : { status };
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
-      return changeList((old) => {
+      const change = changeList((old) => {
         const before = old.find((t) => t.id === id);
         if (!before) {
           return old;
         }
         const updated: Task = {
           ...before,
-          ...fields,
           ...completedAtChange(before.status, fields.status, now),
+          ...fields,
           createdAt: before.createdAt,
           tags: tagIds
             ? tags.filter((tag) => tagIds.includes(tag.id))
@@ -318,6 +375,13 @@ export function useTaskMutations() {
             : moved;
         });
       });
+      // With another repeat the server makes this day again, under a new ID.
+      if (offersUndo && (scope === "this" || task.recurrence === undefined)) {
+        const changed = changedTasks(change.before ?? [], listedTasks());
+        change.undoable = { changed, id: uuidv7() };
+        changeUndoStep(change.undoable.id, () => changed);
+      }
+      return change;
     },
     onSettled: readAfterLastWrite,
   });

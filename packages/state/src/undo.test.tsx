@@ -1,0 +1,358 @@
+import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
+import type { AppRouterClient } from "@kompose/api/routers/index";
+import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
+import { createORPCClient, ORPCError } from "@orpc/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import type { ReactTestRenderer } from "react-test-renderer";
+import { act, create } from "react-test-renderer";
+import { Temporal } from "temporal-polyfill";
+import { TASKS_QUERY_KEY } from "./atoms/tasks";
+import { undoLastAtom } from "./atoms/undo";
+import { stateConfigAtom } from "./config";
+import { useTaskMutations } from "./hooks/use-tasks";
+import type { UndoNotice } from "./undo";
+import { describeAction } from "./undo";
+
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+afterAll(() => {
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+});
+
+const LONG_AGO = Temporal.Instant.from("2026-11-02T09:00:00Z");
+const day = (date: string) => Temporal.PlainDate.from(date);
+const trip: Task = {
+  completedAt: null,
+  createdAt: LONG_AGO,
+  description: null,
+  dueDate: null,
+  durationMinutes: 30,
+  id: "trip",
+  isException: false,
+  links: [],
+  parentTaskId: null,
+  recurrence: null,
+  seriesMasterId: null,
+  startDate: day("2026-12-01"),
+  startTime: null,
+  status: "todo",
+  subtaskPosition: 0,
+  tags: [],
+  title: "Trip",
+  updatedAt: LONG_AGO,
+  userId: "user",
+};
+const pack: Task = {
+  ...trip,
+  id: "pack",
+  parentTaskId: "trip",
+  title: "Pack",
+};
+const packed: Task = {
+  ...pack,
+  completedAt: LONG_AGO,
+  id: "book",
+  status: "done",
+  title: "Book",
+};
+
+let renderer: ReactTestRenderer | undefined;
+let client: QueryClient;
+let store: ReturnType<typeof createStore>;
+let update: ReturnType<typeof useTaskMutations>["updateTask"]["mutate"];
+let notice: UndoNotice | null;
+let errors: string[];
+let sent: { id: string; scope: string; task: TaskChanges }[];
+/** Answers the server's saves from now on; by default at once. */
+let answer: () => Promise<unknown>;
+
+function Row() {
+  update = useTaskMutations().updateTask.mutate;
+  return null;
+}
+
+beforeEach(async () => {
+  notice = null;
+  errors = [];
+  sent = [];
+  answer = () => Promise.resolve([]);
+  client = new QueryClient();
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [trip, pack, packed]);
+  store = createStore();
+  store.set(stateConfigAtom, {
+    notifyError: ({ message }) => errors.push(message),
+    orpc: createORPCClient<AppRouterClient>({
+      call(_path, input) {
+        sent.push(input as (typeof sent)[number]);
+        return answer();
+      },
+    }),
+    undoNotice: {
+      hide: (hidden) => {
+        notice = notice === hidden ? null : notice;
+      },
+      show: (shown) => {
+        notice = shown;
+      },
+    },
+  });
+  await act(() => {
+    renderer = create(
+      <Provider store={store}>
+        <QueryClientProvider client={client}>
+          <Row />
+        </QueryClientProvider>
+      </Provider>
+    );
+  });
+});
+afterEach(async () => {
+  await act(() => renderer?.unmount());
+});
+
+const settle = (doIt: () => void) =>
+  act(async () => {
+    doIt();
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  });
+const list = () => client.getQueryData<Task[]>(TASKS_QUERY_KEY);
+const finishAll = () =>
+  update({
+    completeOpenSubtasks: true,
+    id: "trip",
+    offersUndo: true,
+    scope: "this",
+    task: { status: "done" },
+  });
+const move = (startDate: Temporal.PlainDate | null) =>
+  update({
+    id: "trip",
+    moveSubtasksInside: true,
+    offersUndo: true,
+    scope: "this",
+    task: { startDate },
+  });
+const undoLast = () => store.set(undoLastAtom);
+
+test("undo puts back a task and only the subtasks finished with it, times and all", async () => {
+  await settle(finishAll);
+  expect(notice).toMatchObject({
+    detail: "And its subtask",
+    message: "Completed “Trip”",
+  });
+  await settle(() => notice?.undo?.());
+  expect(list()).toEqual([trip, pack, packed]);
+  const task = { completedAt: null, status: "todo", updatedAt: LONG_AGO };
+  expect(sent.slice(1)).toMatchObject([
+    { id: "trip", task },
+    { id: "pack", task },
+  ]);
+  expect(notice).toEqual({ message: "Undone: Completed “Trip”" });
+});
+
+test("undoing a Done leaves what was edited in the same save", async () => {
+  await settle(() =>
+    update({
+      completeOpenSubtasks: true,
+      id: "trip",
+      moveSubtasksInside: true,
+      offersUndo: true,
+      scope: "this",
+      task: { startDate: day("2026-12-24"), status: "done", title: "Rome" },
+    })
+  );
+  // The one that was done already only moved.
+  expect(notice).toMatchObject({
+    detail: "And its subtask",
+    message: "Completed “Rome”",
+  });
+  await settle(undoLast);
+  const moved = { startDate: day("2026-12-24") };
+  expect(list()).toMatchObject([
+    { ...trip, ...moved, title: "Rome" },
+    { ...pack, ...moved },
+    { ...moved, status: "done" },
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("a Done saved for this and following days is undone for this one", async () => {
+  await settle(() =>
+    update({
+      id: "trip",
+      offersUndo: true,
+      scope: "following",
+      task: { durationMinutes: 90, status: "done" },
+    })
+  );
+  expect(notice?.message).toBe("Completed “Trip”");
+  await settle(undoLast);
+  expect(sent.at(-1)).toMatchObject({
+    id: "trip",
+    scope: "this",
+    task: { completedAt: null, status: "todo" },
+  });
+  expect(list()?.[0]).toEqual(trip);
+});
+
+test("a Done saved with another repeat offers no Undo", async () => {
+  await settle(() =>
+    update({
+      id: "trip",
+      offersUndo: true,
+      scope: "following",
+      task: { recurrence: { freq: "DAILY", interval: 2 }, status: "done" },
+    })
+  );
+  expect(list()?.[0]?.status).toBe("done");
+  expect(notice).toBeNull();
+  await settle(undoLast);
+  expect(sent).toHaveLength(1);
+});
+
+test("each undo takes back the one before it, and nothing is left after the first", async () => {
+  await settle(() => move(day("2026-12-20")));
+  await settle(() => move(null));
+  await settle(undoLast);
+  expect(list()?.map(({ startDate }) => startDate?.toString())).toEqual([
+    "2026-12-20",
+    "2026-12-20",
+    "2026-12-20",
+  ]);
+  await settle(undoLast);
+  await settle(undoLast);
+  expect(list()).toEqual([trip, pack, packed]);
+});
+
+test("an undo pressed before the action is saved shows at once, and is sent after it", async () => {
+  const saving = Promise.withResolvers<unknown>();
+  answer = () => saving.promise;
+  await settle(finishAll);
+  await settle(undoLast);
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(sent).toHaveLength(1);
+  await settle(() => saving.resolve([]));
+  expect(sent.map(({ id }) => id)).toEqual(["trip", "trip", "pack"]);
+});
+
+test("an action that wasn't saved has nothing to undo", async () => {
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(finishAll);
+  expect(notice).toBeNull();
+  await settle(undoLast);
+  expect(sent).toHaveLength(1);
+});
+
+test("an undo that wasn't saved can be pressed again", async () => {
+  await settle(finishAll);
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(undoLast);
+  expect(list()?.map(({ status }) => status)).toEqual(["done", "done", "done"]);
+  expect(notice?.message).toBe("Completed “Trip”");
+  answer = () => Promise.resolve([]);
+  await settle(undoLast);
+  expect(list()).toEqual([trip, pack, packed]);
+});
+
+test("when an undo isn't saved for one of the tasks, that one can be undone again", async () => {
+  await settle(finishAll);
+  answer = () =>
+    sent.at(-1)?.id === "pack"
+      ? Promise.reject(new Error("offline"))
+      : Promise.resolve([]);
+  await settle(undoLast);
+  expect(list()?.map(({ status }) => status)).toEqual(["todo", "done", "done"]);
+  expect(notice?.message).toBe("Completed “Pack”");
+  answer = () => Promise.resolve([]);
+  await settle(undoLast);
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(errors).toEqual(["offline"]);
+});
+
+test("an undo the server refuses doesn't stand before the older ones", async () => {
+  await settle(() => move(day("2026-12-20")));
+  await settle(finishAll);
+  answer = () =>
+    Promise.reject(
+      Object.assign(new ORPCError("NOT_FOUND"), { defined: true })
+    );
+  await settle(undoLast);
+  answer = () => Promise.resolve([]);
+  await settle(undoLast);
+  expect(sent.at(-1)?.task).toMatchObject({ startDate: trip.startDate });
+});
+
+test("neither a tick nor its undo saved leaves nothing to undo", async () => {
+  const saved = Promise.withResolvers<unknown>();
+  answer = () => saved.promise;
+  await settle(finishAll);
+  await settle(undoLast);
+  await settle(() => saved.reject(new Error("offline")));
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(notice?.undo).toBeUndefined();
+});
+
+test("a task stays where it is when its old day would move a subtask planned since", async () => {
+  await settle(() => move(day("2026-11-20")));
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
+    tasks?.map((task) =>
+      task.id === "pack" ? { ...task, startDate: day("2026-11-25") } : task
+    )
+  );
+  await settle(undoLast);
+  expect(sent).toHaveLength(1);
+  expect(errors).toEqual(["“Trip” has changed since, so it stays as it is."]);
+});
+
+test("a task moved again elsewhere stays there", async () => {
+  await settle(() => move(day("2026-12-20")));
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
+    tasks?.map((task) => ({ ...task, startDate: day("2026-12-24") }))
+  );
+  await settle(undoLast);
+  expect(sent).toHaveLength(1);
+  expect(errors).toEqual(["“Trip” has changed since, so it stays as it is."]);
+});
+
+test("the notice says where a task went, and why an overdue one is still in Today", () => {
+  const today = day("2026-12-22");
+  const say = (after: Partial<Task>, before: Partial<Task> = {}) => {
+    const { detail, message } = describeAction(
+      [
+        {
+          after: { ...trip, ...before, ...after },
+          before: { ...trip, ...before },
+        },
+      ],
+      today
+    );
+    return detail ? `${message} / ${detail}` : message;
+  };
+  expect(say({ startDate: today.add({ days: 1 }) })).toBe(
+    "Moved “Trip” to tomorrow"
+  );
+  expect(
+    say(
+      { startDate: today.add({ days: 1 }) },
+      { dueDate: today.subtract({ days: 2 }) }
+    )
+  ).toBe("Moved “Trip” to tomorrow / Still in Today: it was due Sun, Dec 20");
+  expect(say({ startDate: null })).toBe("Moved “Trip” to the Inbox");
+  expect(
+    say({
+      startDate: day("2026-12-26"),
+      startTime: Temporal.PlainTime.from("15:00"),
+    }).replaceAll("\u202f", " ")
+  ).toBe("Moved “Trip” to Sat, Dec 26 at 3:00 PM");
+  // A finished one isn't there for its due date.
+  expect(
+    say(
+      { startDate: today.add({ days: 1 }) },
+      { dueDate: today.subtract({ days: 2 }), status: "done" }
+    )
+  ).toBe("Moved “Trip” to tomorrow");
+  expect(say({ durationMinutes: 90 })).toBe("Made “Trip” 1h 30m long");
+  expect(say({ status: "todo" }, { status: "done" })).toBe(
+    "Marked “Trip” as not done"
+  );
+});

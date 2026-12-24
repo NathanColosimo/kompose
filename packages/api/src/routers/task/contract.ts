@@ -68,13 +68,15 @@ export type CreateTaskInput = z.output<typeof clientTaskInsertSchema>;
 // A task's ID, owner and creation time never change through an update.
 const clientTaskUpdateSchema = taskUpdateSchemaWithTagIds
   .omit({
-    completedAt: true,
     createdAt: true,
     id: true,
     subtaskPosition: true,
     userId: true,
   })
   .extend({
+    completedAt: taskUpdateSchema.shape.completedAt.describe(
+      "Leave out, so it follows the status. Undoing a change passes the time the task had before it."
+    ),
     updatedAt: taskUpdateSchema.shape.updatedAt.describe(
       "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
     ),

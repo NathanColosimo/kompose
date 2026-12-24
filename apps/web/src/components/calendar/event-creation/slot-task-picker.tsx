@@ -112,6 +112,7 @@ export function SlotTaskPicker({
   const place = (task: Task, placeScope: UpdateScope) => {
     updateTaskOrAsk({
       id: task.id,
+      offersUndo: true,
       scope: placeScope,
       task: { startDate: start.toPlainDate(), startTime: start.toPlainTime() },
     });

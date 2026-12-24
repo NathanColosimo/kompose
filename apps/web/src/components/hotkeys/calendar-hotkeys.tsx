@@ -1,9 +1,11 @@
 "use client";
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
+import { undoLastAtom } from "@kompose/state/atoms/undo";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
+import { undoInList } from "@/lib/slide-rows";
 import {
   chooseDayCountAtom,
   goToTodayAtom,
@@ -56,6 +58,25 @@ export function CalendarHotkeys() {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const goToToday = useSetAtom(goToTodayAtom);
   const requestCreateEvent = useRequestCreateEvent();
+  const undoLast = useSetAtom(undoLastAtom);
+
+  useHotkeys(
+    "mod+z",
+    (event) => {
+      // There's no redo, so holding the key takes back one.
+      if (!event.repeat) {
+        undoInList(undoLast);
+      }
+    },
+    {
+      ...hotkeyOptions,
+      // The browser's own would change the last field typed in.
+      preventDefault: true,
+      // By its letter: a German keyboard has Z where a US one has Y.
+      useKey: true,
+    },
+    [undoLast]
+  );
 
   useHotkeys(
     "meta+k",
