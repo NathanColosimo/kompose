@@ -1,6 +1,6 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { MouseEvent } from "react";
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 const INDICATOR = '[data-slot="progress-indicator"]';
 const ITEMS = "li, [data-worked-icon]";
@@ -55,33 +55,19 @@ export function useBlockFeedback(blocks: Task["blocks"]) {
     }
   }, [blocks]);
 
-  const pointer = useRef<HTMLElement | null>(null);
-  const beforeWrite = useCallback(() => {
-    const root = pointer.current;
-    if (
-      !root ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-    before.current = {
-      root,
-      items: new Set(root.querySelectorAll(ITEMS)),
-      transform:
-        root.querySelector<HTMLElement>(INDICATOR)?.style.transform ??
-        "translateX(-100%)",
-    };
-  }, []);
-
   return {
-    beforeWrite,
-    events: {
-      onClickCapture(event: MouseEvent<HTMLElement>) {
-        pointer.current = event.detail ? event.currentTarget : null;
-      },
-      onKeyDownCapture() {
-        pointer.current = null;
-      },
+    onClickCapture({ currentTarget: root, detail }: MouseEvent<HTMLElement>) {
+      // Zero from the keyboard, which gets no motion.
+      before.current =
+        detail && !matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? {
+              root,
+              items: new Set(root.querySelectorAll(ITEMS)),
+              transform:
+                root.querySelector<HTMLElement>(INDICATOR)?.style.transform ??
+                "translateX(-100%)",
+            }
+          : null;
     },
   };
 }

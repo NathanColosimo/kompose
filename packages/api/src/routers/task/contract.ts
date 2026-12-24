@@ -279,10 +279,7 @@ export type BlockSlot = Pick<
   TaskBlock,
   "durationMinutes" | "startDate" | "startTime"
 >;
-export type BlockSchema<Input, Output extends BlockWrite> = z.ZodType<
-  Output,
-  Input
->;
+export type BlockSchema<Output extends BlockWrite> = z.ZodType<Output>;
 
 /**
  * What a write of `nextStatus` does to the `completedAt` of a task stored

@@ -142,17 +142,15 @@ export function taskDetails(
 }
 
 function BlockStatus({
-  beforeWrite,
   block,
   short,
   taskId,
 }: {
-  beforeWrite: () => void;
   block: TaskBlock;
   short: boolean;
   taskId: string;
 }) {
-  const { updateBlock } = useTaskBlocks(undefined, beforeWrite);
+  const { updateBlock } = useTaskBlocks();
   if (block.done) {
     return (
       <span className="text-muted-foreground flex min-w-0 items-center gap-1">
@@ -293,12 +291,7 @@ export const TaskEvent = memo(function TaskEventInner({
   const isShort = visibleMinutes < 30;
   const status =
     block && state !== "planned" ? (
-      <BlockStatus
-        beforeWrite={feedback.beforeWrite}
-        block={block}
-        short={visibleMinutes < 45}
-        taskId={task.id}
-      />
+      <BlockStatus block={block} short={visibleMinutes < 45} taskId={task.id} />
     ) : null;
   const surface = taskSurface(task, state);
 
@@ -367,7 +360,7 @@ export const TaskEvent = memo(function TaskEventInner({
             </TaskEditPopover>
             <div
               className="pointer-events-none col-start-1 row-start-1 flex min-w-0 flex-col"
-              {...feedback.events}
+              {...feedback}
             >
               <BlockContent
                 description={checklist.notes}

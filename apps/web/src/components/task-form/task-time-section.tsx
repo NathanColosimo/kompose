@@ -6,19 +6,21 @@ import type {
   TaskBlock,
 } from "@kompose/api/routers/task/contract";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
-import type {
-  useTaskBlocks,
-  useTaskTime,
-} from "@kompose/state/hooks/use-tasks";
+import type { useAddTime } from "@kompose/state/hooks/use-tasks";
+import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
 import {
+  addedBlock,
   blockMinutes,
   blockState,
   blockStateLabel,
   blockTotalLabel,
   equalSplit,
-  slotWhen,
 } from "@kompose/state/task-blocks";
-import { formatDuration, formatTimeRange } from "@kompose/state/temporal-utils";
+import {
+  formatDuration,
+  formatEventWhen,
+  formatTimeRange,
+} from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import {
   CalendarClock,
@@ -66,16 +68,16 @@ export function TaskTimeSection({
   events,
   task,
   parent,
-  time,
+  adding,
 }: {
-  events: ReturnType<typeof useBlockFeedback>["events"];
-  time: ReturnType<typeof useTaskTime>;
+  events: ReturnType<typeof useBlockFeedback>;
+  adding: ReturnType<typeof useAddTime>;
   task: Task;
   parent?: Task;
 }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
   const isNarrow = useAtomValue(isNarrowViewportAtom);
-  const { writes, adding, cancel, open, submit, error } = time;
+  const { splitTask } = useTaskBlocks();
   const { blocks, durationMinutes, startDate, startTime } = task;
   if (!(startDate && startTime) || task.recurrence || task.seriesMasterId) {
     return null;
@@ -92,20 +94,20 @@ export function TaskTimeSection({
           Time
           {blocks.length > 0 ? (
             <span className="text-foreground font-medium tabular-nums">
-              {blockTotalLabel(minutes)}
+              {blockTotalLabel(task)}
             </span>
           ) : null}
         </h3>
         <Popover
           modal
-          onOpenChange={(next) => {
-            if (next) {
-              open(blocks.at(-1) ?? slot, now.toPlainDate(), parent);
-            } else {
-              cancel();
-            }
-          }}
-          open={adding !== null}
+          onOpenChange={(open) =>
+            adding.setBlock(
+              open
+                ? addedBlock(blocks.at(-1) ?? slot, now.toPlainDate(), parent)
+                : null
+            )
+          }
+          open={adding.block !== null}
         >
           <PopoverAnchor className="pointer-events-none absolute inset-0" />
           <PopoverTrigger asChild>
@@ -114,19 +116,14 @@ export function TaskTimeSection({
               Add time
             </Button>
           </PopoverTrigger>
-          {adding ? (
+          {adding.block ? (
             <PopoverContent
               className="p-3 max-md:w-(--radix-popover-trigger-width) max-md:p-4"
               collisionPadding={8}
               side={isNarrow ? narrowSide : "right"}
               sideOffset={isNarrow ? 8 : 24}
             >
-              <AddTimeForm
-                error={error}
-                initial={adding}
-                onClose={cancel}
-                onSubmit={submit}
-              />
+              <AddTimeForm {...adding} block={adding.block} />
             </PopoverContent>
           ) : null}
         </Popover>
@@ -148,7 +145,7 @@ export function TaskTimeSection({
                   <DropdownMenuItem
                     key={count}
                     onSelect={() =>
-                      writes.splitTask.mutate({
+                      splitTask.mutate({
                         blocks: parts,
                         taskId: task.id,
                       })
@@ -173,20 +170,9 @@ export function TaskTimeSection({
       {blocks.length > 0 ? (
         <ul className="-mx-1 grid grid-cols-[max-content_minmax(0,1fr)_auto_auto] gap-x-2">
           {blocks.map((block) => (
-            <BlockRow
-              block={block}
-              key={block.id}
-              now={now}
-              taskId={task.id}
-              writes={writes}
-            />
+            <BlockRow block={block} key={block.id} now={now} taskId={task.id} />
           ))}
         </ul>
-      ) : null}
-      {error && !adding ? (
-        <p className="text-destructive text-xs" role="alert">
-          {error}
-        </p>
       ) : null}
     </section>
   );
@@ -196,14 +182,12 @@ function BlockRow({
   block,
   now,
   taskId,
-  writes,
 }: {
-  writes: ReturnType<typeof useTaskBlocks>;
   block: TaskBlock;
   now: Temporal.ZonedDateTime;
   taskId: string;
 }) {
-  const { deleteBlock, updateBlock } = writes;
+  const { deleteBlock, updateBlock } = useTaskBlocks();
   const [open, setOpen] = useState(false);
   const state = blockState(block, now);
   const { startDate, startTime, durationMinutes, done } = block;
@@ -211,6 +195,7 @@ function BlockRow({
     plainTime: startTime,
     timeZone: now.timeZoneId,
   });
+  const end = start.add({ minutes: durationMinutes });
   const { days } = now.toPlainDate().until(startDate);
   const day = ["Today", "Tomorrow"][days] ?? formatPlainDate(startDate, DAY);
   const length = formatDuration(durationMinutes);
@@ -237,9 +222,7 @@ function BlockRow({
             type="button"
           >
             <span className="text-foreground pr-1">{day}</span>
-            <span>
-              {formatTimeRange(start, start.add({ minutes: durationMinutes }))}
-            </span>
+            <span>{formatTimeRange(start, end)}</span>
             <ChevronRight aria-hidden className="col-start-4 size-3.5" />
           </button>
         </PopoverTrigger>
@@ -250,7 +233,7 @@ function BlockRow({
             collisionPadding={8}
           >
             <h4 className="px-2 py-1 font-medium tabular-nums">
-              {slotWhen(block, now.timeZoneId)}
+              {formatEventWhen(start, end)}
             </h4>
             <Button
               className="justify-start"
@@ -303,17 +286,11 @@ function BlockRow({
 }
 
 function AddTimeForm({
+  block,
   error,
-  initial,
-  onClose,
-  onSubmit,
-}: {
-  error: string | null;
-  initial: BlockSlot;
-  onClose: () => void;
-  onSubmit: ReturnType<typeof useTaskTime>["submit"];
-}) {
-  const [block, setBlock] = useState(initial);
+  setBlock,
+  submit,
+}: ReturnType<typeof useAddTime> & { block: BlockSlot }) {
   const [pickingDate, setPickingDate] = useState(false);
 
   return (
@@ -339,27 +316,18 @@ function AddTimeForm({
                 defaultMonth={temporalToPickerDate(block.startDate)}
                 mode="single"
                 onSelect={(date) => {
-                  if (date) {
-                    setBlock({
-                      ...block,
-                      startDate: pickerDateToTemporal(date),
-                    });
-                  }
+                  setBlock({ ...block, startDate: pickerDateToTemporal(date) });
                   setPickingDate(false);
                 }}
+                required
                 selected={temporalToPickerDate(block.startDate)}
               />
             </PopoverContent>
           </Popover>
           <TimePicker
-            onChange={(time) => {
-              if (time) {
-                setBlock({
-                  ...block,
-                  startTime: Temporal.PlainTime.from(time),
-                });
-              }
-            }}
+            onChange={(time) =>
+              setBlock({ ...block, startTime: Temporal.PlainTime.from(time) })
+            }
             value={block.startTime.toString({ smallestUnit: "minute" })}
           />
         </div>
@@ -380,10 +348,20 @@ function AddTimeForm({
         />
       </div>
       <div className="flex justify-end gap-2">
-        <Button onClick={onClose} size="sm" type="button" variant="ghost">
+        <Button
+          onClick={() => setBlock(null)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
           Cancel
         </Button>
-        <Button onClick={() => onSubmit(block)} size="sm" type="button">
+        <Button
+          disabled={Boolean(error)}
+          onClick={() => submit(block)}
+          size="sm"
+          type="button"
+        >
           Add time
         </Button>
       </div>

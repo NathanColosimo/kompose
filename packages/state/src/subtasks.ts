@@ -45,7 +45,7 @@ type TaskTime = Pick<Task, "blocks" | "durationMinutes" | "status">;
 /**
  * "30m of 2h 30m done": the length of `task` and its subtasks together, and
  * how much is done: all of a done task, and of an open one the time worked
- * in its blocks. With blocks, `durationMinutes` is only the next one's.
+ * in its blocks.
  */
 export function subtaskTotals(
   task: TaskTime,
@@ -54,10 +54,9 @@ export function subtaskTotals(
   let done = 0;
   let total = 0;
   for (const each of [task, ...subtasks]) {
-    const { total: scheduled, worked } = blockMinutes(each);
-    const length = each.blocks.length > 0 ? scheduled : each.durationMinutes;
-    total += length;
-    done += each.status === "done" ? length : worked;
+    const length = blockMinutes(each);
+    total += length.total;
+    done += each.status === "done" ? length.total : length.worked;
   }
   return `${formatDuration(done)} of ${formatDuration(total)} done`;
 }

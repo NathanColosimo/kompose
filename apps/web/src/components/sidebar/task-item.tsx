@@ -11,15 +11,8 @@ import {
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
-import {
-  blockMinutes,
-  blockState,
-  blockTotalLabel,
-} from "@kompose/state/task-blocks";
-import {
-  formatDuration,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
+import { formatScheduledAt } from "@kompose/state/temporal-utils";
 import { atom, useAtomValue } from "jotai";
 import {
   CalendarClock,
@@ -139,9 +132,7 @@ export const TaskItem = memo(function TaskItemInner({
               )}
               <span className="flex items-center gap-1">
                 <Clock className="size-3" />
-                {task.blocks.length > 0
-                  ? blockTotalLabel(blockMinutes(task))
-                  : formatDuration(task.durationMinutes)}
+                {blockTotalLabel(task)}
               </span>
 
               <TaskSchedule task={task} />

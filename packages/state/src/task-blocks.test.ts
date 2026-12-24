@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import {
   addedBlock,
-  blockMinutes,
   blockState,
   blockTotalLabel,
   equalSplit,
@@ -25,11 +24,12 @@ test("only confirmed time counts as worked, and a block that ended unconfirmed n
   const today = block("2026-12-14", false);
   const open = [today, block("2026-12-15", false)];
   const worked = [block("2026-12-12", true), block("2026-12-13", true)];
-  expect(blockTotalLabel(blockMinutes({ blocks: [...worked, ...open] }))).toBe(
-    "2h of 4h worked"
-  );
-  expect(blockTotalLabel(blockMinutes({ blocks: open }))).toBe("2h");
-  expect(blockTotalLabel(blockMinutes({ blocks: worked }))).toBe("2h worked");
+  const label = (blocks: (typeof today)[]) =>
+    blockTotalLabel({ blocks, durationMinutes: 60 });
+  expect(label([...worked, ...open])).toBe("2h of 4h worked");
+  expect(label(open)).toBe("2h");
+  expect(label(worked)).toBe("2h worked");
+  expect(label([])).toBe("1h");
   expect(blockState(today, mondayNoon)).toBe("needsConfirming");
   expect(blockState(today, mondayNoon.with({ hour: 9, minute: 30 }))).toBe(
     "planned"

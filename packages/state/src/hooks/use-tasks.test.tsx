@@ -15,7 +15,7 @@ import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
-import { useTaskBlocks, useTaskMutations, useTaskTime } from "./use-tasks";
+import { useAddTime, useTaskBlocks, useTaskMutations } from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 afterAll(() => {
@@ -29,11 +29,10 @@ afterEach(async () => {
 
 let mutations: ReturnType<typeof useTaskMutations>;
 let writes: ReturnType<typeof useTaskBlocks>;
-let editor: ReturnType<typeof useTaskTime>;
-const beforeWrite = mock();
+let adding: ReturnType<typeof useAddTime>;
 function Row() {
-  writes = useTaskBlocks(undefined, beforeWrite);
-  editor = useTaskTime(taskId);
+  writes = useTaskBlocks();
+  adding = useAddTime(taskId);
   mutations = useTaskMutations();
   return null;
 }
@@ -86,7 +85,6 @@ const task = {
 };
 
 test("a new block can be confirmed before the split saves, without a list refresh in between", async () => {
-  beforeWrite.mockClear();
   const split = Promise.withResolvers<void>();
   const confirm = Promise.withResolvers<void>();
   const call = mock((path: string[], _input: unknown) =>
@@ -95,14 +93,16 @@ test("a new block can be confirmed before the split saves, without a list refres
   const client = await setup(call);
   client.setQueryData(TASKS_QUERY_KEY, [task]);
   const current = () => client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0];
-  const first = { ...slot, durationMinutes: 60 };
+  const first = { ...slot, id: uuidv7(), durationMinutes: 60 };
   await act(() => {
     writes.splitTask.mutate({
       taskId,
-      blocks: [first, { ...first, startDate: day.add({ days: 1 }) }],
+      blocks: [
+        first,
+        { ...first, id: uuidv7(), startDate: day.add({ days: 1 }) },
+      ],
     });
   });
-  expect(beforeWrite).toHaveBeenCalledTimes(1);
   const block = current()?.blocks[0];
   if (!block) {
     throw new Error("Split did not show up");
@@ -162,13 +162,13 @@ test("list reads during a save keep the confirmation until the last write refres
   await act(() => {
     mutations.deleteTask.mutate({ id: uuidv7(), scope: "this" });
   });
-  expect(list).toHaveBeenCalledTimes(2);
+  expect(list).toHaveBeenCalledTimes(1);
   expect(observer.getCurrentResult().data?.[0]?.blocks[0]?.done).toBe(true);
   const refreshed = Promise.withResolvers<(typeof before)[]>();
   list.mockReturnValueOnce(refreshed.promise);
   await act(() => confirm.resolve());
   await act(() => refreshed.resolve([]));
-  expect(list).toHaveBeenCalledTimes(3);
+  expect(list).toHaveBeenCalledTimes(2);
   expect(observer.getCurrentResult().data).toEqual([]);
   stop();
 });
@@ -242,7 +242,6 @@ test("a block outside its parent's dates leaves the cache and server alone", asy
     { ...task, parentTaskId: parent.id, blocks: [block] },
   ];
   client.setQueryData(TASKS_QUERY_KEY, before);
-  beforeWrite.mockClear();
   const putBack = mock();
   await act(() => {
     writes.updateBlock.mutate(
@@ -251,7 +250,6 @@ test("a block outside its parent's dates leaves the cache and server alone", asy
     );
   });
   expect(putBack).toHaveBeenCalledTimes(1);
-  expect(beforeWrite).not.toHaveBeenCalled();
   expect(notify.mock.calls[0]?.[0]?.message).toBe(
     "Outside Field trip range: start Dec 16 - due Dec 16"
   );
@@ -264,17 +262,17 @@ test("Add time keeps the original slot open and returns the draft on failure", a
   const call = mock((path: string[], _input: unknown) =>
     path.at(-1) === "addBlock" ? request.promise : Promise.resolve()
   );
-  const client = await setup(call);
+  const notify = mock();
+  const client = await setup(call, notify);
   client.setQueryData(TASKS_QUERY_KEY, [task]);
   const draft = {
     ...slot,
     startDate: day.add({ days: 1 }),
     durationMinutes: 45,
   };
-  await act(() => editor.open(slot, day));
-  await act(() => editor.submit(draft));
+  await act(() => adding.submit(draft));
   const next = client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0];
-  expect(editor.adding).toBeNull();
+  expect(adding.block).toBeNull();
   expect(next?.blocks.map((b) => b.done)).toEqual([false, false]);
   expect(next?.durationMinutes).toBe(120);
   expect(call.mock.calls[0]?.[1]).toMatchObject({
@@ -283,7 +281,7 @@ test("Add time keeps the original slot open and returns the draft on failure", a
   });
   const original = next?.blocks[0] ?? expect.unreachable();
   await act(() => {
-    editor.writes.updateBlock.mutate({
+    writes.updateBlock.mutate({
       taskId,
       blockId: original.id,
       block: { done: true },
@@ -293,14 +291,15 @@ test("Add time keeps the original slot open and returns the draft on failure", a
     client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0]?.durationMinutes
   ).toBe(45);
   await act(() => request.reject(new Error("Unable to save")));
-  expect(editor.adding).toEqual(draft);
-  expect(editor.error).toBe("Unable to save");
+  expect(adding.block).toEqual(draft);
+  expect(notify.mock.calls[0]?.[0]?.message).toBe("Unable to save");
   expect(client.getQueryData(TASKS_QUERY_KEY)).toEqual([task]);
 });
 
 test("deleting the last parent block cannot strand a subtask before its start", async () => {
   const call = mock();
-  const client = await setup(call);
+  const notify = mock();
+  const client = await setup(call, notify);
   const block = { ...slot, id: uuidv7(), done: false };
   const before = [
     { ...task, title: "Report", blocks: [block] },
@@ -314,9 +313,9 @@ test("deleting the last parent block cannot strand a subtask before its start", 
   ];
   client.setQueryData(TASKS_QUERY_KEY, before);
   await act(() => {
-    editor.writes.deleteBlock.mutate({ blockId: block.id, taskId });
+    writes.deleteBlock.mutate({ blockId: block.id, taskId });
   });
-  expect(editor.error).toBe(
+  expect(notify.mock.calls[0]?.[0]?.message).toBe(
     "Outside Report range: start Dec 16. Subtasks outside this range: Outline, Research."
   );
   expect(client.getQueryData(TASKS_QUERY_KEY)).toBe(before);
@@ -326,48 +325,26 @@ test("deleting the last parent block cannot strand a subtask before its start", 
 test("a second split is refused while the first is still saving", async () => {
   const request = Promise.withResolvers<void>();
   const call = mock(() => request.promise);
-  const client = await setup(call);
+  const notify = mock();
+  const client = await setup(call, notify);
   client.setQueryData(TASKS_QUERY_KEY, [task]);
   const split = {
     taskId,
-    blocks: [slot, { ...slot, startDate: day.add({ days: 1 }) }],
+    blocks: [
+      { ...slot, id: uuidv7() },
+      { ...slot, id: uuidv7(), startDate: day.add({ days: 1 }) },
+    ],
   };
   await act(() => {
-    editor.writes.splitTask.mutate(split);
-    editor.writes.splitTask.mutate(split);
+    writes.splitTask.mutate(split);
+    writes.splitTask.mutate(split);
   });
-  expect(editor.error).toContain("already has blocks");
+  expect(notify.mock.calls[0]?.[0]?.message).toContain("already has blocks");
   expect(
     client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0]?.blocks
   ).toHaveLength(2);
   await act(() => request.resolve());
   expect(call).toHaveBeenCalledTimes(1);
-});
-
-test("an oversized custom duration asks for a valid number of minutes", async () => {
-  const client = await setup();
-  client.setQueryData(TASKS_QUERY_KEY, [task]);
-  await act(() => editor.open(slot, day));
-  await act(() =>
-    editor.submit({ ...slot, durationMinutes: Number.MAX_SAFE_INTEGER + 1 })
-  );
-  expect(editor.error).toContain("valid whole number of minutes");
-  expect(editor.adding).not.toBeNull();
-});
-
-test("a failed Add time after the editor closes reaches the app", async () => {
-  const request = Promise.withResolvers<void>();
-  const notify = mock();
-  const client = await setup(
-    mock(() => request.promise),
-    notify
-  );
-  client.setQueryData(TASKS_QUERY_KEY, [task]);
-  await act(() => editor.submit(slot));
-  await act(() => renderer?.unmount());
-  const error = new Error("Unable to save");
-  await act(() => request.reject(error));
-  expect(notify).toHaveBeenCalledWith(error);
 });
 
 test("a slow first reorder cannot overwrite the next subtask order", async () => {

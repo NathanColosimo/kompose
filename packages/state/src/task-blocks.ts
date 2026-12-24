@@ -9,7 +9,8 @@ import {
   subtaskBounds,
 } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
-import { formatDuration, formatEventWhen } from "./temporal-utils";
+import { uuidv7 } from "uuidv7";
+import { formatDuration } from "./temporal-utils";
 
 /** A task's scheduled blocks, as the apps show them. See documents/task-blocks.md. */
 
@@ -43,18 +44,14 @@ export function blockStateLabel(block: TaskBlock, state: BlockState): string {
   }
 }
 
-/** "Mon, Dec 14 · 9 – 11 AM". */
-export function slotWhen(slot: BlockSlot, timeZone: string): string {
-  const start = slot.startDate.toZonedDateTime({
-    plainTime: slot.startTime,
-    timeZone,
-  });
-  return formatEventWhen(start, start.add({ minutes: slot.durationMinutes }));
-}
-
-export function blockMinutes({ blocks }: Pick<Task, "blocks">) {
+/** A task's length and how much of it is worked: without blocks, its own
+ * length and nothing. With them, `durationMinutes` is only one block's. */
+export function blockMinutes({
+  blocks,
+  durationMinutes,
+}: Pick<Task, "blocks" | "durationMinutes">) {
   let worked = 0;
-  let total = 0;
+  let total = blocks.length ? 0 : durationMinutes;
   for (const block of blocks) {
     total += block.durationMinutes;
     if (block.done) {
@@ -64,10 +61,8 @@ export function blockMinutes({ blocks }: Pick<Task, "blocks">) {
   return { total, worked };
 }
 
-export function blockTotalLabel({
-  total,
-  worked,
-}: ReturnType<typeof blockMinutes>) {
+export function blockTotalLabel(task: Parameters<typeof blockMinutes>[0]) {
+  const { total, worked } = blockMinutes(task);
   if (!worked) {
     return formatDuration(total);
   }
@@ -100,11 +95,13 @@ export function addedBlock(
  * any leftover minutes), at its time on consecutive days. The user then
  * moves them where they belong.
  */
-export function equalSplit(task: BlockSlot, count: number): BlockSlot[] {
+export function equalSplit(task: BlockSlot, count: number) {
   const each = Math.floor(task.durationMinutes / count);
   return Array.from({ length: count }, (_, index) => ({
     durationMinutes:
       index === 0 ? task.durationMinutes - each * (count - 1) : each,
+    // Named here, so a second edit can target a block still being saved.
+    id: uuidv7(),
     startDate: task.startDate.add({ days: index }),
     startTime: task.startTime,
   }));

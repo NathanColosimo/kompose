@@ -15,9 +15,9 @@ import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
+  useAddTime,
   useTaskMutations,
   useTasksQuery,
-  useTaskTime,
 } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
@@ -449,9 +449,9 @@ function TaskEditForm({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const feedback = useBlockFeedback(task.blocks);
-  const time = useTaskTime(task.id, feedback.beforeWrite);
+  const adding = useAddTime(task.id, parent);
   const shortcutsEnabled =
-    open && !showTagScopeDialog && !showDeleteConfirm && !time.adding;
+    open && !showTagScopeDialog && !showDeleteConfirm && !adding.block;
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
   const pendingUpdateRef = useRef<TaskFormValues | null>(null);
   /** Mark done waiting on the scope dialog for the edits saved with it. */
@@ -732,10 +732,10 @@ function TaskEditForm({
           }
           timeSection={
             <TaskTimeSection
-              events={feedback.events}
+              adding={adding}
+              events={feedback}
               parent={parent}
               task={task}
-              time={time}
             />
           }
           values={form.watch()}
