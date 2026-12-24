@@ -18,6 +18,13 @@ export const TEXT =
 /** A field that reads as text, as long as what's in it. */
 export const FIELD = `${TEXT} field-sizing-content hover:bg-muted focus:bg-muted placeholder:text-muted-foreground focus-visible:outline-ring focus-visible:ring-ring/30 block resize-none rounded-md bg-transparent outline-1 -outline-offset-1 outline-transparent focus-visible:ring-2`;
 
+/**
+ * A row's checkbox. What ticks it ends before the words, or a tap on their
+ * first letter would.
+ */
+export const MARK =
+  "phone:after:-right-2 phone:after:-left-5 rounded-full after:-right-2";
+
 /** A row of an editor: an icon, or what ticks or colors it, then the value. */
 export function EditorRow({
   children,

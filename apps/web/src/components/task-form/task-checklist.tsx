@@ -26,7 +26,7 @@ import { GripVertical, ListTree, Plus, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { EditorRow, FIELD } from "@/components/editor-row";
+import { EditorRow, FIELD, MARK } from "@/components/editor-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { pasteOneLine, rowsOf } from "@/lib/one-line-field";
 import { cn } from "@/lib/utils";
@@ -279,7 +279,7 @@ function ChecklistRow({
       <Checkbox
         aria-label={`Done: ${row.text}`}
         checked={row.done}
-        className="phone:mt-3.5 mt-1.5 rounded-full"
+        className={cn(MARK, "phone:mt-3.5 mt-1.5")}
         onCheckedChange={(checked) => onDone(checked === true)}
       />
       <textarea

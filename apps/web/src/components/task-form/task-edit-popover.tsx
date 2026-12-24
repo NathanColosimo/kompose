@@ -83,6 +83,7 @@ import {
   EditorDeleteButton,
   EditorRow,
   FIELD,
+  MARK,
 } from "@/components/editor-row";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
@@ -676,7 +677,7 @@ function TaskEditForm({
           <Checkbox
             aria-label={doneLabel}
             checked={task.status === "done"}
-            className="rounded-full"
+            className={MARK}
             disabled={isDeleted || saveBlocked}
             onCheckedChange={handleToggleDone}
             title={doneLabel}

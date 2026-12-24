@@ -28,7 +28,7 @@ import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import type { RefObject } from "react";
 import { useState } from "react";
 import { uuidv7 } from "uuidv7";
-import { EditorRow, FIELD } from "@/components/editor-row";
+import { EditorRow, FIELD, MARK } from "@/components/editor-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToggleDone } from "@/hooks/use-toggle-done";
 import { useMagicTask } from "@/lib/use-magic-task";
@@ -237,7 +237,7 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
       <Checkbox
         aria-label={`Done: ${title}`}
         checked={isDone}
-        className="rounded-full"
+        className={MARK}
         onCheckedChange={() => toggleDone(task)}
       />
       <button
