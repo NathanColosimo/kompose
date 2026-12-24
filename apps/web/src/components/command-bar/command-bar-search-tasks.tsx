@@ -12,7 +12,7 @@ import {
 } from "@kompose/state/atoms/current-date";
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
-import { lineWith, matchParts } from "@kompose/state/match-parts";
+import { lineWith } from "@kompose/state/match-parts";
 import {
   matchedNotes,
   oncePerSeries,
@@ -35,6 +35,7 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { MatchText } from "@/components/match-text";
 import {
   CommandEmpty,
   CommandGroup,
@@ -102,23 +103,6 @@ function TaskLocationIndicator({
   );
 }
 
-function highlight(text: string, search: string) {
-  let offset = 0;
-  return matchParts(text, search).map((part) => {
-    offset += part.text.length;
-    return part.isMatch ? (
-      <mark
-        className="bg-primary/15 text-foreground rounded-sm font-medium"
-        key={offset}
-      >
-        {part.text}
-      </mark>
-    ) : (
-      part.text
-    );
-  });
-}
-
 function TaskSearchResult({
   search,
   destination,
@@ -149,25 +133,31 @@ function TaskSearchResult({
   return (
     <CommandItem onSelect={handleSelect} value={`task:${task.id}`}>
       <StatusIcon className="text-muted-foreground" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{highlight(task.title, search)}</span>
-        {notes && (
-          <span className="text-muted-foreground block truncate text-xs">
-            {highlight(notes, search)}
+      {/* With large text on a phone what's beside the title goes under it, or
+          the title would have room for a letter or two. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <span className="min-w-0 flex-1 basis-30">
+          <span className="line-clamp-2 wrap-anywhere">
+            <MatchText search={search} text={task.title} />
+          </span>
+          {notes && (
+            <span className="text-muted-foreground block truncate text-xs">
+              <MatchText search={search} text={notes} />
+            </span>
+          )}
+        </span>
+        {tag && (
+          <span className="max-w-24 truncate text-xs">
+            <MatchText search={search} text={tag.name} />
           </span>
         )}
+        {progress && (
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {progress.done}/{progress.total}
+          </span>
+        )}
+        <TaskLocationIndicator destination={destination} today={today} />
       </span>
-      {tag && (
-        <span className="max-w-24 truncate text-xs">
-          {highlight(tag.name, search)}
-        </span>
-      )}
-      {progress && (
-        <span className="text-muted-foreground text-xs tabular-nums">
-          {progress.done}/{progress.total}
-        </span>
-      )}
-      <TaskLocationIndicator destination={destination} today={today} />
     </CommandItem>
   );
 }
@@ -266,6 +256,9 @@ export function useTaskSearch({
   return { done, isLoading, row, tasks, todo };
 }
 
+/** Every row is drawn again on each key. With 290, some took 160 ms. */
+const MAX_ROWS = 50;
+
 export function CommandBarSearchTasks(props: CommandBarSearchTasksProps) {
   const { done, isLoading, row, todo } = useTaskSearch(props);
 
@@ -281,14 +274,23 @@ export function CommandBarSearchTasks(props: CommandBarSearchTasksProps) {
     );
   }
 
+  const todoRows = todo.slice(0, MAX_ROWS);
+  const doneRows = done.slice(0, MAX_ROWS - todoRows.length);
+  const more = todo.length + done.length - todoRows.length - doneRows.length;
   return (
-    <>
-      {todo.length > 0 && (
-        <CommandGroup heading="Tasks">{todo.map(row)}</CommandGroup>
+    // At the last row, the list scrolls on to the line under it.
+    <div className="[&_[cmdk-group]:has(+p)_[cmdk-item]:last-child]:scroll-mb-7">
+      {todoRows.length > 0 && (
+        <CommandGroup heading="Tasks">{todoRows.map(row)}</CommandGroup>
       )}
-      {done.length > 0 && (
-        <CommandGroup heading="Done">{done.map(row)}</CommandGroup>
+      {doneRows.length > 0 && (
+        <CommandGroup heading="Done">{doneRows.map(row)}</CommandGroup>
       )}
-    </>
+      {more > 0 && (
+        <p className="text-muted-foreground px-5.5 pb-3 text-xs tabular-nums">
+          {more} more. Type to narrow the list.
+        </p>
+      )}
+    </div>
   );
 }
