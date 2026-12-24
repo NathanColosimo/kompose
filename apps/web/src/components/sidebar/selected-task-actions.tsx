@@ -38,6 +38,7 @@ import type { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { hotkeyOptions } from "@/components/hotkeys/calendar-hotkeys";
 import { TagGlyph } from "@/components/tags/tag-glyph";
+import { TagSubmenu } from "@/components/tags/tag-submenu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,13 +52,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
-  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
   useContextMenuActions,
 } from "@/components/ui/context-menu";
 import {
@@ -303,7 +300,6 @@ function SelectedTaskMenuItems({
 }) {
   const { isAllDone, isOnAll, schedule, todo, toggleDone, toggleTag } =
     useSelectedTaskActions();
-  const { tagsQuery } = useTags();
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const ask = useSetAtom(askSelectedAtom);
@@ -347,26 +343,7 @@ function SelectedTaskMenuItems({
             {label}
           </ContextMenuItem>
         ))}
-      {tagsQuery.data?.length ? (
-        <ContextMenuSub>
-          <ContextMenuSubTrigger>
-            <Tag />
-            Tag
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent>
-            {tagsQuery.data.map((tag) => (
-              <ContextMenuCheckboxItem
-                checked={isOnAll(tag.id)}
-                key={tag.id}
-                onSelect={() => toggleTag(tag.id)}
-              >
-                <TagGlyph tag={tag} />
-                <span className="truncate">{tag.name}</span>
-              </ContextMenuCheckboxItem>
-            ))}
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-      ) : null}
+      <TagSubmenu isOn={isOnAll} onToggle={toggleTag} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => toggleSelected(taskId)}>
         <ListChecks />
