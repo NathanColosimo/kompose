@@ -1,3 +1,4 @@
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type {
@@ -44,10 +45,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
               ? { ...event, ...times }
               : { id: event.id, ...times },
           eventId: event.id,
-          failureMessage:
-            by.lengthen === 0
-              ? "Couldn't move the event."
-              : "Couldn't change the event's length.",
+          failureMessage: `Couldn't ${by.lengthen === 0 ? "move" : "change the length of"} “${eventTitle(event)}”.`,
           recurrenceScope: scope,
         }).catch(putBack);
       if (!(isRecurringGoogleEvent({ event }) || event.originalStartTime)) {
