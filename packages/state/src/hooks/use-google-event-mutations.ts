@@ -12,8 +12,11 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useStore } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
+import { offerUndoStepAtom, withdrawUndoStepAtom } from "../atoms/undo";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import {
@@ -34,6 +37,7 @@ import {
 } from "../google-event-writes";
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
+import { describeEventDrag, isEventAt, undoFailure } from "../undo";
 
 /**
  * Extended update input that includes the full Event for client-side sanitization.
@@ -72,7 +76,8 @@ export function newGoogleEventId() {
 
 export function useGoogleEventMutations() {
   const queryClient = useQueryClient();
-  const { orpc, notifyError } = useStateConfig();
+  const store = useStore();
+  const { orpc, notifyError, undoNotice } = useStateConfig();
 
   const createEvent = useMutation(
     createGoogleEventMutationOptions(queryClient, { notifyError, orpc })
@@ -86,7 +91,64 @@ export function useGoogleEventMutations() {
     deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc })
   );
 
-  return { createEvent, updateEvent, deleteEvent };
+  /** Saves a move or a new length from a drag, and offers Undo for one event. */
+  const saveEventDrag = (update: UpdateGoogleEventInput) => {
+    const cached = () => newestCachedEvent(queryClient, update);
+    const before = cached();
+    const id = uuidv7();
+    let isSaved = true;
+    const save = updateEvent.mutateAsync(update);
+    save.catch(() => {
+      isSaved = false;
+      store.set(withdrawUndoStepAtom, id);
+    });
+    if (before && (update.recurrenceScope ?? "this") === "this") {
+      const step = {
+        ...describeEventDrag(
+          before,
+          update.event,
+          store.get(todayPlainDateAtom),
+          store.get(timezoneAtom)
+        ),
+        id,
+        undo: () => {
+          const event = cached();
+          if (event && isEventAt(event, before)) {
+            // An undo whose answer was lost has already moved it back.
+            undoNotice?.show({ message: `Undone: ${step.message}` });
+          } else if (event && isEventAt(event, update.event)) {
+            const { end, start } = before;
+            undoNotice?.show({ message: `Undone: ${step.message}` });
+            updateEvent
+              .mutateAsync({
+                ...update,
+                event: { ...event, end, start },
+                failureMessage: null,
+              })
+              .catch((error) => {
+                if (isSaved) {
+                  store.set(offerUndoStepAtom, {
+                    ...step,
+                    ...undoFailure(step, error),
+                  });
+                }
+              });
+          } else {
+            notifyError?.(
+              new Error(
+                `“${update.event.summary || "(No title)"}” has changed since, so it stays as it is.`
+              )
+            );
+          }
+          store.set(withdrawUndoStepAtom, id);
+        },
+      };
+      store.set(offerUndoStepAtom, step);
+    }
+    return save;
+  };
+
+  return { createEvent, updateEvent, deleteEvent, saveEventDrag };
 }
 
 /**
@@ -126,6 +188,26 @@ function cachedCopies(
         : undefined;
       return event ? [{ event, key }] : [];
     });
+}
+
+/**
+ * The event as it is now. A list that's off screen, like a closed search's,
+ * isn't read again when the calendar changes, so its copy can be old.
+ */
+function newestCachedEvent(
+  queryClient: QueryClient,
+  { eventId, ...calendar }: UpdateGoogleEventInput
+): Event | undefined {
+  return queryClient
+    .getQueryCache()
+    .findAll({ queryKey: getGoogleEventsByCalendarQueryKey(calendar) })
+    .sort(
+      (a, b) =>
+        Number(b.isActive()) - Number(a.isActive()) ||
+        b.state.dataUpdatedAt - a.state.dataUpdatedAt
+    )
+    .flatMap(({ state }) => (state.data as Event[] | undefined) ?? [])
+    .find(({ id }) => id === eventId);
 }
 
 /** `events` with `next` for the event `written`, unless it's changed since. */

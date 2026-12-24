@@ -276,10 +276,25 @@ test("an undo that wasn't saved can be pressed again", async () => {
   answer = () => Promise.reject(new Error("offline"));
   await settle(undoLast);
   expect(list()?.map(({ status }) => status)).toEqual(["done", "done", "done"]);
-  expect(notice?.message).toBe("Completed “Trip”");
+  expect(notice).toMatchObject({
+    detail: "offline",
+    message: "Couldn't undo: Completed “Trip”",
+  });
+  expect(errors).toEqual([]);
   answer = () => Promise.resolve([]);
   await settle(undoLast);
   expect(list()).toEqual([trip, pack, packed]);
+});
+
+test("an undo that was saved, but whose answer was lost, isn't a change since", async () => {
+  await settle(finishAll);
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(undoLast);
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [trip, pack, packed]);
+  await settle(undoLast);
+  expect(errors).toEqual([]);
+  expect(notice?.message).toStartWith("Undone: ");
+  expect(notice?.undo).toBeUndefined();
 });
 
 test("when an undo isn't saved for one of the tasks, that one can be undone again", async () => {
@@ -290,11 +305,10 @@ test("when an undo isn't saved for one of the tasks, that one can be undone agai
       : Promise.resolve([]);
   await settle(undoLast);
   expect(list()?.map(({ status }) => status)).toEqual(["todo", "done", "done"]);
-  expect(notice?.message).toBe("Completed “Pack”");
+  expect(notice?.message).toBe("Couldn't undo: Completed “Pack”");
   answer = () => Promise.resolve([]);
   await settle(undoLast);
   expect(list()).toEqual([trip, pack, packed]);
-  expect(errors).toEqual(["offline"]);
 });
 
 test("an undo the server refuses doesn't stand before the older ones", async () => {
@@ -305,6 +319,11 @@ test("an undo the server refuses doesn't stand before the older ones", async () 
       Object.assign(new ORPCError("NOT_FOUND"), { defined: true })
     );
   await settle(undoLast);
+  // Of the two refused, the last.
+  expect(notice).toEqual({
+    detail: "Not Found",
+    message: "Couldn't undo: Completed “Pack”",
+  });
   answer = () => Promise.resolve([]);
   await settle(undoLast);
   expect(sent.at(-1)?.task).toMatchObject({ startDate: trip.startDate });
@@ -395,6 +414,8 @@ test("undo restores a deleted task with its subtasks, once it's deleted", async 
   await settle(() => deleting.resolve(null));
   expect(sent).toHaveLength(2);
   expect(list()).toEqual([]);
+  expect(notice?.message).toBe("Couldn't undo: Deleted “Trip”");
+  expect(errors).toEqual([]);
 
   answer = () => Promise.resolve(null);
   await settle(undoLast);

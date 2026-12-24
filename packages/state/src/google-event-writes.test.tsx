@@ -4,8 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
+import { timezoneAtom } from "./atoms/current-date";
+import { undoLastAtom } from "./atoms/undo";
 import type { StateConfig } from "./config";
 import { stateConfigAtom } from "./config";
+import { getGoogleEventsByCalendarQueryKey } from "./google-calendar-query-keys";
 import { useGoogleEventMutations } from "./hooks/use-google-event-mutations";
 import { useGoogleEvents } from "./hooks/use-google-events";
 import { useMoveGoogleEventMutation } from "./hooks/use-move-google-event-mutation";
@@ -31,6 +34,7 @@ const lunch: Event = {
 let renderer: ReactTestRenderer | undefined;
 let mutations: ReturnType<typeof useGoogleEventMutations>;
 let moveEvent: ReturnType<typeof useMoveGoogleEventMutation>;
+let events: Event[];
 let titles: (string | undefined)[];
 /** The titles of each render, without repeats. */
 let shown: string[];
@@ -38,9 +42,10 @@ let shown: string[];
 function Harness() {
   mutations = useGoogleEventMutations();
   moveEvent = useMoveGoogleEventMutation();
-  titles = useGoogleEvents({ visibleCalendars, windows }).events.map(
-    ({ event }) => event.summary
+  events = useGoogleEvents({ visibleCalendars, windows }).events.map(
+    ({ event }) => event
   );
+  titles = events.map(({ summary }) => summary);
   if (shown.at(-1) !== titles.join()) {
     shown.push(titles.join());
   }
@@ -51,11 +56,13 @@ function Harness() {
 type Answer = "made" | "lost" | "refused";
 
 /** The calendars on a server that answers a create only when told to. */
-async function render() {
+async function render(prepare?: (client: QueryClient) => Promise<void>) {
   shown = [];
   const stored = new Map<string, Event & { calendarId: string }>();
   const calls: string[] = [];
   const told: string[] = [];
+  let notice: string | null = null;
+  let isDown = false;
   const answers: ((answer: Answer) => void)[] = [];
   const save = (id: string, event: Omit<Event, "id">, calendarId = "work") => {
     stored.set(id, { ...event, calendarId, id });
@@ -98,6 +105,10 @@ async function render() {
         },
         update: async (input: { event: Event; eventId: string }) => {
           calls.push(`update ${input.event.summary}`);
+          if (isDown) {
+            await wait(5);
+            throw new Error("Google is down");
+          }
           // Of two sent together, the first lands last.
           await wait(calls.length === 2 ? 10 : 0);
           return save(input.eventId, input.event);
@@ -106,10 +117,20 @@ async function render() {
     },
   } as unknown as StateConfig["orpc"];
   const client = new QueryClient();
+  await prepare?.(client);
   const store = createStore();
+  store.set(timezoneAtom, "America/New_York");
   store.set(stateConfigAtom, {
     notifyError: (error) => told.push(error.message),
     orpc,
+    undoNotice: {
+      hide: ({ message }) => {
+        notice = notice === message ? null : notice;
+      },
+      show: ({ message }) => {
+        notice = message;
+      },
+    },
   });
   await settle(() => {
     renderer = create(
@@ -125,8 +146,14 @@ async function render() {
     answer: (answer: Answer) => settle(() => answers.shift()?.(answer)),
     calls,
     client,
+    notice: () => notice,
     save,
+    setDown: (down: boolean) => {
+      isDown = down;
+    },
+    store,
     told,
+    undo: () => settle(() => store.set(undoLastAtom)),
   };
 }
 
@@ -262,4 +289,132 @@ test("an event Google made whose answer was lost can be changed and deleted, and
   await remove();
   expect(calls.slice(2)).toEqual(["update Brunch", "delete"]);
   expect(shown).toEqual(["Brunch", ""]);
+});
+
+const at = (start: string, end: string) => ({
+  end: { dateTime: `2026-11-09T${end}:00-05:00` },
+  start: { dateTime: `2026-11-09T${start}:00-05:00` },
+});
+const drag = (times: Pick<Event, "end" | "start">) =>
+  settle(() => {
+    mutations.saveEventDrag({
+      ...calendar,
+      event: { ...lunch, ...times },
+      eventId: lunch.id,
+    });
+  });
+
+test("undo puts back a dragged event's times and nothing else", async () => {
+  const { answer, client, notice, save, told, undo } = await render();
+  await make();
+  await answer("made");
+  await drag(at("15:00", "15:30"));
+  expect(notice()).toBe("Moved “Lunch” to Mon, Nov 9 at 3:00 PM");
+  await drag(at("15:00", "16:00"));
+  expect(notice()).toBe("Made “Lunch” 1h long");
+
+  // Another device renames it, and Google sends the times back in UTC.
+  save("lunch", {
+    end: { dateTime: "2026-11-09T21:00:00Z" },
+    start: { dateTime: "2026-11-09T20:00:00Z" },
+    summary: "Brunch",
+  });
+  await settle(() => client.invalidateQueries());
+  await undo();
+  expect(notice()).toBe("Undone: Made “Lunch” 1h long");
+  const times = at("15:00", "15:30");
+  expect(events).toMatchObject([{ ...times, summary: "Brunch" }]);
+  await undo();
+  expect(events).toMatchObject([{ ...lunch, summary: "Brunch" }]);
+
+  await drag(at("08:00", "08:30"));
+  save("lunch", { ...at("17:00", "17:30"), summary: "Lunch" });
+  await settle(() => client.invalidateQueries());
+  await undo();
+  expect(events).toMatchObject([at("17:00", "17:30")]);
+  expect(told).toEqual(["“Lunch” has changed since, so it stays as it is."]);
+});
+
+test("an old copy in a closed search's list isn't what an undo goes by", async () => {
+  const { answer, client, save, told, undo } = await render(async (cache) => {
+    await cache.prefetchQuery({
+      queryFn: () => [{ ...lunch, ...at("10:00", "10:30") }],
+      queryKey: [
+        ...getGoogleEventsByCalendarQueryKey(calendar),
+        "search",
+        "lunch",
+      ],
+    });
+  });
+  await make();
+  await answer("made");
+  await drag(at("15:00", "15:30"));
+  await undo();
+  expect(events).toMatchObject([lunch]);
+
+  await drag(at("15:00", "15:30"));
+  save("lunch", { ...at("17:00", "17:30"), summary: "Lunch" });
+  await settle(() => client.invalidateQueries());
+  await undo();
+  expect(events).toMatchObject([at("17:00", "17:30")]);
+  expect(told).toEqual(["“Lunch” has changed since, so it stays as it is."]);
+});
+
+test("an undo that was saved, but whose answer was lost, isn't a change since", async () => {
+  const { answer, client, notice, save, setDown, told, undo } = await render();
+  await make();
+  await answer("made");
+  await drag(at("08:00", "08:30"));
+  setDown(true);
+  await undo();
+  save("lunch", lunch);
+  await settle(() => client.invalidateQueries());
+  await undo();
+  expect(notice()).toBe("Undone: Moved “Lunch” to Mon, Nov 9 at 8:00 AM");
+  expect(told).toEqual([]);
+});
+
+test("neither a drag nor its undo saved leaves nothing to undo", async () => {
+  const { answer, notice, setDown, store, told, undo } = await render();
+  await make();
+  await answer("made");
+  setDown(true);
+  await act(async () => {
+    mutations.saveEventDrag({
+      ...calendar,
+      event: { ...lunch, ...at("15:00", "15:30") },
+      eventId: lunch.id,
+    });
+    await wait(0);
+    store.set(undoLastAtom);
+  });
+  await settle(() => undefined);
+  expect(notice()).toBe("Undone: Moved “Lunch” to Mon, Nov 9 at 3:00 PM");
+  expect(events).toMatchObject([lunch]);
+  await undo();
+  expect(told).toEqual(["Google is down"]);
+});
+
+test("a drag that isn't saved can't be undone, and an undo that isn't can be tried again", async () => {
+  const { answer, notice, setDown, told, undo } = await render();
+  await make();
+  await answer("made");
+  setDown(true);
+  await drag(at("15:00", "15:30"));
+  expect(notice()).toBeNull();
+  expect(events).toMatchObject([lunch]);
+
+  setDown(false);
+  await drag(at("08:00", "08:30"));
+  setDown(true);
+  await undo();
+  expect(notice()).toBe(
+    "Couldn't undo: Moved “Lunch” to Mon, Nov 9 at 8:00 AM"
+  );
+  // The move at 3 PM.
+  expect(told).toEqual(["Google is down"]);
+  expect(events).toMatchObject([at("08:00", "08:30")]);
+  setDown(false);
+  await undo();
+  expect(events).toMatchObject([lunch]);
 });
