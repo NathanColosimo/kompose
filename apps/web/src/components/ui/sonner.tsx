@@ -7,7 +7,9 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { useTheme } from "next-themes";
-import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useEffect } from "react";
+import { Toaster as Sonner, type ToasterProps, useSonner } from "sonner";
+import { clearHeldBlock } from "@/components/calendar/dnd/edge-scroll";
 import { isCarryingAtom } from "@/components/calendar/dnd/moving-item";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +17,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
   // On a phone they lie over the last hour in sight, where a block can go.
   const isCarrying = useAtomValue(isCarryingAtom);
+  // The notice of what a drop did comes up over the block.
+  const { toasts } = useSonner();
+  useEffect(() => {
+    if (toasts.length > 0) {
+      clearHeldBlock();
+    }
+  }, [toasts]);
 
   return (
     <Sonner

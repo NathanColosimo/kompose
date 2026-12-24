@@ -61,3 +61,33 @@ export function startEdgeScroll(
     window.removeEventListener("pointermove", follow);
   };
 }
+
+/** Between a dropped block and the notice under it. */
+const NOTICE_GAP = 8;
+
+/**
+ * Scrolls the hours just as far as the block a finger dropped is under a
+ * notice at the bottom. Not `scrollIntoView`, which would also scroll up to a
+ * long block's start.
+ */
+export function clearHeldBlock() {
+  // The first is the latest, on its way up to where the list of them ends.
+  const notice = document.querySelector<HTMLElement>(
+    '[data-sonner-toast][data-y-position="bottom"]'
+  );
+  const block = document.querySelector("[data-held]");
+  if (!(notice?.parentElement && block)) {
+    return;
+  }
+  const noticeTop =
+    notice.parentElement.getBoundingClientRect().bottom - notice.offsetHeight;
+  const covered = block.getBoundingClientRect().bottom + NOTICE_GAP - noticeTop;
+  if (covered > 0) {
+    block.closest("[data-hours-scroller]")?.scrollBy({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+      top: covered,
+    });
+  }
+}
