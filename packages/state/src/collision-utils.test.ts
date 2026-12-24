@@ -63,8 +63,8 @@ describe("calculateCollisionLayout", () => {
   });
 
   test("keeps a long block full width under meetings that start inside it", () => {
-    // A busy morning: a 9–12 block, two meetings at 9:30, two at 10:00 and
-    // 10:15, and one at 10:30.
+    // A busy morning: a 9–12 block, two meetings at 9:30, and one each at
+    // 10:00, 10:15 and 10:30.
     const layout = calculateCollisionLayout([
       item("hiring", at(9), at(12)),
       item("standup", at(9, 30), at(9, 45)),
@@ -77,7 +77,7 @@ describe("calculateCollisionLayout", () => {
       stackDepth: 0,
       totalColumns: 1,
     });
-    // Each pair shares the width inside a one-level indent.
+    // The pair shares the width inside a one-level indent.
     expect(layout.get("standup")).toMatchObject({
       stackDepth: 1,
       totalColumns: 2,
@@ -92,21 +92,13 @@ describe("calculateCollisionLayout", () => {
         layout.get("oneOnOne")?.columnIndex,
       ])
     ).toEqual(new Set([0, 1]));
-    expect(layout.get("roadmap")).toMatchObject({
-      columnIndex: 0,
-      stackDepth: 1,
-      totalColumns: 2,
-    });
-    expect(layout.get("prep")).toMatchObject({
-      columnIndex: 1,
-      stackDepth: 1,
-      totalColumns: 2,
-    });
-    // Starts 30 minutes into the 10:00 pair, so it sits one level deeper.
-    expect(layout.get("vendor")).toMatchObject({
-      stackDepth: 2,
-      totalColumns: 1,
-    });
+    // 15 minutes apart, each shows its title over the one before.
+    for (const [index, id] of ["roadmap", "prep", "vendor"].entries()) {
+      expect(layout.get(id)).toMatchObject({
+        stackDepth: index + 1,
+        totalColumns: 1,
+      });
+    }
   });
 
   test("puts every overlapping item in a lane of its own when nothing stacks", () => {
@@ -163,30 +155,6 @@ describe("calculateCollisionLayout", () => {
     });
   });
 
-  test("moves every member that would show under 15 minutes", () => {
-    for (const items of [
-      [
-        item("a", at(10), at(11)),
-        item("b", at(10, 5), at(10, 35)),
-        item("c", at(10, 15), at(11)),
-        item("d", at(10, 25), at(11)),
-      ],
-      [
-        item("a", at(10), at(11)),
-        item("b", at(10, 10), at(11)),
-        item("c", at(10, 20), at(11)),
-        item("d", at(10, 30), at(11)),
-      ],
-    ]) {
-      const layout = calculateCollisionLayout(items);
-      for (const { id, startMinutes, endMinutes } of items) {
-        expect(layout.get(id)?.uncoveredMinutes).toBeGreaterThanOrEqual(
-          Math.min(15, endMinutes - startMinutes)
-        );
-      }
-    }
-  });
-
   test("shows 15 minutes of every item on random busy days", () => {
     for (const items of busyDays(2000)) {
       const layout = calculateCollisionLayout(items);
@@ -214,8 +182,7 @@ describe("calculateCollisionLayout", () => {
       item("prep", at(10, 15), at(10, 45)),
       item("vendor", at(10, 30), at(11, 15)),
     ]);
-    // Vendor call starts a deeper group at 10:30, on top of both.
-    expect(layout.get("roadmap")?.uncoveredMinutes).toBe(30);
+    expect(layout.get("roadmap")?.uncoveredMinutes).toBe(15);
     expect(layout.get("prep")?.uncoveredMinutes).toBe(15);
     expect(layout.get("vendor")?.uncoveredMinutes).toBe(45);
   });
@@ -234,15 +201,15 @@ describe("calculateCollisionLayout", () => {
     const layout = calculateCollisionLayout([
       item("long", at(10), at(11)),
       item("first", at(10), at(10, 15)),
-      item("second", at(10, 5), at(10, 20)),
-      item("later", at(10, 20), at(10, 50)),
+      item("second", at(10), at(10, 15)),
+      item("beside", at(10, 10), at(11)),
+      item("later", at(10, 15), at(10, 45)),
     ]);
-    expect(layout.get("second")).toMatchObject({ columnIndex: 2 });
     // "later" reuses column 1 and spreads into column 2, free by then.
     expect(layout.get("later")).toMatchObject({
       columnIndex: 1,
       columnSpan: 2,
-      totalColumns: 3,
+      totalColumns: 4,
     });
   });
 

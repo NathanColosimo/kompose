@@ -67,8 +67,8 @@ test("a five-minute item stays in overflow if the first free lane is at its end"
 test("touching overflow targets share a button that fits above midnight", () => {
   const items = googleEventsByDay(
     [
-      event("busy", "23:30", "23:59"),
-      event("late", "23:30", "23:59"),
+      event("busy", "23:44", "23:59"),
+      event("late", "23:44", "23:59"),
       event("last", "23:55", "23:59"),
     ],
     [],
@@ -80,7 +80,7 @@ test("touching overflow targets share a button that fits above midnight", () => 
   }));
   const { overflow } = layoutBlocks(rows, 1);
   expect(overflow.map((group) => [group.start, group.rows.length])).toEqual([
-    [1410, 2],
+    [1424, 2],
   ]);
   expect(layoutBlocks([rows[0], rows[2]], 1).overflow[0].start).toBe(1425);
 });

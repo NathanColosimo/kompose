@@ -9,6 +9,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
 import { DayItemRow } from "../day-item-row";
 import type { TimedRow } from "../event-position";
@@ -71,7 +72,11 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     const { id, layout, row } = block;
     return (
       <div
-        className="pointer-events-auto absolute z-(--block-z) rounded-md has-[:focus-visible]:z-(--front-z) has-[[aria-expanded=true]]:z-(--front-z) has-[[data-state=open]]:z-(--front-z)"
+        className={cn(
+          "pointer-events-auto absolute z-(--block-z) rounded-md has-[:focus-visible]:z-(--front-z) has-[[aria-expanded=true]]:z-(--front-z) has-[[data-state=open]]:z-(--front-z)",
+          // An edge against the block it lies on.
+          layout.stackDepth > 0 && "ring-background ring-1"
+        )}
         key={id}
         style={blockStyle(layout, row.item, front)}
       >

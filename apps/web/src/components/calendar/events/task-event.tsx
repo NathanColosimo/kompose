@@ -212,7 +212,7 @@ export const TaskEvent = memo(function TaskEventInner({
       >
         <div
           className={cn(
-            "relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5 [container:task/size]",
+            "relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-0.5 [container:task/size]",
             surface.className,
             isShort ? "items-center py-0" : "items-start py-1"
           )}
@@ -308,7 +308,7 @@ export function TaskEventPreview({
     <div className="h-full pt-px">
       <div
         className={cn(
-          "flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5 [container:task/size]",
+          "flex h-full gap-1.5 overflow-clip rounded-[5px] pr-0.5 [container:task/size]",
           surface.className,
           isShort ? "items-center py-0" : "items-start py-1"
         )}
