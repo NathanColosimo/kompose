@@ -397,9 +397,13 @@ export function CommandBarCreateTask({
               )}
               <div className="flex flex-wrap items-center gap-1.5">
                 <ReadChips
-                  {...parsed}
                   className={smartClassName}
+                  dueDate={parsed.dueDate}
                   durationMinutes={durationMinutes}
+                  links={parsed.links}
+                  recurrence={parsed.recurrence}
+                  startDate={parsed.startDate}
+                  startTime={parsed.startTime}
                   tagIds={parsed.tags.map(({ id }) => id)}
                 />
               </div>

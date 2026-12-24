@@ -1025,10 +1025,14 @@ export function TaskCreateForm({
           isOneLine ? (
             <>
               <ReadChips
-                {...values}
+                dueDate={values.dueDate}
                 durationMinutes={read?.durationMinutes ?? null}
                 links={values.links.map(({ url }) => url)}
                 onRemove={takeOff}
+                recurrence={values.recurrence}
+                startDate={values.startDate}
+                startTime={values.startTime}
+                tagIds={values.tagIds}
               />
               {values.description && (
                 <PreviewBadge onRemove={takeOff("note")}>
