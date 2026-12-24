@@ -343,6 +343,7 @@ export function Composer({
                 </Text>
                 <TextInput
                   accessibilityLabel={fieldLabel}
+                  autoFocus={caret.props.autoFocus}
                   className={cn(
                     // iOS sets the letters low in a taller line, so the last
                     // line's tails need room under it.
@@ -351,7 +352,10 @@ export function Composer({
                     !value && "font-sans"
                   )}
                   multiline
+                  onBlur={caret.props.onBlur}
                   onChangeText={onChangeText}
+                  onFocus={caret.props.onFocus}
+                  onSelectionChange={caret.props.onSelectionChange}
                   onSubmitEditing={onAdd}
                   placeholder={placeholder}
                   placeholderTextColor={placeholderColor}
@@ -360,7 +364,6 @@ export function Composer({
                   style={{ color: textColor }}
                   submitBehavior="submit"
                   value={value}
-                  {...caret.props}
                 />
               </View>
               <Pressable

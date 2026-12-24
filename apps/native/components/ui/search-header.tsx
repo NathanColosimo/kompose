@@ -108,12 +108,17 @@ function SearchField({
               accessibilityLabel={label}
               autoCapitalize="none"
               autoCorrect={false}
+              // Just opened, it has no text.
+              autoFocus={!first || caret.props.autoFocus}
               className="h-full flex-1 pr-2 font-sans text-[17px]"
               defaultValue={first}
+              onBlur={caret.props.onBlur}
               onChangeText={(text) => {
                 setHasText(text !== "");
                 setText(text);
               }}
+              onFocus={caret.props.onFocus}
+              onSelectionChange={caret.props.onSelectionChange}
               placeholder={label}
               placeholderTextColor={placeholderColor}
               ref={input}
@@ -121,9 +126,6 @@ function SearchField({
               selectionColor={textColor}
               spellCheck={false}
               style={{ color: textColor }}
-              {...caret.props}
-              // Just opened, it has no text.
-              autoFocus={!first || caret.props.autoFocus}
             />
             {hasText ? (
               <Pressable
