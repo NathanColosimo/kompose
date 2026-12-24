@@ -150,7 +150,7 @@ function AllDayOverflow({
           +{count} more
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 gap-1.5 p-2">
+      <PopoverContent align="start" className="z-50 w-64 gap-1.5 p-2">
         <p className="text-muted-foreground px-1 text-xs font-medium">
           {day.toLocaleString(undefined, {
             day: "numeric",

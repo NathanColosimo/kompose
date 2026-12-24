@@ -242,7 +242,7 @@ export function TagsMenu() {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-72 gap-0 p-0"
+        className="z-50 w-72 gap-0 p-0"
         // Radix reads Escape before the name fields do. In a field, the first
         // Escape ends the edit; the next one closes the popover.
         onEscapeKeyDown={(event) => {
