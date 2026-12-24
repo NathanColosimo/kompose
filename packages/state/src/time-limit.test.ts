@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "bun:test";
 import { errorMessage } from "./errors";
-import { heardFromServer, withTimeLimit } from "./time-limit";
+import {
+  failWaitingRequests,
+  heardFromServer,
+  withTimeLimit,
+} from "./time-limit";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -66,6 +70,15 @@ test("a slow save waits while the live stream speaks, for a minute at most", asy
   await pass(9);
   expect(result.failure).toBe("");
   await pass(1);
+  await done;
+  expect(result.failure).toBe(UNREACHABLE);
+});
+
+test("a request on a connection that has died fails though a new one speaks", async () => {
+  const { done, result } = ask();
+  await pass(5);
+  failWaitingRequests();
+  heardFromServer();
   await done;
   expect(result.failure).toBe(UNREACHABLE);
 });

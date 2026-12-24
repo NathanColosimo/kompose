@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { refreshDayData } from "../atoms/day-data";
+import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import { retryFailedQueries } from "../failed-queries";
@@ -17,16 +18,21 @@ import {
   invalidateGoogleEventQueries,
 } from "../google-calendar-query-keys";
 import { refreshQueries } from "../refresh-queries";
-import { heardFromServer } from "../time-limit";
+import {
+  afterSilence,
+  failWaitingRequests,
+  heardFromServer,
+} from "../time-limit";
 
 const BASE_RECONNECT_DELAY_MS = 1000;
-const MAX_RECONNECT_ATTEMPTS = 10;
 const MAX_RECONNECT_DELAY_MS = 30_000;
 const BACKGROUND_DISCONNECT_DELAY_MS = 30_000;
-// If no event (including keepalive) arrives within this window, assume the
-// connection is dead and force a reconnect. Must be > server keepalive
-// interval (10s) to avoid false positives.
-const INACTIVITY_TIMEOUT_MS = 30_000;
+// The server sends a keepalive at once and then every 10 seconds. A
+// connection this quiet has missed two and is taken for dead.
+const SILENCE_LIMIT_S = 20;
+// One missed is enough for a connection that hasn't had its first yet, or
+// when the app returns or the network changes.
+const MISSED_KEEPALIVE_S = 12;
 
 export interface RealtimeSyncOptions {
   enabled?: boolean;
@@ -47,10 +53,13 @@ interface RealtimeWindow {
 }
 
 function getReconnectDelayMs(attempt: number): number {
-  return Math.min(
+  const delay = Math.min(
     BASE_RECONNECT_DELAY_MS * 2 ** Math.max(0, attempt),
     MAX_RECONNECT_DELAY_MS
   );
+  // Spread out, so clients that lost the server together don't all return in
+  // the same second.
+  return delay * (0.8 + 0.4 * Math.random());
 }
 
 function getRealtimeDocument(): RealtimeDocument | undefined {
@@ -85,6 +94,7 @@ function refreshSyncQueries(
   switch (event.type) {
     case "catch-up":
       refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      refreshQueries(queryClient, TAGS_QUERY_KEY);
       refreshQueries(queryClient, GOOGLE_CALENDARS_QUERY_KEY, "all");
       refreshQueries(queryClient, GOOGLE_EVENTS_QUERY_KEY);
       refreshQueries(queryClient, GOOGLE_EVENT_MASTER_QUERY_KEY);
@@ -115,6 +125,11 @@ function refreshSyncQueries(
   }
 }
 
+/**
+ * Keeps what's on screen up to date from the server's live stream. Returns a
+ * function to call when the network may be back, which reconnects at once
+ * unless the stream is known to work.
+ */
 export function useRealtimeSync({
   enabled = true,
   foreground,
@@ -133,22 +148,28 @@ export function useRealtimeSync({
     }
 
     let cancelled = false;
-    let hasConnected = false;
+    let hasMissedChanges = false;
+    let lastHeardAt = 0;
     let reconnectAttempts = 0;
+    let reconnectsAtOnce = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-    let inactivityTimer: ReturnType<typeof setTimeout> | undefined;
+    let stopListening: (() => void) | undefined;
     let backgroundDisconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let connection: AbortController | undefined;
 
     const disconnect = () => {
       clearTimeout(reconnectTimer);
-      clearTimeout(inactivityTimer);
+      stopListening?.();
       connection?.abort();
     };
 
-    const resetInactivityTimer = () => {
-      clearTimeout(inactivityTimer);
-      inactivityTimer = setTimeout(disconnect, INACTIVITY_TIMEOUT_MS);
+    const disconnectAfterSilence = (seconds: number) => {
+      lastHeardAt = Date.now();
+      stopListening?.();
+      stopListening = afterSilence(seconds, () => {
+        failWaitingRequests();
+        disconnect();
+      });
     };
 
     const scheduleReconnect = (immediate: boolean) => {
@@ -159,9 +180,6 @@ export function useRealtimeSync({
       if (immediate) {
         reconnectAttempts = 0;
         reconnectTimer = setTimeout(connect, 0);
-        return;
-      }
-      if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
         return;
       }
       reconnectTimer = setTimeout(
@@ -177,6 +195,9 @@ export function useRealtimeSync({
         backgroundDisconnectTimer = undefined;
         if (!connection) {
           scheduleReconnect(true);
+        } else if (Date.now() - lastHeardAt > MISSED_KEEPALIVE_S * 1000) {
+          reconnectsAtOnce = true;
+          disconnect();
         }
         return;
       }
@@ -200,26 +221,29 @@ export function useRealtimeSync({
         const next = await iterator.next();
         signal.throwIfAborted();
         if (next.done) {
-          return false;
+          return;
         }
 
         heardFromServer();
-        reconnectAttempts = 0;
         // The server sends its first keepalive only after Redis subscribes.
-        const catchUp = firstEvent && hasConnected;
-        hasConnected = true;
-        resetInactivityTimer();
+        disconnectAfterSilence(SILENCE_LIMIT_S);
         refreshSyncQueries(
           queryClient,
-          catchUp ? { type: "catch-up" } : next.value
+          hasMissedChanges ? { type: "catch-up" } : next.value
         );
+        hasMissedChanges = false;
         if (firstEvent) {
           retryFailedQueries(queryClient);
+        } else {
+          // Not at the first event: a stream that ends right after it would
+          // be opened again every second, each time with a full reload.
+          reconnectAttempts = 0;
         }
         firstEvent = false;
 
         if (next.value.type === "reconnect") {
-          return true;
+          reconnectsAtOnce = true;
+          return;
         }
       }
     };
@@ -232,12 +256,12 @@ export function useRealtimeSync({
       connection = new AbortController();
       const { signal } = connection;
       let iterator: AsyncIterator<SyncEvent> | undefined;
-      let reconnectRequested = false;
-      resetInactivityTimer();
+      reconnectsAtOnce = false;
+      disconnectAfterSilence(MISSED_KEEPALIVE_S);
       try {
         iterator = await orpc.sync.events(undefined, { signal });
         if (!signal.aborted && isForeground()) {
-          reconnectRequested = await consumeIterator(iterator, signal);
+          await consumeIterator(iterator, signal);
         }
       } catch {
         // Acquisition and stream failures use the same reconnect delay.
@@ -249,7 +273,8 @@ export function useRealtimeSync({
           // Expo may throw when the server has already closed the ReadableStream.
         }
         connection = undefined;
-        scheduleReconnect(reconnectRequested);
+        hasMissedChanges = true;
+        scheduleReconnect(reconnectsAtOnce);
       }
     };
 
@@ -260,6 +285,7 @@ export function useRealtimeSync({
     activityHandler.current = handleConnectionActivity;
 
     if (realtimeWindow && realtimeDocument) {
+      realtimeWindow.addEventListener?.("online", handleConnectionActivity);
       realtimeWindow.addEventListener?.("focus", handleConnectionActivity);
       realtimeWindow.addEventListener?.("blur", handleConnectionActivity);
       realtimeDocument.addEventListener?.(
@@ -274,6 +300,10 @@ export function useRealtimeSync({
       clearTimeout(backgroundDisconnectTimer);
       disconnect();
       if (realtimeWindow && realtimeDocument) {
+        realtimeWindow.removeEventListener?.(
+          "online",
+          handleConnectionActivity
+        );
         realtimeWindow.removeEventListener?.("focus", handleConnectionActivity);
         realtimeWindow.removeEventListener?.("blur", handleConnectionActivity);
         realtimeDocument.removeEventListener?.(
@@ -289,4 +319,6 @@ export function useRealtimeSync({
       activityHandler.current?.();
     }
   }, [foreground]);
+
+  return React.useCallback(() => activityHandler.current?.(), []);
 }

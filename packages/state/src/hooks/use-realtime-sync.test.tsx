@@ -14,6 +14,7 @@ import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { DAY_DATA_QUERY_KEY } from "../atoms/day-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../atoms/plugin-connections";
+import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import {
@@ -21,6 +22,7 @@ import {
   getGoogleEventMastersByCalendarQueryKey,
   getGoogleEventsQueryKey,
 } from "../google-calendar-query-keys";
+import { withTimeLimit } from "../time-limit";
 import type { RealtimeSyncOptions } from "./use-realtime-sync";
 import { useRealtimeSync } from "./use-realtime-sync";
 
@@ -40,6 +42,7 @@ afterAll(() => {
 afterEach(async () => {
   await act(() => renderer?.unmount());
   queryClient.clear();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   for (const [key, descriptor] of [
     ["document", originalDocument],
@@ -53,13 +56,16 @@ afterEach(async () => {
   }
 });
 
+let checkConnection: () => void;
+
 function Harness(options: RealtimeSyncOptions) {
-  useRealtimeSync({ userId: "test", ...options });
+  checkConnection = useRealtimeSync({ userId: "test", ...options });
   return null;
 }
 
 async function setup() {
   vi.useFakeTimers();
+  vi.spyOn(Math, "random").mockReturnValue(0.5);
   queryClient = new QueryClient();
   const streams: ReadableStreamDefaultController<SyncEvent>[] = [];
   const closed = mock();
@@ -233,7 +239,9 @@ test("reopened views load fresh data without waiting for obsolete reads", async 
 
 test("refreshes changes missed during a broken connection after the replacement subscribes", async () => {
   const { advance, call, send, streams } = await setup();
-  const reads = [...listKeys, ...eventKeys, ...dayKeys].map(hold);
+  const reads = [...listKeys, TAGS_QUERY_KEY, ...eventKeys, ...dayKeys].map(
+    hold
+  );
   await send();
   await act(() => streams[0]?.error(new Error("Connection lost")));
   await advance(1000);
@@ -246,6 +254,48 @@ test("refreshes changes missed during a broken connection after the replacement 
   await send();
   await answer(...reads);
   expectRefreshed(reads);
+});
+
+test("an app opened without a connection loads what's still waiting once it has one", async () => {
+  const { advance, render, send, streams } = await setup();
+  const reads = listKeys.map(hold);
+  await render();
+  await act(() => streams[0]?.error(new Error("offline")));
+  await advance(1000);
+  await send();
+  await answer(...reads);
+  expectRefreshed(reads);
+});
+
+test("a changed network replaces a stream that went quiet, and leaves a live one", async () => {
+  const { advance, call, closed, send } = await setup();
+  await send();
+  await advance(10_000);
+  await act(() => checkConnection());
+  expect(closed).not.toHaveBeenCalled();
+  await advance(5000);
+  await act(() => checkConnection());
+  await advance(0);
+  expect(closed).toHaveBeenCalledTimes(1);
+  expect(call).toHaveBeenCalledTimes(2);
+});
+
+test("a stream that has gone silent takes the requests still waiting with it", async () => {
+  const { advance, send } = await setup();
+  await send();
+  await advance(10_000);
+  const failed = mock();
+  withTimeLimit(
+    (_url, { signal }) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("canceled")));
+      })
+  )("https://example.com", {}).catch(failed);
+  await advance(9999);
+  expect(failed).not.toHaveBeenCalled();
+  await advance(1);
+  await advance(0);
+  expect(failed).toHaveBeenCalledTimes(1);
 });
 
 test("the first connection tries again only what failed to load", async () => {
@@ -287,7 +337,9 @@ test("native backgrounding disconnects after 30 seconds and catches up on return
   }
   await send();
   await render({ foreground: false });
-  await advance(29_999);
+  await advance(15_000);
+  await send();
+  await advance(14_999);
   expect(closed).not.toHaveBeenCalled();
   await send();
   await advance(1);
@@ -321,7 +373,9 @@ test("browser blur disconnects at 30 seconds despite keepalives and reconnects o
   await send();
   document.visibilityState = "hidden";
   window.dispatchEvent(new Event("blur"));
-  await advance(29_999);
+  await advance(15_000);
+  await send();
+  await advance(14_999);
   await send();
   document.dispatchEvent(new Event("visibilitychange"));
   expect(closed).not.toHaveBeenCalled();
@@ -344,49 +398,59 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
   await act(() => streams[0]?.enqueue({ type: "reconnect", payload: {} }));
   await advance(0);
   const pending = call.mock.calls[1]?.[2].signal;
-  await advance(29_999);
+  await advance(11_999);
   expect(pending?.aborted).toBe(false);
   await advance(1);
   expect(pending?.aborted).toBe(true);
   await advance(1000);
   expect(call).toHaveBeenCalledTimes(3);
 
-  await advance(20_000);
+  await advance(10_000);
   await send();
-  await advance(29_999);
+  await send();
+  await advance(19_999);
   expect(call.mock.calls[2]?.[2].signal?.aborted).toBe(false);
   await advance(1);
   await advance(1000);
   expect(call).toHaveBeenCalledTimes(4);
 });
 
-test("empty streams stop after ten retries until the app returns", async () => {
-  const { advance, call, render, streams } = await setup();
+test("waits longer each time a stream ends right after it opened", async () => {
+  const { advance, call, send, streams } = await setup();
+  for (const seconds of [1, 2, 4]) {
+    // biome-ignore lint/performance/noAwaitInLoops: each stream follows the last.
+    await send();
+    await act(() => streams.at(-1)?.close());
+    call.mockClear();
+    await advance(seconds * 1000 - 1);
+    expect(call).not.toHaveBeenCalled();
+    await advance(1);
+    expect(call).toHaveBeenCalledTimes(1);
+  }
+});
+
+test("keeps trying every 30 seconds for as long as the app is on screen", async () => {
+  const { advance, call, streams } = await setup();
   const delays: number[] = [];
   let last = Date.now();
   call.mockImplementation(() => {
     delays.push(Date.now() - last);
     last = Date.now();
-    return Promise.resolve(
-      new ReadableStream<SyncEvent>({
-        start: (stream) => stream.close(),
-      }).values()
-    );
+    return Promise.reject(new Error("offline"));
   });
   await act(() => streams[0]?.close());
   for (let i = 0; i < 12; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: each retry schedules the next timer after EOF.
+    // biome-ignore lint/performance/noAwaitInLoops: each retry schedules the next timer after it fails.
     await act(() => {
       vi.advanceTimersToNextTimer();
     });
   }
   expect(delays).toEqual([
     1000, 2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000, 30_000, 30_000,
+    30_000, 30_000,
   ]);
 
-  await render({ foreground: false });
-  await render({ foreground: true });
+  await act(() => checkConnection());
   await advance(0);
-  await advance(1000);
-  expect(call).toHaveBeenCalledTimes(13);
+  expect(delays.at(-1)).toBeLessThan(1000);
 });
