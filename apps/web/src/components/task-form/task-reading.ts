@@ -87,7 +87,11 @@ export function readNewSubtask({
     const read =
       parsed &&
       taskReadingAfterEdits(
-        parsed,
+        // Only the tags the line names (1): a guessed one can't be seen there.
+        {
+          ...parsed,
+          tags: parsed.tags.filter(({ confidence }) => confidence === 1),
+        },
         { ...edits, recurrence: null },
         initial.startDate ?? undefined
       );

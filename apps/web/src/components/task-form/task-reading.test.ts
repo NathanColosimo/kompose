@@ -85,3 +85,19 @@ test("a new subtask fits its parent's dates before and after a save", () => {
   const past = { dueDate: day("2026-12-20"), startDate: day("2026-12-15") };
   expect(newSubtask("[T:Pack]", past, from("2026-12-28"))[1]).toBeUndefined();
 });
+
+test("a new subtask gets the tags its line names, not a guessed one", () => {
+  const tagsOf = (markup: string) => {
+    const { spans, text } = parseMarkup(markup);
+    const now = Temporal.Now.zonedDateTimeISO();
+    return readNewSubtask({
+      linkMeta: {},
+      parentDates: [],
+      parsed: parsedTask(text, now, spans, [{ id: "e", name: "Errands" }], [9]),
+      text,
+      today: now.toPlainDate(),
+    }).tagIds;
+  };
+  expect(tagsOf("[T:Buy travel insurance]")).toEqual([]);
+  expect(tagsOf("[T:Buy travel insurance] [G:#errands]")).toEqual(["e"]);
+});
