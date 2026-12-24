@@ -170,7 +170,14 @@ function AllDayOverflow({
       <PopoverContent
         align="start"
         className="w-64 gap-1.5 p-2"
-        onOpenAutoFocus={() => setOpen(true)}
+        onOpenAutoFocus={(event) => {
+          if (isRequested) {
+            // The focus goes to the editor. That waits for the next frame, when
+            // its row has its place: it looks for room around it as it opens.
+            event.preventDefault();
+            requestAnimationFrame(() => setOpen(true));
+          }
+        }}
       >
         <p className="text-muted-foreground px-1 text-xs font-medium">
           {day.toLocaleString(undefined, {

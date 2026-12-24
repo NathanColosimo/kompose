@@ -176,14 +176,16 @@ function MoreBlocks({
       </div>
       <PopoverContent
         className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-16px)] gap-0 overflow-y-auto p-1"
-        onOpenAutoFocus={() => {
+        onOpenAutoFocus={(event) => {
           if (requested) {
             // The item's editor scrolls its portaled row, outside the hours grid.
             trigger.current?.scrollIntoView({
               block: "center",
               inline: "nearest",
             });
-            setOpen(true);
+            // As in the all-day row's list.
+            event.preventDefault();
+            requestAnimationFrame(() => setOpen(true));
           }
         }}
       >
