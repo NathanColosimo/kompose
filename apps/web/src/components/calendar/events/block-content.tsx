@@ -182,9 +182,10 @@ export function BlockContent({
   // In a narrow block (side by side on a busy day) the title is what
   // matters: it takes all the lines the block has (block-title), and the time
   // shortens to the start ("10:25"). The full range is in the editor a click
-  // opens.
+  // opens. Isolated, so the title (z-1) stays under the edges that resize the
+  // block.
   return (
-    <div className="flex h-full min-w-0">
+    <div className="isolate flex h-full min-w-0">
       <div
         className="[container-type:size] flex min-w-0 flex-1 flex-col gap-px"
         // As far as a later item drawn over it, less the padding.

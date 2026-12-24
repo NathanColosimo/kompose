@@ -228,7 +228,9 @@ export const TaskEvent = memo(function TaskEventInner({
             <Checkbox
               aria-label={`Done: ${task.title}`}
               checked={isDone}
-              className="border-foreground/60 size-3.5 cursor-pointer"
+              // Easy to hit, but in a narrow block not over the edge that
+              // resizes it.
+              className="border-foreground/60 size-3.5 cursor-pointer pointer-fine:@max-[5.5rem]/task:after:inset-x-0"
               onClick={handleStatusToggle}
             />
           </span>
