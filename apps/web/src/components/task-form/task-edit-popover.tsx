@@ -600,7 +600,9 @@ function TaskEditForm({
   // Mark done saves unsaved edits with it, so they're never dropped: in one
   // save where it can, through the scope dialog when the task repeats.
   const handleToggleDone = useCallback(() => {
-    if (committed.current) {
+    // As with Save, the browser points at a link that isn't one yet, which
+    // would be lost.
+    if (committed.current || !formRef.current?.reportValidity()) {
       return;
     }
     const status = task.status === "done" ? "todo" : "done";
@@ -1312,8 +1314,11 @@ function LinkListEditor({
               submitUrl(pasted);
             }
           }}
+          // The browser alone takes "example.com:8080" for a whole address.
+          pattern={URL_REGEX.source}
           placeholder="Add a link"
           ref={fieldRef}
+          title="A link that starts with https://"
           type="url"
           value={linkInput}
         />
