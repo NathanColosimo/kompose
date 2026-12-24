@@ -1,17 +1,23 @@
 "use client";
 
-import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
+import type {
+  CreateEventInput,
+  RespondToEventInput,
+} from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import type { EventAnswer, GuestEdit } from "@kompose/google-cal/event-guests";
 import {
-  eventPeople,
-  guestAnswer,
-  invitationAnswer,
+  enterGuests,
+  hasGuestsToEmail,
+  NO_GUEST_EDIT,
 } from "@kompose/google-cal/event-guests";
 import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type {
   Event as GoogleEvent,
+  GuestChanges,
   RecurrenceScope,
+  SendUpdates,
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
@@ -52,6 +58,7 @@ import { getMapsSearchUrl } from "@kompose/state/locations";
 import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
+  ANSWER_SCOPE_OPTIONS,
   chosenScope,
   eventSaveDescription,
   eventSaveDisabledScopes,
@@ -90,7 +97,6 @@ import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
-import { TitleField } from "@/components/title-field";
 import {
   CountField,
   REPEAT_PANEL,
@@ -98,6 +104,7 @@ import {
   RepeatFrequencies,
   RepeatWeekdays,
 } from "@/components/repeat-fields";
+import { TitleField } from "@/components/title-field";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -118,7 +125,6 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Popover,
@@ -151,8 +157,10 @@ import type {
   CalendarCreateSharedFields,
 } from "../event-creation/create-form-shared";
 import { BlockMenuTrigger } from "./block-menu-trigger";
+import { EmailGuestsBox } from "./email-guests-box";
 import type { EventFormValues } from "./event-edit-utils";
 import {
+  asksToEmailGuests,
   buildTemporalPayload,
   eventFormChanged,
   eventForScope,
@@ -162,9 +170,12 @@ import {
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
+import { EventGuests } from "./event-guests";
+import { InvitationAnswer } from "./invitation-answer";
 import { recurringDeleteAtom } from "./recurring-delete-dialog";
 import { SavingFields } from "./saving-fields";
 import { useEventTitleReading } from "./use-event-title-reading";
+import { useSendInvitations } from "./use-send-invitations";
 
 interface EventEditPopoverProps {
   accountId: string;
@@ -183,7 +194,10 @@ interface EventEditPopoverProps {
 
 export type CloseSaveRequest =
   | { type: "none" }
-  /** The form can't be saved as is (it ends before it starts): stay open. */
+  /**
+   * The form can't be saved as is (it ends before it starts, or a guest
+   * isn't an email address): stay open.
+   */
   | { type: "invalid" }
   | {
       type: "save";
@@ -537,6 +551,8 @@ interface EventEditDialogState {
   scopeDialogOpen: boolean;
   /** The user's own pick in the scope dialog; null until they pick. */
   selectedScope: RecurrenceScope | null;
+  /** The answer about emails: all, each time it's asked. Unset without guests. */
+  sendUpdates: SendUpdates | undefined;
   simpleDeleteConfirmOpen: boolean;
 }
 
@@ -548,12 +564,14 @@ type EventEditDialogAction =
       pendingSave: EventEditDialogState["pendingSave"];
     }
   | { type: "set-scope-dialog-open"; value: boolean }
-  | { type: "set-selected-scope"; value: RecurrenceScope };
+  | { type: "set-selected-scope"; value: RecurrenceScope }
+  | { type: "set-send-updates"; value: SendUpdates };
 
 const eventEditDialogInitialState: EventEditDialogState = {
   pendingSave: null,
   scopeDialogOpen: false,
   selectedScope: null,
+  sendUpdates: "all",
   simpleDeleteConfirmOpen: false,
 };
 
@@ -572,11 +590,14 @@ function eventEditDialogReducer(
         pendingSave: action.pendingSave,
         scopeDialogOpen: true,
         selectedScope: null,
+        sendUpdates: action.pendingSave?.variables.guests ? "all" : undefined,
       };
     case "set-scope-dialog-open":
       return { ...state, scopeDialogOpen: action.value };
     case "set-selected-scope":
       return { ...state, selectedScope: action.value };
+    case "set-send-updates":
+      return { ...state, sendUpdates: action.value };
     default:
       return action satisfies never;
   }
@@ -615,7 +636,8 @@ export function EventEditPopover({
     [isControlled, controlledOnOpenChange]
   );
 
-  const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
+  const { createEvent, updateEvent, deleteEvent, respondToEvent } =
+    useGoogleEventMutations();
   const setRecurringDelete = useSetAtom(recurringDeleteAtom);
   const moveEvent = useMoveGoogleEventMutation();
   const [dialogState, dispatchDialog] = useReducer(
@@ -627,6 +649,7 @@ export function EventEditPopover({
     scopeDialogOpen,
     pendingSave,
     selectedScope,
+    sendUpdates,
   } = dialogState;
 
   // The form and scope dialog share the series query.
@@ -674,18 +697,24 @@ export function EventEditPopover({
     [setOpen]
   );
 
-  /** Write the edits, then the calendar move, both with `scope`. */
+  /** Write the edits, then the calendar move, both with `scope` and `emails`. */
   const saveEdits = useCallback(
     async (
       edits: Pick<
         PendingSave,
         "calendarChanged" | "hasDataEdits" | "variables"
       >,
-      scope: RecurrenceScope
+      scope: RecurrenceScope,
+      emails: SendUpdates
     ) => {
+      const guests = edits.variables.guests && {
+        ...edits.variables.guests,
+        sendUpdates: emails,
+      };
       if (edits.hasDataEdits) {
         await updateEvent.mutateAsync({
           ...edits.variables,
+          guests,
           // Leave unchanged occurrence details out of series updates.
           event: eventForScope({
             edited: edits.variables.event,
@@ -707,6 +736,7 @@ export function EventEditPopover({
             ? SAVED_NOT_MOVED_MESSAGE
             : SAVE_FAILURE_MESSAGE,
           scope,
+          sendUpdates: guests?.sendUpdates,
         });
       }
     },
@@ -739,15 +769,20 @@ export function EventEditPopover({
     pendingSave?.defaultScope ?? "this",
     saveDialog.disabled
   );
+  const saveAsks = asksToEmailGuests(pendingSave, event, saveScope);
   const commitPendingSave = useCallback(() => {
     if (!pendingSave) {
       return;
     }
-    const save = saveEdits(pendingSave, saveScope);
+    const save = saveEdits(
+      pendingSave,
+      saveScope,
+      (saveAsks && sendUpdates) || "none"
+    );
     // The save stays pending until the next one replaces it, so the
     // dialog's words don't change as it fades.
     holdForSave(save);
-  }, [holdForSave, pendingSave, saveEdits, saveScope]);
+  }, [holdForSave, pendingSave, saveAsks, saveEdits, saveScope, sendUpdates]);
 
   const restoreTriggerFocus = useCallback((e: Event) => {
     e.preventDefault();
@@ -817,7 +852,9 @@ export function EventEditPopover({
     isControlled
   );
 
-  const handleSave = useCallback(() => {
+  const sendInvitations = useSendInvitations(contentRef);
+  const { ask: askToSend } = sendInvitations;
+  const handleSave = useCallback(async () => {
     if (savingRef.current) {
       return;
     }
@@ -841,30 +878,65 @@ export function EventEditPopover({
       return;
     }
 
-    if (request.type === "save") {
-      // A recurring event asks for the scope over the editor, which stays
-      // open: Cancel goes back to it with the edits.
-      if (request.isRecurring) {
-        // The preferred scope is kept as is: the dialog shows the nearest
-        // one available, and returns to it once it's on.
-        dispatchDialog({
-          pendingSave: {
-            calendarChanged: request.calendarChanged,
-            defaultScope: request.defaultScope,
-            hasDataEdits: request.hasDataEdits,
-            patternChanged: request.patternChanged,
-            variables: request.variables,
-          },
-          type: "open-scope-dialog",
-        });
-        return;
-      }
-
-      holdForSave(saveEdits(request, "this"));
+    // A recurring event asks for the scope over the editor, which stays
+    // open: Cancel goes back to it with the edits.
+    if (request.isRecurring) {
+      // The preferred scope is kept as is: the dialog shows the nearest
+      // one available, and returns to it once it's on.
+      dispatchDialog({
+        pendingSave: {
+          calendarChanged: request.calendarChanged,
+          defaultScope: request.defaultScope,
+          hasDataEdits: request.hasDataEdits,
+          patternChanged: request.patternChanged,
+          variables: request.variables,
+        },
+        type: "open-scope-dialog",
+      });
+      return;
     }
-  }, [createEvent, holdForSave, saveEdits, setOpen]);
 
-  const dialogOver = scopeDialogOpen || simpleDeleteConfirmOpen || isAsking;
+    const emails = asksToEmailGuests(request, event, "this")
+      ? await askToSend()
+      : "none";
+    if (emails) {
+      holdForSave(saveEdits(request, "this", emails));
+    }
+  }, [askToSend, createEvent, event, holdForSave, saveEdits, setOpen]);
+
+  /** The question which meetings an answer is for; its words stay as it fades. */
+  const [answerScope, setAnswerScope] = useState<
+    Pick<RespondToEventInput, "response" | "scope"> & { open: boolean }
+  >({ open: false, response: "accepted", scope: "this" });
+  const sendAnswer = (
+    response: EventAnswer,
+    scope: RespondToEventInput["scope"]
+  ) => {
+    if (event) {
+      const eventId = event.id;
+      respondToEvent.mutate({
+        accountId,
+        calendarId,
+        eventId,
+        response,
+        scope,
+      });
+    }
+  };
+  const handleAnswer = (response: EventAnswer) => {
+    if (event?.recurringEventId) {
+      setAnswerScope({ open: true, response, scope: "this" });
+    } else {
+      sendAnswer(response, "this");
+    }
+  };
+
+  const dialogOver =
+    scopeDialogOpen ||
+    simpleDeleteConfirmOpen ||
+    answerScope.open ||
+    isAsking ||
+    sendInvitations.asking;
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -931,9 +1003,9 @@ export function EventEditPopover({
           className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
           data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={onLeave}
-          // Clicks in the scope dialog over the editor land outside it.
+          // Clicks in a dialog over the editor land outside it.
           onInteractOutside={(e) => {
-            if (scopeDialogOpen) {
+            if (dialogOver) {
               e.preventDefault();
             } else {
               onLeave(e);
@@ -970,6 +1042,7 @@ export function EventEditPopover({
               isSaving={isSaving}
               key={event?.id ?? "create-event"}
               mode={mode}
+              onAnswer={handleAnswer}
               onCancel={handleCancel}
               onDelete={handleDelete}
               onSave={handleSave}
@@ -982,6 +1055,8 @@ export function EventEditPopover({
           {question}
         </PopoverContent>
       </Popover>
+
+      {sendInvitations.question}
 
       {/* Recurrence scope prompt over the editor (covers both save and move for recurring events). */}
       <RecurrenceScopeDialog
@@ -1005,6 +1080,35 @@ export function EventEditPopover({
         )}
         title={SCOPE_DIALOG_COPY.saveEvent.title}
         value={saveScope}
+      >
+        <EmailGuestsBox
+          // For a color, only "This and following" asks.
+          invisible={!saveAsks}
+          onValueChange={(value) =>
+            dispatchDialog({ type: "set-send-updates", value })
+          }
+          value={sendUpdates}
+        />
+      </RecurrenceScopeDialog>
+
+      <RecurrenceScopeDialog
+        description={SCOPE_DIALOG_COPY.answerEvent.description(
+          answerScope.response
+        )}
+        // Nothing in Radix's tree opened it, so back to the editor by hand.
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          contentRef.current?.focus();
+        }}
+        onConfirm={() => sendAnswer(answerScope.response, answerScope.scope)}
+        onOpenChange={(value) =>
+          setAnswerScope({ ...answerScope, open: value })
+        }
+        onValueChange={(scope) => setAnswerScope({ ...answerScope, scope })}
+        open={answerScope.open}
+        options={ANSWER_SCOPE_OPTIONS}
+        title={SCOPE_DIALOG_COPY.answerEvent.title}
+        value={answerScope.scope}
       />
 
       {/* Simple delete confirmation for non-recurring events */}
@@ -1059,6 +1163,9 @@ function buildCreatePayload(
       accountId: values.selectedAccountId,
       calendarId: values.selectedCalendarId,
       event: {
+        attendees: values.guests.add.length
+          ? values.guests.add.map((email) => ({ email }))
+          : undefined,
         colorId: values.colorId ?? undefined,
         conferenceData: conferenceData ?? undefined,
         description: values.description?.trim() || undefined,
@@ -1071,6 +1178,20 @@ function buildCreatePayload(
     },
     type: "create",
   };
+}
+
+/**
+ * Sent when there is anyone to email, also with nobody added or removed: with
+ * no `sendUpdates`, Google emails the guests who don't use Google Calendar.
+ */
+function guestChanges(
+  { add, remove }: GuestEdit,
+  event: GoogleEvent | undefined
+): GuestChanges | undefined {
+  if (add.length || hasGuestsToEmail(event)) {
+    // "none" until the user is asked, which a color alone doesn't do.
+    return { add, remove, sendUpdates: "none" };
+  }
 }
 
 function buildEditPayload(
@@ -1147,6 +1268,7 @@ function buildEditPayload(
       summary: values.summary.trim(),
     },
     eventId: ctx.event?.id ?? "",
+    guests: guestChanges(values.guests, ctx.event),
   };
 
   return {
@@ -1761,7 +1883,9 @@ function EventLocationCombobox({
   );
 }
 
-function resolveWatchedDefaults(watched: Partial<EventFormValues>) {
+function resolveWatchedDefaults(
+  watched: Partial<Omit<EventFormValues, "guests">>
+) {
   return {
     allDay: watched.allDay ?? false,
     colorId: watched.colorId,
@@ -1807,68 +1931,13 @@ function savedSubject(
   return eventScopeSubject(edited, moved, timeZone);
 }
 
-function EventGuests({
-  event,
-  ownCalendar,
-}: {
-  event: GoogleEvent | undefined;
-  ownCalendar: boolean;
-}) {
-  const people = eventPeople(event?.attendees);
-  if (!people.length) {
-    return null;
-  }
-  const answer = invitationAnswer(event, ownCalendar);
-  const organizer = event?.organizer?.displayName ?? event?.organizer?.email;
-  return (
-    <section className="space-y-2 text-xs">
-      <h3 className="text-muted-foreground font-medium">
-        Guests{people.length > 1 && ` · ${people.length}`}
-      </h3>
-      {answer && (
-        <div>
-          <div className="flex justify-between">
-            <span>Your answer</span>
-            <span>{answer}</span>
-          </div>
-          {organizer && (
-            <p className="text-muted-foreground wrap-anywhere">
-              Invited by {organizer}
-            </p>
-          )}
-        </div>
-      )}
-      <ul className="space-y-2">
-        {people.map((guest) => (
-          <li
-            className="flex items-start justify-between gap-3"
-            key={guest.email ?? guest.id ?? guest.displayName}
-          >
-            <div className="min-w-0 wrap-anywhere">
-              <p>
-                {guest.displayName ?? guest.email ?? "Guest"}
-                {guest.self && ownCalendar && " (you)"}
-              </p>
-              {guest.displayName && guest.email && (
-                <p className="text-muted-foreground">{guest.email}</p>
-              )}
-            </div>
-            <span className="text-muted-foreground shrink-0">
-              {guestAnswer(guest)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 /**
  * A locked, Gmail, or birthday event, shown as information rather than a
  * disabled form: why it can't be edited, then what people open it for (the
  * time, joining the call, the place on a map, the notes to copy).
  */
 function ReadOnlyEventDetails({
+  answer,
   guests,
   calendarColor,
   calendarLabel,
@@ -1885,6 +1954,7 @@ function ReadOnlyEventDetails({
   start,
   summary,
 }: {
+  answer: ReactNode;
   guests: ReactNode;
   calendarColor: string | undefined;
   calendarLabel: string | undefined;
@@ -1925,6 +1995,7 @@ function ReadOnlyEventDetails({
           <p className="text-muted-foreground">{reason}</p>
         </div>
       ) : null}
+      {answer}
       <div className="space-y-1">
         <p className="text-base font-medium">{summary || "(No title)"}</p>
         <p className="text-muted-foreground">{eventWhen(event, timeZone)}</p>
@@ -2097,6 +2168,7 @@ export function EventEditForm({
   closeSaveRequestRef,
   hasChangesRef,
   isSaving = false,
+  onAnswer,
   onSave,
   onCancel,
   onDelete,
@@ -2117,6 +2189,8 @@ export function EventEditForm({
   hasChangesRef: React.Ref<() => boolean>;
   /** A save is running: the fields are read-only and Save says "Saving…". */
   isSaving?: boolean;
+  /** Answers an invitation at once. */
+  onAnswer?: (answer: EventAnswer) => void;
   /** Trigger the save flow (builds close-save request and processes it). */
   onSave: () => void;
   /** Close without saving. When provided, the form shows its own Save/Cancel buttons. */
@@ -2204,6 +2278,7 @@ export function EventEditForm({
             .toZonedDateTimeISO(Temporal.Now.timeZoneId())
             .toString(),
       endTime: isAllDay ? "" : formatTimeString(initialEndDate),
+      guests: NO_GUEST_EDIT,
       location: event?.location ?? "",
       recurrence: recurrenceSource,
       selectedAccountId: accountId,
@@ -2459,7 +2534,7 @@ export function EventEditForm({
     (values: EventFormValues): CloseSaveRequest => {
       // Every save path (Save, Cmd+Enter, Add Meet, the create popover)
       // comes through here, so none can write an end before the start.
-      if (endsBeforeStart(values)) {
+      if (endsBeforeStart(values) || values.guests.text) {
         return { type: "invalid" };
       }
       const resolvedConference =
@@ -2501,8 +2576,17 @@ export function EventEditForm({
 
   useImperativeHandle(
     closeSaveRequestRef,
-    () => () => buildCloseSaveRequest(getValues()),
-    [buildCloseSaveRequest, getValues]
+    () => () => {
+      const values = getValues();
+      // An address still in the field counts, as it reads there.
+      const guests = enterGuests(
+        values.guests,
+        values.guests.text,
+        event?.attendees
+      );
+      return buildCloseSaveRequest({ ...values, guests });
+    },
+    [buildCloseSaveRequest, event?.attendees, getValues]
   );
 
   // Against what the form opened with, so an edit put back is no change.
@@ -2576,20 +2660,29 @@ export function EventEditForm({
   const source = calendars.find(
     (c) => c.accountId === accountId && c.calendar.id === calendarId
   );
-  const guests = (
-    <EventGuests
+  const ownCalendar = source?.calendar.accessRole === "owner";
+  const answer = (
+    <InvitationAnswer
       event={event}
-      ownCalendar={source?.calendar.accessRole === "owner"}
+      onAnswer={onAnswer}
+      ownCalendar={ownCalendar}
     />
   );
   if (readOnly && event) {
     return (
       <ReadOnlyEventDetails
+        answer={answer}
         calendarColor={source?.calendar.backgroundColor ?? undefined}
         calendarLabel={source?.calendar.summary}
         description={watchedValues.description}
         event={event}
-        guests={guests}
+        guests={
+          <EventGuests
+            edit={NO_GUEST_EDIT}
+            event={event}
+            ownCalendar={ownCalendar}
+          />
+        }
         location={watchedValues.location}
         mapsUrl={mapsUrl}
         meetingLink={meetingLink}
@@ -2607,6 +2700,7 @@ export function EventEditForm({
   return (
     <div className="space-y-3">
       {headerContent ? <div>{headerContent}</div> : null}
+      {answer}
       <EventColorAndTitleRow
         calendarFallbackColor={calendarFallbackColor}
         colorEntries={colorEntries}
@@ -2815,7 +2909,21 @@ export function EventEditForm({
         onValueChange={handleLocationChange}
         suggestions={locationSuggestions}
       />
-      {guests}
+      <Controller
+        control={control}
+        name="guests"
+        render={({ field }) => (
+          <EventGuests
+            edit={field.value}
+            event={event}
+            onEdit={(edit) => {
+              hasUserEditedRef.current = true;
+              field.onChange(edit);
+            }}
+            ownCalendar={ownCalendar}
+          />
+        )}
+      />
       {onCancel ? (
         <EventFormActionRow
           isCreateMode={isCreateMode}

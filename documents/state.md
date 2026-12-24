@@ -58,7 +58,9 @@ file's own comments.
   `reportHeldSaveFailure`, and for an update `optimistic: false`, so the
   event isn't moved under the editor mid-save.
 - **What changes the cache before the server answers:** only a one-off
-  create, an unheld update of one occurrence, and a delete. A failure takes
+  create, an unheld update of one occurrence, a delete, and an answer to an
+  invitation. An answer for the series leaves meetings answered on their own
+  as they are until the refetch, since Google may keep those. A failure takes
   back only that change (the stand-in; each list's old copy, where the edit
   still shows; the removed event, to the lists it left), so what a refetch
   brought meanwhile stays.

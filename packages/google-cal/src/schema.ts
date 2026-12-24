@@ -88,6 +88,8 @@ export const EventSchema = z.object({
         optional: z.boolean().optional(),
         responseStatus: z.string().optional(),
         comment: z.string().optional(),
+        // Not shown, read so a change of the guests can send it back.
+        additionalGuests: z.number().optional(),
       })
     )
     .optional(),
@@ -194,6 +196,23 @@ export const CreateEventInputSchema = EventSchema.omit({
 });
 
 export type CreateEvent = z.infer<typeof CreateEventInputSchema>;
+
+/**
+ * Whom Google emails about a change. `externalOnly`, its default, is those who
+ * don't use Google Calendar: nothing else tells them.
+ */
+export const SendUpdatesSchema = z.enum(["all", "externalOnly", "none"]);
+
+export type SendUpdates = z.infer<typeof SendUpdatesSchema>;
+
+/** Guests to invite and to take off, by email. */
+export const GuestChangesSchema = z.object({
+  add: z.array(z.email()),
+  remove: z.array(z.string()),
+  sendUpdates: SendUpdatesSchema,
+});
+
+export type GuestChanges = z.infer<typeof GuestChangesSchema>;
 
 export const ColorsSchema = z.object({
   kind: z.string().optional(),

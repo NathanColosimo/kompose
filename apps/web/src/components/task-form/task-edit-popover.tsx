@@ -9,6 +9,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -777,7 +778,10 @@ function TaskEditForm({
             isDone={task.status === "done"}
             onClick={handleToggleDone}
           />
-          <TaskEditorCloseActions onCancel={onClose} saveBlocked={saveBlocked} />
+          <TaskEditorCloseActions
+            onCancel={onClose}
+            saveBlocked={saveBlocked}
+          />
         </div>
       </PopoverActions>
 

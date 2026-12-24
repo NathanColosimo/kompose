@@ -420,14 +420,16 @@ function EventBar({
   source: GoogleEventSource;
 }) {
   const background = useEventBackground(source);
+  const reply = eventReply(source.event);
   return (
     <span
       className={cn(
         BAR_CLASS,
         "event-surface pl-2",
         ends,
-        eventReply(source.event) === "declined" && "line-through"
+        reply === "declined" && "text-muted-foreground line-through"
       )}
+      data-reply={reply}
       style={{ ...eventColor(background), ...openEnds(bar) }}
     >
       {eventTitle(source.event)}

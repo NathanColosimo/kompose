@@ -1,10 +1,13 @@
+import { EVENT_ANSWERS } from "@kompose/google-cal/event-guests";
 import {
   CalendarSchema,
   ColorsSchema,
   CreateCalendarInputSchema,
   CreateEventInputSchema,
   EventSchema,
+  GuestChangesSchema,
   RecurrenceScopeSchema,
+  SendUpdatesSchema,
 } from "@kompose/google-cal/schema";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -103,6 +106,7 @@ export const CreateEventInputSchemaFull = z.object({
   accountId: z.string(),
   calendarId: z.string(),
   event: CreateEventInputSchema,
+  sendUpdates: SendUpdatesSchema.optional(),
 });
 
 export const createEvent = google
@@ -114,6 +118,8 @@ export const UpdateEventInputSchema = z.object({
   calendarId: z.string(),
   event: CreateEventInputSchema,
   eventId: z.string(),
+  /** Applied to the guests Google has, so an old list here can't drop one. */
+  guests: GuestChangesSchema.optional(),
   scope: RecurrenceScopeSchema,
 });
 
@@ -127,6 +133,8 @@ export const MoveEventInputSchema = z.object({
   destinationCalendarId: z.string(),
   eventId: z.string(),
   scope: RecurrenceScopeSchema,
+  /** Google emails the guests about the new calendar unless told not to. */
+  sendUpdates: SendUpdatesSchema.optional(),
 });
 
 export const moveEvent = googleEventEdit
@@ -146,6 +154,21 @@ export type DeleteEventInput = z.infer<typeof DeleteEventInputSchema>;
 export const deleteEvent = googleEventEdit
   .input(DeleteEventInputSchema)
   .output(z.null());
+
+export const RespondToEventInputSchema = z.object({
+  accountId: z.string(),
+  calendarId: z.string(),
+  eventId: z.string(),
+  response: z.enum(EVENT_ANSWERS),
+  scope: RecurrenceScopeSchema.extract(["this", "all"]),
+});
+
+export type RespondToEventInput = z.infer<typeof RespondToEventInputSchema>;
+
+/** Changes the account's own answer to an invitation, and nothing else. */
+export const respondToEvent = google
+  .input(RespondToEventInputSchema)
+  .output(EventSchema);
 
 // --- Colors ---
 
@@ -170,6 +193,7 @@ export const googleCalContract = {
     get: getEvent,
     list: listEvents,
     move: moveEvent,
+    respond: respondToEvent,
     update: updateEvent,
   },
 };

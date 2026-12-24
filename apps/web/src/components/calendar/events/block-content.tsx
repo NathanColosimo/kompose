@@ -53,7 +53,7 @@ interface BlockContentProps {
   /** The whole item's start, for the time text. Defaults to `start`. */
   shownStart?: Temporal.ZonedDateTime;
   start: Temporal.ZonedDateTime;
-  /** Done tasks: muted and struck through. */
+  /** Done tasks and declined invitations: muted and struck through. */
   struck?: boolean;
   title: string;
   /**

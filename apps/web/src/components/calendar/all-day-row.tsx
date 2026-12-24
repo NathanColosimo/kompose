@@ -2,6 +2,7 @@
 
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
+import { eventReply } from "@kompose/google-cal/event-guests";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
@@ -219,6 +220,7 @@ function AllDayEventChip({
   const { accountId, calendarId, event } = source;
   const key = googleItemKey(accountId, calendarId, event.id);
   const moving = useIsItemMoving(key);
+  const reply = eventReply(event);
   const { setNodeRef, listeners, attributes } = useDraggable({
     id: `bar-${key}`,
     disabled: readOnlyReason !== null,
@@ -250,8 +252,10 @@ function AllDayEventChip({
           !readOnlyReason && "cursor-grab",
           "event-surface text-2xs block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left leading-4 font-medium",
           continuesBefore && "rounded-l-none",
-          continuesAfter && "rounded-r-none"
+          continuesAfter && "rounded-r-none",
+          reply === "declined" && "text-muted-foreground line-through"
         )}
+        data-reply={reply}
         // Inline, over event-surface's own border and start bar: an open
         // end has neither.
         style={{

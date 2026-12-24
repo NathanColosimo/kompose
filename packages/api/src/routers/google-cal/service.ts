@@ -174,16 +174,18 @@ export const createEvent = Effect.fnUntraced(function* (
 ) {
   const link = yield* getGoogleAccount(userId, input.accountId);
   const google = yield* getGoogleCalendar(link);
-  return yield* google.createEvent(input.calendarId, input.event).pipe(
-    Effect.ensuring(
-      invalidateGoogleCalendarEvents({
-        linkedAccountId: link.id,
-        accountId: input.accountId,
-        calendarIds: [input.calendarId],
-        userId,
-      })
-    )
-  );
+  return yield* google
+    .createEvent(input.calendarId, input.event, input.sendUpdates)
+    .pipe(
+      Effect.ensuring(
+        invalidateGoogleCalendarEvents({
+          linkedAccountId: link.id,
+          accountId: input.accountId,
+          calendarIds: [input.calendarId],
+          userId,
+        })
+      )
+    );
 });
 
 export const deleteEvent = Effect.fnUntraced(function* (
@@ -260,7 +262,8 @@ export const moveEvent = Effect.fnUntraced(function* (
       input.eventId,
       input.destinationCalendarId,
       input.scope,
-      currentEvent
+      currentEvent,
+      input.sendUpdates
     )
     .pipe(
       Effect.ensuring(
@@ -278,6 +281,30 @@ export const moveEvent = Effect.fnUntraced(function* (
   return event;
 });
 
+export const respondToEvent = Effect.fnUntraced(function* (
+  userId: string,
+  input: Input["events"]["respond"]
+) {
+  const link = yield* getGoogleAccount(userId, input.accountId);
+  const google = yield* getGoogleCalendar(link);
+  const event = yield* google.getEvent(input.calendarId, input.eventId);
+
+  return yield* google
+    .respondToEvent(input.calendarId, event, input.response, input.scope)
+    .pipe(
+      Effect.ensuring(
+        invalidateGoogleCalendarEvents({
+          linkedAccountId: link.id,
+          accountId: input.accountId,
+          calendarIds: [input.calendarId],
+          recurringEventId: event.recurringEventId,
+          eventId: input.eventId,
+          userId,
+        })
+      )
+    );
+});
+
 export const updateEvent = Effect.fnUntraced(function* (
   userId: string,
   input: Input["events"]["update"]
@@ -293,7 +320,8 @@ export const updateEvent = Effect.fnUntraced(function* (
       input.eventId,
       input.event,
       input.scope,
-      currentEvent
+      currentEvent,
+      input.guests
     )
     .pipe(
       Effect.ensuring(

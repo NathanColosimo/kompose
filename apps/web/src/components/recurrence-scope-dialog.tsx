@@ -4,6 +4,7 @@ import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-options";
 import { useMutation } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +29,7 @@ export interface ScopeDialogSubject {
 
 /** Asks which occurrences a change applies to; `S` is the scopes offered. */
 export function RecurrenceScopeDialog<S extends RecurrenceScope>({
+  children,
   open,
   onOpenChange,
   title,
@@ -44,6 +46,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   disabledScopes,
   options,
 }: {
+  /** Asked along with the scope, below the choices. */
+  children?: ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -101,6 +105,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
+            // Not on to the editor behind, whose Cmd+Enter saves.
+            e.stopPropagation();
             if (!e.repeat) {
               confirm();
             }
@@ -184,6 +190,14 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
             );
           })}
         </RadioGroup>
+        <div
+          className={cn(
+            "px-3 empty:hidden",
+            pending && "pointer-events-none opacity-60"
+          )}
+        >
+          {children}
+        </div>
 
         <DialogFooter>
           <Button

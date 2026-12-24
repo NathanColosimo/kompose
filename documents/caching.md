@@ -57,9 +57,9 @@ publishes use too.
   event has no key of its own to clear. A calendar write clears the
   calendars; deleting a calendar clears its events too.
 - **A write to an occurrence also clears its series**
-  (`recurringEventId`), for `events.update`, `events.move` and
-  `events.delete`: a series write ("Entire series", "This and following")
-  rewrites or ends the master.
+  (`recurringEventId`), for `events.update`, `events.move`,
+  `events.respond` and `events.delete`: a series write ("Entire series",
+  "This and following") rewrites or ends the master.
 - **These invalidations and the realtime publish run whether the write
   succeeded or not** (`invalidateGoogleCalendarEvents` in `refresh.ts`, via
   `Effect.ensuring`), since a series write can change Google and still fail

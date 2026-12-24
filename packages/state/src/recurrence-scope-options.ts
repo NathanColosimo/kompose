@@ -1,7 +1,10 @@
+import type { RespondToEventInput } from "@kompose/api/routers/google-cal/contract";
 import type {
   DeleteScope,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import type { EventAnswer } from "@kompose/google-cal/event-guests";
+import { ANSWER_WORDS } from "@kompose/google-cal/event-guests";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 
 export interface RecurrenceScopeOption<TValue extends string = string> {
@@ -18,6 +21,11 @@ export const RECURRENCE_SCOPE_OPTIONS: readonly RecurrenceScopeOption<Recurrence
   ] as const;
 
 export const SCOPE_DIALOG_COPY = {
+  answerEvent: {
+    description: (answer: EventAnswer) =>
+      `Answer “${ANSWER_WORDS[answer]}” to:`,
+    title: "Answer recurring event",
+  },
   deleteEvent: { description: "Delete:", title: "Delete recurring event" },
   deleteTask: { description: "Delete:", title: "Delete recurring task" },
   deleteTaskAlone: {
@@ -33,6 +41,14 @@ export const SCOPE_DIALOG_COPY = {
     title: "Save recurring task",
   },
 } as const;
+
+/** Google keeps an answer for one meeting or for the whole series. */
+export const ANSWER_SCOPE_OPTIONS: readonly RecurrenceScopeOption<
+  RespondToEventInput["scope"]
+>[] = [
+  { label: "Only this occurrence", value: "this" },
+  { label: "Entire series", value: "all" },
+];
 
 // Task updates and deletes offer the same two scopes.
 const TASK_SCOPE_OPTIONS = [

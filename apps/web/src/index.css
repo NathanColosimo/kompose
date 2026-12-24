@@ -473,6 +473,23 @@
     border-color: color-mix(in oklab, var(--event) 32%, var(--background));
     box-shadow: inset 3px 0 0 var(--event);
   }
+
+  /* An invitation not accepted, as on the phone and in Google Calendar:
+     hollow, dashed for "maybe", and faint once declined. */
+  &:where([data-reply]:not([data-reply="accepted"])) {
+    --block-fill: var(--background);
+    border-color: color-mix(in oklab, var(--event) 70%, var(--foreground));
+
+    &:where(.dark, .dark *) {
+      border-color: color-mix(in oklab, var(--event) 70%, var(--background));
+    }
+  }
+  &:where([data-reply="tentative"]) {
+    border-style: dashed;
+  }
+  &:where([data-reply="declined"]) {
+    border-color: color-mix(in oklab, var(--event) 45%, var(--background));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
