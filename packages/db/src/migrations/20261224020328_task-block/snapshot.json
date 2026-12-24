@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "3fcdd74e-48fa-4541-8245-734925df0030",
+  "id": "270e3bc6-d122-49ab-b06c-d8b97800e43e",
   "prevIds": [
     "82c54bc5-3698-4d50-b080-c6d25fc5b04d"
   ],
@@ -85,6 +85,22 @@
       "row": {
         "schema": "public",
         "table": "task_block",
+        "name": "done",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task_block",
         "name": "duration_minutes",
         "type": "integer",
         "typeSchema": null,
@@ -153,22 +169,6 @@
         "type": "uuid",
         "typeSchema": null,
         "notNull": true,
-        "dimensions": 0,
-        "default": null,
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "task_block",
-        "name": "worked_minutes",
-        "type": "integer",
-        "typeSchema": null,
-        "notNull": false,
         "dimensions": 0,
         "default": null,
         "generated": null,

@@ -10,8 +10,8 @@ import type { Task, TaskBlock } from "./contract";
  *
  * A task with blocks (documents/task-blocks.md) has no start of its own: its
  * `startDate` copies its next open block, and moves on as the user works. So
- * for a subtask each unconfirmed block has to fall within the parent's dates
- * instead, while a confirmed one is a record and stays, and a parent with
+ * for a subtask each open block has to fall within the parent's dates
+ * instead, while a done one is a record and stays, and a parent with
  * blocks bounds by its due date alone.
  */
 
@@ -22,10 +22,7 @@ interface Dates {
 
 /** What the rule reads of a task. */
 export interface TaskDates extends Dates {
-  blocks: readonly {
-    startDate: Temporal.PlainDate;
-    workedMinutes: number | null;
-  }[];
+  blocks: readonly Pick<TaskBlock, "done" | "startDate">[];
 }
 
 /** The dates a task's subtasks must fall within. */
@@ -75,7 +72,7 @@ export function clampSubtaskDate<T extends Temporal.PlainDate | null>(
 }
 
 /**
- * The subtask's dates and unconfirmed blocks, each moved to the nearest day
+ * The subtask's dates and open blocks, each moved to the nearest day
  * inside the parent's.
  */
 export function moveSubtaskInsideParent(
@@ -84,9 +81,9 @@ export function moveSubtaskInsideParent(
 ) {
   const bounds = subtaskBounds(parent);
   const moved = blocks.map((block) =>
-    block.workedMinutes === null
-      ? { ...block, startDate: clampSubtaskDate(block.startDate, bounds) }
-      : block
+    block.done
+      ? block
+      : { ...block, startDate: clampSubtaskDate(block.startDate, bounds) }
   );
   return {
     dueDate: clampSubtaskDate(dueDate, bounds),
@@ -102,9 +99,7 @@ export function isSubtaskInsideParent(
   const bounds = subtaskBounds(parent);
   const starts =
     blocks.length > 0
-      ? blocks
-          .filter((block) => block.workedMinutes === null)
-          .map((block) => block.startDate)
+      ? blocks.filter((block) => !block.done).map((block) => block.startDate)
       : [startDate];
   return [dueDate, ...starts].every(
     (date) => date === null || date.equals(clampSubtaskDate(date, bounds))

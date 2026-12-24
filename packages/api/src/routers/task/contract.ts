@@ -40,7 +40,7 @@ export const taskSelectSchemaWithTags = taskSelectSchema.extend({
   blocks: z
     .array(taskBlockSelectSchema)
     .describe(
-      "The task's scheduled blocks, earliest first. While it has any, startDate, startTime and durationMinutes copy its next open block."
+      "The task's scheduled blocks, earliest first. While it has any, startDate, startTime and durationMinutes copy its earliest open block, or its latest if all are done."
     ),
   tags: tagsSchema,
 });
@@ -112,13 +112,11 @@ export function completedAtChange(
 
 /**
  * The block a task's own startDate, startTime and durationMinutes copy: its
- * earliest unconfirmed block, or its latest once every block is confirmed.
+ * earliest open block, or its latest once every block is done.
  * `blocks` are earliest first, as the API lists them.
  */
-export function mirroredBlock<T extends { workedMinutes: number | null }>(
-  blocks: readonly T[]
-): T | undefined {
-  return blocks.find((block) => block.workedMinutes === null) ?? blocks.at(-1);
+export function mirroredBlock(blocks: readonly TaskBlock[]) {
+  return blocks.find((block) => !block.done) ?? blocks.at(-1);
 }
 
 const taskStatusSchema = z.enum(taskStatusEnum.enumValues);
@@ -213,7 +211,7 @@ export const updateTask = oc
       moveSubtasksInside: z
         .boolean()
         .describe(
-          "When new dates would leave subtasks outside the task's dates, move those subtasks' dates, and their unconfirmed blocks, to the nearest day inside instead of refusing the update."
+          "When new dates would leave subtasks outside the task's dates, move those subtasks' dates, and their open blocks, to the nearest day inside instead of refusing the update."
         )
         .optional(),
       /** Scope for recurring tasks: this (single), following (this + future) */
@@ -249,21 +247,15 @@ export const reorderSubtasks = oc
   )
   .output(z.null());
 
-const minutesSchema = z
-  .int("Enter a valid whole number of minutes.")
-  .max(1440, "Enter no more than 24 hours (1,440 minutes).");
-
 const blockSlotSchema = z.object({
-  durationMinutes: minutesSchema
+  durationMinutes: z
+    .int("Enter a valid whole number of minutes.")
+    .max(1440, "Enter no more than 24 hours (1,440 minutes).")
     .min(1, "Each block needs at least one minute.")
     .describe("Length in minutes."),
   startDate: plainDateSchema.describe("Local date, YYYY-MM-DD."),
   startTime: plainTimeSchema.describe("Local start time, HH:mm:ss."),
 });
-
-const workedMinutesSchema = minutesSchema
-  .min(0)
-  .describe("Minutes the user worked in the block; 0 means they didn't.");
 
 const taskBlockErrors = { BAD_REQUEST: {}, ...taskNotFound };
 
@@ -298,11 +290,6 @@ export const addTaskBlockInput = z.object({
   ),
   block: newBlockSchema,
   taskId: z.uuidv7(),
-  workedMinutes: workedMinutesSchema
-    .optional()
-    .describe(
-      "Also confirms the block the task shows now (its earliest unconfirmed one, or its own slot while it has no blocks) with the minutes the user worked in it; 0 means they didn't. Leave out to add the block alone."
-    ),
 });
 
 const addTaskBlock = oc
@@ -313,11 +300,9 @@ const addTaskBlock = oc
 export const updateTaskBlockInput = z.object({
   block: blockSlotSchema
     .extend({
-      workedMinutes: workedMinutesSchema
-        .nullable()
-        .describe(
-          "Minutes the user worked in the block; 0 means they didn't, null makes it unconfirmed again."
-        ),
+      done: z
+        .boolean()
+        .describe("True once the user worked the block, false to reopen it."),
     })
     .partial()
     .refine((block) => Object.keys(block).length > 0, {
@@ -326,8 +311,6 @@ export const updateTaskBlockInput = z.object({
   blockId: blockIdSchema,
   taskId: z.uuidv7(),
 });
-
-export type UpdateTaskBlockInput = z.output<typeof updateTaskBlockInput>;
 
 const updateTaskBlock = oc
   .errors(taskBlockErrors)

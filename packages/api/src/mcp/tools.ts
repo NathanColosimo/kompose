@@ -26,7 +26,7 @@ function tool<T extends AnyProcedure>(
 }
 
 const blockTerms =
-  "A task can have several scheduled blocks, one per work session, in `blocks`; its own startDate, startTime and durationMinutes then copy its next open block. A block's workedMinutes is what the user says they worked: never assume elapsed time was worked. An unconfirmed block (workedMinutes null) that hasn't ended is planned; one that has ended needs confirming, so ask the user how long they worked before you set it. A subtask's unconfirmed blocks must fall within its parent's dates.";
+  "A task can have several scheduled blocks, one per work session, in `blocks`; its startDate, startTime and durationMinutes then copy its earliest open block, or its latest once all are done. A done block counts its full duration as worked. An open block is planned until it ends, then needs confirmation. Never infer work from elapsed time. Ask the user before marking a block done with update_task_block. A subtask's open blocks must fall within its parent's dates.";
 
 const blockWrite = {
   destructiveHint: false,
@@ -37,7 +37,7 @@ const blockWrite = {
 const mcpRouter = {
   addTaskBlock: tool(taskRouter.addBlock, {
     annotations: blockWrite,
-    description: `Add a scheduled block to a task. ${blockTerms} A timed task with no blocks yet keeps its current slot as its first block. To add time later, when the user worked some and needs more, pass workedMinutes for the block they worked in and the new block, in one call. Repeating tasks can't have blocks. Returns the task.`,
+    description: `Add a scheduled block to a task. ${blockTerms} A timed task with no blocks keeps its original slot as an open block alongside the new one. Adding time leaves existing blocks unchanged. Repeating tasks can't have blocks. Returns the task.`,
     name: "add_task_block",
     title: "Add task block",
   }),
@@ -66,7 +66,7 @@ const mcpRouter = {
   }),
   deleteTaskBlock: tool(taskRouter.deleteBlock, {
     annotations: { ...blockWrite, destructiveHint: true },
-    description: `Delete one block of a task, with any worked time it recorded. ${blockTerms} A task left with no blocks stays where its last block was. Returns the task.`,
+    description: `Delete one block of a task. ${blockTerms} A task left with no blocks stays where its last block was. Returns the task.`,
     name: "delete_task_block",
     title: "Delete task block",
   }),
@@ -116,13 +116,13 @@ const mcpRouter = {
     description:
       'Update a task. Only the fields given in "task" change; pass null to clear one. A task with blocks is scheduled by them, so its startDate, startTime, durationMinutes and recurrence are refused here; move a block with update_task_block. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task. Returns every task that changed, including subtasks it moved or completed. ' +
       SUBTASKS +
-      " New dates that would leave a task's subtasks outside are refused, naming them; ask the user, then retry with moveSubtasksInside: true to move them, and their unconfirmed blocks, inside. Marking a task done leaves its subtasks as they are unless completeOpenSubtasks is true.",
+      " New dates that would leave a task's subtasks outside are refused, naming them; ask the user, then retry with moveSubtasksInside: true to move them, and their open blocks, inside. Marking a task done leaves its subtasks as they are unless completeOpenSubtasks is true.",
     name: "update_task",
     title: "Update task",
   }),
   updateTaskBlock: tool(taskRouter.updateBlock, {
     annotations: { ...blockWrite, idempotentHint: true },
-    description: `Move or resize one block of a task, or set, correct or clear (null) the minutes the user worked in it. ${blockTerms} Returns the task.`,
+    description: `Move or resize a task block, or set block.done: true once the user worked it, false to reopen it. ${blockTerms} Returns the task.`,
     name: "update_task_block",
     title: "Update task block",
   }),

@@ -69,12 +69,12 @@ test("moving open blocks onto one day changes which time and length the subtask 
     id,
     startDate: day.add({ days: 1 }),
     startTime: Temporal.PlainTime.from({ hour }),
-    workedMinutes: null,
+    done: false,
   });
   const moved = moveSubtaskInsideParent(
     {
       blocks: [
-        { ...block("record", 8, 90), workedMinutes: 45 },
+        { ...block("record", 8, 90), done: true },
         block("z", 15, 60),
         { ...block("a", 9, 30), startDate: day.add({ days: 2 }) },
         { ...block("B", 9, 20), startDate: day.add({ days: 3 }) },
@@ -494,12 +494,6 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     const { blocks } = await api.addBlock({
       block: at("2026-12-14"),
       taskId: subtask.id,
-      workedMinutes: 60,
-    });
-    await api.update({
-      id: parent.id,
-      scope: "this",
-      task: { startDate: "2026-12-13" },
     });
     const [worked, open] = blocks.map(({ id }) => ({
       blockId: id,
@@ -508,6 +502,12 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     if (!(worked && open)) {
       return expect.unreachable();
     }
+    await api.updateBlock({ ...worked, block: { done: true } });
+    await api.update({
+      id: parent.id,
+      scope: "this",
+      task: { startDate: "2026-12-13" },
+    });
     await api.deleteBlock(open);
 
     const error = await failure(api.deleteBlock(worked));
@@ -543,10 +543,14 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       parentTaskId: parent.id,
       title: "Draft",
     });
-    await api.addBlock({
+    const { blocks } = await api.addBlock({
       block: { ...at("2026-12-19"), startTime: "14:00:00" },
       taskId: subtask.id,
-      workedMinutes: 60,
+    });
+    await api.updateBlock({
+      block: { done: true },
+      blockId: blocks[0]?.id ?? expect.unreachable(),
+      taskId: subtask.id,
     });
     await api.addBlock({
       block: { ...at("2026-12-20"), durationMinutes: 30 },
@@ -630,7 +634,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
         )
         .not.toHaveLength(0);
       await api.updateBlock({
-        block: { workedMinutes: 60 },
+        block: { done: true },
         blockId: blocks[0]?.id ?? expect.unreachable(),
         taskId: draft.id,
       });
@@ -645,7 +649,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(saved.startTime?.toString()).toBe("10:00:00");
     expect(saved.durationMinutes).toBe(30);
     expect(saved.blocks[1]?.startDate.toString()).toBe("2026-12-15");
-    expect(saved.blocks[1]?.workedMinutes).toBe(60);
+    expect(saved.blocks[1]?.done).toBe(true);
     expect(saved.updatedAt).toEqual(byId(changed, id).updatedAt);
 
     const plain = byId(changed, outline.taskId);
@@ -672,10 +676,14 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       startDate: "2026-12-11",
       title: "Outline",
     });
-    const worked = await api.addBlock({
+    const { blocks } = await api.addBlock({
       block: at("2026-12-15"),
       taskId: parent.id,
-      workedMinutes: 60,
+    });
+    const worked = await api.updateBlock({
+      block: { done: true },
+      blockId: blocks[0]?.id ?? expect.unreachable(),
+      taskId: parent.id,
     });
     expect(worked.startDate?.toString()).toBe("2026-12-15");
 

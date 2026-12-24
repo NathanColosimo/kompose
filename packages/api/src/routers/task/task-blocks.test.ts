@@ -2,18 +2,18 @@ import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { InferContractRouterInputs } from "@orpc/contract";
 import { Layer, ManagedRuntime } from "effect";
 import { uuidv7 } from "uuidv7";
-import type { Task, UpdateTaskBlockInput } from "./contract";
+import type { Task } from "./contract";
 import { updateTaskBlockInput } from "./contract";
 
-test("a block and its reported work can each last up to 24 hours", () => {
-  const ids = { blockId: uuidv7(), taskId: uuidv7() };
-  const edit = (block: UpdateTaskBlockInput["block"]) =>
-    updateTaskBlockInput.parse({ ...ids, block });
-  expect(() =>
-    edit({ durationMinutes: 1440, workedMinutes: 1440 })
-  ).not.toThrow();
-  expect(() => edit({ durationMinutes: 1441 })).toThrow("24 hours");
-  expect(() => edit({ workedMinutes: 1441 })).toThrow("24 hours");
+test("a block can last up to 24 hours", () => {
+  const edit = (durationMinutes: number) =>
+    updateTaskBlockInput.parse({
+      block: { durationMinutes },
+      blockId: uuidv7(),
+      taskId: uuidv7(),
+    });
+  expect(() => edit(1440)).not.toThrow();
+  expect(() => edit(1441)).toThrow("24 hours");
 });
 
 // Run with a migrated scratch DATABASE_URL. Redis is faked.
@@ -100,7 +100,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       block.startDate.toString(),
       block.startTime.toString(),
       block.durationMinutes,
-      block.workedMinutes,
+      block.done,
     ]);
   const at = (
     startDate: string,
@@ -116,7 +116,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
   const tuesday9 = at("2026-12-15", "09:00:00", 120);
   const wednesday9 = at("2026-12-16", "09:00:00", 60);
 
-  test("Add time keeps the client IDs for both the original and new slot", async () => {
+  test("Add time keeps both IDs and the task follows the first open block or the last if all are done", async () => {
     const task = await create({ ...monday9, title: "Prepare slides" });
     const firstBlockId = uuidv7();
     const id = uuidv7();
@@ -130,9 +130,25 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       { context }
     );
     expect(added.blocks.map((block) => block.id)).toEqual([firstBlockId, id]);
+    expect(blockSlots(added)).toEqual([
+      ["2026-12-14", "09:00:00", 120, false],
+      ["2026-12-15", "09:00:00", 120, false],
+    ]);
+    expect(slot(added)).toEqual(slot(task));
+
+    const mark = (blockId: string, done: boolean) =>
+      call(
+        router.updateBlock,
+        { taskId: task.id, blockId, block: { done } },
+        { context }
+      );
+    await mark(id, true);
+    const allDone = await mark(firstBlockId, true);
+    expect(slot(allDone)).toEqual(["2026-12-15", "09:00:00", 120]);
+    expect(slot(await mark(firstBlockId, false))).toEqual(slot(task));
   });
 
-  test("a duplicate block ID refuses the entire addition, including the confirmation", async () => {
+  test("a duplicate block ID refuses the addition", async () => {
     const task = await create({ ...monday9, title: "Draft" });
     const id = uuidv7();
     const before = await call(
@@ -143,7 +159,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     await expect(
       call(
         router.addBlock,
-        { block: { ...wednesday9, id }, taskId: task.id, workedMinutes: 60 },
+        { block: { ...wednesday9, id }, taskId: task.id },
         { context }
       )
     ).rejects.toMatchObject({
@@ -168,33 +184,6 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     ]);
   });
 
-  test("adds time later, keeping the block already worked", async () => {
-    const task = await create({ ...monday9, title: "Write report" });
-
-    const added = await call(
-      router.addBlock,
-      { block: tuesday9, taskId: task.id, workedMinutes: 120 },
-      { context }
-    );
-    expect(blockSlots(added)).toEqual([
-      ["2026-12-14", "09:00:00", 120, 120],
-      ["2026-12-15", "09:00:00", 120, null],
-    ]);
-    // Today, overdue and search read the task's row: its next open block.
-    expect(slot(added)).toEqual(["2026-12-15", "09:00:00", 120]);
-
-    const again = await call(
-      router.addBlock,
-      { block: wednesday9, taskId: task.id, workedMinutes: 90 },
-      { context }
-    );
-    expect(blockSlots(again)).toEqual([
-      ["2026-12-14", "09:00:00", 120, 120],
-      ["2026-12-15", "09:00:00", 120, 90],
-      ["2026-12-16", "09:00:00", 60, null],
-    ]);
-  });
-
   test("splits a task, and its row follows the next open block as blocks are confirmed and moved", async () => {
     const task = await create({ ...monday9, title: "Plan launch" });
     const split = await call(
@@ -210,7 +199,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
 
     const confirmed = await call(
       router.updateBlock,
-      { block: { workedMinutes: 60 }, blockId: monday.id, taskId: task.id },
+      { block: { done: true }, blockId: monday.id, taskId: task.id },
       { context }
     );
     expect(slot(confirmed)).toEqual(["2026-12-15", "09:00:00", 120]);
@@ -225,16 +214,16 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       { context }
     );
     expect(blockSlots(moved)).toEqual([
-      ["2026-12-14", "09:00:00", 120, 60],
-      ["2026-12-16", "09:00:00", 60, null],
-      ["2026-12-18", "09:00:00", 30, null],
+      ["2026-12-14", "09:00:00", 120, true],
+      ["2026-12-16", "09:00:00", 60, false],
+      ["2026-12-18", "09:00:00", 30, false],
     ]);
     expect(slot(moved)).toEqual(["2026-12-16", "09:00:00", 60]);
 
     await expect(
       call(
         router.updateBlock,
-        { block: { workedMinutes: 5 }, blockId: tuesday.id, taskId: task.id },
+        { block: { done: true }, blockId: tuesday.id, taskId: task.id },
         { context: otherContext }
       )
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -271,8 +260,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     const [renamed] = await update({ status: "done", title: "Final" });
     expect(renamed?.title).toBe("Final");
     expect(renamed && blockSlots(renamed)).toEqual([
-      ["2026-12-14", "09:00:00", 120, null],
-      ["2026-12-15", "09:00:00", 120, null],
+      ["2026-12-14", "09:00:00", 120, false],
+      ["2026-12-15", "09:00:00", 120, false],
     ]);
   });
 
@@ -350,7 +339,7 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
       { blockId: monday.id, taskId: task.id },
       { context }
     );
-    expect(blockSlots(one)).toEqual([["2026-12-15", "09:00:00", 120, null]]);
+    expect(blockSlots(one)).toEqual([["2026-12-15", "09:00:00", 120, false]]);
     expect(slot(one)).toEqual(["2026-12-15", "09:00:00", 120]);
 
     const none = await call(

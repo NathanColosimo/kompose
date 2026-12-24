@@ -1,11 +1,6 @@
 import * as Order from "effect/Order";
 import { Temporal } from "temporal-polyfill";
-import type {
-  BlockWrite,
-  Task,
-  TaskBlock,
-  UpdateTaskBlockInput,
-} from "./contract";
+import type { BlockWrite, Task, TaskBlock } from "./contract";
 import { mirroredBlock } from "./contract";
 
 /** Match tasks.list, including when two sessions move to the same minute.
@@ -42,51 +37,38 @@ export function planBlockWrite(
   >,
   input: BlockWrite
 ) {
-  let insert: TaskBlock[] = [];
-  let update: UpdateTaskBlockInput | undefined;
-  let remove: string | undefined;
   if ("blockId" in input) {
     if ("block" in input) {
-      update = input;
-    } else {
-      remove = input.blockId;
+      const blocks = task.blocks.map((block) =>
+        block.id === input.blockId ? { ...block, ...input.block } : block
+      );
+      return { update: input, schedule: blockSchedule(blocks) };
     }
-  } else if (task.seriesMasterId || task.recurrence) {
+    const blocks = task.blocks.filter((block) => block.id !== input.blockId);
+    return { remove: input.blockId, schedule: blockSchedule(blocks) };
+  }
+  if (task.seriesMasterId || task.recurrence) {
     return "A repeating task can't have blocks.";
-  } else if ("blocks" in input) {
+  }
+
+  let insert: TaskBlock[];
+  if ("blocks" in input) {
     if (task.blocks.length) {
       return "This task already has blocks. Add a block instead.";
     }
-    insert = input.blocks.map((slot) => ({ ...slot, workedMinutes: null }));
+    insert = input.blocks.map((slot) => ({ ...slot, done: false }));
   } else {
-    // Confirm the slot shown before the addition, even if the new block is earlier.
-    const { block, workedMinutes, taskId } = input;
+    insert = [{ ...input.block, done: false }];
     const { blocks, startDate, startTime, durationMinutes } = task;
     if (!blocks.length && startDate && startTime) {
-      insert.push({
+      insert.unshift({
+        done: false,
+        durationMinutes,
         id: input.firstBlockId,
         startDate,
         startTime,
-        durationMinutes,
-        workedMinutes: workedMinutes ?? null,
       });
-    } else if (workedMinutes !== undefined) {
-      const open = blocks.find((each) => each.workedMinutes === null);
-      if (open) {
-        update = { block: { workedMinutes }, blockId: open.id, taskId };
-      }
     }
-    insert.push({ ...block, workedMinutes: null });
   }
-  const kept = task.blocks
-    .filter((block) => block.id !== remove)
-    .map((block) =>
-      block.id === update?.blockId ? { ...block, ...update.block } : block
-    );
-  return {
-    insert,
-    update,
-    remove,
-    schedule: blockSchedule([...kept, ...insert]),
-  };
+  return { insert, schedule: blockSchedule([...task.blocks, ...insert]) };
 }

@@ -88,23 +88,23 @@ test("dates outside the parent's name the parent and the ends it has", () => {
 });
 
 test("a task with blocks is held by its open ones, and holds its subtasks by its due date alone", () => {
-  const block = (date: string, workedMinutes: number | null) => ({
+  const block = (date: string, done: boolean) => ({
     durationMinutes: 60,
     id: date,
     startDate: day(date),
     startTime: Temporal.PlainTime.from("09:00"),
-    workedMinutes,
+    done,
   });
-  const worked = block("2026-12-08", 60);
+  const worked = block("2026-12-08", true);
   expect(
     outsideParent(
-      { ...call, blocks: [worked, block("2026-12-19", null)] },
+      { ...call, blocks: [worked, block("2026-12-19", false)] },
       project
     )
   ).toBeNull();
 
-  const split = { ...project, blocks: [block("2026-12-15", null)] };
-  const late = { ...call, blocks: [worked, block("2026-12-21", null)] };
+  const split = { ...project, blocks: [block("2026-12-15", false)] };
+  const late = { ...call, blocks: [worked, block("2026-12-21", false)] };
   expect(outsideParent(outline, split)).toBeNull();
   expect(outsideParent(late, split)).toBe(
     "Outside English project 4 range: due Dec 20"

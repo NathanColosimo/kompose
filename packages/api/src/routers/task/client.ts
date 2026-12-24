@@ -9,16 +9,7 @@ import type {
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
 import { taskBlockTable } from "@kompose/db/schema/task-block";
-import {
-  and,
-  asc,
-  EmptyFilter,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  sql,
-} from "drizzle-orm";
+import { and, asc, EmptyFilter, eq, gte, inArray, sql } from "drizzle-orm";
 import { Cause, Context, Effect, Layer } from "effect";
 import { isSqlError } from "effect/sql/SqlError";
 import { Temporal } from "temporal-polyfill";
@@ -932,7 +923,7 @@ const moveOpenBlocks = Effect.fn("moveOpenBlocks")(function* (
   const blocks = yield* db.query.taskBlockTable
     .findMany({
       columns: { id: true, startDate: true },
-      where: { taskId, workedMinutes: { isNull: true } },
+      where: { taskId, done: false },
     })
     .pipe(Effect.orDie);
   for (const block of blocks) {
@@ -944,10 +935,7 @@ const moveOpenBlocks = Effect.fn("moveOpenBlocks")(function* (
       .update(taskBlockTable)
       .set({ startDate })
       .where(
-        and(
-          eq(taskBlockTable.id, block.id),
-          isNull(taskBlockTable.workedMinutes)
-        )
+        and(eq(taskBlockTable.id, block.id), eq(taskBlockTable.done, false))
       )
       .pipe(Effect.orDie);
   }
@@ -1252,7 +1240,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       const { insert, update, remove, schedule } = plan;
       yield* applySubtaskRules(userId, { ...task, ...schedule }, false);
       const db = yield* Database;
-      if (insert.length) {
+      if (insert) {
         yield* db
           .insert(taskBlockTable)
           .values(insert.map((block) => ({ ...block, taskId })))
@@ -1270,8 +1258,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
                 : Effect.die(error);
             })
           );
-      }
-      if (update) {
+      } else if (update) {
         yield* db
           .update(taskBlockTable)
           .set(update.block)
@@ -1282,8 +1269,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
             )
           )
           .pipe(Effect.orDie);
-      }
-      if (remove) {
+      } else {
         yield* db
           .delete(taskBlockTable)
           .where(
