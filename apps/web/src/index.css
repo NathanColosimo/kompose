@@ -231,6 +231,53 @@
   }
 }
 
+/*
+ * A calendar block's title, on as many whole lines as fit the block (its
+ * container). A wide block has two at most. A narrow one has all the lines
+ * the time leaves, or two without the time. Words move down whole, and one
+ * that's longer than a line is cut at its end ("Intervi…"). The title is on
+ * one line where only one fits, where a line holds under four letters, and
+ * in a wide block under 45 minutes, for the time under it.
+ */
+@utility block-title {
+  /* The lines that fit: tan(atan2()) divides two lengths. The last one may
+     use 3.5px of the block's padding. */
+  --lines: tan(atan2(100cqh + 3.5px - var(--title-top, 0px), 1rem));
+
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-line-clamp: round(down, clamp(1, var(--lines), 2), 1);
+
+  @container (width < 5.5rem) and (height > 40px) {
+    -webkit-line-clamp: round(
+      down,
+      max(clamp(1, var(--lines), 2), var(--lines) - 0.94),
+      1
+    );
+  }
+  @container (width < 1.6rem) or (height < calc(2rem - 3.5px)) or (
+    (width >= 5.5rem) and (height <= 40px)
+  ) {
+    white-space: nowrap;
+  }
+
+  /* After a task's checkbox. The narrowest has no room beside it: under it,
+     where two lines fit (30 minutes, 45 with larger text). */
+  @container task (width < 5.5rem) {
+    text-indent: 1.25rem;
+  }
+  @container task (width <= 4rem) and (height >= 1.6rem) {
+    --title-top: 1rem;
+    padding-top: 1rem;
+    text-indent: 0;
+  }
+  @container task (width <= 4rem) and (height < calc(3rem - 3.5px)) {
+    white-space: nowrap;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

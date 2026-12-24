@@ -1,4 +1,3 @@
-import { withSoftHyphens } from "@kompose/state/soft-hyphens";
 import {
   formatClockTime,
   formatTimeRange,
@@ -8,6 +7,7 @@ import type { CSSProperties } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+import { PIXELS_PER_HOUR } from "../constants";
 
 /** Sets --event for the event-surface utility; falls back to the ink color. */
 export function eventColor(color: string | null | undefined) {
@@ -61,20 +61,6 @@ interface BlockContentProps {
    * text fits that part, top-aligned, so it isn't cut off mid-line.
    */
   uncoveredMinutes?: number;
-}
-
-/**
- * Title lines by height. A narrow block (under 5.5rem) gives the title one
- * more line from an hour, with its start time under it from 45 minutes.
- */
-function titleClampClass(isTall: boolean, hasTwoTitleLines: boolean) {
-  if (isTall) {
-    return "@max-[5.5rem]:line-clamp-3 line-clamp-2";
-  }
-  if (hasTwoTitleLines) {
-    return "line-clamp-2";
-  }
-  return "@max-[5.5rem]:line-clamp-2 truncate @max-[5.5rem]:whitespace-normal";
 }
 
 /**
@@ -183,8 +169,6 @@ export function BlockContent({
 
   const isTall = minutes >= 60;
   const timeRange = formatTimeRange(shownStart ?? start, shownEnd ?? end);
-  // From 45 minutes (60px) a two-line title still leaves room for the time.
-  const hasTwoTitleLines = minutes >= 45;
   const detailRows = details.map(({ icon: Icon, label }) => (
     <span
       className="flex min-w-0 items-center gap-1"
@@ -196,36 +180,23 @@ export function BlockContent({
   ));
 
   // In a narrow block (side by side on a busy day) the title is what
-  // matters: it takes the room under a task's checkbox and hyphenates long
-  // words, and the time shortens to the start ("10:25"). The full range is
-  // in the editor a click opens.
+  // matters: it takes all the lines the block has (block-title), and the time
+  // shortens to the start ("10:25"). The full range is in the editor a click
+  // opens.
   return (
-    <div className="@container flex h-full min-w-0">
-      <div className="flex min-w-0 flex-1 flex-col gap-px">
+    <div className="flex h-full min-w-0">
+      <div
+        className="[container-type:size] flex min-w-0 flex-1 flex-col gap-px"
+        // As far as a later item drawn over it: 6px lie above the text.
+        style={{ maxHeight: (minutes * PIXELS_PER_HOUR) / 60 - 8 }}
+      >
         <span
           className={cn(
             titleClass,
-            "sticky top-1 z-1 shrink-0 bg-[var(--block-fill,var(--card))]",
-            // Only soft hyphens break words (manual: the dictionary would
-            // split ordinary words like "re-view"). A word that still can't
-            // fit breaks anywhere rather than being clipped.
-            "[overflow-wrap:break-word] hyphens-manual",
-            // The narrowest has no room beside a task's checkbox: under it,
-            // where two lines fit (30 minutes, 45 with larger text).
-            "@max-[5.5rem]/task:indent-5",
-            "[@container_task_(max-width:4rem)_and_(min-height:1.6rem)]:pt-4 [@container_task_(max-width:4rem)_and_(min-height:1.6rem)]:indent-0",
-            titleClampClass(isTall, hasTwoTitleLines)
+            "block-title sticky top-1 z-1 shrink-0 bg-[var(--block-fill,var(--card))]"
           )}
         >
-          {/* Wide: words move down whole. Narrow: long words break with a
-              hyphen. Narrowest (about four letters a line, where hyphens
-              read as "Roa-d-…" and a clamped second line loses its
-              ellipsis): one line, cut with an ellipsis ("Revi…"). */}
-          <span className="@max-[5.5rem]:hidden">{title}</span>
-          <span className="hidden @max-[5.5rem]:inline @max-[4rem]:hidden">
-            {withSoftHyphens(title)}
-          </span>
-          <span className="hidden truncate @max-[4rem]:block">{title}</span>
+          {title}
         </span>
         {/* The time comes first: details that don't fit beside it wrap
             onto a hidden second line. A tall block has room to wrap the range
@@ -247,16 +218,18 @@ export function BlockContent({
           )}
           {isTall ? null : detailsInline}
         </span>
-        {/* A narrow block's start time, once there's room under the title
-            ("10:25"; the hour labels give AM or PM). */}
-        {hasTwoTitleLines ? (
-          <span
-            className={cn(
-              "hidden shrink-0 truncate tabular-nums @max-[5.5rem]:block",
-              META
-            )}
-          >
-            {formatClockTime(shownStart ?? start)}
+        {/* A narrow block's start time ("10:25"; the hour labels give AM or
+            PM), once there's room for all of it under the title. */}
+        {minutes >= 45 ? (
+          <span className="[container-type:size] hidden min-h-0 flex-1 @max-[5.5rem]:block">
+            <span
+              className={cn(
+                "block max-h-[round(down,100cqh+2px,14px)] truncate tabular-nums",
+                META
+              )}
+            >
+              {formatClockTime(shownStart ?? start)}
+            </span>
           </span>
         ) : null}
         {/* The rest of the block: a tall block's detail rows, then the

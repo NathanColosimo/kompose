@@ -109,9 +109,6 @@ Both grids cap simultaneous starts at four columns and use fewer in narrow days.
   first lane free at its start, and one that finds none is `hiddenBy` the
   last lane's item there, for that item's "+N"
   ([mobile.md](./mobile.md#blocks)).
-- `soft-hyphens.ts` (`withSoftHyphens`) is the web's: long words in narrow
-  blocks break with a hyphen, three letters kept on each side. The phone
-  has its own ([mobile.md](./mobile.md#blocks)).
 
 ## Today and now
 
