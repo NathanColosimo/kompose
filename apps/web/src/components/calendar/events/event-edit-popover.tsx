@@ -2300,20 +2300,24 @@ export function EventEditForm({
   // A move or resize while the editor is open updates its times, keeping
   // any other unsaved edits, so Save can't write the old times back.
   const scheduleKey = `${initialStartDate?.getTime()}|${initialEndDate?.getTime()}`;
-  const lastScheduleKeyRef = useRef(scheduleKey);
+  const lastScheduleRef = useRef({ isAllDay, key: scheduleKey });
   useEffect(() => {
-    if (scheduleKey === lastScheduleKeyRef.current) {
+    const last = lastScheduleRef.current;
+    if (scheduleKey === last.key) {
       return;
     }
-    lastScheduleKeyRef.current = scheduleKey;
+    lastScheduleRef.current = { isAllDay, key: scheduleKey };
     rebaseTitleTimes(initialValues);
+    if (isAllDay !== last.isAllDay) {
+      setValue("allDay", isAllDay);
+    }
     setValue("startDate", initialValues.startDate);
     setValue("startTime", initialValues.startTime);
     setValue("endDate", initialValues.endDate);
     setValue("endTime", initialValues.endTime);
     setValue("startMoment", initialValues.startMoment);
     setValue("endMoment", initialValues.endMoment);
-  }, [initialValues, scheduleKey, setValue, rebaseTitleTimes]);
+  }, [initialValues, isAllDay, scheduleKey, setValue, rebaseTitleTimes]);
   // An occurrence's pattern lives on its master, which may load after the
   // editor opened: show it then, unless the user has already changed it.
   useEffect(() => {
