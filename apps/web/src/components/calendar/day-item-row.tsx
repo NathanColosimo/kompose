@@ -40,7 +40,7 @@ function Details({ details }: { details: BlockDetail[] }) {
     return null;
   }
   return (
-    <span className="flex min-w-0 gap-3">
+    <span className="flex min-w-0 flex-wrap gap-x-3">
       {details.map(({ icon: Icon, label }) => (
         <span
           className="flex min-w-0 items-center gap-1"

@@ -53,10 +53,10 @@ export function ListRowBody({
       {/* With large text on a phone the title goes under the time, as
           beside it there'd be room for a letter or two. */}
       <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
-        <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
+        <span className="text-muted-foreground w-30 shrink-0 text-xs tabular-nums">
           {time}
         </span>
-        <span className="min-w-0 flex-1 basis-32">
+        <span className="min-w-0 flex-1 basis-30">
           <span
             className={cn(
               "block truncate",
