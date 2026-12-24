@@ -4,10 +4,7 @@ import {
   useHeaderHeight,
 } from "expo-router/react-navigation";
 import { Platform, useWindowDimensions } from "react-native";
-import {
-  useSafeAreaFrame,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
 import { usePaneSize } from "@/lib/layout";
 
@@ -67,10 +64,10 @@ export function usePageScreenOptions(): NativeStackNavigationOptions {
  * hears up to 0.8 s late, and the page then moved by 4 to 50 points. While
  * the height is still the router's guess, this answers with iOS 27's bar.
  */
-export function useBarHeight(hasTitle = false) {
+export function useBarHeight({ hasTitle = false } = {}) {
   const height = useHeaderHeight();
   const { top } = useSafeAreaInsets();
-  const window = useSafeAreaFrame();
+  const window = useWindowDimensions();
   const pane = usePaneSize();
   if (
     Platform.OS !== "ios" ||

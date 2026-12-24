@@ -63,6 +63,8 @@ export function ScrolledBar({
   title?: string;
   titleBottom?: number;
 }) {
+  // Under a bar with a title, an iPhone Duo's first answer is too low. The page
+  // isn't scrolled yet, so this doesn't show.
   const headerHeight = useBarHeight();
   const insets = useSafeAreaInsets();
   const margin = barMargin(useWindowDimensions().width);

@@ -599,7 +599,7 @@ export default function CalendarTab() {
   const isWorkspaceMain = useWorkspaceRole() === "main";
   // The workspace's calendar, which has the room, opens on the week.
   const [isWeek, setWeek] = useState(isWorkspaceMain);
-  const headerHeight = useBarHeight(true);
+  const headerHeight = useBarHeight({ hasTitle: true });
   const setBarHeight = useSetAtom(calendarBarHeightAtom);
   useEffect(() => {
     if (isWorkspaceMain) {
