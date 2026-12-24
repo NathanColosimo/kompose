@@ -9,8 +9,10 @@ import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
+import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import { useTags } from "./use-tags";
+import { useTasksQuery } from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 afterAll(() => {
@@ -33,6 +35,7 @@ let tags: ReturnType<typeof useTags>;
 
 function Harness() {
   tags = useTags();
+  useTasksQuery();
   return null;
 }
 
@@ -40,45 +43,105 @@ afterEach(async () => {
   await act(() => renderer?.unmount());
 });
 
+const untagged = { id: "untagged", tags: [] };
+
+async function setup(call: ReturnType<typeof mock>) {
+  const client = new QueryClient();
+  client.setQueryData(TAGS_QUERY_KEY, [home, work]);
+  client.setQueryData(TASKS_QUERY_KEY, [
+    { id: "tagged", tags: [work, home] },
+    untagged,
+  ]);
+  const store = createStore();
+  store.set(stateConfigAtom, {
+    orpc: createORPCClient<AppRouterClient>({ call }),
+  });
+  await act(() => {
+    renderer = create(
+      <Provider store={store}>
+        <QueryClientProvider client={client}>
+          <Harness />
+        </QueryClientProvider>
+      </Provider>
+    );
+  });
+  return {
+    cached: () => client.getQueryData(TAGS_QUERY_KEY),
+    tasks: () => client.getQueryData<unknown[]>(TASKS_QUERY_KEY),
+  };
+}
+
 test.each(["update", "delete"])(
-  "a failed %s keeps another tag's saved rename in order",
+  "a tag %s shows on its tasks before the server answers, and a failed one keeps another tag's rename",
   async (operation) => {
     const pending = Promise.withResolvers<never>();
     const renamed = { ...home, name: "Yard" };
+    // The rename is never answered, so only the rollback can be what keeps it.
     const call = mock()
       .mockReturnValueOnce(pending.promise)
-      .mockResolvedValueOnce(renamed);
-    const client = new QueryClient();
-    client.setQueryData(TAGS_QUERY_KEY, [home, work]);
-    const store = createStore();
-    store.set(stateConfigAtom, {
-      orpc: createORPCClient<AppRouterClient>({ call }),
-    });
-    await act(() => {
-      renderer = create(
-        <Provider store={store}>
-          <QueryClientProvider client={client}>
-            <Harness />
-          </QueryClientProvider>
-        </Provider>
-      );
-    });
-    const cached = () => client.getQueryData(TAGS_QUERY_KEY);
+      .mockReturnValue(new Promise(() => undefined));
+    const { cached, tasks } = await setup(call);
 
     await act(async () => {
       const first =
         operation === "update"
           ? tags.updateTag.mutateAsync({ id: work.id, color: "rose" })
           : tags.deleteTag.mutateAsync(work.id);
-      await tags.updateTag.mutateAsync({ id: home.id, name: renamed.name });
-      expect(cached()).toEqual(
-        operation === "update"
-          ? [{ ...work, color: "rose" }, renamed]
-          : [renamed]
-      );
+      tags.updateTag.mutate({ id: home.id, name: renamed.name });
+      await new Promise((shown) => setTimeout(shown));
+      const changed =
+        operation === "update" ? [{ ...work, color: "rose" }] : [];
+      expect(cached()).toEqual([...changed, renamed]);
+      expect(tasks()).toEqual([
+        { id: "tagged", tags: [...changed, renamed] },
+        untagged,
+      ]);
+      // The rename waits its turn, and no list is read again meanwhile.
+      expect(call).toHaveBeenCalledTimes(1);
       pending.reject(new Error("failed"));
       await expect(first).rejects.toThrow("failed");
     });
     expect(cached()).toEqual([work, renamed]);
+    expect(tasks()).toEqual([
+      { id: "tagged", tags: [work, renamed] },
+      untagged,
+    ]);
   }
 );
+
+test("a failed rename keeps a recolor of the same tag made after it", async () => {
+  const pending = Promise.withResolvers<never>();
+  const recolored = { ...work, color: "rose" };
+  const call = mock()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(recolored)
+    .mockReturnValue(new Promise(() => undefined));
+  const { cached, tasks } = await setup(call);
+
+  await act(async () => {
+    const rename = tags.updateTag.mutateAsync({ id: work.id, name: "Office" });
+    const recolor = tags.updateTag.mutateAsync({ id: work.id, color: "rose" });
+    pending.reject(new Error("failed"));
+    await expect(rename).rejects.toThrow("failed");
+    await recolor;
+  });
+  expect(cached()).toEqual([home, recolored]);
+  expect(tasks()).toEqual([
+    { id: "tagged", tags: [recolored, home] },
+    untagged,
+  ]);
+});
+
+test("a save's answer doesn't take back a later edit of the tag that is still to be sent", async () => {
+  const call = mock()
+    .mockResolvedValueOnce({ ...work, name: "Office" })
+    .mockReturnValue(new Promise(() => undefined));
+  const { cached } = await setup(call);
+
+  await act(async () => {
+    const rename = tags.updateTag.mutateAsync({ id: work.id, name: "Office" });
+    tags.updateTag.mutate({ id: work.id, color: "rose" });
+    await rename;
+  });
+  expect(cached()).toEqual([home, { ...work, color: "rose", name: "Office" }]);
+});
