@@ -155,8 +155,9 @@ An update sent with `offersUndo: true` says what it did (`undoNotice` in the
 app's `StateConfig`) and can be taken back, the latest first
 (`undoLastAtom`). What to write back is worked out from the cached list
 before and after the update, so a new action needs no code of its own. An
-editor's Save has no notice (`isUndoQuiet`): one after every Save would be
-noise, and ⌘Z then says what it took back.
+editor's Save has a notice only when it moved something to another day or time
+(`isUndoQuiet`): one after every Save would be noise, and ⌘Z then says what it
+took back.
 
 - It writes only what the action changed, with the old `updatedAt` and
   `completedAt`, as ordinary updates in the same line.

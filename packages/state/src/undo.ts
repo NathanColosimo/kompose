@@ -13,6 +13,8 @@ import { formatDayLabel, formatDuration } from "./temporal-utils";
 
 export interface UndoNotice {
   detail?: string;
+  /** Says where something went, so it shows after an editor's Save too. */
+  isMove?: boolean;
   /** "Moved “Buy milk” to tomorrow" */
   message: string;
   /** Unset where it's been undone, or can't be. */
@@ -153,6 +155,12 @@ const isEdit = (fields: string[]) =>
   fields.join() === "dueDate" ||
   (fields.length > 1 && fields.includes("tagIds"));
 
+const endOf = ({ durationMinutes, startDate, startTime }: Task) =>
+  startDate
+    ?.toPlainDateTime(startTime ?? undefined)
+    .add({ minutes: durationMinutes })
+    .toString();
+
 /** What was done to `what`: “Trip”, or 4 tasks. */
 function describeChange(
   { after, before }: ChangedTask,
@@ -177,6 +185,13 @@ function describeChange(
     };
   }
   const changes = Object.keys(changedFields(undoable(before), undoable(after)));
+  // A block pulled by its top edge starts at another time, but only got longer.
+  if (
+    (changes.includes("startDate") || changes.includes("startTime")) &&
+    endOf(after) !== endOf(before)
+  ) {
+    return describeMove(after, what, isEdit(changes), today);
+  }
   if (changes.join() === "title") {
     return { message: `Renamed “${before.title || "(No title)"}” to ${what}` };
   }
@@ -200,6 +215,15 @@ function describeChange(
         : `Removed ${removed} from ${what}`,
     };
   }
+  return { message: `Edited ${what}` };
+}
+
+function describeMove(
+  after: Task,
+  what: string,
+  isEdited: boolean,
+  today: Temporal.PlainDate
+): Words {
   const { dueDate, startDate, startTime } = after;
   // An overdue task stays there whatever day it's planned for.
   const isStillToday =
@@ -211,7 +235,8 @@ function describeChange(
     detail: isStillToday
       ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
       : undefined,
-    message: `Moved ${what} to ${startDate ? whenLabel(startDate, startTime, today) : "the Inbox"}`,
+    isMove: true,
+    message: `${isEdited ? `Edited ${what} and moved it` : `Moved ${what}`} to ${startDate ? whenLabel(startDate, startTime, today) : "the Inbox"}`,
   };
 }
 
@@ -257,6 +282,7 @@ export function describeAction(
       : `And ${only ? "its" : "their"} ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`}`;
   return {
     detail: (only && first?.detail) ?? withSubtasks,
+    isMove: first?.isMove,
     message:
       first && others.every(({ message }) => message === first.message)
         ? first.message
@@ -375,6 +401,10 @@ function lengthInMinutes({ end, start }: Event) {
     : undefined;
 }
 
+/** Google can send a time back in another form than it was given. */
+const pointOf = ({ date, dateTime }: Event["start"]) =>
+  dateTime ? Date.parse(dateTime) : date;
+
 /** What a save did to an event in the calendar, for its notice. */
 export function describeEventChange(
   {
@@ -387,17 +417,20 @@ export function describeEventChange(
 ): Words {
   const what = `“${after.summary || "(No title)"}”`;
   const changed = Object.keys(words);
+  const isMove =
+    pointOf(after.start) !== pointOf(before.start) &&
+    pointOf(after.end) !== pointOf(before.end);
   if (changed.join() === "summary" && !newStart) {
     return {
       message: `Renamed “${before.summary || "(No title)"}” to ${what}`,
     };
   }
-  if (changed.length > 0) {
+  if (changed.length > 0 && !isMove) {
     return { message: `Edited ${what}` };
   }
   const length = lengthInMinutes(after);
   const oldLength = lengthInMinutes(before);
-  if (length && oldLength && length !== oldLength) {
+  if (length && oldLength && length !== oldLength && !isMove) {
     return { message: `Made ${what} ${formatDuration(length)} long` };
   }
   const { date, dateTime } = after.start;
@@ -406,7 +439,8 @@ export function describeEventChange(
     : null;
   const day = start?.toPlainDate() ?? Temporal.PlainDate.from(date ?? "");
   return {
-    message: `Moved ${what} to ${whenLabel(day, start?.toPlainTime() ?? null, today)}`,
+    isMove,
+    message: `${changed.length > 0 ? `Edited ${what} and moved it` : `Moved ${what}`} to ${whenLabel(day, start?.toPlainTime() ?? null, today)}`,
   };
 }
 
@@ -435,12 +469,13 @@ export function changesBack(
 
 /** Whether what a save changed in an event is still as `saved` has it. */
 export function hasStill(event: Event, saved: Event, changes: EventChanges) {
-  // Google can send a time back in another form than it was given.
-  const at = ({ date, dateTime }: Event["start"]) =>
-    dateTime ? Date.parse(dateTime) : date;
   const values = (from: Event) => {
     const { end, start, ...words } = changesBack(from, changes);
-    return JSON.stringify([words, start && at(start), end && at(end)]);
+    return JSON.stringify([
+      words,
+      start && pointOf(start),
+      end && pointOf(end),
+    ]);
   };
   return values(event) === values(saved);
 }

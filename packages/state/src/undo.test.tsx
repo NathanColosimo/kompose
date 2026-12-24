@@ -221,7 +221,7 @@ const saveEdits = (task: TaskChanges, scope: "following" | "this" = "this") =>
     scope,
     task,
   });
-test("what an editor saved is undone without a notice before it", async () => {
+test("what an editor saved is undone without a notice before it, unless it moved the task", async () => {
   const edits = {
     description: "Two seats",
     links: [
@@ -253,6 +253,12 @@ test("what an editor saved is undone without a notice before it", async () => {
   onServer = { ...trip, title: "Voyage" };
   await settle(undoLast);
   expect(notice?.message).toBe("Undone: Renamed “Trip” to “Voyage”");
+
+  await settle(() => saveEdits({ startDate: null, title: "Voyage" }));
+  expect(notice?.message).toBe("Edited “Voyage” and moved it to the Inbox");
+  onServer = { ...trip, startDate: null, title: "Voyage" };
+  await settle(() => notice?.undo?.());
+  expect(list()).toEqual([trip, pack, packed]);
 });
 
 test("an undo that waited for a connection leaves what another device wrote since", async () => {
@@ -701,6 +707,13 @@ test("the notice says where a task went, and why an overdue one is still in Toda
     )
   ).toBe("Moved “Trip” to tomorrow");
   expect(say({ durationMinutes: 90 })).toBe("Made “Trip” 1h 30m long");
+  // By its top edge.
+  expect(
+    say(
+      { durationMinutes: 90, startTime: Temporal.PlainTime.from("14:00") },
+      { durationMinutes: 30, startTime: Temporal.PlainTime.from("15:00") }
+    )
+  ).toBe("Made “Trip” 1h 30m long");
   expect(say({ status: "todo" }, { status: "done" })).toBe(
     "Marked “Trip” as not done"
   );

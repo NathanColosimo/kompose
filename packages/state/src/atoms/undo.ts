@@ -7,7 +7,7 @@ import { todayPlainDateAtom } from "./current-date";
 type Step = UndoNotice & {
   changed?: UndoStep["changed"];
   id: string;
-  /** Waits for ⌘Z, without a notice. */
+  /** Waits for ⌘Z, without a notice unless it moved something. */
   isQuiet?: boolean;
 };
 
@@ -29,7 +29,7 @@ export const offerUndoStepAtom = atom(null, (get, set, step: Step) => {
       : [...steps, step]
   );
   // One of an older step's saves can fail after something else was done.
-  if (!step.isQuiet && (!old || old === steps.at(-1))) {
+  if ((step.isMove || !step.isQuiet) && (!old || old === steps.at(-1))) {
     getStateConfig(get).undoNotice?.show(step);
   }
 });

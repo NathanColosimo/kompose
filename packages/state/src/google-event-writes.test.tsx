@@ -405,14 +405,19 @@ const edit = (changes: EventChanges) =>
       .catch(() => undefined);
   });
 
-test("what an event's editor saved is undone without a notice before it", async () => {
+test("what an event's editor saved is undone without a notice before it, unless it moved the event", async () => {
   const { notice, undo } = await renderLunch();
-  await edit({ location: "Café", summary: "Brunch", ...at("15:00", "16:00") });
+  await edit({ location: "Café", summary: "Brunch", ...at("12:00", "14:00") });
   expect(events).toMatchObject([{ location: "Café", summary: "Brunch" }]);
   expect(notice()).toBeNull();
   await undo();
   expect(events).toMatchObject([{ ...lunch, location: undefined }]);
   expect(notice()).toBe("Undone: Edited “Brunch”");
+
+  await edit({ summary: "Brunch", ...at("15:00", "16:00") });
+  expect(notice()).toBe(
+    "Edited “Brunch” and moved it to Mon, Nov 9 at 3:00 PM"
+  );
 });
 
 const attendees = [{ email: "dana@example.com" }];
