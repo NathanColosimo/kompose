@@ -4,23 +4,31 @@ import { useSetAtom } from "jotai";
 import { useEffect } from "react";
 import { todayTickAtom } from "../atoms/current-date";
 
-const REFRESH_INTERVAL_MS = 60_000;
+const MINUTE_MS = 60_000;
 
 /** Web subscribes to focus/visibility; native subscribes to AppState active transitions. */
 export type SubscribeToResume = (refresh: () => void) => () => void;
 
-/** Refresh today/now every minute and on resume so an open app stays correct across midnight. */
+/** Refresh today/now on the minute, with the clock, and on resume. */
 export function useTodayTick(subscribeToResume?: SubscribeToResume) {
   const setTick = useSetAtom(todayTickAtom);
 
   useEffect(() => {
-    const refresh = () => setTick((prev) => prev + 1);
-
-    const interval = setInterval(refresh, REFRESH_INTERVAL_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waitForNextMinute = () => {
+      timer = setTimeout(refresh, MINUTE_MS - (Date.now() % MINUTE_MS));
+    };
+    // On resume too: the wait stood still while the computer slept.
+    const refresh = () => {
+      setTick((prev) => prev + 1);
+      clearTimeout(timer);
+      waitForNextMinute();
+    };
+    waitForNextMinute();
     const unsubscribeResume = subscribeToResume?.(refresh);
 
     return () => {
-      clearInterval(interval);
+      clearTimeout(timer);
       unsubscribeResume?.();
     };
   }, [setTick, subscribeToResume]);
