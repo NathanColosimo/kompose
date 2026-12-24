@@ -15,6 +15,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { useCoversPage } from "@/components/covered-page";
 import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -326,7 +327,7 @@ export function Composer({
         <GestureDetector gesture={pan}>
           <View
             accessibilityElementsHidden={!isOpen}
-            accessibilityViewIsModal={isOpen}
+            {...useCoversPage(isOpen)}
             className={cn(
               "border-border bg-card rounded-3xl px-2 py-2 shadow-lg shadow-black/20",
               isHandedOff && "opacity-0"

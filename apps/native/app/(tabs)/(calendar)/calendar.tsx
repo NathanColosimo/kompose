@@ -139,6 +139,7 @@ import { TimeGrid } from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
+import { CoveredPage } from "@/components/covered-page";
 import { TabTitle, useTitleFit } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_ROOM } from "@/components/ui/undo-notice";
@@ -1242,16 +1243,8 @@ export default function CalendarTab() {
     />
   );
 
-  return (
-    <View
-      className="bg-background flex-1"
-      onTouchStart={() => {
-        putBlockDownRef.current = lifted !== null;
-        setChosenSlot(null);
-        setLifted(null);
-      }}
-      ref={paneRef}
-    >
+  const page = (
+    <>
       <WhileSearchClosed>
         {/* The agenda's title is the month at its top. */}
         {isAgenda ? (
@@ -1528,20 +1521,40 @@ export default function CalendarTab() {
           today={today}
         />
       </DragSessionContext>
-      <HeaderSearch
-        allDayEvents={allDayEventsByDay}
-        onOpen={openEvent}
-        timedEvents={timedEventsByDay}
-        today={today}
-      />
-      {/* Last, over the Today button too. */}
-      {defaultCalendar ? (
-        <EventComposer
-          calendar={defaultCalendar}
-          onAdded={showAddedEvent}
-          ref={eventComposer}
-        />
-      ) : null}
+    </>
+  );
+
+  return (
+    <View
+      className="bg-background flex-1"
+      onTouchStart={() => {
+        putBlockDownRef.current = lifted !== null;
+        setChosenSlot(null);
+        setLifted(null);
+      }}
+      ref={paneRef}
+    >
+      <CoveredPage
+        over={
+          <>
+            <HeaderSearch
+              allDayEvents={allDayEventsByDay}
+              onOpen={openEvent}
+              timedEvents={timedEventsByDay}
+              today={today}
+            />
+            {defaultCalendar ? (
+              <EventComposer
+                calendar={defaultCalendar}
+                onAdded={showAddedEvent}
+                ref={eventComposer}
+              />
+            ) : null}
+          </>
+        }
+      >
+        {page}
+      </CoveredPage>
     </View>
   );
 }

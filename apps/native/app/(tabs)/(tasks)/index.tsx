@@ -29,6 +29,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
+import { CoveredPage } from "@/components/covered-page";
 import { FormChip } from "@/components/form/form";
 import { TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
@@ -853,7 +854,7 @@ export default function TasksScreen() {
     );
   }
 
-  return (
+  const page = (
     <>
       {/* First, so the tab bar shrinks as this scrolls. */}
       <ScrollView
@@ -953,8 +954,18 @@ export default function TasksScreen() {
           {empty}
         </View>
       )}
+    </>
+  );
 
-      <TaskComposer list={list} onShowList={setPicked} ref={composer} />
+  return (
+    <>
+      <CoveredPage
+        over={
+          <TaskComposer list={list} onShowList={setPicked} ref={composer} />
+        }
+      >
+        {page}
+      </CoveredPage>
 
       {undoNotice}
 
