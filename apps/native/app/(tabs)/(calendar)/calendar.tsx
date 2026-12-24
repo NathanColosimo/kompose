@@ -637,7 +637,7 @@ export default function CalendarTab() {
   const tasksQuery = useTasksQuery();
   const {
     deleteTask: { mutate: removeTask },
-    updateTask: { mutate: mutateTask },
+    updateTask: { mutate: mutateTask, mutateAsync: saveTask },
     updateTaskOrAsk,
   } = useTaskMutations();
 
@@ -860,11 +860,13 @@ export default function CalendarTab() {
         scope: "this" as const,
         task: taskDropFields(item, change, timeZone),
       };
-      // Put back first: the answer may be Cancel. Unscheduling asks nothing
-      // and changes only this one, as on the web.
+      // Unscheduling asks nothing and changes only this one, as on the web.
       if (task.seriesMasterId && !change.tray) {
-        putBack();
-        askTaskSaveScope((scope) => mutateTask({ ...update, scope }));
+        askTaskSaveScope(
+          // `mutate` forgets its `onError` when another task is saved meanwhile.
+          (scope) => saveTask({ ...update, scope }).catch(putBack),
+          putBack
+        );
         return;
       }
       // As for a parent whose move would leave subtasks outside its dates.
@@ -876,7 +878,7 @@ export default function CalendarTab() {
       }
       mutateTask(update, { onError: putBack });
     },
-    [askTaskQuestion, mutateTask, tasksQuery.data, timeZone]
+    [askTaskQuestion, mutateTask, saveTask, tasksQuery.data, timeZone]
   );
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();

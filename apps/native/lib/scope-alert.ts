@@ -28,12 +28,14 @@ import { Alert } from "react-native";
 function askScope<TScope extends string>({
   destructive = false,
   message,
+  onCancel,
   onPick,
   options,
   title,
 }: {
   destructive?: boolean;
   message: string;
+  onCancel?: () => void;
   onPick: (scope: TScope) => void;
   options: readonly RecurrenceScopeOption<TScope>[];
   title: string;
@@ -44,14 +46,15 @@ function askScope<TScope extends string>({
       style: destructive ? ("destructive" as const) : ("default" as const),
       text: option.label,
     })),
-    { style: "cancel", text: "Cancel" },
+    { onPress: onCancel, style: "cancel", text: "Cancel" },
   ]);
 }
 
 export function askEventSaveScope(
   changes: EventSaveChanges,
   onPick: (scope: RecurrenceScope) => void,
-  retry: () => void
+  retry: () => void,
+  onCancel?: () => void
 ) {
   const off = eventSaveDisabledScopes(changes);
   const options = RECURRENCE_SCOPE_OPTIONS.filter(
@@ -60,9 +63,10 @@ export function askEventSaveScope(
   const { title } = SCOPE_DIALOG_COPY.saveEvent;
   const message = eventSaveDescription(changes);
   if (options.length > 0) {
-    askScope({ message, onPick, options, title });
+    askScope({ message, onCancel, onPick, options, title });
     return;
   }
+  onCancel?.();
   Alert.alert(
     title,
     message,
@@ -75,9 +79,13 @@ export function askEventSaveScope(
   );
 }
 
-export function askTaskSaveScope(onPick: (scope: UpdateScope) => void) {
+export function askTaskSaveScope(
+  onPick: (scope: UpdateScope) => void,
+  onCancel?: () => void
+) {
   askScope({
     message: SCOPE_DIALOG_COPY.saveTask.description,
+    onCancel,
     onPick,
     options: TASK_UPDATE_SCOPE_OPTIONS,
     title: SCOPE_DIALOG_COPY.saveTask.title,
