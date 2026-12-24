@@ -6,6 +6,7 @@ import { eventSaveDisabledScopes } from "@kompose/state/recurrence-scope-options
 import { Temporal } from "temporal-polyfill";
 import {
   buildTemporalPayload,
+  eventFormChanged,
   eventForScope,
   moveEventFormStart,
   saveFacts,
@@ -43,6 +44,31 @@ const forScope = (
   scope: "all" | "following" | "this",
   opened = occurrence
 ) => eventForScope({ edited, occurrence: opened, scope });
+
+test("a slot's day picked again is no change, and another day is", () => {
+  const opened = {
+    allDay: false,
+    description: "",
+    endDate: new Date(2026, 10, 10, 9, 0),
+    endTime: "09:00",
+    location: "",
+    recurrence: [],
+    selectedAccountId: "account",
+    selectedCalendarId: "calendar",
+    startDate: new Date(2026, 10, 10, 8, 30),
+    startMoment: "2026-11-10T08:30:00-05:00[America/New_York]",
+    startTime: "08:30",
+    summary: "",
+  };
+  const picked = (day: number) => ({
+    ...opened,
+    endDate: new Date(2026, 10, day),
+    startDate: new Date(2026, 10, day),
+    startMoment: undefined,
+  });
+  expect(eventFormChanged(opened, picked(10))).toBe(false);
+  expect(eventFormChanged(opened, picked(11))).toBe(true);
+});
 
 describe("eventForScope", () => {
   test("one occurrence gets the whole edit, as loaded", () => {

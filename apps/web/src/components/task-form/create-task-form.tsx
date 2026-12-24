@@ -1,6 +1,6 @@
 "use client";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +10,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useDiscardQuestion } from "@/hooks/use-discard-question";
 import { TaskCreateForm } from "./task-edit-popover";
 
 export function CreateTaskForm({
@@ -23,20 +24,32 @@ export function CreateTaskForm({
   defaultStartDate: Temporal.PlainDate | null;
 }) {
   const [open, setOpen] = useState(false);
+  const hasChangesRef = useRef<(() => boolean) | null>(null);
+  const { isAsking, leave, question } = useDiscardQuestion({
+    discard: () => setOpen(false),
+    hasChanges: () => hasChangesRef.current?.(),
+  });
   return (
-    <Dialog onOpenChange={setOpen} open={open}>
+    <Dialog
+      onOpenChange={(nextOpen) => (nextOpen ? setOpen(true) : leave())}
+      open={open}
+    >
       <DialogTrigger asChild>
         <Button className="size-8" size="icon" variant="ghost">
           <Plus className="size-4" />
           <span className="sr-only">Create Task</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]"
+        data-editor=""
+      >
         <DialogHeader>
           <DialogTitle>Create Task</DialogTitle>
         </DialogHeader>
         {open && (
           <TaskCreateForm
+            hasChangesRef={hasChangesRef}
             initialValues={{
               startDate: defaultStartDate,
               // An Inbox task has no dates, as on the phone: due tomorrow,
@@ -47,9 +60,11 @@ export function CreateTaskForm({
                   : defaultDueDate,
               tagIds: defaultTagIds,
             }}
+            isAsking={isAsking}
             onCreated={() => setOpen(false)}
           />
         )}
+        {question}
       </DialogContent>
     </Dialog>
   );

@@ -31,6 +31,12 @@ export function CommandBar() {
       <DialogContent
         className="top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
         onEscapeKeyDown={handleEscapeKeyDown}
+        // An event open beside its row closes first, or asks to.
+        onInteractOutside={(e) => {
+          if (document.querySelector('[cmdk-item][aria-expanded="true"]')) {
+            e.preventDefault();
+          }
+        }}
         showCloseButton={false}
       >
         <DialogHeader className="sr-only">
