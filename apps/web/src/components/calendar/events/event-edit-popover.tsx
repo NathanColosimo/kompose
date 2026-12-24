@@ -1772,7 +1772,9 @@ function EventLocationCombobox({
           side={isPhone ? "top" : "bottom"}
           sideOffset={6}
         >
-          <ComboboxList className="phone:max-h-[min(--spacing(63),var(--available-height))]">
+          {/* All its room but a pixel: with all of it, the list flips above the
+              field when the places come in. */}
+          <ComboboxList className="max-h-[min(--spacing(63),calc(var(--available-height)-1px))]">
             {suggestions.map((suggestion) => (
               <ComboboxItem
                 key={suggestion.placeId ?? suggestion.description}
