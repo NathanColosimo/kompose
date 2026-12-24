@@ -1,6 +1,7 @@
 import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import type * as React from "react";
+import { useRef } from "react";
 import { cn } from "@/lib/utils";
 
 function DropdownMenu({
@@ -34,6 +35,7 @@ function DropdownMenuContent({
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  const usedKeys = useRef(false);
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
@@ -43,6 +45,24 @@ function DropdownMenuContent({
           className
         )}
         data-slot="dropdown-menu-content"
+        // Radix gives the focus back to the menu's button next, and the browser
+        // would draw a ring around it, also after the mouse alone.
+        onCloseAutoFocus={({ currentTarget }) => {
+          if (
+            !usedKeys.current &&
+            document.activeElement === document.body &&
+            currentTarget instanceof HTMLElement
+          ) {
+            document
+              .getElementById(
+                currentTarget.getAttribute("aria-labelledby") ?? ""
+              )
+              ?.focus({ focusVisible: false, preventScroll: true });
+          }
+        }}
+        onKeyDown={() => {
+          usedKeys.current = true;
+        }}
         sideOffset={sideOffset}
         {...props}
       />
