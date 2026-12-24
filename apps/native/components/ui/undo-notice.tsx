@@ -217,7 +217,7 @@ function NoticeCard({
           <Text
             className="text-muted-foreground text-[13px]"
             maxFontSizeMultiplier={MAX_TEXT_SCALE}
-            numberOfLines={1}
+            numberOfLines={2}
           >
             {detail}
           </Text>
