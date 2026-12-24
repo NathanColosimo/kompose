@@ -29,6 +29,10 @@ navigation and re-renders on every hovered-slot change.
   the hours yet: they land on the slot under the pointer.
 - The all-day row takes any move. A task gets the day under the pointer and
   loses its time; an event shifts by the days the pointer crossed.
+- A day of the month takes any move. An item shifts by the days between the
+  one grabbed and the one under the pointer, and keeps its time. So does a row
+  of the list, which gets the day under the pointer. The month never turns
+  mid-drag, so only the weeks in sight are in reach.
 - Only a task on the calendar can land on the task list, where it loses its
   time. A row dropped back on its own list, often a click that slipped, keeps
   it.
@@ -75,6 +79,9 @@ navigation and re-renders on every hovered-slot change.
 - Over the hours the item is drawn in place of its block, as wide as the
   column, so its time fits even when the block shares the day. While it's
   dragged, a one-line block gives its time room before its title.
+- In the month the bar itself follows the pointer and the day under it is
+  lit. The bars of a week share its lines, so drawing the item in its new day
+  would move the others at every step.
 - An edge over another day changes nothing, so the block goes back to its
   own times.
 

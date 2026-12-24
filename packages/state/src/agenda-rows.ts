@@ -19,6 +19,31 @@ export function itemKey(row: DayItem): string {
     : eventKey(row.item.source);
 }
 
+/**
+ * Finds an item as it is now by its key and the day it was drawn on: that
+ * day's part of it, or its first day's once it has left that day. An item is
+ * kept where it was drawn while its editor is open, and an event's old copy
+ * would save old times back.
+ */
+export function currentItems(items: ItemsByDay) {
+  const current = new Map<string, Exclude<DayItem, { type: "workout" }>>();
+  const days = Object.values(items).flatMap((byDay) => [...byDay.keys()]);
+  for (const day of [...new Set(days)].sort()) {
+    for (const row of dayItemsInOrder(day, items)) {
+      if (row.type === "workout") {
+        continue;
+      }
+      const key = itemKey(row);
+      current.set(`${day} ${key}`, row);
+      if (!current.has(key)) {
+        current.set(key, row);
+      }
+    }
+  }
+  return (key: string, day: string) =>
+    current.get(`${day} ${key}`) ?? current.get(key);
+}
+
 export const AGENDA_PAGE_DAYS = 30;
 
 /**

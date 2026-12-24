@@ -10,10 +10,12 @@ import {
 import { Temporal } from "temporal-polyfill";
 import { saveFacts } from "../events/event-edit-utils";
 import { durationInMinutes, edgeDay, resizedRange } from "./helpers";
+import type { Landing } from "./moving-item";
 import type {
   ActiveGoogleEventData,
   DayRange,
   DragData,
+  MonthDayDropData,
   TimeRange,
 } from "./types";
 
@@ -175,6 +177,7 @@ export function googleDropScopes(
 }
 
 type EventMove = Extract<DragData, { type: "google-event" }>;
+type ItemMove = EventMove | Extract<DragData, { type: "task" }>;
 
 function googleUpdate(
   data: ActiveGoogleEventData,
@@ -222,12 +225,7 @@ function movedEventEnd(data: EventMove, start: Temporal.ZonedDateTime) {
   });
 }
 
-/** The times a drag gives, or null for an edge on another day (resizedRange). */
-export function draggedRange(data: DragData, target: Temporal.ZonedDateTime) {
-  if ("direction" in data) {
-    return resizedRange({ ...data, target });
-  }
-  const start = target.subtract({ minutes: data.grabOffsetMinutes ?? 0 });
+function movedRange(data: ItemMove, start: Temporal.ZonedDateTime): TimeRange {
   return {
     end:
       data.type === "task"
@@ -235,6 +233,39 @@ export function draggedRange(data: DragData, target: Temporal.ZonedDateTime) {
         : movedEventEnd(data, start),
     start,
   };
+}
+
+/** The times a drag gives, or null for an edge on another day (resizedRange). */
+export function draggedRange(data: DragData, target: Temporal.ZonedDateTime) {
+  if ("direction" in data) {
+    return resizedRange({ ...data, target });
+  }
+  return movedRange(
+    data,
+    target.subtract({ minutes: data.grabOffsetMinutes ?? 0 })
+  );
+}
+
+/** Where a drag of `days` across the month goes: its time and length stay. */
+export function movedByDays(
+  data: ItemMove,
+  days: number,
+  { date, timeZone }: MonthDayDropData
+): Landing {
+  if (data.type === "google-event" && data.event.start.date) {
+    return { type: "all-day", ...allDayDates(data, days) };
+  }
+  if (data.type === "task") {
+    const { startDate, startTime } = data.task;
+    if (!startTime) {
+      return { type: "all-day", first: date, last: date };
+    }
+    // A row of the list wasn't grabbed on a day.
+    const day = data.isRow || !startDate ? date : startDate.add({ days });
+    const start = day.toZonedDateTime({ plainTime: startTime, timeZone });
+    return { type: "month", ...movedRange(data, start) };
+  }
+  return { type: "month", ...movedRange(data, data.start.add({ days })) };
 }
 
 /** A drop back where the event already was changes nothing, so it returns null. */

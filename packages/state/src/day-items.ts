@@ -101,27 +101,6 @@ export function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
   return `${accountId}-${calendarId}-${event.id}`;
 }
 
-/**
- * Each event as it is now, by its key. An item is kept where it was drawn
- * while its editor is open, and its old copy would save old times back.
- */
-export function currentEvents({
-  allDay,
-  timed,
-}: Pick<ItemsByDay, "allDay" | "timed">) {
-  const events = new Map<
-    string,
-    Extract<DayItem, { type: "allDay" | "event" }>
-  >();
-  for (const item of [...allDay.values()].flat()) {
-    events.set(eventKey(item.source), { item, type: "allDay" });
-  }
-  for (const item of [...timed.values()].flat()) {
-    events.set(eventKey(item.source), { item, type: "event" });
-  }
-  return events;
-}
-
 export function minutesFromMidnight(zdt: Temporal.ZonedDateTime): number {
   return zdt.hour * 60 + zdt.minute;
 }

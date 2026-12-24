@@ -1,22 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { itemKey } from "../agenda-rows";
+import { currentItems, itemKey } from "../agenda-rows";
 import type { DayItem, ItemsByDay } from "../day-items";
-import { dayItemsInOrder } from "../day-items";
-
-/** Each item under its day and, for one that has moved to another, on its own. */
-function rowsByKey(items: ItemsByDay) {
-  const rows = new Map<string, DayItem>();
-  const days = Object.values(items).flatMap((byDay) => [...byDay.keys()]);
-  for (const day of new Set(days)) {
-    for (const row of dayItemsInOrder(day, items)) {
-      rows.set(itemKey(row), row);
-      rows.set(`${day} ${itemKey(row)}`, row);
-    }
-  }
-  return rows;
-}
 
 /**
  * A list's items for the web, where an editor is part of its row and would
@@ -33,11 +19,11 @@ export function useSteadyItems(items: ItemsByDay) {
     setPins((current) => [...current, held]);
     return () => setPins((current) => current.filter((each) => each !== held));
   };
-  const rows = useMemo(
-    () => (placed === items ? null : rowsByKey(items)),
+  const live = useMemo(
+    () => (placed === items ? null : currentItems(items)),
     [items, placed]
   );
   const latest = (row: DayItem, day: { toString: () => string }) =>
-    rows?.get(`${day} ${itemKey(row)}`) ?? rows?.get(itemKey(row)) ?? row;
+    live?.(itemKey(row), day.toString()) ?? row;
   return { latest, pin, placed };
 }
