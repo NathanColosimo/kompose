@@ -14,7 +14,6 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { getEventCoordinates } from "@dnd-kit/utilities";
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import type {
   Event as GoogleEvent,
@@ -155,14 +154,14 @@ function landingOn(
     return null;
   }
   const rect = target?.rect.current;
-  const from = getEventCoordinates(press);
-  if (!(rect && from)) {
+  if (!rect) {
     return null;
   }
   // Whole columns between the press and the pointer, even on a clipped bar.
-  const days = -Math.floor((from.x - rect.left) / rect.width);
+  const from = pressPoint(press);
+  const days = -Math.floor((from.clientX - rect.left) / rect.width);
   if (over.type === "month-day") {
-    const weeks = -Math.floor((from.y - rect.top) / rect.height);
+    const weeks = -Math.floor((from.clientY - rect.top) / rect.height);
     return movedByDays(data, days + weeks * 7, over);
   }
   return {
@@ -177,15 +176,20 @@ function landingOn(
 const HELD_STILL_PX = 8;
 
 /** Whether a drag began with a finger held on the item (TouchSensor). */
-function isHold(press: Event) {
+function isHold(press: Event): press is TouchEvent {
   return "touches" in press;
+}
+
+/** Where the mouse was pressed, or the finger put down. */
+function pressPoint(press: Event) {
+  return (isHold(press) ? press.touches[0] : press) as MouseEvent | Touch;
 }
 
 /** The menu of an item held and let go where it was. */
 function openHeldMenu(press: Event) {
-  const at = getEventCoordinates(press);
-  if (at && press.target instanceof Element) {
-    openContextMenu(press.target, at.x, at.y);
+  if (press.target instanceof Element) {
+    const { clientX, clientY } = pressPoint(press);
+    openContextMenu(press.target, clientX, clientY);
   }
 }
 
@@ -393,11 +397,10 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       const landing = landingOn(data, collisions, activatorEvent);
       store.set(dragAtom, { data, landing, place });
       // Not at the drag's start, whose end can go unreported (dnd.md).
-      const press = getEventCoordinates(activatorEvent);
       // `??=` would keep the React Compiler from compiling the provider.
-      if (press && !stopEdgeScrollRef.current) {
+      if (!stopEdgeScrollRef.current) {
         stopEdgeScrollRef.current = startEdgeScroll(
-          press.y,
+          pressPoint(activatorEvent).clientY,
           !("direction" in data)
         );
       }
