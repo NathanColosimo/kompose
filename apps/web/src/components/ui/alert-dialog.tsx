@@ -42,35 +42,19 @@ function AlertDialogOverlay({
   );
 }
 
-/**
- * For the content of a question about just what was asked for, like "Delete
- * event?": Enter presses its action. The focus is on the question itself, so
- * a title typed on at that moment, with a space in it, presses nothing. Other
- * questions start on Cancel, as something you didn't mention would be lost.
- */
-const enterAgrees = {
-  onKeyDown(event: React.KeyboardEvent<HTMLElement>) {
-    const isOnQuestion = event.target === event.currentTarget;
-    // An Enter still held from the button that asked isn't an answer.
-    const isAnswer = !(isTypedOn(event) || event.repeat);
-    if (event.key === "Enter" && isOnQuestion && isAnswer) {
-      event.preventDefault();
-      event.currentTarget
-        .querySelector<HTMLElement>('[data-slot="alert-dialog-action"]')
-        ?.click();
-    }
-  },
-  onOpenAutoFocus(event: Event) {
-    event.preventDefault();
-    (event.currentTarget as HTMLElement).focus();
-  },
-};
-
 function AlertDialogContent({
   className,
+  enterAgrees = false,
   size = "default",
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
+  /**
+   * For a question about just what was asked for, like "Delete event?": Enter
+   * presses its action. The focus is on the question itself, so a title typed
+   * on at that moment, with a space in it, presses nothing. Other questions
+   * start on Cancel, as something you didn't mention would be lost.
+   */
+  enterAgrees?: boolean;
   size?: "default" | "sm";
 }) {
   return (
@@ -83,6 +67,26 @@ function AlertDialogContent({
         )}
         data-size={size}
         data-slot="alert-dialog-content"
+        onKeyDown={(event) => {
+          if (!enterAgrees) {
+            return;
+          }
+          const isOnQuestion = event.target === event.currentTarget;
+          // An Enter still held from the button that asked isn't an answer.
+          const isAnswer = !(isTypedOn(event) || event.repeat);
+          if (event.key === "Enter" && isOnQuestion && isAnswer) {
+            event.preventDefault();
+            event.currentTarget
+              .querySelector<HTMLElement>('[data-slot="alert-dialog-action"]')
+              ?.click();
+          }
+        }}
+        onOpenAutoFocus={(event) => {
+          if (enterAgrees) {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }
+        }}
         {...props}
       />
     </AlertDialogPortal>
@@ -218,5 +222,4 @@ export {
   AlertDialogPortal,
   AlertDialogTitle,
   AlertDialogTrigger,
-  enterAgrees,
 };
