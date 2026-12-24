@@ -22,7 +22,8 @@ export interface Carry {
   hours: { height: number; minHeight?: number; width: number };
   /** A task's id or an event's key. */
   id: string;
-  what: { source: GoogleEventSource } | { task: Task };
+  /** `isBlock`: one of a task's blocks, which keeps a day and a time. */
+  what: { source: GoogleEventSource } | { isBlock?: boolean; task: Task };
 }
 
 export interface Carried extends Carry {
@@ -139,9 +140,9 @@ export function useCarryGesture({
     });
     onHold();
   };
-  // The tray takes a task back; an event keeps a time or a day.
+  // The tray takes a task back; an event or a block keeps a time or a day.
   const canCarry = carry !== undefined;
-  const toTray = canCarry && "task" in carry.what;
+  const toTray = canCarry && "task" in carry.what && !carry.what.isBlock;
   const pan = usePanGesture({
     activateAfterLongPress: DRAG_HOLD_MS,
     enabled: canCarry || onMenu !== undefined,

@@ -2,6 +2,7 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
+import { blockMinutes, blockTotalLabel } from "@kompose/state/task-blocks";
 import { matchedNotes } from "@kompose/state/task-search";
 import {
   formatDuration,
@@ -248,9 +249,15 @@ function TaskDetails({
           {subtasks.parentTitle || "(No title)"}
         </TaskDetail>
       )}
-      <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
-        {formatDuration(task.durationMinutes)}
-      </TaskDetail>
+      {task.blocks.length > 0 ? (
+        <TaskDetail icon={Clock}>
+          {blockTotalLabel(blockMinutes(task))}
+        </TaskDetail>
+      ) : (
+        <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
+          {formatDuration(task.durationMinutes)}
+        </TaskDetail>
+      )}
       {scheduled ? (
         <TaskDetail icon={CalendarClock}>
           {formatScheduledAt(scheduled, today)}
@@ -367,8 +374,8 @@ export const TaskRow = React.memo(function TaskRowInner({
     Temporal.PlainDate.compare(task.dueDate, today) < 0;
 
   // A repeating task's day belongs to its series, so it moves from the
-  // editor, where the change can be scoped.
-  const canMove = !(isDone || task.seriesMasterId);
+  // editor, where the change can be scoped. One with blocks moves by them.
+  const canMove = !(isDone || task.seriesMasterId || task.blocks.length > 0);
   const tomorrow = today.add({ days: 1 });
   const isToday = task.startDate?.equals(today) ?? false;
   const quickDay = isToday

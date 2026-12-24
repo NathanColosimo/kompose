@@ -87,7 +87,8 @@ export const trayDropAtom = atom((get) => {
   if (!carried || carried.dropped || carried.fromTray) {
     return null;
   }
-  if ("source" in carried.what) {
+  // The tray doesn't take a block either.
+  if ("source" in carried.what || carried.what.isBlock) {
     return "event";
   }
   return carried.change.tray ? "over" : "task";

@@ -50,6 +50,7 @@ import {
   SubtaskParentRow,
   TaskSubtasks,
 } from "@/components/tasks/task-subtasks";
+import { TaskTimeRows } from "@/components/tasks/task-time-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -60,24 +61,14 @@ import type {
   TitleReading,
 } from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
-import { formatPlainTime, spokenDuration } from "@/lib/time-format";
+import {
+  durationOptionsFor,
+  formatPlainTime,
+  spokenDuration,
+} from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 type OpenPicker = "startDate" | "startTime" | "dueDate" | "duration" | "until";
-
-// 15-minute steps up to a day, plus the task's own when it is off-step (a
-// 20-minute task from the web), so the wheel can show it.
-function durationOptionsFor(current: number) {
-  const minutes = Array.from({ length: 96 }, (_, index) => (index + 1) * 15);
-  if (!minutes.includes(current)) {
-    minutes.push(current);
-    minutes.sort((a, b) => a - b);
-  }
-  return minutes.map((total) => ({
-    label: formatDuration(total),
-    value: String(total),
-  }));
-}
 
 function addedStartTime(day: Temporal.PlainDate): Temporal.PlainTime {
   return defaultStartTime(
@@ -177,6 +168,7 @@ function KeyboardRow({
 function TaskScheduleRows({
   closePicker,
   draft,
+  hasBlocks,
   openPicker,
   today,
   togglePicker,
@@ -184,6 +176,8 @@ function TaskScheduleRows({
 }: {
   closePicker: () => void;
   draft: TaskDraft;
+  /** The task is scheduled by its blocks: no start or length of its own. */
+  hasBlocks: boolean;
   openPicker: OpenPicker | null;
   today: Temporal.PlainDate;
   togglePicker: (picker: OpenPicker) => void;
@@ -195,6 +189,41 @@ function TaskScheduleRows({
       animateFormLayout();
     }
     updateDraft((current) => ({ ...current, [field]: day }));
+  }
+  const dueRow = (
+    <FormRow
+      label="Due"
+      trailing={
+        <FormChip
+          accessibilityLabel={`Due date, ${draft.dueDate ? formatDayLabel(draft.dueDate, today) : "none"}`}
+          active={openPicker === "dueDate"}
+          muted={!draft.dueDate}
+          onPress={() => togglePicker("dueDate")}
+        >
+          {draft.dueDate ? formatDayLabel(draft.dueDate, today) : "None"}
+        </FormChip>
+      }
+    >
+      <FormDrawer open={openPicker === "dueDate"}>
+        <DayPicker
+          onChange={(day) => pickDay("dueDate", day)}
+          today={today}
+          value={draft.dueDate}
+        />
+        {draft.dueDate ? (
+          <ClearButton
+            label="Remove due date"
+            onPress={() => {
+              closePicker();
+              updateDraft((current) => ({ ...current, dueDate: null }));
+            }}
+          />
+        ) : null}
+      </FormDrawer>
+    </FormRow>
+  );
+  if (hasBlocks) {
+    return dueRow;
   }
   return (
     <>
@@ -276,36 +305,7 @@ function TaskScheduleRows({
           </FormDrawer>
         ) : null}
       </FormRow>
-      <FormRow
-        label="Due"
-        trailing={
-          <FormChip
-            accessibilityLabel={`Due date, ${draft.dueDate ? formatDayLabel(draft.dueDate, today) : "none"}`}
-            active={openPicker === "dueDate"}
-            muted={!draft.dueDate}
-            onPress={() => togglePicker("dueDate")}
-          >
-            {draft.dueDate ? formatDayLabel(draft.dueDate, today) : "None"}
-          </FormChip>
-        }
-      >
-        <FormDrawer open={openPicker === "dueDate"}>
-          <DayPicker
-            onChange={(day) => pickDay("dueDate", day)}
-            today={today}
-            value={draft.dueDate}
-          />
-          {draft.dueDate ? (
-            <ClearButton
-              label="Remove due date"
-              onPress={() => {
-                closePicker();
-                updateDraft((current) => ({ ...current, dueDate: null }));
-              }}
-            />
-          ) : null}
-        </FormDrawer>
-      </FormRow>
+      {dueRow}
       <FormRow
         label="Duration"
         trailing={
@@ -434,6 +434,7 @@ function TaskForm({
     task,
   });
   const leave = useLeaveGuard(hasChanges);
+  const hasBlocks = Boolean(task?.blocks.length);
 
   const readTagIds = reading?.parse.task?.tags.map((tag) => tag.id) ?? [];
   const readTags = tags.filter(
@@ -548,12 +549,13 @@ function TaskForm({
           <TaskScheduleRows
             closePicker={closePicker}
             draft={draft}
+            hasBlocks={hasBlocks}
             openPicker={openPicker}
             today={today}
             togglePicker={togglePicker}
             updateDraft={updateDraft}
           />
-          {/* A subtask or a parent can't repeat. */}
+          {/* A subtask, a parent or a task with blocks can't repeat. */}
           {canRepeat ? (
             <TaskRepeatRows
               draft={draft}
@@ -564,6 +566,10 @@ function TaskForm({
             />
           ) : null}
         </FormSection>
+
+        {task ? (
+          <TaskTimeRows parent={parent ?? undefined} task={task} />
+        ) : null}
 
         <TaskChecklist
           description={draft.description}

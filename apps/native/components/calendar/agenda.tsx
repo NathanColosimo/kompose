@@ -9,6 +9,7 @@ import {
 } from "@kompose/state/agenda-rows";
 import {
   monthWindows,
+  nowZonedDateTimeAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
@@ -65,6 +66,7 @@ import {
   useTaskMarkColor,
 } from "./calendar-blocks";
 import {
+  blockDetail,
   taskDetails,
   useGoogleEventColors,
   WORKOUT_COLOR,
@@ -329,8 +331,12 @@ export function TaskRow({
   times: TaskSegment | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
+  const now = useAtomValue(nowZonedDateTimeAtom);
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
-  const details = taskDetails(task, subtasks, today);
+  const details = [
+    ...blockDetail(times?.block ?? null, now),
+    ...taskDetails(task, subtasks, today),
+  ];
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
   let timeLines: string[] = [];

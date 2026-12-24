@@ -40,6 +40,7 @@ import {
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import {
   taskQuestionAtom,
+  useTaskBlocks,
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
@@ -640,6 +641,9 @@ export default function CalendarTab() {
     updateTask: { mutate: mutateTask },
     updateTaskOrAsk,
   } = useTaskMutations();
+  const {
+    updateBlock: { mutate: mutateBlock },
+  } = useTaskBlocks();
 
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
 
@@ -855,11 +859,23 @@ export default function CalendarTab() {
       putBack: () => void
     ) => {
       const { task } = item;
-      const update = {
-        id: task.id,
-        scope: "this" as const,
-        task: taskDropFields(item, change, timeZone),
-      };
+      const fields = taskDropFields(item, change, timeZone);
+      // A task with blocks is moved by them, and a block keeps a day and a
+      // time: its row from the sidebar, or a block dropped on the all-day
+      // row, goes back.
+      if (task.blocks.length > 0) {
+        const block = "block" in item ? item.block : null;
+        if (block && fields.startTime !== null) {
+          mutateBlock(
+            { block: fields, blockId: block.id, taskId: task.id },
+            { onError: putBack }
+          );
+        } else {
+          putBack();
+        }
+        return;
+      }
+      const update = { id: task.id, scope: "this" as const, task: fields };
       // Put back first: the answer may be Cancel. Unscheduling asks nothing
       // and changes only this one, as on the web.
       if (task.seriesMasterId && !change.tray) {
@@ -876,7 +892,7 @@ export default function CalendarTab() {
       }
       mutateTask(update, { onError: putBack });
     },
-    [askTaskQuestion, mutateTask, tasksQuery.data, timeZone]
+    [askTaskQuestion, mutateBlock, mutateTask, tasksQuery.data, timeZone]
   );
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
