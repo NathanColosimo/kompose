@@ -3,11 +3,15 @@
 import type {
   CreateEventInput,
   DeleteEventInput,
+  RestoreEventInput,
 } from "@kompose/api/routers/google-cal/contract";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
+import { ORPCError } from "@orpc/client";
 import type { QueryClient } from "@tanstack/react-query";
 import {
+  notifyManager,
   replaceEqualDeep,
   useMutation,
   useQueryClient,
@@ -17,6 +21,7 @@ import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
 import { offerUndoStepAtom, withdrawUndoStepAtom } from "../atoms/undo";
+import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import {
@@ -37,6 +42,7 @@ import {
 } from "../google-event-writes";
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
+import { RECURRENCE_SCOPE_OPTIONS } from "../recurrence-scope-options";
 import { describeEventDrag, isEventAt, undoFailure } from "../undo";
 
 /**
@@ -69,6 +75,13 @@ export type UpdateGoogleEventVariables = UpdateGoogleEventInput &
 export type CreateGoogleEventVariables = CreateEventInput &
   HeldSave & { event: { id: string } };
 
+export type RestoreGoogleEventVariables = RestoreEventInput & {
+  /** The delete it takes back. */
+  deleted: Promise<unknown>;
+  /** What the delete took off the lists. */
+  removed: CachedCopy[];
+};
+
 /** In the form Google takes: lowercase letters to v, and digits. */
 export function newGoogleEventId() {
   return uuidv7().replaceAll("-", "");
@@ -89,6 +102,10 @@ export function useGoogleEventMutations() {
 
   const deleteEvent = useMutation(
     deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc })
+  );
+
+  const restoreEvent = useMutation(
+    restoreGoogleEventMutationOptions(queryClient, { orpc })
   );
 
   // A mutation is a new object on every render; its functions are not, and
@@ -166,7 +183,70 @@ export function useGoogleEventMutations() {
     return save;
   };
 
-  return { createEvent, updateEvent, deleteEvent, saveEventDrag };
+  /**
+   * Deletes an event, and offers Undo. Not for "This and following": it gives
+   * the series an end, and Google doesn't say whether days after it that were
+   * changed on their own come back with the rest.
+   */
+  const deleteEventWithUndo = (
+    event: Event,
+    input: DeleteEventInput & HeldSave
+  ) => {
+    const { accountId, calendarId, scope } = input;
+    const id = uuidv7();
+    const removed = copiesToDelete(queryClient, input);
+    let isUndone = false;
+    const deleted = deleteEvent.mutateAsync({ ...input, failureMessage: null });
+    deleted.catch((error) => {
+      store.set(withdrawUndoStepAtom, id);
+      if (!(isUndone || error instanceof NeverCreatedError)) {
+        reportHeldSaveFailure(notifyError, error, input);
+      }
+    });
+    if (scope !== "following") {
+      const step = {
+        detail:
+          event.recurringEventId &&
+          RECURRENCE_SCOPE_OPTIONS.find(({ value }) => value === scope)?.label,
+        id,
+        message: `Deleted “${eventTitle(event)}”`,
+        undo: () => {
+          isUndone = true;
+          const undone = { message: `Undone: ${step.message}` };
+          undoNotice?.show(undone);
+          restoreEvent
+            .mutateAsync({
+              accountId,
+              calendarId,
+              deleted,
+              eventId: (scope === "all" && event.recurringEventId) || event.id,
+              removed,
+            })
+            .catch((error) => {
+              const failure = undoFailure(step, error);
+              if (error instanceof NeverCreatedError) {
+                undoNotice?.hide(undone);
+              } else if (error instanceof ORPCError && error.code === "GONE") {
+                undoNotice?.show(failure);
+              } else {
+                store.set(offerUndoStepAtom, { ...step, ...failure });
+              }
+            });
+          store.set(withdrawUndoStepAtom, id);
+        },
+      };
+      store.set(offerUndoStepAtom, step);
+    }
+    return deleted;
+  };
+
+  return {
+    createEvent,
+    deleteEvent,
+    deleteEventWithUndo,
+    saveEventDrag,
+    updateEvent,
+  };
 }
 
 /**
@@ -190,22 +270,72 @@ interface CachedCopy {
 }
 
 /**
- * The event's copy in each of its calendar's cached lists that has it: an
+ * The events' copies in each of the calendar's cached lists that has them: an
  * event over a month's end is in two, maybe fetched at different times.
  */
 function cachedCopies(
   queryClient: QueryClient,
   queryKey: readonly unknown[],
-  eventId: string
+  isWanted: (event: Event) => boolean
 ): CachedCopy[] {
   return queryClient
     .getQueriesData<Event[]>({ queryKey })
-    .flatMap(([key, events]) => {
-      const event = Array.isArray(events)
-        ? events.find((cached) => cached.id === eventId)
-        : undefined;
-      return event ? [{ event, key }] : [];
-    });
+    .flatMap(([key, events]) =>
+      Array.isArray(events)
+        ? events.filter(isWanted).map((event) => ({ event, key }))
+        : []
+    );
+}
+
+/** What a delete takes off the lists: of a whole series, each of its days. */
+function copiesToDelete(
+  queryClient: QueryClient,
+  { eventId, scope, ...calendar }: DeleteEventInput
+): CachedCopy[] {
+  const queryKey = getGoogleEventsByCalendarQueryKey(calendar);
+  const copies = cachedCopies(
+    queryClient,
+    queryKey,
+    ({ id }) => id === eventId
+  );
+  const series = scope === "all" && copies[0]?.event.recurringEventId;
+  return series
+    ? cachedCopies(
+        queryClient,
+        queryKey,
+        ({ recurringEventId }) => recurringEventId === series
+      )
+    : copies;
+}
+
+function takeOffLists(
+  queryClient: QueryClient,
+  calendar: CalendarIdentifier,
+  copies: CachedCopy[]
+) {
+  const ids = new Set(copies.map(({ event }) => event.id));
+  editCachedEvents(
+    queryClient,
+    getGoogleEventsByCalendarQueryKey(calendar),
+    (events) => events.filter(({ id }) => !ids.has(id))
+  );
+}
+
+/**
+ * Back in each list it left, unless a refetch already brought it; the refetch
+ * after then orders it.
+ */
+function putBackOnLists(queryClient: QueryClient, copies: CachedCopy[]) {
+  // One render for all the days of a series.
+  notifyManager.batch(() => {
+    for (const { event: removed, key } of copies) {
+      queryClient.setQueryData<Event[]>(key, (events) =>
+        events?.some((event) => event.id === removed.id)
+          ? events
+          : events && [...events, removed]
+      );
+    }
+  });
 }
 
 /**
@@ -361,7 +491,11 @@ export function updateGoogleEventMutationOptions(
       const queryKey = getGoogleEventsByCalendarQueryKey(variables);
       await queryClient.cancelQueries({ queryKey });
 
-      const previous = cachedCopies(queryClient, queryKey, variables.eventId);
+      const previous = cachedCopies(
+        queryClient,
+        queryKey,
+        ({ id }) => id === variables.eventId
+      );
       editCachedEvents(queryClient, queryKey, (events) =>
         events.map((event) =>
           event.id === variables.eventId ? variables.event : event
@@ -415,9 +549,9 @@ export function updateGoogleEventMutationOptions(
 }
 
 /**
- * A delete: the event leaves the cached lists at once and, on failure,
- * comes back to those it left (only it: what a refetch brought meanwhile
- * stays). Failures use the app's error toast.
+ * A delete: the event, or its whole series, leaves the cached lists at once
+ * and, on failure, comes back to those it left (only it: what a refetch
+ * brought meanwhile stays). Failures use the app's error toast.
  */
 export function deleteGoogleEventMutationOptions(
   queryClient: QueryClient,
@@ -432,40 +566,23 @@ export function deleteGoogleEventMutationOptions(
       return await orpc.googleCal.events.delete(input);
     },
     onMutate: async (variables: DeleteEventInput & HeldSave) => {
-      const queryKey = getGoogleEventsByCalendarQueryKey(variables);
-      await queryClient.cancelQueries({ queryKey });
-
-      // The lists it leaves, each with its copy, to put back on failure.
-      const removedFrom = cachedCopies(
-        queryClient,
-        queryKey,
-        variables.eventId
-      );
-      editCachedEvents(queryClient, queryKey, (events) =>
-        events.filter((event) => event.id !== variables.eventId)
-      );
-
-      return { removedFrom };
+      await queryClient.cancelQueries({
+        queryKey: getGoogleEventsByCalendarQueryKey(variables),
+      });
+      const removed = copiesToDelete(queryClient, variables);
+      takeOffLists(queryClient, variables, removed);
+      return { removed };
     },
     onError: (
       err: Error,
       variables: DeleteEventInput & HeldSave,
-      context: { removedFrom: CachedCopy[] } | undefined
+      context: { removed: CachedCopy[] } | undefined
     ) => {
       if (err instanceof NeverCreatedError) {
         return;
       }
       reportHeldSaveFailure(notifyError, err, variables);
-      // Back in each list it left, unless a refetch already brought it;
-      // the refetch after then orders it.
-      for (const { event: removed, key } of context?.removedFrom ?? []) {
-        queryClient.setQueryData<Event[]>(key, (events) =>
-          Array.isArray(events) &&
-          !events.some((event) => event.id === removed.id)
-            ? [...events, removed]
-            : events
-        );
-      }
+      putBackOnLists(queryClient, context?.removed ?? []);
     },
     onSettled: (
       _data: unknown,
@@ -475,6 +592,57 @@ export function deleteGoogleEventMutationOptions(
       invalidateGoogleEventQueries(queryClient, [
         { accountId: variables.accountId, calendarId: variables.calendarId },
       ]);
+    },
+  };
+}
+
+/**
+ * The undo of a delete: the event, or its series, is back in the lists at
+ * once, and goes again if Google can't bring it back.
+ */
+function restoreGoogleEventMutationOptions(
+  queryClient: QueryClient,
+  { orpc }: Pick<StateConfig, "orpc">
+) {
+  return {
+    mutationKey: GOOGLE_EVENT_WRITE_KEY,
+    networkMode: HELD_WRITE_NETWORK_MODE,
+    mutationFn: async ({
+      deleted,
+      removed: _removed,
+      ...input
+    }: RestoreGoogleEventVariables) => {
+      // Sent after a failed delete too: Google can have done it all the same,
+      // with only its answer lost, as when a phone sleeps.
+      await deleted.catch((error) => {
+        if (error instanceof NeverCreatedError) {
+          throw error;
+        }
+      });
+      await orpc.googleCal.events.restore(input);
+    },
+    onMutate: async (variables: RestoreGoogleEventVariables) => {
+      await queryClient.cancelQueries({
+        queryKey: getGoogleEventsByCalendarQueryKey(variables),
+      });
+      putBackOnLists(queryClient, variables.removed);
+    },
+    onError: async (_err: Error, variables: RestoreGoogleEventVariables) => {
+      // After a failed delete only the next refetch can say.
+      const isGone = await variables.deleted.then(
+        () => true,
+        (error) => error instanceof NeverCreatedError
+      );
+      if (isGone) {
+        takeOffLists(queryClient, variables, variables.removed);
+      }
+    },
+    onSettled: (
+      _data: unknown,
+      _error: Error | null,
+      { accountId, calendarId }: RestoreGoogleEventVariables
+    ) => {
+      invalidateGoogleEventQueries(queryClient, [{ accountId, calendarId }]);
     },
   };
 }

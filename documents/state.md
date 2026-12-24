@@ -173,6 +173,10 @@ before and after the update, so a new action needs no code of its own.
   series can have been changed since.
 - A Google event dragged in the calendar goes through `saveEventDrag`. Undo
   puts back its times and nothing else.
+- A deleted Google event comes back through `events.restore`
+  (`deleteEventWithUndo`). Google keeps a deleted event, so it returns with
+  its ID and meeting link; a new event with the same fields would have
+  neither.
 - An action that reaches the server after its undo wins, as nothing there knows
   their order. The app gives up on a request before it sends the undo, and the
   server drops a save whose sender is gone, so only something in between that
