@@ -2,8 +2,8 @@
 
 import { formatDuration } from "@kompose/state/temporal-utils";
 
-import { Timer } from "lucide-react";
 import { useCallback, useState } from "react";
+import { VALUE } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,13 +14,9 @@ import {
 import { cn } from "@/lib/utils";
 
 interface DurationPickerProps {
-  id?: string;
   /** Duration in minutes */
   value: number | undefined;
   onChange: (minutes: number) => void;
-  disabled?: boolean;
-  className?: string;
-  align?: "start" | "center" | "end";
 }
 
 const PRESETS = [
@@ -34,14 +30,7 @@ const PRESETS = [
   { label: "4h", value: 240 },
 ] as const;
 
-export function DurationPicker({
-  id,
-  value,
-  onChange,
-  disabled = false,
-  className,
-  align = "start",
-}: DurationPickerProps) {
+export function DurationPicker({ value, onChange }: DurationPickerProps) {
   const [open, setOpen] = useState(false);
   const [customInput, setCustomInput] = useState("");
 
@@ -69,24 +58,16 @@ export function DurationPicker({
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
         <Button
-          className={cn(
-            "justify-start gap-2 text-xs",
-            !displayValue && "text-muted-foreground",
-            className
-          )}
-          disabled={disabled}
-          id={id}
+          aria-label={`Duration: ${displayValue}`}
+          className={cn(VALUE, !displayValue && "text-muted-foreground")}
           type="button"
-          variant="outline"
+          variant="ghost"
         >
-          <Timer className="size-4 shrink-0" />
-          <span className="truncate">
-            {displayValue || "Duration"}
-          </span>
+          {displayValue || "Duration"}
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align={align}
+        align="start"
         className="w-55 p-3"
         collisionPadding={8}
         onOpenAutoFocus={(e) => e.preventDefault()}

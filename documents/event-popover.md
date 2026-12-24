@@ -22,7 +22,7 @@ command bar.
   does. They ask only when something differs: a value changed and changed
   back doesn't. **Cancel discards at once.**
 - **A form that ends before it starts can't be saved by any path** (Save,
-  Cmd+Enter, Add Google Meet, the create popover's Save): the request is
+  Cmd+Enter, Add Google Meet, the create popover's Add): the request is
   `invalid`, and the form shows "Ends before it starts."
 - **Add Google Meet saves the event,** since Google creates the meeting on
   save ([meeting-links.md](./meeting-links.md)).
@@ -89,15 +89,15 @@ recurrence back (best effort).
 
 ## Create mode
 
-- The popover has `Event` and `Task` tabs with Save and Cancel in its
-  header; the forms have no buttons of their own. A slot click opens on
+- The popover has `Event` and `Task` tabs, with Cancel and Add under them; the
+  forms have no buttons of their own. A slot click opens on
   `Event` the first time, and after that on whichever the user last chose.
   Explicit event requests open on `Event`.
 - A third tab, **Pick a task**, lists the tasks still to do with no time, in
   the phone's groups (`packages/state/src/slot-tasks.ts`), with a search.
-  Choosing one schedules it at the slot with its own length; there is no
-  Save, and the tab is never the one the popover reopens on. Both drafts
-  stay as they were.
+  Choosing one schedules it at the slot with its own length; Add is off, and
+  the tab is never the one the popover reopens on. Both drafts stay as they
+  were.
 - **Switching tabs keeps** the title, description, start date and time, and
   duration. Everything else goes back to the target form's defaults
   (location, colour, repeat, all-day and meeting on the event; tags, links,
@@ -111,7 +111,7 @@ recurrence back (best effort).
   and back from the Task tab a time set by hand on either tab stays while
   the title gives all day and the repeat again. A place or a person stays
   in the title: the model has no labels for them, so filling Location or
-  guests would need new training data. Save waits for a reading already
+  guests would need new training data. Add waits for a reading already
   running, but not for the model's first download: until the model loads,
   the title saves as typed. The iPhone's composer reads the same way
   (`packages/state/src/event-reading.ts`).

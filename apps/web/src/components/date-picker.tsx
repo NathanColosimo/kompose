@@ -3,9 +3,9 @@
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { scheduleDays } from "@kompose/state/schedule-days";
 import { useAtomValue } from "jotai";
-import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
+import { VALUE } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -22,16 +22,19 @@ import { cn } from "@/lib/utils";
 
 /** A button that opens the days to pick from: near ones by name, then a month. */
 export function DatePicker({
-  children,
+  before = "",
   from,
+  label,
   onClear,
   onPick,
   value,
 }: {
-  /** What the button says. */
-  children: ReactNode;
+  /** A word before the day: "Due Mon, Dec 28". */
+  before?: string;
   /** For an end, its start: near days before it aren't offered. */
   from?: Temporal.PlainDate | null;
+  /** What the day is for, and what the button says without one. */
+  label: string;
   /** Offers "No date" too. */
   onClear?: () => void;
   onPick: (date: Temporal.PlainDate) => void;
@@ -46,6 +49,13 @@ export function DatePicker({
       ? !from || Temporal.PlainDate.compare(date, from) >= 0
       : onClear && value
   );
+  const day =
+    value &&
+    formatPlainDate(value, {
+      day: "numeric",
+      month: "short",
+      weekday: "short",
+    });
   const pick = (date: Temporal.PlainDate | null) => {
     if (date) {
       onPick(date);
@@ -87,14 +97,12 @@ export function DatePicker({
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
         <Button
-          className={cn(
-            "justify-start gap-2 text-left text-xs font-medium",
-            !value && "text-muted-foreground"
-          )}
+          aria-label={day ? `${label}: ${day}` : label}
+          className={cn(VALUE, !day && "text-muted-foreground")}
           type="button"
-          variant="outline"
+          variant="ghost"
         >
-          {children}
+          {day ? before + day : label}
         </Button>
       </PopoverTrigger>
       <PopoverContent

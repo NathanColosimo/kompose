@@ -9,7 +9,7 @@ interface Place {
 }
 
 /** The new event form as it opens, at the browser's usual text size. */
-const EDITOR = { height: 454, width: 420 };
+const EDITOR = { height: 433, width: 400 };
 /** The narrowest phone's editor, and one from its title down to its times. */
 const SMALLEST_EDITOR = { height: 280, width: 340 };
 /** Kept clear at the window's edge. */

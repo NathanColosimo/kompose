@@ -9,9 +9,10 @@ import {
   getTaskRecurrenceIntervalLabel,
   toggleTaskRecurrenceDay,
 } from "@kompose/state/task-recurrence";
-import { CalendarIcon, Repeat } from "lucide-react";
+import { CalendarIcon } from "lucide-react";
 import { useState } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { VALUE } from "@/components/editor-row";
 import {
   CountField,
   REPEAT_PANEL,
@@ -47,13 +48,10 @@ export function RecurrenceEditor(props: RecurrenceEditorProps) {
     <Popover onOpenChange={props.onOpenChange}>
       <PopoverTrigger asChild>
         <Button
-          className={cn(
-            "justify-start gap-2 text-left text-xs font-medium",
-            !props.value && "text-muted-foreground"
-          )}
-          variant="outline"
+          className={cn(VALUE, !props.value && "text-muted-foreground")}
+          type="button"
+          variant="ghost"
         >
-          <Repeat className="size-4 shrink-0" />
           <span className="truncate">
             {getTaskRecurrenceDisplayText(props.value)}
           </span>

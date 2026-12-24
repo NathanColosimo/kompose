@@ -298,9 +298,6 @@
     > [data-slot="calendar"] {
       align-self: center;
     }
-    &:has(.phone-sheet-actions:first-child) {
-      scroll-padding-block: var(--covered) 0.5rem;
-    }
     /* Over a keyboard, Safari leaves a strip of page in sight for its address
        bar. The sheet's own color fills it. */
     --tw-ring-offset-shadow: 0 min(100px, var(--keyboard)) 0 var(--popover);
@@ -390,9 +387,9 @@
   }
 }
 
-/* A sheet's buttons stay in sight as the form scrolls: at the top when they
-   come first, otherwise at the bottom. With little left above the keyboard they
-   slide off, and in two lines the one with Save goes last. */
+/* A sheet's buttons stay in sight at its bottom as the form scrolls. With little
+   left above the keyboard they slide off, and in two lines the one with Save goes
+   last. */
 .phone-sheet-actions {
   @variant phone {
     position: sticky;
@@ -404,25 +401,19 @@
     background: var(--popover);
     border-top: 1px solid var(--border);
 
-    & button:not([role="tab"]) {
+    & button {
       font-size: 0.875rem;
     }
-    & [role="tab"] {
-      /* The three still fit beside each other with the page at 200%. */
-      padding-inline: min(0.625rem, 3vw);
-      &::before {
-        position: absolute;
-        inset: -0.5rem 0;
-        content: "";
-      }
-    }
-    &:first-child {
-      inset-block: calc(var(--slid) - 1rem) auto;
-      flex-wrap: wrap;
-      padding: 0.75rem 1rem 0.5rem;
-      margin: -1rem -1rem 0;
-      border-top: 0;
-      border-bottom: 1px solid var(--border);
+  }
+}
+.phone-sheet [role="tab"] {
+  @variant phone {
+    /* The three still fit beside each other with the page at 200%. */
+    padding-inline: min(0.625rem, 3vw);
+    &::before {
+      position: absolute;
+      inset: -0.5rem 0;
+      content: "";
     }
   }
 }

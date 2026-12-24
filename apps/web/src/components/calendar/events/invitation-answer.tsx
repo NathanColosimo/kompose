@@ -6,9 +6,12 @@ import {
   isInvitation,
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import { Mail } from "lucide-react";
+import { EditorRow, TEXT } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-/** In a box of its own: an answer saves at once, the fields wait for Save. */
+/** Saves at once; the fields around it wait for Save. */
 export function InvitationAnswer({
   event,
   onAnswer,
@@ -25,31 +28,33 @@ export function InvitationAnswer({
   const reply = eventReply(event);
   const organizer = event.organizer?.displayName ?? event.organizer?.email;
   return (
-    <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-xs">
+    <EditorRow icon={<Mail />}>
       {/* At large text the answers go under it: beside them it would be one
           letter wide. */}
-      <div className="min-w-0 grow basis-20">
-        <p className="font-medium">Going?</p>
-        {organizer ? (
-          <p className="text-muted-foreground wrap-anywhere">
-            Invited by {organizer}
-          </p>
-        ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className={cn(TEXT, "w-auto grow basis-20")}>
+          Going?
+          {organizer ? (
+            <span className="text-muted-foreground block text-xs">
+              Invited by {organizer}
+            </span>
+          ) : null}
+        </p>
+        <fieldset aria-label="Your answer" className="flex flex-wrap gap-1">
+          {EVENT_ANSWERS.map((answer) => (
+            <Button
+              aria-pressed={reply === answer}
+              className="min-w-13"
+              key={answer}
+              onClick={() => onAnswer(answer)}
+              type="button"
+              variant={reply === answer ? "default" : "outline"}
+            >
+              {ANSWER_WORDS[answer]}
+            </Button>
+          ))}
+        </fieldset>
       </div>
-      <fieldset aria-label="Your answer" className="flex flex-wrap gap-1.5">
-        {EVENT_ANSWERS.map((answer) => (
-          <Button
-            aria-pressed={reply === answer}
-            className="h-8 min-w-13"
-            key={answer}
-            onClick={() => onAnswer(answer)}
-            type="button"
-            variant={reply === answer ? "default" : "outline"}
-          >
-            {ANSWER_WORDS[answer]}
-          </Button>
-        ))}
-      </fieldset>
-    </div>
+    </EditorRow>
   );
 }

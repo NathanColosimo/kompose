@@ -6,13 +6,9 @@ import {
 } from "@base-ui/react";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
 import * as React from "react";
+import { FIELD } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { InputGroupButton } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 
 const Autocomplete = AutocompletePrimitive.Root;
@@ -51,45 +47,30 @@ function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
   );
 }
 
+/** Reads as text, with a way to empty it while it's in use. */
 function ComboboxInput({
-  className,
-  children,
-  disabled = false,
   label,
-  showTrigger = true,
-  showClear = false,
+  showClear,
   ...props
-}: ComboboxPrimitive.Input.Props & {
-  /** What the field holds, in the names of its buttons: "Clear location". */
+}: Omit<ComboboxPrimitive.Input.Props, "className"> & {
+  /** What the field holds, in the name of its button: "Clear location". */
   label: string;
-  showTrigger?: boolean;
-  showClear?: boolean;
+  showClear: boolean;
 }) {
   return (
-    <InputGroup className={cn("w-auto", className)}>
+    <div className="group relative min-w-0 flex-1">
       <ComboboxPrimitive.Input
-        render={<InputGroupInput disabled={disabled} />}
+        className={cn(FIELD, "phone:h-11 h-7", showClear && "phone:pr-11 pr-8")}
         {...props}
       />
-      <InputGroupAddon align="inline-end">
-        {showTrigger && (
-          <InputGroupButton
-            asChild
-            className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
-            data-slot="input-group-button"
-            disabled={disabled}
-            size="icon-xs"
-            variant="ghost"
-          >
-            <ComboboxTrigger aria-label={`Show ${label} suggestions`} />
-          </InputGroupButton>
-        )}
-        {showClear && (
-          <ComboboxClear aria-label={`Clear ${label}`} disabled={disabled} />
-        )}
-      </InputGroupAddon>
-      {children}
-    </InputGroup>
+      {showClear && (
+        <ComboboxClear
+          aria-label={`Clear ${label}`}
+          className="absolute top-1/2 right-0.5 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+          tabIndex={0}
+        />
+      )}
+    </div>
   );
 }
 

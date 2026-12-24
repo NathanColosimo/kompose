@@ -10,7 +10,7 @@ and the task side of the calendar's create popover. It is
 - Words left on that line, or in the checklist's, go with Save and Mark done.
 - `TaskCreateForm` runs in the sidebar dialog. In the Task tab of
   `EventCreationPopover` it has no
-  buttons of its own: the create popover's Save calls it through
+  buttons of its own: the create popover's Add calls it through
   `submitRef`, and the two tabs swap title, description, date, time and
   duration through `createInteropRef`. See
   [event-popover.md](./event-popover.md).

@@ -9,6 +9,7 @@ import type { EventAnswer, GuestEdit } from "@kompose/google-cal/event-guests";
 import {
   enterGuests,
   hasGuestsToEmail,
+  isInvitation,
   NO_GUEST_EDIT,
 } from "@kompose/google-cal/event-guests";
 import type { MeetingLink } from "@kompose/google-cal/meeting";
@@ -68,20 +69,22 @@ import {
 import { savedSeriesRecurrence } from "@kompose/state/series-edit";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
+  AlignLeft,
+  ArrowUpRight,
   CalendarIcon,
-  Check,
+  Clock,
   Lock,
   MapPin,
   Palette,
   Repeat,
-  Trash2,
+  Square,
+  SquareCheck,
   Video,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import {
   useCallback,
   useEffect,
-  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -96,6 +99,15 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import { DatePicker } from "@/components/date-picker";
+import {
+  EditorActions,
+  EditorDeleteButton,
+  EditorLastRow,
+  EditorRow,
+  FIELD,
+  TEXT,
+  VALUE,
+} from "@/components/editor-row";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import {
@@ -105,7 +117,7 @@ import {
   RepeatFrequencies,
   RepeatWeekdays,
 } from "@/components/repeat-fields";
-import { TitleField } from "@/components/title-field";
+import { TITLE, TitleField } from "@/components/title-field";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -126,10 +138,8 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
-import { Label } from "@/components/ui/label";
 import {
   Popover,
-  PopoverActions,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -140,11 +150,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
 import { useDiscardQuestion } from "@/hooks/use-discard-question";
 import { useEditorPlace } from "@/hooks/use-editor-place";
+import { rowsOf } from "@/lib/one-line-field";
 import {
   formatPlainDate,
   formatTimeString,
@@ -1001,7 +1010,7 @@ export function EventEditPopover({
           {...content}
           // Fits the space Radix measured, scrolling long notes rather than
           // running off screen.
-          className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
+          className="max-h-(--radix-popover-content-available-height) w-100 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
           data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={onLeave}
           // Clicks in a dialog over the editor land outside it.
@@ -1285,180 +1294,133 @@ function buildEditPayload(
   };
 }
 
-function MeetingSection({
-  meetingLink,
-  isConferencePending,
-  onCreateMeeting,
-}: {
-  meetingLink: MeetingLink | null;
-  isConferencePending: boolean;
-  onCreateMeeting: () => void;
-}) {
-  if (meetingLink) {
-    return (
-      <div className="space-y-2">
-        <p className="text-muted-foreground text-xs leading-none font-medium">
-          Meeting
-        </p>
-        <Button asChild size="sm" type="button" variant="outline">
-          <a href={meetingLink.url} rel="noreferrer" target="_blank">
-            <Video className="size-3" />
-            Join {meetingLink.label}
-          </a>
-        </Button>
-      </div>
-    );
-  }
-
-  if (isConferencePending) {
-    return (
-      <div className="space-y-2">
-        <p className="text-muted-foreground text-xs leading-none font-medium">
-          Meeting
-        </p>
-        <div className="text-muted-foreground text-xs">
-          Google Meet will be created when you save.
-        </div>
-      </div>
-    );
-  }
-
+/** The first thing in an editor, one press away. */
+function JoinButton({ label, url }: MeetingLink) {
   return (
-    <div className="space-y-2">
-      <p className="text-muted-foreground text-xs leading-none font-medium">
-        Meeting
-      </p>
-      <Button
-        onClick={onCreateMeeting}
-        size="sm"
-        type="button"
-        variant="outline"
+    <Button asChild className="shrink-0">
+      <a
+        aria-label={`Join ${label}`}
+        href={url}
+        rel="noreferrer"
+        target="_blank"
+        title={`Join ${label}`}
       >
-        <Video className="size-3" />
-        Add Google Meet
-      </Button>
-    </div>
+        <Video />
+        Join
+      </a>
+    </Button>
   );
 }
 
-function EventColorAndTitleRow({
+function EventColorButton({
+  calendarColor,
   colorEntries,
+  onSelectColor,
   selectedColorId,
-  calendarFallbackColor,
+}: {
+  calendarColor: string | undefined;
+  colorEntries: [string, { background?: string; foreground?: string }][];
+  onSelectColor: (colorKey: string | undefined) => void;
+  selectedColorId: string | undefined;
+}) {
+  const background =
+    colorEntries.find(([key]) => key === selectedColorId)?.[1]?.background ??
+    calendarColor;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          aria-label="Pick color"
+          className="focus-visible:ring-ring/50 phone:-mx-3.5 phone:p-3.5 relative shrink-0 rounded-full outline-none after:absolute after:-inset-1.5 focus-visible:ring-2"
+          type="button"
+        >
+          <span className="block size-4 rounded-full" style={{ background }} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-55">
+        <div className="flex flex-wrap gap-2">
+          {colorEntries.map(([colorKey, palette]) => {
+            const isSelected = selectedColorId === colorKey;
+            return (
+              <button
+                aria-label={`Color ${colorKey}`}
+                aria-pressed={isSelected}
+                className={cn(
+                  "size-7 rounded-full border-2 transition",
+                  isSelected ? "ring-primary ring-2 ring-offset-2" : ""
+                )}
+                key={colorKey}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onSelectColor(colorKey);
+                }}
+                style={{
+                  background: palette.background,
+                  borderColor: palette.foreground,
+                }}
+                type="button"
+              />
+            );
+          })}
+          <Button
+            aria-label="The calendar's color"
+            aria-pressed={!selectedColorId}
+            className="size-7 p-0 text-[10px]"
+            onClick={() => onSelectColor(undefined)}
+            type="button"
+            variant="ghost"
+          >
+            <Palette className="size-4" />
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function EventTitle({
   isCreateMode,
+  onSave,
+  onSummaryChange,
   readTitle,
   summary,
-  onSave,
-  onSelectColor,
-  onSummaryChange,
 }: {
-  colorEntries: [string, { background?: string; foreground?: string }][];
-  selectedColorId: string | undefined;
-  calendarFallbackColor: string | undefined;
   isCreateMode: boolean;
+  onSave: () => void;
+  onSummaryChange: (value: string) => void;
   /** What it's saved as, when a part of `summary` was read as a time. */
   readTitle: string | null;
   summary: string;
-  onSave: () => void;
-  onSelectColor: (colorKey: string | undefined) => void;
-  onSummaryChange: (value: string) => void;
 }) {
-  const readTitleId = useId();
-  const displayColor =
-    colorEntries.find(([key]) => key === selectedColorId)?.[1]?.background ??
-    calendarFallbackColor ??
-    undefined;
-
+  let note = readTitle && `Saves as ${readTitle}`;
+  if (!summary.trim()) {
+    note = "Try “Lunch with Ana Fri 1pm 45m”";
+  }
   return (
-    <div className="flex flex-wrap items-start gap-x-3">
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            aria-label="Pick color"
-            className={cn(
-              "size-8 rounded-full border-2 shadow-sm transition",
-              selectedColorId ? "border-transparent" : "border-muted"
-            )}
-            style={{ background: displayColor }}
-            type="button"
-          />
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-55">
-          <div className="flex flex-wrap gap-2">
-            {colorEntries.map(([colorKey, palette]) => {
-              const isSelected = selectedColorId === colorKey;
-              return (
-                <button
-                  aria-label={`Color ${colorKey}`}
-                  aria-pressed={isSelected}
-                  className={cn(
-                    "size-7 rounded-full border-2 transition",
-                    isSelected ? "ring-primary ring-2 ring-offset-2" : ""
-                  )}
-                  key={colorKey}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onSelectColor(colorKey);
-                  }}
-                  style={{
-                    background: palette.background,
-                    borderColor: palette.foreground,
-                  }}
-                  type="button"
-                />
-              );
-            })}
-            <Button
-              aria-label="The calendar's color"
-              aria-pressed={!selectedColorId}
-              className="size-7 p-0 text-[10px]"
-              onClick={() => onSelectColor(undefined)}
-              type="button"
-              variant="ghost"
-            >
-              <Palette className="size-4" />
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
-
-      {/* A form of its own, so Enter saves from the title alone. */}
-      <form
-        className="flex-1"
-        onSubmit={(e) => {
-          e.preventDefault();
-          // Saving a new event without a title would close it unsaved.
-          if (summary.trim() || !isCreateMode) {
-            onSave();
-          }
-        }}
-      >
-        <TitleField
-          aria-describedby={isCreateMode ? readTitleId : undefined}
-          className="mt-0.5"
-          onValueChange={onSummaryChange}
-          placeholder={isCreateMode ? "Event title (required)" : "Event title"}
-          value={summary}
-        />
-        <input hidden type="submit" />
-      </form>
-      {isCreateMode && (
-        // As under a new task's title.
-        <p
-          className="text-muted-foreground h-5 basis-full truncate pt-1 pl-11 text-xs"
-          id={readTitleId}
-          title={readTitle ?? undefined}
-        >
-          {readTitle && `Saves as ${readTitle}`}
-        </p>
-      )}
-    </div>
+    // A form of its own, so Enter saves from the title alone.
+    <form
+      className="min-w-0 flex-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        // Saving a new event without a title would close it unsaved.
+        if (summary.trim() || !isCreateMode) {
+          onSave();
+        }
+      }}
+    >
+      <TitleField
+        note={isCreateMode ? note : undefined}
+        onValueChange={onSummaryChange}
+        placeholder={isCreateMode ? "Event title (required)" : "Event title"}
+        value={summary}
+      />
+      <input hidden type="submit" />
+    </form>
   );
 }
 
 const REPEATS_PREFIX = /^Repeats /u;
 const FIRST_LETTER = /^./u;
-const WEEKLY_ON = /^Weekly on /u;
 
 /** "Repeats weekly on Mon" as the Repeat button says it: "Weekly on Mon". */
 function repeatRuleLabel(
@@ -1478,18 +1440,8 @@ function repeatRuleLabel(
     : null;
 }
 
-function RepeatChipText({ rule }: { rule: string }) {
-  return (
-    <span className="min-w-0 truncate">
-      {rule
-        .replace(WEEKLY_ON, "")
-        .replace(FIRST_LETTER, (c) => c.toUpperCase())}
-    </span>
-  );
-}
-
 /**
- * In place of the repeat chip when the series' rule didn't load: its repeat
+ * In place of the repeat when the series' rule didn't load: its repeat
  * can't be edited from a copy that may be old, so say so and offer to load
  * it again.
  */
@@ -1507,20 +1459,17 @@ function RepeatRetryButton({
   return (
     <Button
       aria-label={reason}
-      // Shares its row with the repeat chip.
-      className="h-8 min-w-0 shrink gap-1.5 px-2 text-xs"
+      className={VALUE}
       onClick={onRetry}
-      size="sm"
       title={reason}
-      variant="outline"
+      variant="ghost"
     >
-      {besideRule ? null : <Repeat className="size-4 shrink-0" />}
-      <span className="truncate">Retry repeat</span>
+      Retry repeat
     </Button>
   );
 }
 
-/** The repeat chip, which opens the repeat editor. */
+/** How it repeats, which opens the repeat editor. */
 function RepeatControl({
   allDay,
   disabled,
@@ -1549,7 +1498,6 @@ function RepeatControl({
 }) {
   const waiting = loading && !ruleLabel;
   const ruleText = waiting ? "Loading repeat…" : ruleLabel;
-  const repeatLabel = ruleText;
   // While the series' rule isn't usable (it's being fetched again), an
   // open editor closes and its changes are dropped: one then would keep
   // the old rule.
@@ -1565,23 +1513,22 @@ function RepeatControl({
         {/* Says how the event repeats, so the editor shows it's a series. */}
         <Button
           aria-label={
-            waiting ? "Loading repeat…" : `Repeat: ${repeatLabel ?? "Never"}`
+            waiting ? "Loading repeat…" : `Repeat: ${ruleText ?? "Never"}`
           }
-          className={cn(
-            // A long rule is cut short, not wider than the editor.
-            repeatLabel ? "h-8 min-w-0 shrink gap-1.5 px-2 text-xs" : "size-8"
-          )}
+          // A long rule is cut short, not wider than the editor.
+          className={cn(VALUE, !ruleLabel && "text-muted-foreground")}
           disabled={disabled}
-          size={repeatLabel ? "sm" : "icon"}
-          title={repeatLabel ?? "Repeat"}
-          variant={repeatLabel ? "secondary" : "outline"}
+          title={ruleText ?? "Repeat"}
+          variant="ghost"
         >
-          <Repeat className="size-4 shrink-0" />
-          {ruleLabel ? <RepeatChipText rule={ruleLabel} /> : null}
-          {waiting ? <span className="truncate">{ruleText}</span> : null}
+          <span className="truncate">{ruleText ?? "Repeat"}</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className={REPEAT_PANEL} collisionPadding={8}>
+      <PopoverContent
+        align="start"
+        className={REPEAT_PANEL}
+        collisionPadding={8}
+      >
         <RecurrenceEditor
           allDay={allDay}
           endFrom={
@@ -1618,35 +1565,27 @@ function repeatAnnouncement(
     : "The series' repeat didn't load";
 }
 
-function EventAllDayAndRecurrenceRow({
+function EventRepeat({
   allDay,
-  onToggleAllDay,
   recurrenceLoading,
-  recurrenceFailed = false,
+  recurrenceFailed,
   recurrenceWaitReason,
   onRetryRecurrence,
   recurrenceRule,
-  repeats,
   seriesStart,
   seriesTimeZone,
   endFrom,
   onRecurrenceChange,
-  calendarOptions,
-  calendarValue,
-  onCalendarChange,
 }: {
   allDay: boolean;
-  onToggleAllDay: () => void;
   /** The occurrence's pattern isn't usable yet (loading, or it failed). */
   recurrenceLoading: boolean;
   /** Loading the occurrence's pattern failed: offer to try again. */
-  recurrenceFailed?: boolean;
+  recurrenceFailed: boolean;
   /** Why the repeat waits (offline), for its tooltip. */
   recurrenceWaitReason?: string;
   onRetryRecurrence?: () => void;
   recurrenceRule: string | undefined;
-  /** The event repeats as saved, whatever is chosen here since. */
-  repeats: boolean;
   /**
    * The series' start day in its own zone, for the rule's words and the
    * editor's defaults.
@@ -1657,14 +1596,6 @@ function EventAllDayAndRecurrenceRow({
   /** The event's own day in the series' zone, for an end date's minimum. */
   endFrom: Temporal.PlainDate | null;
   onRecurrenceChange: (rule: string | null) => void;
-  calendarOptions: {
-    accountId: string;
-    calendarId: string;
-    label: string;
-    color?: string;
-  }[];
-  calendarValue: string;
-  onCalendarChange: (value: string) => void;
 }) {
   const ruleLabel = repeatRuleLabel(recurrenceRule, seriesStart);
   const waitShown = Boolean(recurrenceWaitReason) && !ruleLabel;
@@ -1681,108 +1612,95 @@ function EventAllDayAndRecurrenceRow({
   useEffect(() => {
     setAnnounced(announcement);
   }, [announcement]);
-  // An event that repeats has a row for it from the start: wrapping only once
-  // a long rule has loaded would move everything around it. A repeat that's
-  // being chosen doesn't make the row, or its picker would move.
-  const repeat = (
-    <div className={repeats ? "flex w-full gap-2" : "contents"}>
-      {/* A known rule stays, dimmed, while it can't be used; with none
-        known, the wait or the retry stands in for the chip. */}
-      {waitShown || (retryShown && !ruleLabel) ? null : (
-        <RepeatControl
-          allDay={allDay}
-          disabled={recurrenceLoading}
-          endFrom={endFrom}
-          loading={recurrenceLoading}
-          onRecurrenceChange={onRecurrenceChange}
-          recurrenceRule={recurrenceRule}
-          ruleLabel={ruleLabel}
-          seriesStart={seriesStart}
-          seriesTimeZone={seriesTimeZone}
-        />
-      )}
-      {/* Offline: why the repeat waits ("Offline", the full reason for
+  return (
+    <EditorRow icon={<Repeat />}>
+      <div className="flex">
+        {/* A known rule stays, dimmed, while it can't be used; with none
+        known, the wait or the retry stands in for it. */}
+        {waitShown || (retryShown && !ruleLabel) ? null : (
+          <RepeatControl
+            allDay={allDay}
+            disabled={recurrenceLoading}
+            endFrom={endFrom}
+            loading={recurrenceLoading}
+            onRecurrenceChange={onRecurrenceChange}
+            recurrenceRule={recurrenceRule}
+            ruleLabel={ruleLabel}
+            seriesStart={seriesStart}
+            seriesTimeZone={seriesTimeZone}
+          />
+        )}
+        {/* Offline: why the repeat waits ("Offline", the full reason for
         screen readers), in a live region that stays mounted and fills
         after it mounts, so it's announced. A retry would only wait too.
         A failed load is announced there as well. */}
-      <span
-        className={
-          recurrenceWaitReason
-            ? "text-muted-foreground flex h-8 min-w-0 shrink-0 items-center gap-1.5 text-xs"
-            : "sr-only"
-        }
-        role="status"
-      >
-        {recurrenceWaitReason ? (
-          <>
-            {waitShown ? (
-              <Repeat aria-hidden className="size-4 shrink-0" />
-            ) : null}
-            <span aria-hidden>Offline</span>
-          </>
+        <span
+          className={
+            recurrenceWaitReason
+              ? "text-muted-foreground flex min-w-0 shrink-0 items-center gap-1.5 px-1.5 text-sm"
+              : "sr-only"
+          }
+          role="status"
+        >
+          {recurrenceWaitReason ? <span aria-hidden>Offline</span> : null}
+          <span className="sr-only">{announced}</span>
+        </span>
+        {retryShown ? (
+          <RepeatRetryButton
+            besideRule={Boolean(ruleLabel)}
+            onRetry={onRetryRecurrence}
+          />
         ) : null}
-        <span className="sr-only">{announced}</span>
-      </span>
-      {retryShown ? (
-        <RepeatRetryButton
-          besideRule={Boolean(ruleLabel)}
-          onRetry={onRetryRecurrence}
-        />
-      ) : null}
-    </div>
+      </div>
+    </EditorRow>
   );
+}
+
+/** Which calendar it's in. */
+function EventCalendar({
+  onValueChange,
+  options,
+  value,
+}: {
+  onValueChange: (value: string) => void;
+  options: {
+    accountId: string;
+    calendarId: string;
+    label: string;
+    color?: string;
+  }[];
+  value: string;
+}) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        aria-pressed={allDay}
-        className="gap-2 text-xs"
-        onClick={onToggleAllDay}
-        size="sm"
-        type="button"
-        variant="outline"
+    <Select onValueChange={onValueChange} value={value}>
+      <SelectTrigger
+        aria-label="Calendar"
+        className={cn(
+          VALUE,
+          "hover:bg-accent dark:hover:bg-accent border-transparent bg-transparent dark:bg-transparent [&>svg]:hidden"
+        )}
       >
-        <div
-          aria-hidden
-          className={cn(
-            "flex size-4 items-center justify-center rounded border transition-colors",
-            allDay
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-muted-foreground/50 bg-transparent"
-          )}
-        >
-          {allDay ? <Check className="size-3" /> : null}
-        </div>
-        All day
-      </Button>
-      {repeats ? null : repeat}
-      <Select onValueChange={onCalendarChange} value={calendarValue}>
-        <SelectTrigger
-          aria-label="Calendar"
-          className="ml-auto h-8 w-auto max-w-44 min-w-28 shrink-0 gap-1.5 px-2 text-xs"
-        >
-          <SelectValue placeholder="Calendar" />
-        </SelectTrigger>
-        <SelectContent>
-          {calendarOptions.map((c) => (
-            <SelectItem
-              key={`${c.accountId}::${c.calendarId}`}
-              value={`${c.accountId}::${c.calendarId}`}
-            >
-              <span className="flex items-center gap-2">
-                {c.color ? (
-                  <span
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: c.color }}
-                  />
-                ) : null}
-                {c.label}
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {repeats ? repeat : null}
-    </div>
+        <SelectValue placeholder="Calendar" />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((c) => (
+          <SelectItem
+            key={`${c.accountId}::${c.calendarId}`}
+            value={`${c.accountId}::${c.calendarId}`}
+          >
+            <span className="flex items-center gap-2">
+              {c.color ? (
+                <span
+                  className="size-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: c.color }}
+                />
+              ) : null}
+              {c.label}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -1810,16 +1728,9 @@ function EventLocationCombobox({
   onValueChange: (value: string, details: { reason: string }) => void;
   onFocusInput: () => void;
 }) {
-  const locationId = useId();
   const isPhone = useAtomValue(isPhoneAtom);
   return (
-    <div className="space-y-2">
-      <Label
-        className="text-muted-foreground text-xs font-medium"
-        htmlFor={locationId}
-      >
-        Location
-      </Label>
+    <EditorRow icon={<MapPin />}>
       {/* Not Base UI's Combobox: it empties the box when nothing is picked. */}
       <Autocomplete
         onOpenChange={onOpenChange}
@@ -1828,22 +1739,29 @@ function EventLocationCombobox({
         openOnInputClick
         value={location}
       >
-        <div className="flex items-center gap-2">
-          <div className="flex-1">
-            <ComboboxInput
-              className="w-full"
-              id={locationId}
-              label="location"
-              onFocus={onFocusInput}
-              placeholder="Where?"
-              showClear={Boolean(location)}
-            />
-          </div>
+        <div className="flex">
+          <ComboboxInput
+            aria-label="Location"
+            label="location"
+            onFocus={onFocusInput}
+            placeholder="Add location"
+            showClear={Boolean(location)}
+          />
           {mapsUrl ? (
-            <Button asChild size="icon" type="button" variant="outline">
-              <a href={mapsUrl} rel="noreferrer" target="_blank">
-                <MapPin className="size-3" />
-                <span className="sr-only">Open in Google Maps</span>
+            <Button
+              asChild
+              className="text-muted-foreground"
+              size="icon"
+              variant="ghost"
+            >
+              <a
+                aria-label="Open in Google Maps"
+                href={mapsUrl}
+                rel="noreferrer"
+                target="_blank"
+                title="Open in Google Maps"
+              >
+                <ArrowUpRight />
               </a>
             </Button>
           ) : null}
@@ -1880,7 +1798,7 @@ function EventLocationCombobox({
           </ComboboxList>
         </ComboboxContent>
       </Autocomplete>
-    </div>
+    </EditorRow>
   );
 }
 
@@ -1989,62 +1907,68 @@ function ReadOnlyEventDetails({
   const place = location?.trim();
   const notes = description?.trim();
   return (
-    <div className="space-y-3 text-sm">
-      {reason ? (
-        <div className="bg-muted/40 flex items-start gap-2 rounded-md border px-3 py-2 text-xs">
-          <Lock className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
-          <p className="text-muted-foreground">{reason}</p>
+    <div className="space-y-1">
+      <EditorRow
+        icon={
+          <span
+            className="size-4 rounded-full"
+            style={{ backgroundColor: calendarColor ?? "currentColor" }}
+          />
+        }
+      >
+        <div className="flex gap-2">
+          <p className={cn(TEXT, TITLE)}>{summary || "(No title)"}</p>
+          {meetingLink ? <JoinButton {...meetingLink} /> : null}
         </div>
-      ) : null}
-      {answer}
-      <div className="space-y-1">
-        <p className="text-base font-medium">{summary || "(No title)"}</p>
-        <p className="text-muted-foreground">{eventWhen(event, timeZone)}</p>
-        {repeats ? <p className="text-muted-foreground">{repeats}</p> : null}
-        {calendarName ? (
-          <p className="text-muted-foreground flex items-center gap-1.5">
-            <span
-              aria-hidden
-              className="size-2 rounded-full"
-              style={{ backgroundColor: calendarColor ?? "currentColor" }}
-            />
-            {calendarName}
-          </p>
+      </EditorRow>
+      <EditorRow icon={<Clock />}>
+        <p className={TEXT}>{eventWhen(event, timeZone)}</p>
+        {repeats ? (
+          <p className={cn(TEXT, "text-muted-foreground pt-0")}>{repeats}</p>
         ) : null}
-      </div>
-      {meetingLink ? (
-        <Button asChild size="sm" type="button" variant="outline">
-          <a href={meetingLink.url} rel="noreferrer" target="_blank">
-            <Video className="size-3" />
-            Join {meetingLink.label}
-          </a>
-        </Button>
-      ) : null}
+      </EditorRow>
+      {answer}
       {place ? (
-        <p className="flex items-start gap-1.5">
-          <MapPin className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
-          {mapsUrl ? (
-            <a
-              className="underline underline-offset-2"
-              href={mapsUrl}
-              rel="noreferrer"
-              target="_blank"
-            >
-              {place}
-            </a>
-          ) : (
-            place
-          )}
-        </p>
+        <EditorRow icon={<MapPin />}>
+          <p className={TEXT}>
+            {mapsUrl ? (
+              <a
+                className="underline-offset-2 hover:underline"
+                href={mapsUrl}
+                rel="noreferrer"
+                target="_blank"
+                title="Open in Google Maps"
+              >
+                {place}
+              </a>
+            ) : (
+              place
+            )}
+          </p>
+        </EditorRow>
+      ) : null}
+      {calendarName ? (
+        <EditorRow icon={<CalendarIcon />}>
+          <p className={TEXT}>{calendarName}</p>
+        </EditorRow>
       ) : null}
       {guests}
-      {notes ? <p className="whitespace-pre-wrap">{notes}</p> : null}
+      {notes ? (
+        <EditorRow icon={<AlignLeft />}>
+          <p className={cn(TEXT, "whitespace-pre-wrap")}>{notes}</p>
+        </EditorRow>
+      ) : null}
+      {reason ? (
+        <EditorRow icon={<Lock />}>
+          <p className={cn(TEXT, "text-muted-foreground")}>{reason}</p>
+        </EditorRow>
+      ) : null}
       {onClose ? (
-        <PopoverActions className="flex justify-end pt-2">
-          <Button onClick={onClose} size="sm" type="button" variant="ghost">
+        <EditorLastRow>
+          <Button onClick={onClose} type="button" variant="ghost">
             Close
           </Button>
-        </PopoverActions>
+        </EditorLastRow>
       ) : null}
     </div>
   );
@@ -2103,62 +2027,6 @@ function endsBeforeStart(values: Partial<EventFormValues>): boolean {
   );
 }
 
-function EndsBeforeStartNote({ values }: { values: Partial<EventFormValues> }) {
-  return endsBeforeStart(values) ? (
-    <p className="text-destructive text-xs">Ends before it starts.</p>
-  ) : null;
-}
-
-function EventFormActionRow({
-  isCreateMode,
-  saveDisabled = false,
-  saving = false,
-  onDelete,
-  onCancel,
-  onSave,
-}: {
-  isCreateMode: boolean;
-  saveDisabled?: boolean;
-  /** Saving: the row waits, and Save says so. */
-  saving?: boolean;
-  onDelete: () => void;
-  onCancel: () => void;
-  onSave: () => void;
-}) {
-  return (
-    <PopoverActions className="phone:contents space-y-3">
-      <Separator className="phone:hidden" />
-      <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
-        {isCreateMode ? null : (
-          <Button
-            className="text-destructive hover:bg-destructive hover:text-destructive-foreground gap-1.5"
-            onClick={onDelete}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <Trash2 className="size-3.5" />
-            Delete
-          </Button>
-        )}
-        <div className="ml-auto flex gap-2">
-          <Button onClick={onCancel} size="sm" type="button" variant="ghost">
-            Cancel
-          </Button>
-          <Button
-            disabled={saveDisabled}
-            onClick={onSave}
-            size="sm"
-            type="button"
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </div>
-      </div>
-    </PopoverActions>
-  );
-}
-
 export function EventEditForm({
   event,
   accountId,
@@ -2177,7 +2045,6 @@ export function EventEditForm({
   dialogOver = false,
   readOnly = false,
   readOnlyReason,
-  headerContent,
   createInteropRef,
 }: {
   event?: GoogleEvent;
@@ -2202,7 +2069,6 @@ export function EventEditForm({
   dialogOver?: boolean;
   readOnly?: boolean;
   readOnlyReason?: string | null;
-  headerContent?: ReactNode;
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
 }) {
   useKeepGridLayout();
@@ -2652,14 +2518,45 @@ export function EventEditForm({
   const formStartDay = eventStartDay(repeatStart, seriesTimeZone);
   const startTimeValue = watchedValues.allDay ? "" : watchedValues.startTime;
   const endTimeValue = watchedValues.allDay ? "" : watchedValues.endTime;
-  const startDay = watchedValues.startDate
+  const pickedStart = watchedValues.startDate
     ? pickerDateToTemporal(watchedValues.startDate)
     : null;
+  const pickedEnd = watchedValues.endDate
+    ? pickerDateToTemporal(watchedValues.endDate)
+    : null;
+  const endsLater = Boolean(
+    pickedStart && pickedEnd && !pickedStart.equals(pickedEnd)
+  );
+  const endDatePicker = (
+    <DatePicker
+      // From 10 PM to 2 AM, it can't end on the day it starts.
+      from={pickedStart?.add({ days: endTimeValue < startTimeValue ? 1 : 0 })}
+      key="endDate"
+      label="End date"
+      onPick={(date) => {
+        if (
+          pickedStart &&
+          pickedEnd &&
+          Temporal.PlainDate.compare(date, pickedStart) < 0
+        ) {
+          // An end before the start takes the start along.
+          moveStart({ date: pickedStart.add(pickedEnd.until(date)) });
+          return;
+        }
+        editWhen(() =>
+          setValue("endDate", temporalToPickerDate(date), { shouldDirty: true })
+        );
+      }}
+      value={endsLater ? pickedEnd : null}
+    />
+  );
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);
   // Any editable event can repeat, a one-off one included. While an
   // occurrence's pattern loads, the control waits: a change made before it
   // arrives would be compared against nothing.
   const recurrenceLoading = masterQuery.ruleUnavailable;
+  // Not offered an empty Repeat or Meet: the meeting is someone else's.
+  const isGuest = event !== undefined && isInvitation(event);
 
   const source = calendars.find(
     (c) => c.accountId === accountId && c.calendar.id === calendarId
@@ -2702,86 +2599,42 @@ export function EventEditForm({
   }
 
   return (
-    <div className="space-y-3">
-      {headerContent ? <div>{headerContent}</div> : null}
-      {answer}
-      <EventColorAndTitleRow
-        calendarFallbackColor={calendarFallbackColor}
-        colorEntries={colorEntries}
-        isCreateMode={isCreateMode}
-        onSave={onSave}
-        onSelectColor={(colorKey) => {
-          hasUserEditedRef.current = true;
-          setValue("colorId", colorKey, { shouldDirty: true });
-        }}
-        onSummaryChange={(value) => {
-          hasUserEditedRef.current = true;
-          setValue("summary", value, { shouldDirty: true });
-        }}
-        readTitle={readTitle}
-        selectedColorId={watchedValues.colorId}
-        summary={watchedValues.summary}
-      />
-      <Textarea
-        onChange={(e) => {
-          hasUserEditedRef.current = true;
-          setValue("description", e.target.value, { shouldDirty: true });
-        }}
-        placeholder="Add details..."
-        value={watchedValues.description}
-      />
-      <Separator />
-      <EventAllDayAndRecurrenceRow
-        allDay={watchedValues.allDay}
-        calendarOptions={calendarPickerOptions}
-        calendarValue={`${effectiveAccountId}::${effectiveCalendarId}`}
-        endFrom={formStartDay}
-        onCalendarChange={(val) => {
-          const opt = calendarPickerOptions.find(
-            (c) => `${c.accountId}::${c.calendarId}` === val
-          );
-          if (opt) {
-            setValue("selectedAccountId", opt.accountId, {
-              shouldDirty: true,
-            });
-            setValue("selectedCalendarId", opt.calendarId, {
-              shouldDirty: true,
-            });
-          }
-        }}
-        onRecurrenceChange={(rule) => {
-          recurrenceEditedRef.current = true;
-          // Keep recurrence lines the repeat editor does not edit.
-          editWhen(() =>
-            setValue(
-              "recurrence",
-              setPrimaryRecurrenceRule(getValues("recurrence"), rule),
-              { shouldDirty: true }
-            )
-          );
-        }}
-        onRetryRecurrence={masterQuery.retry}
-        onToggleAllDay={() =>
-          editWhen(() =>
-            setValue("allDay", !watchedValues.allDay, { shouldDirty: true })
-          )
+    <div className="space-y-1">
+      <EditorRow
+        icon={
+          <EventColorButton
+            calendarColor={calendarFallbackColor}
+            colorEntries={colorEntries}
+            onSelectColor={(colorKey) => {
+              hasUserEditedRef.current = true;
+              setValue("colorId", colorKey, { shouldDirty: true });
+            }}
+            selectedColorId={watchedValues.colorId}
+          />
         }
-        recurrenceFailed={masterQuery.ruleFailed}
-        recurrenceLoading={recurrenceLoading}
-        recurrenceRule={recurrenceRule}
-        recurrenceWaitReason={
-          masterQuery.rulePaused ? "Repeat loads when you're online" : undefined
-        }
-        repeats={recurrenceLoading || recurrenceSource.length > 0}
-        seriesStart={formStartDay}
-        seriesTimeZone={seriesTimeZone}
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <Controller
-          control={control}
-          name="startDate"
-          render={({ field }) => (
+      >
+        <div className="flex gap-2">
+          <EventTitle
+            isCreateMode={isCreateMode}
+            onSave={onSave}
+            onSummaryChange={(value) => {
+              hasUserEditedRef.current = true;
+              setValue("summary", value, { shouldDirty: true });
+            }}
+            readTitle={readTitle}
+            summary={watchedValues.summary}
+          />
+          {meetingLink ? <JoinButton {...meetingLink} /> : null}
+        </div>
+      </EditorRow>
+      <EditorRow icon={<Clock />}>
+        {/* One list, so the end's day keeps its picker, and the focus that
+            comes back to it, as it changes lines. */}
+        <div className="flex flex-wrap items-center">
+          {[
             <DatePicker
+              key="startDate"
+              label="Start date"
               onPick={(date) => {
                 if (getValues("startDate")) {
                   moveStart({ date });
@@ -2792,87 +2645,106 @@ export function EventEditForm({
                   watchedValues.endDate ?? null
                 );
                 editWhen(() => {
-                  field.onChange(clamped.start);
+                  setValue("startDate", clamped.start, { shouldDirty: true });
                   setValue("endDate", clamped.end, { shouldDirty: true });
                 });
               }}
-              value={field.value ? pickerDateToTemporal(field.value) : null}
-            >
-              <CalendarIcon className="size-4" />
-              {field.value
-                ? formatPlainDate(pickerDateToTemporal(field.value), {
-                    day: "numeric",
-                    month: "short",
+              value={pickedStart}
+            />,
+            watchedValues.allDay ? null : (
+              <TimePicker
+                key="startTime"
+                label="Start time"
+                onChange={(v) => handleTimeChange("startTime", v)}
+                value={startTimeValue}
+              />
+            ),
+            watchedValues.allDay && !endsLater ? null : (
+              <span className="text-muted-foreground" key="to">
+                –
+              </span>
+            ),
+            // On a phone the end has the second line, beside "All day", so that
+            // the sheet is as high as with one day.
+            endsLater ? (
+              <div className="phone:block hidden basis-full" key="toLine" />
+            ) : null,
+            endsLater ? endDatePicker : null,
+            watchedValues.allDay ? null : (
+              <TimePicker
+                after={startTimeValue}
+                id="event-end-time"
+                key="endTime"
+                label="End time"
+                onChange={(v) => handleTimeChange("endTime", v)}
+                value={endTimeValue}
+              />
+            ),
+            <div
+              className={cn("basis-full", endsLater && "phone:hidden")}
+              key="line"
+            />,
+            <Button
+              aria-checked={watchedValues.allDay}
+              className={cn(
+                VALUE,
+                !watchedValues.allDay && "text-muted-foreground"
+              )}
+              key="allDay"
+              onClick={() =>
+                editWhen(() =>
+                  setValue("allDay", !watchedValues.allDay, {
+                    shouldDirty: true,
                   })
-                : "Start date"}
-            </DatePicker>
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="endDate"
-          render={({ field }) => (
-            <DatePicker
-              // From 10 PM to 2 AM, it can't end on the day it starts.
-              from={startDay?.add({
-                days: endTimeValue < startTimeValue ? 1 : 0,
-              })}
-              onPick={(date) => {
-                if (
-                  startDay &&
-                  field.value &&
-                  Temporal.PlainDate.compare(date, startDay) < 0
-                ) {
-                  // An end before the start takes the start along.
-                  moveStart({
-                    date: startDay.add(
-                      pickerDateToTemporal(field.value).until(date)
-                    ),
-                  });
-                  return;
-                }
-                editWhen(() => field.onChange(temporalToPickerDate(date)));
-              }}
-              value={field.value ? pickerDateToTemporal(field.value) : null}
+                )
+              }
+              role="switch"
+              type="button"
+              variant="ghost"
             >
-              <CalendarIcon className="size-4" />
-              {field.value
-                ? formatPlainDate(pickerDateToTemporal(field.value), {
-                    day: "numeric",
-                    month: "short",
-                  })
-                : "End date"}
-            </DatePicker>
-          )}
-        />
-      </div>
-      {watchedValues.allDay ? (
-        // A phone's sheet stands on the bottom edge: a row less would take
-        // "All day" from under the finger.
-        <div className="phone:block hidden h-11" />
-      ) : (
-        <div className="grid grid-cols-2 gap-2">
-          <TimePicker
-            onChange={(v) => handleTimeChange("startTime", v)}
-            placeholder="Start time"
-            value={startTimeValue}
-          />
-          <TimePicker
-            after={startTimeValue}
-            id="event-end-time"
-            onChange={(v) => handleTimeChange("endTime", v)}
-            placeholder="End time"
-            value={endTimeValue}
-          />
+              {watchedValues.allDay ? <SquareCheck /> : <Square />}
+              All day
+            </Button>,
+            endsLater ? null : endDatePicker,
+            // In a line that has room, or Save would move from under the press
+            // that shows it.
+            endsBeforeStart(watchedValues) ? (
+              <p className="text-destructive px-1.5 text-xs" key="note">
+                Ends before it starts.
+              </p>
+            ) : null,
+          ]}
         </div>
+      </EditorRow>
+      {answer}
+      {isGuest && !(recurrenceLoading || recurrenceRule) ? null : (
+        <EventRepeat
+          allDay={watchedValues.allDay}
+          endFrom={formStartDay}
+          onRecurrenceChange={(rule) => {
+            recurrenceEditedRef.current = true;
+            // Keep recurrence lines the repeat editor does not edit.
+            editWhen(() =>
+              setValue(
+                "recurrence",
+                setPrimaryRecurrenceRule(getValues("recurrence"), rule),
+                { shouldDirty: true }
+              )
+            );
+          }}
+          onRetryRecurrence={masterQuery.retry}
+          recurrenceFailed={masterQuery.ruleFailed}
+          recurrenceLoading={recurrenceLoading}
+          recurrenceRule={recurrenceRule}
+          recurrenceWaitReason={
+            masterQuery.rulePaused
+              ? "Repeat loads when you're online"
+              : undefined
+          }
+          seriesStart={formStartDay}
+          seriesTimeZone={seriesTimeZone}
+        />
       )}
-      <EndsBeforeStartNote values={watchedValues} />
-      <MeetingSection
-        isConferencePending={isConferencePending}
-        meetingLink={meetingLink}
-        onCreateMeeting={handleCreateMeeting}
-      />
       <EventLocationCombobox
         isSearching={isLocationSearching}
         location={watchedValues.location}
@@ -2887,6 +2759,43 @@ export function EventEditForm({
         onValueChange={handleLocationChange}
         suggestions={locationSuggestions}
       />
+      {meetingLink || isGuest ? null : (
+        <EditorRow icon={<Video />}>
+          {isConferencePending ? (
+            <p className={cn(TEXT, "text-muted-foreground")}>
+              Google Meet will be created when you save
+            </p>
+          ) : (
+            <Button
+              className={cn(VALUE, "text-muted-foreground")}
+              onClick={handleCreateMeeting}
+              type="button"
+              variant="ghost"
+            >
+              Add Google Meet
+            </Button>
+          )}
+        </EditorRow>
+      )}
+      <EditorRow icon={<CalendarIcon />}>
+        <EventCalendar
+          onValueChange={(val) => {
+            const opt = calendarPickerOptions.find(
+              (c) => `${c.accountId}::${c.calendarId}` === val
+            );
+            if (opt) {
+              setValue("selectedAccountId", opt.accountId, {
+                shouldDirty: true,
+              });
+              setValue("selectedCalendarId", opt.calendarId, {
+                shouldDirty: true,
+              });
+            }
+          }}
+          options={calendarPickerOptions}
+          value={`${effectiveAccountId}::${effectiveCalendarId}`}
+        />
+      </EditorRow>
       <Controller
         control={control}
         name="guests"
@@ -2902,15 +2811,30 @@ export function EventEditForm({
           />
         )}
       />
+      <EditorRow icon={<AlignLeft />}>
+        <textarea
+          aria-label="Notes"
+          className={FIELD}
+          onChange={(e) => {
+            hasUserEditedRef.current = true;
+            setValue("description", e.target.value, { shouldDirty: true });
+          }}
+          placeholder="Add notes"
+          rows={rowsOf(watchedValues.description, 42)}
+          value={watchedValues.description}
+        />
+      </EditorRow>
       {onCancel ? (
-        <EventFormActionRow
-          isCreateMode={isCreateMode}
+        <EditorActions
           onCancel={onCancel}
-          onDelete={onDelete}
           onSave={onSave}
           saveDisabled={endsBeforeStart(watchedValues)}
-          saving={isSaving}
-        />
+          saveLabel={isSaving ? "Saving…" : "Save"}
+        >
+          {isCreateMode ? null : (
+            <EditorDeleteButton aria-label="Delete event" onClick={onDelete} />
+          )}
+        </EditorActions>
       ) : null}
     </div>
   );
