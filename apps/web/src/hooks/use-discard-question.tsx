@@ -122,6 +122,19 @@ function EditorGuard({
 }) {
   const stop = useEffectEvent((e: Event) => {
     const target = e.target as Element;
+    // The second click of a double click on what opened the editor would close
+    // it again, and its press would take the focus from it.
+    if (
+      e instanceof MouseEvent &&
+      e.detail > 1 &&
+      target.closest('[aria-haspopup="dialog"][aria-expanded="true"]')
+    ) {
+      e.preventDefault();
+      if (e.type === "click") {
+        e.stopPropagation();
+      }
+      return;
+    }
     if (!(openEditor() && close.hasChanges())) {
       // Canceled, it sends no "mousedown", which would start an event. The
       // new event's own form moves to that hour instead.
