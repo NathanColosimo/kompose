@@ -343,6 +343,7 @@ function EventForm({
             />
             <FormTitleReading
               example={titleExample}
+              isReading={reading?.parse.status === "reading"}
               saved={savedTitle}
               typed={draft.summary}
             >

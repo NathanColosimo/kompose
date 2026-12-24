@@ -423,21 +423,32 @@ export function titleExampleHint(example: string | undefined) {
 /**
  * `example` isn't the field's placeholder: at a title's size, an example
  * there read as text that was typed.
+ *
+ * While `isReading`, `saved` comes from the text before the last letters.
+ * Compared with the text that has them, the line came and went as you typed,
+ * so it stays as it was until they are read.
  */
 export function FormTitleReading({
   children,
   example,
+  isReading,
   saved,
   typed,
 }: {
   children?: React.ReactNode;
   example?: string;
+  isReading: boolean;
   saved: string;
   typed: string;
 }) {
+  const [read, setRead] = React.useState({ saved, typed });
+  if (!isReading && (read.saved !== saved || read.typed !== typed)) {
+    setRead({ saved, typed });
+  }
   // A capital letter alone isn't worth a line.
   const savesAs =
-    saved !== "" && saved.toLowerCase() !== typed.trim().toLowerCase();
+    read.saved !== "" &&
+    read.saved.toLowerCase() !== read.typed.trim().toLowerCase();
   const showsExample = example !== undefined && typed.trim() === "";
   if (!(savesAs || children || showsExample)) {
     return null;
@@ -455,7 +466,7 @@ export function FormTitleReading({
       ) : null}
       {savesAs ? (
         <Text className="text-muted-foreground text-[13px]">
-          {`Saves as “${saved}”`}
+          {`Saves as “${read.saved}”`}
         </Text>
       ) : null}
       {children}

@@ -1,7 +1,7 @@
 import type { KernelModule } from "@kompose/task-parser/model/kernel";
 import { requireOptionalNativeModule } from "expo";
 
-/** ios/TaskParserKernelModule.swift: kernel.c, each function given the memory. */
+/** TaskParserKernelModule (Swift, Kotlin): kernel.c, each function given the memory. */
 interface NativeKernel {
   attention: (
     memory: Uint8Array,
@@ -49,5 +49,5 @@ function kernelModule(kernel: NativeKernel): KernelModule {
 
 const native = requireOptionalNativeModule<NativeKernel>("TaskParserKernel");
 
-/** Null on Android, and in a binary built before the module existed. */
+/** Null in a binary built before the module existed. */
 export default native && kernelModule(native);
