@@ -1883,7 +1883,9 @@ export function AllDayTaskBlock({
         >
           {title}
           {note && !widths.slim ? (
-            <Text className="text-muted-foreground">{` · ${note}`}</Text>
+            <Text className="text-muted-foreground text-[10px] leading-[13px]">
+              {` · ${note}`}
+            </Text>
           ) : null}
         </Text>
       </Pressable>

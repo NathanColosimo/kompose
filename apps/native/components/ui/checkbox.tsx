@@ -22,8 +22,15 @@ interface CheckboxProps
   color?: string;
   disabled?: boolean;
   className?: string;
+  /** Past the top of its row, it would take taps from the row above. */
   hitSlop?: Insets;
-  style?: ViewStyle;
+  /** It only shows, and takes no taps. */
+  inert?: boolean;
+  /**
+   * No place: that goes on a view around it. A gesture's view that isn't at
+   * its detector's corner has no `hitSlop` left of it or above it on Android.
+   */
+  style?: Pick<ViewStyle, "paddingBottom" | "paddingTop">;
   onCheckedChange: (checked: boolean) => void;
   size?: number;
 }
@@ -39,6 +46,7 @@ export function Checkbox({
   disabled = false,
   className,
   hitSlop,
+  inert = false,
   style,
   onCheckedChange,
   size = BORDER_RADIUS,
@@ -63,7 +71,7 @@ export function Checkbox({
   }
 
   const tap = useTapGesture({
-    enabled: !disabled,
+    enabled: !(disabled || inert),
     hitSlop,
     onActivate: () => {
       "worklet";
@@ -106,6 +114,9 @@ export function Checkbox({
           disabled && "opacity-50",
           className
         )}
+        // The gesture's room to miss, claimed from what is under it too: on
+        // Android a tap there also reached the row, which opened its page.
+        hitSlop={hitSlop}
         // VoiceOver's double tap, which the gesture never sees.
         onAccessibilityTap={
           disabled ? undefined : () => onCheckedChange(!checked)

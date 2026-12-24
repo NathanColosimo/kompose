@@ -1,12 +1,3 @@
-import { Button, Host, Image } from "@expo/ui/swift-ui";
-import {
-  accessibilityHint,
-  accessibilityLabel,
-  buttonBorderShape,
-  buttonStyle,
-  frame,
-  tint,
-} from "@expo/ui/swift-ui/modifiers";
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { taskMinutes } from "@kompose/state/day-items";
@@ -27,7 +18,6 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
-import { useColor } from "@/hooks/use-color";
 import { EASE_OUT, EASE_OUT_CSS } from "@/lib/easing";
 import { TAB_SCROLL_EDGE_EFFECTS } from "@/lib/stack-options";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
@@ -44,6 +34,7 @@ import type { Carry } from "./carry";
 import { carriedAtom, useCarryGesture } from "./carry";
 import { createGutterPt } from "./day-column";
 import { useBesideTabBar } from "./today-button";
+import { TrayRoundButton, useTrayFloor } from "./tray-round-button";
 
 /** A chip's width: two lines of a title of three or four short words. */
 const CHIP_WIDTH_PT = 136;
@@ -339,6 +330,7 @@ function TrayCard({
   today: Temporal.PlainDate;
 }) {
   const { bottom: tabBarHeight } = useSafeAreaInsets();
+  const bottom = useTrayFloor() + TRAY_MARGIN_PT;
   const drop = useAtomValue(trayDropAtom);
   // Closed, it covers nothing.
   useEffect(() => () => height.set(0), [height]);
@@ -351,10 +343,10 @@ function TrayCard({
       entering={ENTERING}
       exiting={EXITING}
       onLayout={({ nativeEvent: { layout } }) =>
-        height.set(layout.height + TRAY_MARGIN_PT)
+        height.set(layout.height + bottom - tabBarHeight)
       }
       style={{
-        bottom: tabBarHeight + TRAY_MARGIN_PT,
+        bottom,
         left: TRAY_MARGIN_PT,
         right: TRAY_MARGIN_PT,
       }}
@@ -436,7 +428,6 @@ function TrayButton({
   onPress: () => void;
 }) {
   const { bottom, side, size } = useBesideTabBar();
-  const foreground = useColor("foreground");
   const reducedMotion = useReducedMotion();
   const drop = useAtomValue(trayDropAtom);
   const isOver = drop === "over" && !isOpen;
@@ -457,27 +448,12 @@ function TrayButton({
         transitionTimingFunction: EASE_OUT_CSS,
       }}
     >
-      <Host matchContents>
-        <Button
-          modifiers={[
-            buttonStyle("glass"),
-            buttonBorderShape("circle"),
-            tint(foreground),
-            accessibilityLabel(
-              isOpen ? "Hide tasks with no time" : "Tasks with no time"
-            ),
-            accessibilityHint("Lists the tasks still to do that have no time"),
-          ]}
-          onPress={onPress}
-        >
-          <Image
-            color={foreground}
-            modifiers={[frame({ height: size - 14, width: size - 14 })]}
-            size={18}
-            systemName={symbol}
-          />
-        </Button>
-      </Host>
+      <TrayRoundButton
+        isOpen={isOpen}
+        onPress={onPress}
+        size={size}
+        symbol={symbol}
+      />
     </Animated.View>
   );
 }

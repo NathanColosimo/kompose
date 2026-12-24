@@ -45,7 +45,8 @@ import {
 } from "./day-column";
 import type { DayPager } from "./day-strip";
 import { DayStripRow } from "./day-strip";
-import { MoreMenu, MoreTaskRow } from "./more-blocks";
+import { MoreTaskRow } from "./more-blocks";
+import { MoreMenu } from "./more-menu";
 
 const AllDayEventBar = memo(function AllDayEventBarInner({
   continuesAfter,

@@ -45,6 +45,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { NoticeHost } from "@/components/ui/undo-notice";
 import { authClient } from "@/lib/auth-client";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_IN_OUT_CSS } from "@/lib/easing";
 import type { WorkspaceRole } from "@/lib/layout";
@@ -207,7 +208,7 @@ export function useSidebarButton() {
   return (
     <Stack.Toolbar.Button
       accessibilityLabel={pane.sidebarShown ? "Hide sidebar" : "Show sidebar"}
-      icon="sidebar.left"
+      icon={BAR_ICONS.sidebar}
       onPress={pane.toggleSidebar}
     />
   );

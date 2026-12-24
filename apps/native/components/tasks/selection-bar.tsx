@@ -30,6 +30,11 @@ const LABEL_FONT = font({ family: "Geist-Medium", size: 16 });
 // as long as "Complete".
 const SHARES = { complete: 1.2, delete: 0.95, schedule: 1.15, tag: 0.7 };
 
+/** The room the bar takes from the end of the list. iOS gives it by itself. */
+export function useSelectionBarRoom(_isShown: boolean) {
+  return 0;
+}
+
 /**
  * One toolbar item: iOS gives every labelled toolbar button its own glass.
  * A SwiftUI `Host`, because React Native recycles a `View`'s native view after

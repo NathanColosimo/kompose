@@ -142,23 +142,25 @@ export function snapBlockMove({
 
 /**
  * Open, the tray starts at the grid's bottom on screen. Closed, it is only
- * its button, at the tab bar's left.
+ * its button, beside the tab bar or over the grid's bottom left corner.
  */
 export function isOverTray({
   buttonRight,
+  buttonTop,
   gridBottom,
   isOpen,
   x,
   y,
 }: {
   buttonRight: number;
+  buttonTop: number;
   gridBottom: number;
   isOpen: boolean;
   x: number;
   y: number;
 }): boolean {
   "worklet";
-  return y > gridBottom && (isOpen || x < buttonRight);
+  return isOpen ? y > gridBottom : y > buttonTop && x < buttonRight;
 }
 
 /** A finger back in the hours has to come this far below the all-day row. */

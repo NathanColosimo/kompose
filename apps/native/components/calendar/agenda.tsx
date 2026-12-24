@@ -356,17 +356,7 @@ export function TaskRow({
       // Over the row, not inside it, so the row and the circle are
       // each one thing to VoiceOver.
       mark={
-        <Checkbox
-          accessibilityLabel={`Done: ${task.title}`}
-          // Finishing a parent with open subtasks asks first.
-          asks={
-            !isDone && subtasks !== undefined && subtasks.done < subtasks.total
-          }
-          checked={isDone}
-          color={color}
-          // 26 by 34pt. The slop makes the target 44pt.
-          hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
-          onCheckedChange={() => onToggleTask(task)}
+        <View
           style={{
             left:
               ROW_MARGIN_PT +
@@ -374,7 +364,23 @@ export function TaskRow({
             position: "absolute",
             top: 2,
           }}
-        />
+        >
+          <Checkbox
+            accessibilityLabel={`Done: ${task.title}`}
+            // Finishing a parent with open subtasks asks first.
+            asks={
+              !isDone &&
+              subtasks !== undefined &&
+              subtasks.done < subtasks.total
+            }
+            checked={isDone}
+            color={color}
+            // 26 by 34pt. The slop makes the target 44pt wide, and as tall
+            // as a row of one line.
+            hitSlop={{ bottom: 2, left: 9, right: 9, top: 2 }}
+            onCheckedChange={() => onToggleTask(task)}
+          />
+        </View>
       }
       onPress={() => onOpenTask(task)}
       struck={isDone}

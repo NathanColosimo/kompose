@@ -35,7 +35,11 @@ import { TagGlyph } from "@/components/tags/tag-glyph";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
 import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
-import { SelectionBar } from "@/components/tasks/selection-bar";
+import {
+  SelectionBar,
+  useSelectionBarRoom,
+} from "@/components/tasks/selection-bar";
+import { SelectionHeader } from "@/components/tasks/selection-header";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
@@ -56,9 +60,9 @@ import {
 } from "@/components/workspace/sidebar-tray";
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { useWorkspaceRole } from "@/lib/layout";
 import { useAskDeleteTask } from "@/lib/scope-alert";
-import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 import { cn } from "@/lib/utils";
 
 interface TaskSection {
@@ -540,33 +544,12 @@ function TasksHeader({
   }
   if (selectedCount !== null) {
     return (
-      <>
-        <Stack.Screen
-          options={{
-            headerTitle:
-              selectedCount === 0
-                ? "Select Tasks"
-                : `${selectedCount} Selected`,
-          }}
-        />
-        <Stack.Toolbar placement="left">
-          <Stack.Toolbar.Button
-            disabled={onToggleAll === null}
-            onPress={() => onToggleAll?.()}
-            style={BAR_BUTTON_FONT}
-          >
-            {isAllSelected ? "Deselect All" : "Select All"}
-          </Stack.Toolbar.Button>
-        </Stack.Toolbar>
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
-            onPress={onDoneSelecting}
-            style={BAR_BUTTON_FONT}
-          >
-            Done
-          </Stack.Toolbar.Button>
-        </Stack.Toolbar>
-      </>
+      <SelectionHeader
+        isAllSelected={isAllSelected}
+        onDoneSelecting={onDoneSelecting}
+        onToggleAll={onToggleAll}
+        selectedCount={selectedCount}
+      />
     );
   }
   // A redrawn workspace's buttons wait for the window (`useButtonsSettled`).
@@ -577,13 +560,13 @@ function TasksHeader({
     <>
       <TabTitle>{title}</TabTitle>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
-          <Stack.Toolbar.MenuAction icon="checklist" onPress={onSelect}>
+        <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
+          <Stack.Toolbar.MenuAction icon={BAR_ICONS.select} onPress={onSelect}>
             Select
           </Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.Menu icon="tag" title="Tags">
+          <Stack.Toolbar.Menu icon={BAR_ICONS.tags} title="Tags">
             <Stack.Toolbar.MenuAction
-              icon="plus"
+              icon={BAR_ICONS.add}
               onPress={() => router.push("/tag/new")}
             >
               New tag
@@ -602,12 +585,12 @@ function TasksHeader({
         </Stack.Toolbar.Menu>
         <Stack.Toolbar.Button
           accessibilityLabel="New task"
-          icon="plus"
+          icon={BAR_ICONS.add}
           onPress={onNewTask}
         />
         <Stack.Toolbar.Button
           accessibilityLabel="Search tasks"
-          icon="magnifyingglass"
+          icon={BAR_ICONS.search}
           onPress={onOpenSearch}
         />
       </Stack.Toolbar>
@@ -761,6 +744,7 @@ export default function TasksScreen() {
   const askDeleteTask = useAskDeleteTask();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
+  const selectionBarRoom = useSelectionBarRoom(selected !== null);
   const selectedTasks = selected
     ? (tasksQuery.data ?? []).filter((task) => selected.has(task.id))
     : [];
@@ -873,7 +857,8 @@ export default function TasksScreen() {
       <ScrollView
         automaticallyAdjustKeyboardInsets={isSearchOpen}
         contentContainerStyle={{
-          paddingBottom: 24 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0),
+          paddingBottom:
+            24 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0) + selectionBarRoom,
         }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="on-drag"

@@ -1,6 +1,7 @@
 # Mobile app (Expo / React Native)
 
-`apps/native` is the iPhone app. This note holds what its code and comments
+`apps/native` is the iPhone and iPad app, which also runs on Android
+([below](#android)). This note holds what its code and comments
 don't say: rules for new code, what was tried and dropped, and limits that
 are deliberate. Why an odd piece of code is the way it is, is in the
 comment on it; read that before simplifying it. The task and event pages
@@ -295,9 +296,9 @@ it; its tests hold the cases.
     block of the group;
   - lanes kept for the blocks that covered the most time: they left short
     blocks as a "+N" alone in an empty half hour.
-- **"+N" opens a native menu** (`MoreMenu` in `more-blocks.tsx`). A list
-  the app drew opened 100 to 220 ms sooner, and was dropped for the code it
-  took: the tap is rare.
+- **"+N" opens a native menu** (`more-menu.tsx`). A list the app drew opened
+  100 to 220 ms sooner, and was dropped for the code it took: the tap is
+  rare.
 - Not built: carrying an all-day bar in the lane it would land in. Lanes
   are laid out again when the item is saved, so a preview would lay the
   whole row out on every step of a drag.
@@ -345,6 +346,25 @@ it; its tests hold the cases.
   every start makes startup slower.
 - If Google OAuth fails in the simulator, keep the server hostname the same
   through the whole flow.
+
+## Android
+
+The app isn't released on Android yet: CI builds and ships iOS only.
+
+- **A part that differs is an `.android.tsx` file next to the iOS one,**
+  not a `Platform.OS` branch in shared code. Its exports are typed
+  `typeof Ios.X`, so the two take the same props, except where iOS's is
+  React Native's own.
+- **`@expo/ui/swift-ui` crashes a screen on Android,** so import it only in
+  a file that has an `.android.tsx` next to it.
+- **A text field is `components/ui/text-input`'s,** not React Native's:
+  on Android that one hides the words you select, or is teal.
+- **A tablet gets the phone's layout.** The iPad's workspace
+  (`useIsWorkspace`) hasn't been built for Android.
+- **Judge it on a release build.** The debug build on an emulator took 3.4 s
+  to show the Undo notice, about as long as the notice stays.
+- **To reach a local server,** run `adb reverse tcp:<port> tcp:<port>` after
+  each start of the emulator. A release build refuses plain `http`.
 
 ## Apple Health
 
