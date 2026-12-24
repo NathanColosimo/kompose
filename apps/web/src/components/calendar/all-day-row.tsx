@@ -119,7 +119,7 @@ export function AllDayRow({
       </div>
       <div
         className={cn(
-          "relative grid max-h-[calc(round(down,34dvh,1.5rem+2px)+1rem)] min-h-7 scrollbar-none gap-y-1 overflow-y-auto py-1",
+          "relative grid max-h-[calc(round(down,34dvh,1.5rem+2px)+1rem)] min-h-7 scroll-py-1 scrollbar-none gap-y-1 overflow-y-auto py-1",
           isOpening && WAITS_FOR_EVENTS
         )}
         style={{
