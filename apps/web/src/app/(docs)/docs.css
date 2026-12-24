@@ -40,8 +40,9 @@
   --border: #353535;
 }
 
-/* The search box's keys, as in the app. */
-kbd {
+/* Fumadocs sets shortcut keys, and the search's Esc button, in monospace. */
+kbd,
+[role="dialog"] button {
   @apply font-sans;
 }
 
@@ -67,7 +68,6 @@ kbd {
 
 #nd-page h1 {
   font-size: clamp(2.25rem, 3.6vw, 3.125rem);
-  font-weight: 600;
   line-height: 1.12;
   letter-spacing: -0.045em;
 }
@@ -87,8 +87,11 @@ kbd {
   font-size: clamp(1.375rem, 2vw, 1.625rem);
 }
 
+#nd-page .prose strong {
+  font-weight: 600;
+}
+
 #nd-page .prose :is(p, li) a {
-  font-weight: 500;
   text-decoration-color: var(--muted-foreground);
   text-underline-offset: 0.2em;
 }
