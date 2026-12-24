@@ -359,9 +359,7 @@ function useBlockWrite<Input extends BlockWrite>(
       const next = {
         ...previous,
         ...plan.schedule,
-        updatedAt: plan.schedule.blocks.length
-          ? Temporal.Now.instant()
-          : previous.updatedAt,
+        updatedAt: Temporal.Now.instant(),
       };
       const parent = tasks.find((task) => task.id === next.parentTaskId);
       const outside = tasks.filter(

@@ -2,8 +2,8 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
+import { mirroredBlock } from "@kompose/api/routers/task/blocks";
 import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
-import { mirroredBlock } from "@kompose/api/routers/task/contract";
 import {
   nowZonedDateTimeAtom,
   timezoneAtom,

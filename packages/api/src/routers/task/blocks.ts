@@ -7,7 +7,7 @@ import type { BlockWrite, Task, TaskBlock } from "./contract";
  * earliest open block, or its latest once every block is done.
  * `blocks` are earliest first, as the API lists them.
  */
-function mirroredBlock(blocks: readonly TaskBlock[]) {
+export function mirroredBlock(blocks: readonly TaskBlock[]) {
   return blocks.find((block) => !block.done) ?? blocks.at(-1);
 }
 

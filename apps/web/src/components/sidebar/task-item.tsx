@@ -1,8 +1,8 @@
 "use client";
 
 import { useDraggable } from "@dnd-kit/core";
+import { mirroredBlock } from "@kompose/api/routers/task/blocks";
 import type { Task } from "@kompose/api/routers/task/contract";
-import { mirroredBlock } from "@kompose/api/routers/task/contract";
 import {
   nowZonedDateTimeAtom,
   todayPlainDateAtom,
