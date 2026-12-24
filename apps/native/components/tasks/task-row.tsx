@@ -45,6 +45,7 @@ import { useHeldPress } from "@/hooks/use-held-press";
 import { impactHaptic } from "@/lib/haptics";
 import { HOVER, useSurfaceClass, useWorkspaceRole } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
+import { SWIPE_IS_NO_PRESS } from "@/lib/swipe-is-no-press";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 import type { BlockMenuHandle, BlockMenuItem } from "@/modules/key-commands";
@@ -533,13 +534,15 @@ export const TaskRow = React.memo(function TaskRowInner({
         {selected === null ? null : (
           // Over the whole row, so its link, its menu and its circle are
           // out of reach until selecting ends.
-          <Pressable
-            accessibilityLabel={task.title}
-            accessibilityRole="button"
-            accessibilityState={{ selected }}
-            className="absolute inset-0"
-            onPress={() => actions.onSelect?.(task)}
-          />
+          <View className="absolute inset-0" {...SWIPE_IS_NO_PRESS}>
+            <Pressable
+              accessibilityLabel={task.title}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              className="flex-1"
+              onPress={() => actions.onSelect?.(task)}
+            />
+          </View>
         )}
       </View>
     </ReanimatedSwipeable>
