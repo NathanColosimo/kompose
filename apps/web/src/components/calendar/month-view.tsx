@@ -199,6 +199,8 @@ export function MonthView() {
           "phone:grid phone:grid-rows-[minmax(0,1fr)] phone-sideways:w-1/2 contents"
         )}
         onScroll={onSwipe}
+        // biome-ignore lint/suspicious/noUnknownAttribute: new in React 19
+        onScrollEnd={onSwipe}
         ref={stripRef}
       >
         {months.map(({ isDrawn, month, pageSlot, weeks }) => {

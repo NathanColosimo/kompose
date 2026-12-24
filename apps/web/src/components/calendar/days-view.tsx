@@ -245,6 +245,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       <div
         className={cn(STRIP_CLASS, "h-full")}
         onScroll={onSwipe}
+        // biome-ignore lint/suspicious/noUnknownAttribute: new in React 19
+        onScrollEnd={onSwipe}
         ref={stripRef}
       >
         {pages.map((page) => {
