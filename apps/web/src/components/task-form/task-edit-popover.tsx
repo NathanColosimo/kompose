@@ -8,10 +8,7 @@ import type {
   TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
-import {
-  clampSubtaskDate,
-  subtaskBounds,
-} from "@kompose/api/routers/task/subtasks";
+import { clampSubtaskDate } from "@kompose/api/routers/task/subtasks";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
@@ -319,7 +316,7 @@ export function TaskEditPopover({
             <TaskCreateForm
               // Starts today, or on the nearest day inside the parent's dates.
               initialValues={{
-                startDate: clampSubtaskDate(today, subtaskBounds(shown)),
+                startDate: clampSubtaskDate(today, shown),
               }}
               onCreated={() => setIsAddingSubtask(false)}
               parent={shown}

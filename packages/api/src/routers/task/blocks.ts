@@ -11,8 +11,11 @@ function mirroredBlock(blocks: readonly TaskBlock[]) {
   return blocks.find((block) => !block.done) ?? blocks.at(-1);
 }
 
-/** Match tasks.list, including when two sessions move to the same minute.
- * Deleting the last block leaves the task's slot alone. */
+/**
+ * The blocks in the order tasks.list gives them, with the start and length
+ * the task copies from them. No start or length when there are none: the
+ * task keeps the slot it had.
+ */
 export function blockSchedule(unsorted: readonly TaskBlock[]) {
   const blocks = [...unsorted].sort(
     (a, b) =>
@@ -28,36 +31,56 @@ export function blockSchedule(unsorted: readonly TaskBlock[]) {
   return { blocks, durationMinutes, startDate, startTime };
 }
 
-/** The rows to write and the schedule they leave, for both the cache and the server. */
+/**
+ * What a block write does to a task, or why it's refused. The apps show the
+ * result before saving, and the server checks and writes it.
+ */
 export function planBlockWrite(task: Omit<Task, "tags">, input: BlockWrite) {
-  if ("blockId" in input) {
-    const { blockId } = input;
-    const patch = "block" in input ? input.block : undefined;
-    const blocks = patch
-      ? task.blocks.map((block) =>
-          block.id === blockId ? { ...block, ...patch } : block
-        )
-      : task.blocks.filter((block) => block.id !== blockId);
-    return { blockId, patch, schedule: blockSchedule(blocks) };
+  let given: { durationMinutes?: number }[] = [];
+  if ("blocks" in input) {
+    given = input.blocks;
+  } else if ("block" in input) {
+    given = [input.block];
   }
+  if (given.some(({ durationMinutes = 0 }) => durationMinutes > 24 * 60)) {
+    return "Enter no more than 24 hours (1,440 minutes).";
+  }
+
+  // Update or delete one block.
+  if ("blockId" in input) {
+    const blocks =
+      "block" in input
+        ? task.blocks.map((block) =>
+            block.id === input.blockId ? { ...block, ...input.block } : block
+          )
+        : task.blocks.filter((block) => block.id !== input.blockId);
+    return { schedule: blockSchedule(blocks) };
+  }
+
   if (task.seriesMasterId || task.recurrence) {
     return "A repeating task can't have blocks.";
   }
-
-  if ("blocks" in input && task.blocks.length) {
+  if ("blocks" in input && task.blocks.length > 0) {
     return "This task already has blocks. Add a block instead.";
   }
-  const slots = "blocks" in input ? input.blocks : [input.block];
-  const insert = slots.map((slot) => ({ ...slot, done: false }));
-  const { blocks, startDate, startTime, durationMinutes } = task;
-  if ("firstBlockId" in input && !blocks.length && startDate && startTime) {
+  const insert =
+    "blocks" in input
+      ? input.blocks.map((block) => ({ ...block, done: false }))
+      : [{ ...input.block, done: false }];
+  // "Add time" keeps the slot of a task without blocks, as its first one.
+  if (
+    "firstBlockId" in input &&
+    task.blocks.length === 0 &&
+    task.startDate &&
+    task.startTime
+  ) {
     insert.unshift({
       done: false,
-      durationMinutes,
+      durationMinutes: task.durationMinutes,
       id: input.firstBlockId,
-      startDate,
-      startTime,
+      startDate: task.startDate,
+      startTime: task.startTime,
     });
   }
-  return { insert, schedule: blockSchedule([...blocks, ...insert]) };
+  return { insert, schedule: blockSchedule([...task.blocks, ...insert]) };
 }

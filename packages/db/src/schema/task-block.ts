@@ -15,8 +15,9 @@ import {
 
 /**
  * One scheduled work session of a task. A task with blocks is scheduled by
- * them, and its own startDate, startTime and durationMinutes copy its next
- * open block. See documents/task-blocks.md.
+ * them, and its own startDate, startTime and durationMinutes copy its
+ * earliest open block, or its latest once all are done. See
+ * documents/task-blocks.md.
  */
 export const taskBlockTable = pgTable(
   "task_block",
@@ -36,9 +37,7 @@ export const taskBlockTable = pgTable(
 
 const columns = {
   durationMinutes: (minutes: z.ZodInt) =>
-    minutes
-      .min(1, "Each block needs at least one minute.")
-      .max(1440, "Enter no more than 24 hours (1,440 minutes)."),
+    minutes.min(1, "Each block needs at least one minute."),
   startDate: () => plainDateSchema,
   startTime: () => plainTimeSchema,
 };

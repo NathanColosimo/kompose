@@ -28,7 +28,6 @@ import {
   clampSubtaskDate,
   isSubtaskInsideParent,
   parentRangeMessage,
-  subtaskBounds,
 } from "./subtasks";
 
 type TaskInsertRow = typeof taskTable.$inferInsert;
@@ -843,8 +842,9 @@ const getTask = Effect.fn("TaskService.getTask")(function* (
   return task;
 });
 
-// Another client may have changed the blocks since we checked the plan.
-const mirrorSavedBlock = Effect.fn("mirrorSavedBlock")(function* (
+// Copies the schedule from the blocks as saved: another client may have
+// changed them since the check.
+const copyScheduleFromBlocks = Effect.fn("copyScheduleFromBlocks")(function* (
   userId: string,
   taskId: string,
   edit: TaskUpdate
@@ -892,7 +892,7 @@ const checkSubtask = Effect.fn("checkSubtask")(function* (
 
 const moveOpenBlocks = Effect.fn("moveOpenBlocks")(function* (
   taskId: string,
-  bounds: ReturnType<typeof subtaskBounds>
+  parent: TaskDates
 ) {
   const db = yield* Database;
   const blocks = yield* db.query.taskBlockTable
@@ -902,7 +902,7 @@ const moveOpenBlocks = Effect.fn("moveOpenBlocks")(function* (
     })
     .pipe(Effect.orDie);
   for (const block of blocks) {
-    const startDate = clampSubtaskDate(block.startDate, bounds);
+    const startDate = clampSubtaskDate(block.startDate, parent);
     if (startDate.equals(block.startDate)) {
       continue;
     }
@@ -962,7 +962,6 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
     return [];
   }
   const finish = options.completeOpenSubtasks && next.status === "done";
-  const bounds = subtaskBounds(next);
   const changed: string[] = [];
   for (const subtask of subtasks) {
     const move = outside.includes(subtask);
@@ -975,11 +974,11 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
       ...(complete && { completedAt: options.now, status: "done" }),
     };
     if (move) {
-      yield* moveOpenBlocks(subtask.id, bounds);
-      yield* mirrorSavedBlock(userId, subtask.id, {
+      yield* moveOpenBlocks(subtask.id, next);
+      yield* copyScheduleFromBlocks(userId, subtask.id, {
         ...edit,
-        dueDate: clampSubtaskDate(subtask.dueDate, bounds),
-        startDate: clampSubtaskDate(subtask.startDate, bounds),
+        dueDate: clampSubtaskDate(subtask.dueDate, next),
+        startDate: clampSubtaskDate(subtask.startDate, next),
       });
     } else {
       yield* dbUpdate(userId, subtask.id, edit);
@@ -1228,25 +1227,28 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       if (typeof plan === "string") {
         return yield* Effect.fail(new InvalidTaskError({ message: plan }));
       }
-      const { insert, blockId, patch, schedule } = plan;
-      yield* applySubtaskRules(userId, { ...task, ...schedule }, false);
+      yield* applySubtaskRules(userId, { ...task, ...plan.schedule }, false);
       const db = yield* Database;
-      if (insert) {
+      if (plan.insert) {
         yield* db
           .insert(taskBlockTable)
-          .values(insert.map((block) => ({ ...block, taskId })))
+          .values(plan.insert.map((block) => ({ ...block, taskId })))
           .pipe(Effect.orDie);
-      } else {
-        const target = and(
-          eq(taskBlockTable.id, blockId),
-          eq(taskBlockTable.taskId, taskId)
-        );
-        const write = patch
-          ? db.update(taskBlockTable).set(patch)
-          : db.delete(taskBlockTable);
-        yield* write.where(target).pipe(Effect.orDie);
+      } else if ("blockId" in input) {
+        const write =
+          "block" in input
+            ? db.update(taskBlockTable).set(input.block)
+            : db.delete(taskBlockTable);
+        yield* write
+          .where(
+            and(
+              eq(taskBlockTable.id, input.blockId),
+              eq(taskBlockTable.taskId, taskId)
+            )
+          )
+          .pipe(Effect.orDie);
       }
-      return yield* mirrorSavedBlock(userId, taskId, {
+      return yield* copyScheduleFromBlocks(userId, taskId, {
         updatedAt: Temporal.Now.instant(),
       });
     });

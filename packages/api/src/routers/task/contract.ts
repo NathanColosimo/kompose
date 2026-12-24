@@ -268,9 +268,12 @@ export type UpdateTaskInput = Input<"update">;
 export type TaskChanges = UpdateTaskInput["task"];
 export type UpdateScope = UpdateTaskInput["scope"];
 export type DeleteScope = Input<"delete">["scope"];
-export type BlockWrite = Input<
-  "split" | "addBlock" | "updateBlock" | "deleteBlock"
->;
+type SplitTaskInput = Input<"split">;
+type AddBlockInput = Input<"addBlock">;
+type UpdateBlockInput = Input<"updateBlock">;
+type DeleteBlockInput = Input<"deleteBlock">;
+export type BlockWrite =
+  SplitTaskInput | AddBlockInput | UpdateBlockInput | DeleteBlockInput;
 
 /**
  * What a write of `nextStatus` does to the `completedAt` of a task stored

@@ -12,20 +12,11 @@ import type { Task } from "./contract";
  * instead: documents/task-blocks.md.
  */
 
-interface Dates {
-  dueDate: Temporal.PlainDate | null;
-  startDate: Temporal.PlainDate | null;
-}
-
 /** What the rule reads of a task. */
 export type TaskDates = Pick<Task, "blocks" | "dueDate" | "startDate">;
 
 /** The dates a task's subtasks must fall within. */
-export function subtaskBounds({
-  blocks,
-  dueDate,
-  startDate,
-}: TaskDates): Dates {
+function subtaskBounds({ blocks, dueDate, startDate }: TaskDates) {
   return { dueDate, startDate: blocks.length > 0 ? null : startDate };
 }
 
@@ -54,8 +45,9 @@ export function parentRangeMessage(
  */
 export function clampSubtaskDate<T extends Temporal.PlainDate | null>(
   date: T,
-  { dueDate, startDate }: Dates
+  parent: TaskDates
 ): T | Temporal.PlainDate {
+  const { dueDate, startDate } = subtaskBounds(parent);
   let moved: T | Temporal.PlainDate = date;
   if (moved && dueDate && Temporal.PlainDate.compare(moved, dueDate) > 0) {
     moved = dueDate;
@@ -74,15 +66,14 @@ export function moveSubtaskInsideParent(
   { blocks, dueDate, startDate }: TaskDates,
   parent: TaskDates
 ) {
-  const bounds = subtaskBounds(parent);
   const moved = blocks.map((block) =>
     block.done
       ? block
-      : { ...block, startDate: clampSubtaskDate(block.startDate, bounds) }
+      : { ...block, startDate: clampSubtaskDate(block.startDate, parent) }
   );
   return {
-    dueDate: clampSubtaskDate(dueDate, bounds),
-    startDate: clampSubtaskDate(startDate, bounds),
+    dueDate: clampSubtaskDate(dueDate, parent),
+    startDate: clampSubtaskDate(startDate, parent),
     ...blockSchedule(moved),
   };
 }
@@ -91,12 +82,11 @@ export function isSubtaskInsideParent(
   { blocks, dueDate, startDate }: TaskDates,
   parent: TaskDates
 ): boolean {
-  const bounds = subtaskBounds(parent);
   const starts =
     blocks.length > 0
       ? blocks.filter((block) => !block.done).map((block) => block.startDate)
       : [startDate];
   return [dueDate, ...starts].every(
-    (date) => date === null || date.equals(clampSubtaskDate(date, bounds))
+    (date) => date === null || date.equals(clampSubtaskDate(date, parent))
   );
 }
