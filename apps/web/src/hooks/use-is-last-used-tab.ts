@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 
-const LOCK = "kompose-alerts";
-
 /**
  * True in one of the open tabs: the one used last, whose tasks and events are
  * the newest. When it closes, another takes over.
@@ -17,7 +15,7 @@ export function useIsLastUsedTab() {
     const request = async (options: LockOptions) => {
       let held = false;
       await navigator.locks
-        .request(LOCK, options, () => {
+        .request("kompose-alerts", options, () => {
           held = true;
           holds = true;
           setIsLastUsed(true);

@@ -67,14 +67,18 @@ export function useCheckAlerts() {
   const timeZone = useAtomValue(timezoneAtom);
 
   const readAgain = async ({ event: id, itemKey }: Alert) => {
-    const options = { signal: AbortSignal.timeout(ANSWER_WITHIN) };
     if (id) {
-      const event = await orpc.googleCal.events.get(id, options);
+      const event = await orpc.googleCal.events.get(id, {
+        signal: AbortSignal.timeout(ANSWER_WITHIN),
+      });
       const { accountId, calendarId } = id;
       const events = [{ accountId, calendarId, event }];
       return alertsOf({ calendars, events, tasks: [], timeZone });
     }
-    const task = await orpc.tasks.get({ id: itemKey }, options);
+    const task = await orpc.tasks.get(
+      { id: itemKey },
+      { signal: AbortSignal.timeout(ANSWER_WITHIN) }
+    );
     return alertsOf({ calendars, events: [], tasks: [task], timeZone });
   };
 
