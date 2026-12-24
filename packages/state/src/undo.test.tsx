@@ -255,7 +255,7 @@ test("what an editor saved is undone without a notice before it, unless it moved
   expect(notice?.message).toBe("Undone: Renamed “Trip” to “Voyage”");
 
   await settle(() => saveEdits({ startDate: null, title: "Voyage" }));
-  expect(notice?.message).toBe("Edited “Voyage” and moved it to the Inbox");
+  expect(notice?.message).toBe("Saved “Voyage” to the Inbox");
   onServer = { ...trip, startDate: null, title: "Voyage" };
   await settle(() => notice?.undo?.());
   expect(list()).toEqual([trip, pack, packed]);
@@ -693,6 +693,9 @@ test("the notice says where a task went, and why an overdue one is still in Toda
     )
   ).toBe("Moved “Trip” to tomorrow / Still in Today: it was due Sun, Dec 20");
   expect(say({ startDate: null })).toBe("Moved “Trip” to the Inbox");
+  expect(
+    say({ startDate: null }, { title: "Pack for the long trip to Denver" })
+  ).toBe("Moved “Pack for the long trip to Den…” to the Inbox");
   expect(
     say({
       startDate: day("2026-12-26"),

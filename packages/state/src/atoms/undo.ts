@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 import { getStateConfig } from "../config";
 import type { UndoNotice, UndoStep } from "../undo";
-import { describeAction, undoFailure } from "../undo";
+import { describeAction, quoted, undoFailure } from "../undo";
 import { todayPlainDateAtom } from "./current-date";
 
 type Step = UndoNotice & {
@@ -102,7 +102,7 @@ export const offerUndoOfAddAtom = atom(
     }
   ) => {
     const { notifyError, undoNotice } = getStateConfig(get);
-    const name = `“${title || "(No title)"}”`;
+    const name = quoted(title);
     const message = `Added ${name}`;
     const undo = () => {
       set(withdrawUndoStepAtom, id);

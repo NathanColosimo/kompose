@@ -420,9 +420,7 @@ test("what an event's editor saved is undone without a notice before it, unless 
   expect(notice()).toBe("Undone: Edited “Brunch”");
 
   await edit({ summary: "Brunch", ...at("15:00", "16:00") });
-  expect(notice()).toBe(
-    "Edited “Brunch” and moved it to Mon, Nov 9 at 3:00 PM"
-  );
+  expect(notice()).toBe("Saved “Brunch” for Mon, Nov 9 at 3:00 PM");
 });
 
 const attendees = [{ email: "dana@example.com" }];

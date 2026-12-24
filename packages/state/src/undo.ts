@@ -137,11 +137,19 @@ function whenLabel(
   return dayLabel(date, today) + clock;
 }
 
+/** A long title is cut, or a notice's end would be, which says where it went. */
+export function quoted(title: string | null | undefined) {
+  const letters = [...(title || "(No title)")];
+  return letters.length > 30
+    ? `“${letters.slice(0, 29).join("")}…”`
+    : `“${letters.join("")}”`;
+}
+
 /** The tags `task` has and `other` hasn't. */
 function tagsOnlyOn(task: Task, other: Task) {
   return task.tags
     .filter(({ id }) => !other.tags.some((tag) => tag.id === id))
-    .map(({ name }) => `“${name}”`)
+    .map(({ name }) => quoted(name))
     .join(", ");
 }
 
@@ -193,7 +201,7 @@ function describeChange(
     return describeMove(after, what, isEdit(changes), today);
   }
   if (changes.join() === "title") {
-    return { message: `Renamed “${before.title || "(No title)"}” to ${what}` };
+    return { message: `Renamed ${quoted(before.title)} to ${what}` };
   }
   if (isEdit(changes)) {
     return { message: `Edited ${what}` };
@@ -225,6 +233,9 @@ function describeMove(
   today: Temporal.PlainDate
 ): Words {
   const { dueDate, startDate, startTime } = after;
+  const where = startDate
+    ? whenLabel(startDate, startTime, today)
+    : "the Inbox";
   // An overdue task stays there whatever day it's planned for.
   const isStillToday =
     after.status !== "done" &&
@@ -236,7 +247,9 @@ function describeMove(
       ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
       : undefined,
     isMove: true,
-    message: `${isEdited ? `Edited ${what} and moved it` : `Moved ${what}`} to ${startDate ? whenLabel(startDate, startTime, today) : "the Inbox"}`,
+    message: isEdited
+      ? `Saved ${what} ${startDate ? "for" : "to"} ${where}`
+      : `Moved ${what} to ${where}`,
   };
 }
 
@@ -254,7 +267,7 @@ export function lastingStep(
   return {
     id,
     isQuiet: true,
-    message: `${what} “${title || "(No title)"}” can't be undone`,
+    message: `${what} ${quoted(title)} can't be undone`,
   };
 }
 
@@ -270,7 +283,7 @@ export function describeAction(
   );
   const [only] = tasks.length === 1 ? tasks : [];
   const what = only
-    ? `“${(only.after ?? only.before).title || "(No title)"}”`
+    ? quoted((only.after ?? only.before).title)
     : `${tasks.length} tasks`;
   const [first, ...others] = tasks.map((task) =>
     describeChange(task, what, today)
@@ -415,14 +428,14 @@ export function describeEventChange(
   today: Temporal.PlainDate,
   timeZone: string
 ): Words {
-  const what = `“${after.summary || "(No title)"}”`;
+  const what = quoted(after.summary);
   const changed = Object.keys(words);
   const isMove =
     pointOf(after.start) !== pointOf(before.start) &&
     pointOf(after.end) !== pointOf(before.end);
   if (changed.join() === "summary" && !newStart) {
     return {
-      message: `Renamed “${before.summary || "(No title)"}” to ${what}`,
+      message: `Renamed ${quoted(before.summary)} to ${what}`,
     };
   }
   if (changed.length > 0 && !isMove) {
@@ -438,9 +451,13 @@ export function describeEventChange(
     ? Temporal.Instant.from(dateTime).toZonedDateTimeISO(timeZone)
     : null;
   const day = start?.toPlainDate() ?? Temporal.PlainDate.from(date ?? "");
+  const when = whenLabel(day, start?.toPlainTime() ?? null, today);
   return {
     isMove,
-    message: `${changed.length > 0 ? `Edited ${what} and moved it` : `Moved ${what}`} to ${whenLabel(day, start?.toPlainTime() ?? null, today)}`,
+    message:
+      changed.length > 0
+        ? `Saved ${what} for ${when}`
+        : `Moved ${what} to ${when}`,
   };
 }
 
