@@ -14,6 +14,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useDiscardQuestion } from "@/hooks/use-discard-question";
 import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
@@ -162,6 +163,14 @@ function CreationChooser({
       actions.closePopover();
     }
   }, [actions, isSaving]);
+  const eventChangedRef = useRef<(() => boolean) | null>(null);
+  const taskChangedRef = useRef<(() => boolean) | null>(null);
+  const shownChangedRef =
+    shownMode === "event" ? eventChangedRef : taskChangedRef;
+  const { isAsking, onLeave, question } = useDiscardQuestion({
+    discard: handleCancel,
+    hasChanges: () => !isSaving && shownChangedRef.current?.(),
+  });
 
   const handleSave = useCallback(() => {
     // Cmd+Enter too: the blocked Event tab has nothing to save, and closing
@@ -222,8 +231,8 @@ function CreationChooser({
       e.preventDefault();
       handleSave();
     },
-    { enableOnFormTags: true },
-    [handleSave]
+    { enabled: !isAsking, enableOnFormTags: true },
+    [handleSave, isAsking]
   );
 
   return (
@@ -246,15 +255,9 @@ function CreationChooser({
         // running off screen, as the edit popover does.
         className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto p-4"
         collisionPadding={8}
-        data-editor=""
-        onEscapeKeyDown={(e) => {
-          e.preventDefault();
-          handleCancel();
-        }}
-        onInteractOutside={(e) => {
-          e.preventDefault();
-          handleCancel();
-        }}
+        data-editor="new-event"
+        onEscapeKeyDown={onLeave}
+        onInteractOutside={onLeave}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           focusFirstField();
@@ -315,6 +318,7 @@ function CreationChooser({
                   closeSaveRequestRef={eventCloseSaveRequestRef}
                   createInteropRef={eventInteropRef}
                   end={endDate}
+                  hasChangesRef={eventChangedRef}
                   isSaving={isSaving}
                   mode="create"
                   onDelete={() => undefined}
@@ -336,6 +340,7 @@ function CreationChooser({
             >
               <TaskCreateForm
                 createInteropRef={taskInteropRef}
+                hasChangesRef={taskChangedRef}
                 initialValues={initialTaskValues}
                 submitRef={taskSubmitRef}
               />
@@ -349,6 +354,7 @@ function CreationChooser({
             </TabsContent>
           </Tabs>
         </fieldset>
+        {question}
       </PopoverContent>
     </Popover>
   );

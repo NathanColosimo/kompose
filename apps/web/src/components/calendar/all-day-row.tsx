@@ -9,7 +9,7 @@ import { eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import {
   Popover,
@@ -25,6 +25,7 @@ import type { DragData } from "./dnd/types";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
+import { GridEditContext } from "./time-grid/grid-edit";
 
 /**
  * The all-day events of the days shown: one bar per event across its days,
@@ -140,8 +141,11 @@ function AllDayOverflow({
   items: AllDayGoogleEvent[];
   timeZone: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const [editors, setEditors] = useState(0);
   return (
-    <Popover>
+    // Closing this list would take an editor opened from it, and its edits.
+    <Popover onOpenChange={editors > 0 ? undefined : setOpen} open={open}>
       <PopoverTrigger asChild>
         <button
           className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-sm px-1 text-[11px]"
@@ -158,13 +162,20 @@ function AllDayOverflow({
             weekday: "long",
           })}
         </p>
-        {items.map((item) => (
-          <DayItemRow
-            key={eventKey(item.source)}
-            row={{ type: "allDay", item }}
-            timeZone={timeZone}
-          />
-        ))}
+        <GridEditContext
+          value={() => {
+            setEditors((n) => n + 1);
+            return () => setEditors((n) => n - 1);
+          }}
+        >
+          {items.map((item) => (
+            <DayItemRow
+              key={eventKey(item.source)}
+              row={{ type: "allDay", item }}
+              timeZone={timeZone}
+            />
+          ))}
+        </GridEditContext>
       </PopoverContent>
     </Popover>
   );
