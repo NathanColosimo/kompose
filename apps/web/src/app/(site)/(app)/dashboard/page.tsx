@@ -20,6 +20,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
+import { authClient } from "@/lib/auth-client";
 import {
   pickerDateToTemporal,
   temporalToPickerDate,
@@ -37,15 +38,20 @@ import {
 export default function Page() {
   const search = useSearchParams();
   const openLinkedDay = useSetAtom(openLinkedDayAtom);
+  const isSignedIn = Boolean(authClient.useSession().data);
   useLayoutEffect(() => {
-    if (!search.has("date")) {
-      return;
+    if (search.has("date")) {
+      openLinkedDay(search.getAll("date"));
     }
-    openLinkedDay(search.getAll("date"));
-    const url = new URL(window.location.href);
-    url.searchParams.delete("date");
-    window.history.replaceState(null, "", url);
   }, [search, openLinkedDay]);
+  // Not while the sign-in is checked: signed out, the day goes along to /login.
+  useLayoutEffect(() => {
+    if (isSignedIn && search.has("date")) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("date");
+      window.history.replaceState(null, "", url);
+    }
+  }, [isSignedIn, search]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
