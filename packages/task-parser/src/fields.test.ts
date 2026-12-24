@@ -531,6 +531,7 @@ test.each([
   ["[T:send report] by 3pm, actually [U:friday 5pm]", "Send report by 5pm"],
   ["[T:cut ham] by [U:3pm]! [D:Get ice] by [U:9am]", "Cut ham by 3pm"],
   ["[T:send report] [S:monday 9am], due [U:friday 5pm]", "Send report"],
+  ["[T:send report] [S:friday] by [U:5pm]", "Send report by 5pm"],
   ["[T:trip dec 28] - [U:3 jan 10am]", "Trip dec 28"],
 ])("the title keeps the clock of a deadline: %s", (marked, title) => {
   expect(fields(marked).title).toBe(title);
@@ -542,6 +543,7 @@ test.each([
   ["[T:send report] by [U:midnight tomorrow]", "2026-10-24"],
   ["[T:send report] by [U:sunday midnight]", "2026-10-25"],
   ["[T:send report] [R:every monday] by [U:12am]", "2026-10-26"],
+  ["[T:send report] [S:monday], due [U:12am]", "2026-10-26"],
   ["[T:send report] by [U:12:30am]", "2026-10-24"],
 ])("a deadline at midnight ends the day: %s", (marked, dueDate) => {
   expect(fields(marked).dueDate).toBe(dueDate);

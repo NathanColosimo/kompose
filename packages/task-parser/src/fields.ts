@@ -524,7 +524,7 @@ function deadlineContext(
 
 const WORD_GAP = /[\s,]+/u;
 /** "Bins out for pickup [thursday night]" makes no sense with only its night. */
-const PART_CUE = /(?:^|\s)(?:by|before|b4|due|than|until|till?)$/u;
+const PART_CUE = /(?:^|\s)(?:by|before|b4|due|than)$/u;
 
 /**
  * What a deadline says beside its day, which a due date has no room for:
@@ -682,9 +682,15 @@ function collectFields(
     previous = span;
     index = offset?.lastIndex ?? index;
   }
-  // Beside a start, a clock in the title would pass for the start's. And "trip
-  // dec 28 - 3 jan 10am" is a range, not a deadline.
-  if (slot && !slot.isRange && (slot.field === "D" || (prose.T && !hasStart))) {
+  // Beside a start, a clock of another day would pass for the start's. And
+  // "trip dec 28 - 3 jan 10am" is a range, not a deadline.
+  const isStartDay =
+    !hasStart || schedule.U.pieces.every(({ phrase }) => isClockOnly(phrase));
+  if (
+    slot &&
+    !slot.isRange &&
+    (slot.field === "D" || (prose.T && isStartDay))
+  ) {
     prose[slot.field] = withDeadlineClock(
       prose[slot.field],
       slot,
