@@ -534,8 +534,9 @@ export function SidebarLeft() {
   // Another list opens with two windows full of rows, and the rest follow at
   // once after: nobody waits for rows out of sight. Their room is there from
   // the start, or the scrollbar's thumb would shrink as they come.
+  const activeId = activeItem?.id;
   const rowLimit =
-    useDeferredValue(activeItem?.id) === activeItem?.id
+    useDeferredValue(activeId) === activeId
       ? Number.POSITIVE_INFINITY
       : Math.ceil((2 * window.innerHeight) / ROW_PX);
 
