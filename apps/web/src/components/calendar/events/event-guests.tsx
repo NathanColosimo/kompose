@@ -76,6 +76,7 @@ export function EventGuests({
                     ? () => change({ ...edit, remove: [...edit.remove, email] })
                     : undefined
                 }
+                spaced={Boolean(change)}
               />
             );
           })}
@@ -90,6 +91,7 @@ export function EventGuests({
                   add: edit.add.filter((added) => added !== email),
                 })
               }
+              spaced
             />
           ))}
         </ul>
@@ -165,11 +167,14 @@ function GuestRow({
   detail,
   name,
   onRemove,
+  spaced,
 }: {
   answer: string;
   detail?: string;
   name: string;
   onRemove?: () => void;
+  /** With room for the ×, so the answers of a list that has some stand in line. */
+  spaced: boolean;
 }) {
   return (
     <li className="group phone:min-h-11 flex items-center gap-2">
@@ -184,8 +189,7 @@ function GuestRow({
       </p>
       <span className="text-muted-foreground flex shrink-0 items-center text-xs">
         {answer}
-        {/* Every row keeps its room, so the answers stand in line. */}
-        <span className="phone:w-11 flex w-7 justify-center">
+        <span className={cn("flex justify-center", spaced && "phone:w-11 w-7")}>
           {onRemove ? (
             <Button
               aria-label={`Remove ${name}`}

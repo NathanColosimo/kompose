@@ -1297,7 +1297,7 @@ function buildEditPayload(
 /** The first thing in an editor, one press away. */
 function JoinButton({ label, url }: MeetingLink) {
   return (
-    <Button asChild className="shrink-0">
+    <Button asChild className="shrink-0" variant="outline">
       <a
         aria-label={`Join ${label}`}
         href={url}
@@ -2027,6 +2027,96 @@ function endsBeforeStart(values: Partial<EventFormValues>): boolean {
   );
 }
 
+/** Its days and times, and under them "All day" and an end on another day. */
+function EventTimes({
+  allDay,
+  endDay,
+  endTime,
+  isInvalid,
+  onEndDay,
+  onStartDay,
+  onTime,
+  onToggleAllDay,
+  startDay,
+  startTime,
+}: {
+  allDay: boolean;
+  endDay: Temporal.PlainDate | null;
+  endTime: string;
+  /** It ends before it starts. */
+  isInvalid: boolean;
+  onEndDay: (day: Temporal.PlainDate) => void;
+  onStartDay: (day: Temporal.PlainDate) => void;
+  onTime: (field: "startTime" | "endTime", value: string) => void;
+  onToggleAllDay: () => void;
+  startDay: Temporal.PlainDate | null;
+  startTime: string;
+}) {
+  const endsLater = Boolean(startDay && endDay && !startDay.equals(endDay));
+  const endDayPicker = (
+    <DatePicker
+      // From 10 PM to 2 AM, it can't end on the day it starts.
+      from={startDay?.add({ days: endTime < startTime ? 1 : 0 })}
+      // It keeps its picker, and the focus that comes back to it, as it
+      // changes lines.
+      key="endDay"
+      label="End date"
+      onPick={onEndDay}
+      value={endsLater ? endDay : null}
+    />
+  );
+  return (
+    <EditorRow icon={<Clock />}>
+      <div className="flex flex-wrap items-center">
+        <DatePicker label="Start date" onPick={onStartDay} value={startDay} />
+        {allDay ? null : (
+          <TimePicker
+            label="Start time"
+            onChange={(time) => onTime("startTime", time)}
+            value={startTime}
+          />
+        )}
+        {allDay && !endsLater ? null : (
+          <span className="text-muted-foreground">–</span>
+        )}
+        {/* On a phone the end has the second line, beside "All day", so that
+            the sheet is as high as with one day. */}
+        {endsLater ? <div className="phone:block hidden basis-full" /> : null}
+        {endsLater ? endDayPicker : null}
+        {allDay ? null : (
+          <TimePicker
+            after={startTime}
+            id="event-end-time"
+            label="End time"
+            onChange={(time) => onTime("endTime", time)}
+            value={endTime}
+          />
+        )}
+        <div className={cn("basis-full", endsLater && "phone:hidden")} />
+        <Button
+          aria-checked={allDay}
+          className={cn(VALUE, !allDay && "text-muted-foreground")}
+          onClick={onToggleAllDay}
+          role="switch"
+          type="button"
+          variant="ghost"
+        >
+          {allDay ? <SquareCheck /> : <Square />}
+          All day
+        </Button>
+        {endsLater ? null : endDayPicker}
+        {/* In a line that has room, or Save would move from under the press
+            that shows it. */}
+        {isInvalid ? (
+          <p className="text-destructive px-1.5 text-xs">
+            Ends before it starts.
+          </p>
+        ) : null}
+      </div>
+    </EditorRow>
+  );
+}
+
 export function EventEditForm({
   event,
   accountId,
@@ -2524,32 +2614,6 @@ export function EventEditForm({
   const pickedEnd = watchedValues.endDate
     ? pickerDateToTemporal(watchedValues.endDate)
     : null;
-  const endsLater = Boolean(
-    pickedStart && pickedEnd && !pickedStart.equals(pickedEnd)
-  );
-  const endDatePicker = (
-    <DatePicker
-      // From 10 PM to 2 AM, it can't end on the day it starts.
-      from={pickedStart?.add({ days: endTimeValue < startTimeValue ? 1 : 0 })}
-      key="endDate"
-      label="End date"
-      onPick={(date) => {
-        if (
-          pickedStart &&
-          pickedEnd &&
-          Temporal.PlainDate.compare(date, pickedStart) < 0
-        ) {
-          // An end before the start takes the start along.
-          moveStart({ date: pickedStart.add(pickedEnd.until(date)) });
-          return;
-        }
-        editWhen(() =>
-          setValue("endDate", temporalToPickerDate(date), { shouldDirty: true })
-        );
-      }}
-      value={endsLater ? pickedEnd : null}
-    />
-  );
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);
   // Any editable event can repeat, a one-off one included. While an
   // occurrence's pattern loads, the control waits: a change made before it
@@ -2627,97 +2691,53 @@ export function EventEditForm({
           {meetingLink ? <JoinButton {...meetingLink} /> : null}
         </div>
       </EditorRow>
-      <EditorRow icon={<Clock />}>
-        {/* One list, so the end's day keeps its picker, and the focus that
-            comes back to it, as it changes lines. */}
-        <div className="flex flex-wrap items-center">
-          {[
-            <DatePicker
-              key="startDate"
-              label="Start date"
-              onPick={(date) => {
-                if (getValues("startDate")) {
-                  moveStart({ date });
-                  return;
-                }
-                const clamped = clampToStartIfNeeded(
-                  temporalToPickerDate(date),
-                  watchedValues.endDate ?? null
-                );
-                editWhen(() => {
-                  setValue("startDate", clamped.start, { shouldDirty: true });
-                  setValue("endDate", clamped.end, { shouldDirty: true });
-                });
-              }}
-              value={pickedStart}
-            />,
-            watchedValues.allDay ? null : (
-              <TimePicker
-                key="startTime"
-                label="Start time"
-                onChange={(v) => handleTimeChange("startTime", v)}
-                value={startTimeValue}
-              />
-            ),
-            watchedValues.allDay && !endsLater ? null : (
-              <span className="text-muted-foreground" key="to">
-                –
-              </span>
-            ),
-            // On a phone the end has the second line, beside "All day", so that
-            // the sheet is as high as with one day.
-            endsLater ? (
-              <div className="phone:block hidden basis-full" key="toLine" />
-            ) : null,
-            endsLater ? endDatePicker : null,
-            watchedValues.allDay ? null : (
-              <TimePicker
-                after={startTimeValue}
-                id="event-end-time"
-                key="endTime"
-                label="End time"
-                onChange={(v) => handleTimeChange("endTime", v)}
-                value={endTimeValue}
-              />
-            ),
-            <div
-              className={cn("basis-full", endsLater && "phone:hidden")}
-              key="line"
-            />,
-            <Button
-              aria-checked={watchedValues.allDay}
-              className={cn(
-                VALUE,
-                !watchedValues.allDay && "text-muted-foreground"
-              )}
-              key="allDay"
-              onClick={() =>
-                editWhen(() =>
-                  setValue("allDay", !watchedValues.allDay, {
-                    shouldDirty: true,
-                  })
-                )
-              }
-              role="switch"
-              type="button"
-              variant="ghost"
-            >
-              {watchedValues.allDay ? <SquareCheck /> : <Square />}
-              All day
-            </Button>,
-            endsLater ? null : endDatePicker,
-            // In a line that has room, or Save would move from under the press
-            // that shows it.
-            endsBeforeStart(watchedValues) ? (
-              <p className="text-destructive px-1.5 text-xs" key="note">
-                Ends before it starts.
-              </p>
-            ) : null,
-          ]}
-        </div>
-      </EditorRow>
+      <EventTimes
+        allDay={watchedValues.allDay}
+        endDay={pickedEnd}
+        endTime={endTimeValue}
+        isInvalid={endsBeforeStart(watchedValues)}
+        onEndDay={(date) => {
+          if (
+            pickedStart &&
+            pickedEnd &&
+            Temporal.PlainDate.compare(date, pickedStart) < 0
+          ) {
+            // An end before the start takes the start along.
+            moveStart({ date: pickedStart.add(pickedEnd.until(date)) });
+            return;
+          }
+          editWhen(() =>
+            setValue("endDate", temporalToPickerDate(date), {
+              shouldDirty: true,
+            })
+          );
+        }}
+        onStartDay={(date) => {
+          if (getValues("startDate")) {
+            moveStart({ date });
+            return;
+          }
+          const clamped = clampToStartIfNeeded(
+            temporalToPickerDate(date),
+            watchedValues.endDate ?? null
+          );
+          editWhen(() => {
+            setValue("startDate", clamped.start, { shouldDirty: true });
+            setValue("endDate", clamped.end, { shouldDirty: true });
+          });
+        }}
+        onTime={handleTimeChange}
+        onToggleAllDay={() =>
+          editWhen(() =>
+            setValue("allDay", !watchedValues.allDay, { shouldDirty: true })
+          )
+        }
+        startDay={pickedStart}
+        startTime={startTimeValue}
+      />
       {answer}
-      {isGuest && !(recurrenceLoading || recurrenceRule) ? null : (
+      {/* By the saved repeat: a guest who picks "Never" can pick another. */}
+      {isGuest && !recurrenceLoading && recurrenceSource.length === 0 ? null : (
         <EventRepeat
           allDay={watchedValues.allDay}
           endFrom={formStartDay}

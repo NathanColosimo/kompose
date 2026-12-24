@@ -4,7 +4,7 @@ import {
   Autocomplete as AutocompletePrimitive,
   Combobox as ComboboxPrimitive,
 } from "@base-ui/react";
-import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import { CheckIcon, XIcon } from "lucide-react";
 import * as React from "react";
 import { FIELD } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
@@ -15,23 +15,6 @@ const Autocomplete = AutocompletePrimitive.Root;
 
 function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
   return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />;
-}
-
-function ComboboxTrigger({
-  className,
-  children,
-  ...props
-}: ComboboxPrimitive.Trigger.Props) {
-  return (
-    <ComboboxPrimitive.Trigger
-      className={cn("[&_svg:not([class*='size-'])]:size-3.5", className)}
-      data-slot="combobox-trigger"
-      {...props}
-    >
-      {children}
-      <ChevronDownIcon className="pointer-events-none size-3.5 text-muted-foreground" />
-    </ComboboxPrimitive.Trigger>
-  );
 }
 
 function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
@@ -284,7 +267,6 @@ export {
   ComboboxChips,
   ComboboxChip,
   ComboboxChipsInput,
-  ComboboxTrigger,
   ComboboxValue,
   useComboboxAnchor,
 };

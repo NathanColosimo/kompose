@@ -58,7 +58,7 @@ export function DurationPicker({ value, onChange }: DurationPickerProps) {
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
         <Button
-          aria-label={`Duration: ${displayValue}`}
+          aria-label={displayValue ? `Duration: ${displayValue}` : "Duration"}
           className={cn(VALUE, !displayValue && "text-muted-foreground")}
           type="button"
           variant="ghost"
