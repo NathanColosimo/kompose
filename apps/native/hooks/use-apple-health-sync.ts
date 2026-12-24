@@ -3,6 +3,7 @@ import {
   PLUGIN_CONNECTIONS_QUERY_KEY,
   pluginConnectionsQueryAtom,
 } from "@kompose/state/atoms/plugin-connections";
+import { errorMessage } from "@kompose/state/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect } from "react";
@@ -41,10 +42,8 @@ export function useAppleHealthSync() {
       }
       syncAppleHealth(connection.syncedAt === null ? "all" : "recent")
         // The next return to the foreground tries again.
-        .catch((error: unknown) =>
-          error instanceof Error
-            ? `Apple Health sync failed: ${error.message}`
-            : "Apple Health sync failed."
+        .catch(
+          (error: unknown) => `Apple Health sync failed: ${errorMessage(error)}`
         )
         .then(setProblem)
         // Settings shows when data last arrived, and a connection removed
