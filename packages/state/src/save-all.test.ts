@@ -45,6 +45,28 @@ test("says once which of several failed, and sends only those again", async () =
   expect(told).toHaveLength(1);
 });
 
+test("sends a subtask again that was refused because its task's save was lost", async () => {
+  const [trip, ride] = [
+    { id: "trip", parentTaskId: null, title: "Trip" },
+    { id: "ride", parentTaskId: "trip", title: "Ride" },
+  ] as [Task, Task];
+  const sent: string[] = [];
+  let tryAgain: (() => void) | undefined;
+  await saveAll(
+    (_error, failed) => {
+      tryAgain = failed?.tryAgain;
+    },
+    "move",
+    [trip, ride],
+    ({ id }) => {
+      sent.push(id);
+      return Promise.reject(id === "trip" ? offline : gone);
+    }
+  );
+  await tryAgain?.();
+  expect(sent).toEqual(["trip", "ride", "trip", "ride"]);
+});
+
 test("offers no second try when the server refused them all", async () => {
   const { told } = await save({ Rent: gone });
   expect(told[0]?.error.message).toBe("Couldn't complete “Rent”. Gone.");

@@ -31,8 +31,16 @@ export async function saveAll(
       ? `${failed.length} of ${sent.length} tasks`
       : failed.map(({ task }) => `“${task.title || "(No title)"}”`).join(", ")
   }`;
-  // What the server refused, it would refuse again.
-  const again = failed.filter((failure) => !isRefused(failure.reason));
+  // What the server refused, it would refuse again. But a subtask can have
+  // been refused only because its task, still to be sent again, didn't move.
+  const lost = new Set(
+    failed.flatMap((failure) =>
+      isRefused(failure.reason) ? [] : [failure.task.id]
+    )
+  );
+  const again = failed.filter(
+    ({ task }) => lost.has(task.id) || lost.has(task.parentTaskId ?? "")
+  );
   const { reason } = again[0] ?? first;
   if (again.length > 0) {
     const tasks = again.map(({ task }) => task);
