@@ -1,7 +1,12 @@
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
+import {
+  EVENT_CREATE_FAILURE_MESSAGE,
+  SAVE_FAILURE_MESSAGE,
+} from "@kompose/state/held-save";
 import { useSetAtom, useStore } from "jotai";
 import type { RefObject } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { toast } from "sonner";
 import { dropSlotAtom } from "@/components/calendar/dnd/day-column-slots";
 import { movingItemKeyAtom } from "@/components/calendar/dnd/moving-item";
 import {
@@ -19,6 +24,12 @@ interface Exit {
   discard: () => void;
   hasChanges: () => boolean | undefined;
 }
+
+/** What a failed save says of the changes. */
+const STILL_HERE = new Set<unknown>([
+  EVENT_CREATE_FAILURE_MESSAGE,
+  SAVE_FAILURE_MESSAGE,
+]);
 
 /** The open task or event editor, or form that creates one. */
 export const openEditor = () =>
@@ -100,7 +111,17 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Keep editing</AlertDialogCancel>
-              <AlertDialogAction onClick={asked?.discard} variant="destructive">
+              <AlertDialogAction
+                onClick={() => {
+                  asked?.discard();
+                  for (const notice of toast.getToasts()) {
+                    if ("title" in notice && STILL_HERE.has(notice.title)) {
+                      toast.dismiss(notice.id);
+                    }
+                  }
+                }}
+                variant="destructive"
+              >
                 Discard
               </AlertDialogAction>
             </AlertDialogFooter>
