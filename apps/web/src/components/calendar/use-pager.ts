@@ -18,7 +18,6 @@ const FIRST_SLOT = 500;
 /** Its text would be selected by a drag that misses a block, and in Safari by a held finger. */
 export const STRIP_CLASS =
   "phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none select-none";
-export const PAGE_CLASS = "phone:w-full";
 
 /**
  * On a phone the days, or the months, are pages of a strip that the browser

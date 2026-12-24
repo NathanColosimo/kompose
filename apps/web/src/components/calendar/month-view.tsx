@@ -41,7 +41,7 @@ import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
 import { StripPlaces } from "./strip-places";
 import { useDayItems } from "./use-day-items";
-import { PAGE_CLASS, STRIP_CLASS, usePager } from "./use-pager";
+import { STRIP_CLASS, usePager } from "./use-pager";
 
 /** The day number's row, above the bars. */
 const NUMBER_ROW_PX = 26;
@@ -218,8 +218,7 @@ export function MonthView() {
                 year: "numeric",
               })}
               className={cn(
-                PAGE_CLASS,
-                "phone:relative phone:col-start-1 phone:row-start-1 flex min-h-0 flex-1 flex-col",
+                "phone:relative phone:col-start-1 phone:row-start-1 phone:w-full flex min-h-0 flex-1 flex-col",
                 // The line between two months in mid-swipe. At rest it is just
                 // outside the strip.
                 inView &&

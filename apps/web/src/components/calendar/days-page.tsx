@@ -31,7 +31,6 @@ import { DayHeader } from "./time-grid/day-header";
 import { GridEditContext } from "./time-grid/grid-edit";
 import { TimeGutter } from "./time-grid/time-gutter";
 import { TimedBlocks } from "./time-grid/timed-blocks";
-import { PAGE_CLASS } from "./use-pager";
 
 /** The all-day row's key among the pinned days. */
 const ALL_DAY_ROW = "all-day";
@@ -103,10 +102,7 @@ export function DaysPage({
 
   return (
     <div
-      className={cn(
-        PAGE_CLASS,
-        "phone:@container phone:absolute phone:inset-y-0 phone:overflow-clip phone:[view-timeline:--days-page_inline] flex h-full flex-col"
-      )}
+      className="phone:@container phone:absolute phone:inset-y-0 phone:w-full phone:overflow-clip phone:[view-timeline:--days-page_inline] flex h-full flex-col"
       inert={!inView}
       style={{ left }}
     >
