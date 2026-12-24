@@ -54,9 +54,6 @@ export function useEventDrag(held: GoogleEventSource | null) {
         save("this");
         return;
       }
-      // The answer may be Cancel: the block waits as it was.
-      putBack();
-
       askEventSaveScope(
         {
           calendarMoved: false,
@@ -66,7 +63,8 @@ export function useEventDrag(held: GoogleEventSource | null) {
           seriesRuleLoaded: Boolean(event.recurrence?.length || ruleReady),
         },
         save,
-        retry
+        retry,
+        putBack
       );
     },
     [mutate, retry, ruleFailed, ruleReady, timeZone]
