@@ -30,10 +30,10 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 
 ### Narrow windows
 
-Below 768px an open task list fills the view and the calendar behind it is
+In the phone layout an open task list lies over the calendar, which is
 inert (see [task-popover.md](./task-popover.md#phone-widths)). "Create
 event", the **c** key, and opening a task on the calendar (from search or
-the desktop popup) fold the list first, so their popovers anchor on screen.
+the desktop popup) close the list first, so their popovers can be used.
 Opening an Inbox or Today task opens that list.
 
 ## Search Events Behavior

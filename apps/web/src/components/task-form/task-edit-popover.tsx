@@ -98,7 +98,7 @@ import {
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
-import { isNarrowViewportAtom } from "@/state/sidebar";
+import { editorPlacementAtom } from "@/state/sidebar";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
@@ -189,7 +189,7 @@ export function TaskEditPopover({
   align = "start",
 }: TaskEditPopoverProps) {
   const [open, setOpen] = useState(false);
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
+  const placement = useAtomValue(editorPlacementAtom);
   const [openRequest, setOpenRequest] = useAtom(commandBarTaskOpenRequestAtom);
   const matchesOpenRequest =
     openRequest?.taskId === task.id && openRequest.target === surface;
@@ -281,9 +281,8 @@ export function TaskEditPopover({
         }}
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
-        // A phone has no room beside the task, and Radix only slides a side
-        // placement up or down, so the editor opens below it instead.
-        side={isNarrow ? "bottom" : side}
+        side={side}
+        {...placement}
       >
         <TaskEditForm
           editorRef={contentRef}

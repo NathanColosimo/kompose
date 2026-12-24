@@ -17,7 +17,7 @@ export function SidebarRight() {
     return (
       <div
         aria-hidden={!overlayOpen}
-        className="bg-sidebar text-sidebar-foreground fixed top-(--header-height,0) right-0 z-40 h-[calc(100svh-var(--header-height,0px))] w-screen border-l transition-transform duration-200 ease-linear"
+        className="phone:hidden bg-sidebar text-sidebar-foreground fixed top-(--header-height,0) right-0 z-40 h-[calc(100svh-var(--header-height,0px))] w-screen border-l transition-transform duration-200 ease-linear"
         style={{
           pointerEvents: overlayOpen ? "auto" : "none",
           transform: overlayOpen ? "translateX(0%)" : "translateX(100%)",

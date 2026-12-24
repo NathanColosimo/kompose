@@ -3,7 +3,11 @@ import { currentDateAtom } from "@kompose/state/atoms/current-date";
 import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import { atom } from "jotai";
 import { calendarViewAtom } from "./calendar-navigation";
-import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
+import {
+  sidebarLeftNarrowOpenAtom,
+  sidebarLeftOpenAtom,
+  sidebarLeftViewSelectionAtom,
+} from "./sidebar";
 
 /**
  * Shows the task's day (in the hours grid, whose block opens it) or sidebar
@@ -21,6 +25,7 @@ export const applyCommandBarTaskOpenRequestAtom = atom(
 
     if (request.target === "calendar") {
       set(calendarViewAtom, "days");
+      set(sidebarLeftNarrowOpenAtom, false);
     }
 
     if (request.target === "sidebar" && request.sidebarView) {

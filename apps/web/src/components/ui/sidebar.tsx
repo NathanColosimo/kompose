@@ -1,6 +1,5 @@
 "use client";
 
-import { useAtomValue } from "jotai";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import {
   Tooltip,
@@ -9,7 +8,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { isNarrowViewportAtom, SIDEBAR_RIGHT_WIDTH } from "@/state/sidebar";
+import { SIDEBAR_RIGHT_WIDTH } from "@/state/sidebar";
 
 function SidebarProvider({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -43,16 +42,13 @@ function Sidebar({
   onToggle: () => void;
   children?: ReactNode;
 }) {
-  // Keep the panel hidden below md until the dashboard measures the window.
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
   const collapsible = side === "left" ? "icon" : "offcanvas";
 
   return (
     <div
-      className={cn(
-        "group text-sidebar-foreground",
-        isNarrow ? "block" : "hidden md:block"
-      )}
+      // On a phone the panel is a page over the calendar. Hidden, it keeps its
+      // size and scroll place, and so does the calendar under it.
+      className="group text-sidebar-foreground phone:absolute phone:inset-0 phone:z-10 phone:data-[state=collapsed]:invisible"
       data-collapsible={open ? "" : collapsible}
       data-side={side}
       data-slot="sidebar"
@@ -60,12 +56,12 @@ function Sidebar({
       style={side === "right" ? rightSidebarStyle : undefined}
     >
       <div
-        className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[collapsible=offcanvas]:w-0"
+        className="phone:hidden relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[collapsible=offcanvas]:w-0"
         data-slot="sidebar-gap"
       />
       <div
         className={cn(
-          "fixed top-(--header-height,0) bottom-0 z-10 flex h-[calc(100svh-var(--header-height,0))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear",
+          "phone:absolute phone:inset-0 phone:h-auto phone:w-auto! phone:border-0 phone:transition-none fixed top-(--header-height,0) bottom-0 z-10 flex h-[calc(100svh-var(--header-height,0))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear",
           side === "left"
             ? "left-0 overflow-clip border-r group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
             : "right-0 border-l group-data-[collapsible=offcanvas]:-right-(--sidebar-width)"
@@ -78,7 +74,7 @@ function Sidebar({
           className={cn(
             "bg-sidebar flex size-full",
             side === "left"
-              ? "min-w-[calc(var(--sidebar-width)-1px)] flex-row"
+              ? "phone:min-w-0 min-w-[calc(var(--sidebar-width)-1px)] flex-row"
               : "flex-col"
           )}
           data-sidebar="sidebar"
@@ -88,7 +84,7 @@ function Sidebar({
           <button
             aria-label="Toggle Sidebar"
             className={cn(
-              "hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex",
+              "phone:hidden hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex",
               side === "left"
                 ? "-right-4 cursor-w-resize group-data-[state=collapsed]:cursor-e-resize"
                 : "hover:group-data-[collapsible=offcanvas]:bg-sidebar left-0 cursor-e-resize group-data-[collapsible=offcanvas]:-left-2 group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:cursor-w-resize group-data-[collapsible=offcanvas]:after:left-full"

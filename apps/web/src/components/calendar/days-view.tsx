@@ -233,7 +233,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   return (
     <div className="flex h-full">
       {/* Fixed time gutter column */}
-      <div className="bg-background flex w-16 shrink-0 flex-col border-r">
+      <div className="bg-background phone:w-12 flex w-16 shrink-0 flex-col border-r">
         {/* Corner above the gutter: the time zone, and a label for the
             all-day row. Its height matches the header block. */}
         <div

@@ -3,7 +3,30 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* What gets the phone layout: a narrow window, or a phone on its side, which
+   is over 768px wide but too short for two toolbars. A short window with a
+   mouse keeps the wide layout. The dashboard reads --phone for what CSS can't
+   decide, such as how many days fit and where an editor opens. rem grows with
+   the browser's text size, so it takes landscape to tell a phone on its side
+   from an upright one with large text. */
+@custom-variant phone {
+  @media (width < 48rem), (height < 30rem) and (pointer: coarse) {
+    @slot;
+  }
+}
+@custom-variant phone-sideways (
+  @media (height < 30rem) and (orientation: landscape) and (pointer: coarse)
+);
+@custom-variant desktop-app (&:is([data-desktop-runtime="electron"] *));
+
 :root {
+  @variant phone {
+    --phone: upright;
+  }
+  @variant phone-sideways {
+    --phone: sideways;
+  }
+
   --background: hsl(0 0% 99.2%);
   --foreground: hsl(0 0% 8.2%);
   --card: hsl(0 0% 100%);
@@ -207,6 +230,18 @@
     html:has([data-dashboard-layout]),
     body:has([data-dashboard-layout]) {
       overscroll-behavior-y: none;
+    }
+  }
+}
+
+/* In a phone's row of 48px, a touch above or below a control still hits it. */
+@utility tap-row {
+  @variant phone {
+    position: relative;
+    &::after {
+      position: absolute;
+      inset: calc((100% - 3rem) / 2) 0;
+      content: "";
     }
   }
 }

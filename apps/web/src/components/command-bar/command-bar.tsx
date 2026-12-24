@@ -29,7 +29,7 @@ export function CommandBar() {
   return (
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogContent
-        className="top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
+        className="phone-sideways:top-2 phone-sideways:**:data-[slot=command-list]:max-h-[calc(100dvh-5.5rem)] top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
         onEscapeKeyDown={handleEscapeKeyDown}
         showCloseButton={false}
       >

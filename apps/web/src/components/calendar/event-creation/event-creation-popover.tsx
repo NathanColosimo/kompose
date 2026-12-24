@@ -18,7 +18,7 @@ import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
 } from "@/lib/temporal-utils";
-import { isNarrowViewportAtom } from "@/state/sidebar";
+import { editorPlacementAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
@@ -77,7 +77,7 @@ function CreationChooser({
 }) {
   const { state, actions, eventUnavailableReason } = useEventCreation();
   const { createEvent } = useGoogleEventMutations();
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
+  const placement = useAtomValue(editorPlacementAtom);
   // With no calendar to write to on opening, it shows Task (the Event tab
   // says why) without changing the user's pick. A calendar that loads
   // later doesn't switch tabs.
@@ -260,9 +260,8 @@ function CreationChooser({
           focusFirstField();
         }}
         ref={contentRef}
-        // A phone has no room beside the slot, and Radix only slides a side
-        // placement up or down, so the chooser opens below it instead.
-        side={isNarrow ? "bottom" : "right"}
+        side="right"
+        {...placement}
       >
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}
