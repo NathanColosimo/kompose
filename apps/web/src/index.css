@@ -260,6 +260,8 @@
   @container (width < 1.6rem) or (height < 1.7rem) or (
     (width >= 5.5rem) and (height <= 40px)
   ) {
+    /* Safari puts no "…" on a line of a -webkit-box. */
+    display: block;
     white-space: nowrap;
   }
 
@@ -268,13 +270,17 @@
   @container task (width < 5.5rem) {
     text-indent: 1.25rem;
   }
-  @container task (width <= 4rem) and (height >= 1.6rem) {
-    --title-top: 1rem;
-    padding-top: 1rem;
-    text-indent: 0;
-  }
-  @container task (width <= 4rem) and (height < 2.7rem) {
-    white-space: nowrap;
+  @container task (width <= 4rem) {
+    /* Of what's in view: a later item can cover the rest of the task. */
+    @container (height >= 1.6rem) {
+      --title-top: 1rem;
+      padding-top: 1rem;
+      text-indent: 0;
+    }
+    @container (height < 2.7rem) {
+      display: block;
+      white-space: nowrap;
+    }
   }
 }
 
