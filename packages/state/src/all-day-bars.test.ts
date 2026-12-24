@@ -122,6 +122,24 @@ test("an event is counted only on its days that have no row free", () => {
   expect(after.rows).toEqual({ 0: 2, 1: 3, 2: 1 });
 });
 
+test("the days an event has left stay one bar where a row has them all free", () => {
+  // After the four, the first row is free for two days and the second for three.
+  const layout = allDayLayout({
+    byDay: events(
+      ["a", 0, 3],
+      ["b", 0, 3],
+      ["c", 0, 3],
+      ["d", 0, 3],
+      ["trip", 1, 5],
+      ["e", 5, 1]
+    ),
+    count: 7,
+    days: stripDays(7),
+    firstSlot: 0,
+  });
+  expect(summary(layout)).toContain("trip@3+3 lane 1 <");
+});
+
 test("the row's label names tasks only on days that show them", () => {
   const items = {
     allDay: new Map([["Mon", []]]),

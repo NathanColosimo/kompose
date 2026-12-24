@@ -129,21 +129,24 @@ function roomIn(free: FreeRows, lane: number, slot: number, days: number) {
 function partsOf<T extends AllDayItem>(bar: AllDayBar<T>, free: FreeRows) {
   const parts: AllDayBar<T>[] = [];
   const end = bar.slot + bar.days;
-  let { slot } = bar;
-  while (slot < end) {
-    const [lane] = free.get(slot) ?? [];
-    const days = lane === undefined ? 1 : roomIn(free, lane, slot, end - slot);
-    if (lane !== undefined) {
+  let next = bar.slot;
+  while (next < end) {
+    const slot = next;
+    // The row with room for the most of its days, so they stay one bar.
+    const [part] = [...(free.get(slot) ?? [])]
+      .map((lane) => ({ days: roomIn(free, lane, slot, end - slot), lane }))
+      .sort((a, b) => b.days - a.days);
+    const days = part?.days ?? 1;
+    if (part) {
       parts.push({
+        ...part,
         continuesAfter: bar.continuesAfter || slot + days < end,
         continuesBefore: bar.continuesBefore || slot > bar.slot,
-        days,
         item: bar.item,
-        lane,
         slot,
       });
     }
-    slot += days;
+    next += days;
   }
   return parts;
 }
