@@ -1,0 +1,99 @@
+diff --git a/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js b/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js
+index 751ee96..55bc397 100644
+--- a/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js
++++ b/build/layouts/stack-utils/toolbar/StackToolbarButton/native.android.js
+@@ -41,7 +41,8 @@ const NativeToolbarButton = (props)=>{
+         colors: (0, _getIconButtonContainerColors.getIconButtonContainerColors)(toolbarColors.buttonContainerColor),
+         children: /*#__PURE__*/ (0, _jsxruntime().jsx)(Icon, {
+             source: props.source,
+-            tint: tintColor,
++            // Without a tint, the icon takes the button's own color, which fades when it is disabled.
++            tint: props.disabled ? undefined : tintColor,
+             size: 24,
+             contentDescription: (0, _ToolbarItemBadge.getBadgeContentDescription)(props.accessibilityLabel ?? props.label, props.badge)
+         })
+diff --git a/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js b/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js
+index 88da15a..84687df 100644
+--- a/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js
++++ b/build/layouts/stack-utils/toolbar/StackToolbarMenu/native.android.js
+@@ -38,6 +38,7 @@ function _react() {
+ const _expoui = require("../../../../optional-libraries/expo-ui");
+ const _primitives = require("../../../../primitives");
+ const _AnimatedItemContainer = require("../../../../toolbar/AnimatedItemContainer");
++const _useTheme = require("../../../../react-navigation/core/theming/useTheme");
+ const _useDeprecated = require("../../../../useDeprecated");
+ const _children = require("../../../../utils/children");
+ const _ToolbarItemBadge = require("../ToolbarItemBadge");
+@@ -134,7 +135,12 @@ function MenuGroups({ children, containerColor }) {
+         }, group.key));
+ }
+ const NativeToolbarMenu = (props)=>{
+-    const { expoUI: { Box, DropdownMenuItem, DropdownMenuPopup, Icon, IconButton, Text: ComposeText }, modifiers: { background, semantics, verticalScroll } } = (0, _expoui.requireExpoUI)(EXPO_UI_REQUIRED_MESSAGE);
++    const { expoUI: { Box, DropdownMenuItem, DropdownMenuPopup, Icon, IconButton, Text: ComposeText }, modifiers: { background, padding, semantics, verticalScroll } } = (0, _expoui.requireExpoUI)(EXPO_UI_REQUIRED_MESSAGE);
++    // What scrolls is cut off at its edge, so the menu's shadow has room there.
++    const popupModifiers = [
++        verticalScroll(),
++        padding(0, 0, 0, 8)
++    ];
+     const [expanded, setExpanded] = (0, _react().useState)(false);
+     const parentClose = (0, _react().use)(ToolbarMenuCloseContext);
+     const itemShape = (0, _react().use)(MenuItemShapeContext);
+@@ -214,9 +220,7 @@ const NativeToolbarMenu = (props)=>{
+                     expanded: expanded,
+                     onDismissRequest: ()=>setExpanded(false),
+                     anchorPosition: "end",
+-                    modifiers: [
+-                        verticalScroll()
+-                    ],
++                    modifiers: popupModifiers,
+                     children: menuContent
+                 })
+             ]
+@@ -239,7 +243,8 @@ const NativeToolbarMenu = (props)=>{
+         ],
+         children: /*#__PURE__*/ (0, _jsxruntime().jsx)(Icon, {
+             source: props.source,
+-            tint: sourceTint,
++            // Without a tint, the icon takes the button's own color, which fades when it is disabled.
++            tint: props.disabled ? undefined : sourceTint,
+             size: 24,
+             contentDescription: (0, _ToolbarItemBadge.getBadgeContentDescription)(props.accessibilityLabel ?? props.label, props.badge)
+         })
+@@ -257,9 +262,7 @@ const NativeToolbarMenu = (props)=>{
+                     expanded: expanded,
+                     onDismissRequest: ()=>setExpanded(false),
+                     // Unlike `DropdownMenu`, `DropdownMenuPopup` does not scroll a menu taller than the window.
+-                    modifiers: [
+-                        verticalScroll()
+-                    ],
++                    modifiers: popupModifiers,
+                     children: menuContent
+                 })
+             ]
+@@ -274,7 +277,8 @@ const NativeToolbarMenuAction = (props)=>{
+         count: 1
+     };
+     const toolbarColors = (0, _context.useToolbarColors)();
+-    const tintColor = props.destructive ? (0, _defaults.DEFAULT_DESTRUCTIVE_COLOR)() : toolbarColors.tintColor ?? (0, _defaults.DEFAULT_TOOLBAR_TINT_COLOR)();
++    const { colors: theme } = (0, _useTheme.useTheme)();
++    const tintColor = props.destructive ? theme.notification : toolbarColors.tintColor ?? (0, _defaults.DEFAULT_TOOLBAR_TINT_COLOR)();
+     const backgroundColor = toolbarColors.backgroundColor ?? (0, _defaults.DEFAULT_TOOLBAR_BACKGROUND_COLOR)();
+     const handleClick = (0, _react().useCallback)(()=>{
+         props.onPress?.();
+@@ -306,12 +310,10 @@ const NativeToolbarMenuAction = (props)=>{
+             colors: {
+                 textColor: tintColor,
+                 leadingIconColor: tintColor,
+-                // A selected item keeps the Compose colors that match its selected container. Only the
+-                // destructive color must stay.
+-                ...props.destructive ? {
+-                    selectedTextColor: tintColor,
+-                    selectedLeadingIconColor: tintColor
+-                } : {},
++                // Compose's own selected colors come from the wallpaper.
++                selectedTextColor: tintColor,
++                selectedLeadingIconColor: tintColor,
++                selectedContainerColor: theme.border,
+                 // Compose gives an unselected or disabled item the default group color. Match the group
+                 // color instead.
+                 containerColor: backgroundColor,

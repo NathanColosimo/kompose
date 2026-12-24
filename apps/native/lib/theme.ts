@@ -49,6 +49,12 @@ export const THEME = {
   },
 };
 
+/** Android's menus: in dark, lighter than the page and its cards, as a shadow can't show there. */
+export const MENU_BACKGROUND = {
+  dark: THEME.dark.secondary,
+  light: THEME.light.popover,
+};
+
 function navigationTheme(mode: keyof typeof THEME) {
   const base = mode === "dark" ? DarkTheme : DefaultTheme;
   const { background, border, card, destructive, foreground, primary } =

@@ -5,14 +5,13 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuPopup,
-  Host,
   Icon,
   Text,
 } from "@expo/ui/jetpack-compose";
-import { verticalScroll } from "@expo/ui/jetpack-compose/modifiers";
 import { Children, createContext, use, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { useColorScheme } from "@/lib/color-scheme-context";
+import { ComposeHost } from "@/components/ui/compose-host";
+import { MENU_MODIFIERS } from "@/components/ui/popup-menu";
 import type * as Ios from "./more-menu";
 
 const MARKS = {
@@ -65,7 +64,6 @@ export const MoreMenu: typeof Ios.MoreMenu = ({
   label,
   style,
 }) => {
-  const { colorScheme } = useColorScheme();
   const [isOpen, setIsOpen] = useState(false);
   const close = () => setIsOpen(false);
   const rows = Children.toArray(children);
@@ -81,14 +79,10 @@ export const MoreMenu: typeof Ios.MoreMenu = ({
         {badge}
       </Pressable>
       {isOpen ? (
-        <Host
-          colorScheme={colorScheme}
-          pointerEvents="none"
-          style={StyleSheet.absoluteFill}
-        >
+        <ComposeHost pointerEvents="none" style={StyleSheet.absoluteFill}>
           <DropdownMenuPopup
             expanded
-            modifiers={[verticalScroll()]}
+            modifiers={MENU_MODIFIERS}
             onDismissRequest={close}
           >
             <DropdownMenuGroup shapes={{ count: 1, index: 0 }}>
@@ -103,7 +97,7 @@ export const MoreMenu: typeof Ios.MoreMenu = ({
               ))}
             </DropdownMenuGroup>
           </DropdownMenuPopup>
-        </Host>
+        </ComposeHost>
       ) : null}
     </View>
   );
