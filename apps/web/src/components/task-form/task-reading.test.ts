@@ -5,7 +5,7 @@ import { parseMarkup } from "@kompose/task-parser/spans";
 import { Temporal } from "temporal-polyfill";
 import { readNewSubtask, taskReadingAfterEdits } from "./task-reading";
 
-test("a cleared date and tag return to the title, a replaced duration stays out", () => {
+test("a cleared date returns to the title, a cleared tag and a replaced duration stay out", () => {
   const { spans, text } = parseMarkup(
     "[T:Call Sam] [S:tomorrow 3pm] [M:30m] [G:#work]"
   );
@@ -21,7 +21,7 @@ test("a cleared date and tag return to the title, a replaced duration stays out"
     durationMinutes: 45,
     tagIds: [],
   });
-  expect(read.title).toBe("Call Sam tomorrow 3pm #work");
+  expect(read.title).toBe("Call Sam tomorrow 3pm");
   expect(read.startTime).toBeNull();
   expect(read.tags).toEqual([]);
 });
