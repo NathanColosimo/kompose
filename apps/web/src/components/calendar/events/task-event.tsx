@@ -28,7 +28,7 @@ import { ownPresses } from "../dnd/helpers";
 import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
 import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
-import { BlockContent, eventColor } from "./block-content";
+import { BlockContent, eventColor, REPEATS } from "./block-content";
 
 export function taskMarkSwatch(task: Task) {
   return taskTagSwatch(task.tags) ?? tagColors.sky.swatch;
@@ -50,15 +50,15 @@ function taskSurface(task: Task) {
 }
 
 /**
- * A subtask's parent, the task's first tag plus a count of the rest, its due
- * date, checklist and subtasks.
+ * Whether it repeats, a subtask's parent, the task's first tag plus a count of
+ * the rest, its due date, checklist and subtasks.
  */
 export function taskDetails(
   task: Task,
   checklist: ChecklistItem[],
   subtasks: SubtaskFacts | undefined
 ): BlockDetail[] {
-  const details: BlockDetail[] = [];
+  const details: BlockDetail[] = task.seriesMasterId ? [REPEATS] : [];
   if (subtasks?.parentTitle !== undefined) {
     details.push({
       icon: CornerDownRight,
