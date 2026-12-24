@@ -157,7 +157,9 @@ export function useTaskEditor({
 
   const tasks = tasksQuery.data ?? [];
   const parent = tasks.find((other) => other.id === parentTaskId) ?? null;
-  const scheduleError = parent ? outsideParent(draft, parent) : null;
+  const scheduleError = parent
+    ? outsideParent({ ...draft, blocks: task?.blocks ?? [] }, parent)
+    : null;
   // Subtasks are one level deep, and neither they nor their parent repeats.
   const canNest =
     task !== null &&

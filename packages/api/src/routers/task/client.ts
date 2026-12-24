@@ -8,15 +8,27 @@ import type {
   TaskUpdate,
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
+import { taskBlockTable } from "@kompose/db/schema/task-block";
 import { and, asc, EmptyFilter, eq, gte, inArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
-import type { DeleteScope, TaskListParams, UpdateScope } from "./contract";
+import { blockSchedule, planBlockWrite } from "./blocks";
+import type {
+  BlockWrite,
+  DeleteScope,
+  TaskListParams,
+  UpdateScope,
+} from "./contract";
 import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
-import { isSubtaskInsideParent, moveSubtaskInsideParent } from "./subtasks";
+import type { TaskDates } from "./subtasks";
+import {
+  clampSubtaskDate,
+  isSubtaskInsideParent,
+  parentRangeMessage,
+} from "./subtasks";
 
 type TaskInsertRow = typeof taskTable.$inferInsert;
 
@@ -38,6 +50,15 @@ function stripSystemManagedTaskFields<
   const { createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = input;
   return rest;
 }
+
+/** Every task the API returns carries its tags and blocks, blocks earliest first. */
+const taskRelations = {
+  blocks: {
+    columns: { taskId: false },
+    orderBy: { startDate: "asc", startTime: "asc", id: "asc" },
+  },
+  tags: true,
+} as const;
 
 /** Escape LIKE wildcards so a search for "50%" matches literally. */
 const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
@@ -78,7 +99,7 @@ const dbSelect = (userId: string, params: TaskListParams) =>
             : EmptyFilter,
           userId,
         },
-        with: { tags: true },
+        with: taskRelations,
       })
       .pipe(Effect.orDie);
   });
@@ -123,7 +144,7 @@ const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
     return yield* db.query.taskTable
       .findMany({
         where: { id: { in: taskIds }, userId },
-        with: { tags: true },
+        with: taskRelations,
       })
       .pipe(Effect.orDie);
   });
@@ -809,6 +830,31 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
   return updatedTasks;
 });
 
+const getTask = Effect.fn("TaskService.getTask")(function* (
+  userId: string,
+  taskId: string
+) {
+  yield* Effect.annotateCurrentSpan("userId", userId);
+  const [task] = yield* dbSelectByIdsWithTags(userId, [taskId]);
+  if (!task) {
+    return yield* Effect.fail(new TaskNotFoundError({ taskId }));
+  }
+  return task;
+});
+
+// Copies the schedule from the blocks as saved: another client may have
+// changed them since the check.
+const copyScheduleFromBlocks = Effect.fn("copyScheduleFromBlocks")(function* (
+  userId: string,
+  taskId: string,
+  edit: TaskUpdate
+) {
+  const saved = yield* getTask(userId, taskId);
+  const { blocks, ...slot } = blockSchedule(saved.blocks);
+  const [updated] = yield* dbUpdate(userId, taskId, { ...edit, ...slot });
+  return { ...saved, ...updated, blocks };
+});
+
 // ============================================================================
 // Subtasks (documents/state.md, "Subtasks")
 // ============================================================================
@@ -821,15 +867,13 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
 const checkSubtask = Effect.fn("checkSubtask")(function* (
   userId: string,
   parentTaskId: string,
-  subtask: {
-    dueDate: Temporal.PlainDate | null;
+  subtask: TaskDates & {
     hasSubtasks: boolean;
     id?: string;
     repeats: boolean;
-    startDate: Temporal.PlainDate | null;
   }
 ) {
-  const [parent] = yield* dbSelectById(userId, parentTaskId);
+  const [parent] = yield* dbSelectByIdsWithTags(userId, [parentTaskId]);
   let message: string | undefined;
   if (!parent || parent.id === subtask.id) {
     message = "Parent task not found.";
@@ -839,26 +883,55 @@ const checkSubtask = Effect.fn("checkSubtask")(function* (
   } else if (parent.seriesMasterId || subtask.repeats) {
     message = "Repeating tasks can't have subtasks or be one.";
   } else if (!isSubtaskInsideParent(subtask, parent)) {
-    message = `A subtask's dates must be within its parent's (${parent.startDate ?? "no start"} to ${parent.dueDate ?? "no due date"}).`;
+    message = parentRangeMessage(parent);
   }
   if (message) {
     return yield* Effect.fail(new InvalidTaskError({ message }));
   }
 });
 
+const moveOpenBlocks = Effect.fn("moveOpenBlocks")(function* (
+  taskId: string,
+  parent: TaskDates
+) {
+  const db = yield* Database;
+  const blocks = yield* db.query.taskBlockTable
+    .findMany({
+      columns: { id: true, startDate: true },
+      where: { taskId, done: false },
+    })
+    .pipe(Effect.orDie);
+  for (const block of blocks) {
+    const startDate = clampSubtaskDate(block.startDate, parent);
+    if (startDate.equals(block.startDate)) {
+      continue;
+    }
+    yield* db
+      .update(taskBlockTable)
+      .set({ startDate })
+      .where(
+        and(eq(taskBlockTable.id, block.id), eq(taskBlockTable.done, false))
+      )
+      .pipe(Effect.orDie);
+  }
+});
+
 /**
- * Holds an edit to the subtask rules before it's written, where `next` is the
- * task as the edit leaves it. Moves or finishes the task's subtasks when
- * `options` ask, and returns the IDs of those it changed.
+ * Holds an edit, or a write to the task's blocks, to the subtask rules before
+ * it's written, where `next` is the task as the write leaves it. Moves or
+ * finishes the task's subtasks when `options` ask, and returns the IDs of
+ * those it changed.
  */
 const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   userId: string,
-  next: Pick<
-    TaskSelect,
-    "dueDate" | "id" | "parentTaskId" | "startDate" | "status"
-  >,
+  next: TaskDates &
+    Pick<TaskSelect, "id" | "parentTaskId" | "status" | "title">,
   repeats: boolean,
-  options: { completeOpenSubtasks?: boolean; moveSubtasksInside?: boolean }
+  options?: {
+    completeOpenSubtasks?: boolean;
+    moveSubtasksInside?: boolean;
+    now: Temporal.Instant;
+  }
 ) {
   const subtasks = yield* dbSelect(userId, { parentTaskId: next.id });
   if (next.parentTaskId) {
@@ -878,28 +951,39 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   const outside = subtasks.filter(
     (subtask) => !isSubtaskInsideParent(subtask, next)
   );
-  if (outside.length > 0 && !options.moveSubtasksInside) {
+  if (outside.length > 0 && !options?.moveSubtasksInside) {
     return yield* Effect.fail(
       new InvalidTaskError({
-        message: `The new dates would leave subtasks outside them: ${outside.map(({ title }) => title).join(", ")}. Send moveSubtasksInside: true to move them inside, or keep the old dates.`,
+        message: parentRangeMessage(next, outside),
       })
     );
+  }
+  if (!(options?.completeOpenSubtasks || options?.moveSubtasksInside)) {
+    return [];
   }
   const finish = options.completeOpenSubtasks && next.status === "done";
   const changed: string[] = [];
   for (const subtask of subtasks) {
-    const edit: TaskUpdate = {
-      ...(outside.includes(subtask) && moveSubtaskInsideParent(subtask, next)),
-      ...(finish &&
-        subtask.status !== "done" && {
-          completedAt: Temporal.Now.instant(),
-          status: "done",
-        }),
-    };
-    if (Object.keys(edit).length > 0) {
-      yield* dbUpdate(userId, subtask.id, edit);
-      changed.push(subtask.id);
+    const move = outside.includes(subtask);
+    const complete = finish && subtask.status !== "done";
+    if (!(move || complete)) {
+      continue;
     }
+    const edit: TaskUpdate = {
+      updatedAt: options.now,
+      ...(complete && { completedAt: options.now, status: "done" }),
+    };
+    if (move) {
+      yield* moveOpenBlocks(subtask.id, next);
+      yield* copyScheduleFromBlocks(userId, subtask.id, {
+        ...edit,
+        dueDate: clampSubtaskDate(subtask.dueDate, next),
+        startDate: clampSubtaskDate(subtask.startDate, next),
+      });
+    } else {
+      yield* dbUpdate(userId, subtask.id, edit);
+    }
+    changed.push(subtask.id);
   }
   return changed;
 });
@@ -918,18 +1002,6 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       return yield* dbSelect(userId, params);
     });
 
-    const getTask = Effect.fn("TaskService.getTask")(function* (
-      userId: string,
-      taskId: string
-    ) {
-      yield* Effect.annotateCurrentSpan("userId", userId);
-      const [task] = yield* dbSelectByIdsWithTags(userId, [taskId]);
-      if (!task) {
-        return yield* Effect.fail(new TaskNotFoundError({ taskId }));
-      }
-      return task;
-    });
-
     const createTask = Effect.fn("TaskService.createTask")(function* (
       userId: string,
       input: TaskInsertInput
@@ -943,6 +1015,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       if (taskInput.parentTaskId) {
         yield* checkSubtask(userId, taskInput.parentTaskId, {
+          blocks: [],
           dueDate: taskInput.dueDate ?? null,
           hasSubtasks: false,
           repeats: Boolean(taskInput.recurrence),
@@ -1004,37 +1077,42 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       yield* Effect.annotateCurrentSpan("userId", userId);
       yield* Effect.annotateCurrentSpan("taskId", taskId);
       yield* Effect.annotateCurrentSpan("scope", scope);
-      // Get the task to check if it's recurring
-      const [task] = yield* dbSelectById(userId, taskId);
-
-      if (!task) {
-        return yield* Effect.fail(new TaskNotFoundError({ taskId }));
-      }
+      const task = yield* getTask(userId, taskId);
 
       const { createdAt: _createdAt, tagIds, ...rest } = input;
+      const now = Temporal.Now.instant();
       const dbInput = {
         ...rest,
-        ...completedAtChange(task.status, rest.status, Temporal.Now.instant()),
+        ...completedAtChange(task.status, rest.status, now),
       };
+      // A task with blocks is scheduled by them (documents/task-blocks.md).
+      if (
+        task.blocks.length > 0 &&
+        [
+          rest.durationMinutes,
+          rest.recurrence,
+          rest.startDate,
+          rest.startTime,
+        ].some((value) => value !== undefined)
+      ) {
+        return yield* Effect.fail(
+          new InvalidTaskError({
+            message:
+              "This task is scheduled by its blocks, so its start, length and repeat can't be set here. Move or resize a block instead (tasks.updateBlock, or update_task_block over MCP).",
+          })
+        );
+      }
       const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const recurrenceChanged =
         scope === "following" &&
         (yield* changesSeriesRecurrence(userId, task, dbInput));
 
-      // Regenerating a series replaces its rows. When the edit doesn't set
-      // tags, read this task's tags now so the new rows can keep them.
-      const carriedTagIds =
-        normalizedTagIds === undefined && recurrenceChanged
-          ? ((yield* dbSelectByIdsWithTags(userId, [taskId]))[0]?.tags.map(
-              (tag) => tag.id
-            ) ?? [])
-          : [];
       const changedSubtaskIds = yield* applySubtaskRules(
         userId,
         { ...task, ...dbInput, id: taskId },
         Boolean(task.seriesMasterId || dbInput.recurrence),
-        subtaskOptions
+        { ...subtaskOptions, now }
       );
 
       let updatedTasks: TaskSelect[];
@@ -1051,15 +1129,18 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         // Edit this task alone, marked as an exception to its series.
         updatedTasks = yield* dbUpdate(userId, taskId, {
           ...dbInput,
+          updatedAt: dbInput.updatedAt ?? now,
           isException: true,
         });
       } else {
         updatedTasks = [task];
       }
 
+      // Regenerating a series replaces its rows, which keep this task's tags
+      // unless the edit sets them.
       const tagIdsToSet =
         normalizedTagIds ??
-        (carriedTagIds.length > 0 ? carriedTagIds : undefined);
+        (recurrenceChanged ? task.tags.map((tag) => tag.id) : undefined);
       if (tagIdsToSet !== undefined) {
         yield* replaceTaskTagsForTasks(
           updatedTasks.map((updated) => updated.id),
@@ -1135,6 +1216,48 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       }
     });
 
+    const writeBlocks = Effect.fn("TaskService.writeBlocks")(function* (
+      userId: string,
+      input: BlockWrite
+    ) {
+      const { taskId } = input;
+      yield* Effect.annotateCurrentSpan("taskId", taskId);
+      const task = yield* getTask(userId, taskId);
+      const plan = planBlockWrite(task, input);
+      if (typeof plan === "string") {
+        return yield* Effect.fail(new InvalidTaskError({ message: plan }));
+      }
+      yield* applySubtaskRules(
+        userId,
+        { ...task, ...plan.schedule },
+        // Doesn't repeat: a repeating task can't have blocks.
+        false
+      );
+      const db = yield* Database;
+      if (plan.insert) {
+        yield* db
+          .insert(taskBlockTable)
+          .values(plan.insert.map((block) => ({ ...block, taskId })))
+          .pipe(Effect.orDie);
+      } else if ("blockId" in input) {
+        const write =
+          "block" in input
+            ? db.update(taskBlockTable).set(input.block)
+            : db.delete(taskBlockTable);
+        yield* write
+          .where(
+            and(
+              eq(taskBlockTable.id, input.blockId),
+              eq(taskBlockTable.taskId, taskId)
+            )
+          )
+          .pipe(Effect.orDie);
+      }
+      return yield* copyScheduleFromBlocks(userId, taskId, {
+        updatedAt: Temporal.Now.instant(),
+      });
+    });
+
     return {
       createTask,
       deleteTask,
@@ -1142,6 +1265,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       listTasks,
       reorderSubtasks,
       updateTask,
+      writeBlocks,
     };
   }),
 }) {

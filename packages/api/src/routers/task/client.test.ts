@@ -124,7 +124,7 @@ async function saveFollowing(
                 (row) =>
                   where.id?.in.includes(row.id) && row.userId === where.userId
               )
-              .map((row) => ({ ...row, tags: [] }))
+              .map((row) => ({ ...row, blocks: [], tags: [] }))
           ),
       },
     },

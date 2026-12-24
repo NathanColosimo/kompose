@@ -34,6 +34,7 @@ const tag: Task["tags"][number] = {
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
+    blocks: [],
     completedAt: overrides.status === "done" ? now.toInstant() : null,
     createdAt: now.toInstant(),
     description: null,

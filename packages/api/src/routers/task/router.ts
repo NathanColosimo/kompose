@@ -35,7 +35,30 @@ function publishTasksEvent(userId: string) {
   });
 }
 
+/** The four block writes differ only in their input, so they share a handler. */
+type BlockWriteHandler = Parameters<
+  (typeof os)["split" | "addBlock" | "updateBlock" | "deleteBlock"]["effect"]
+>[0];
+
+function* writeBlocks({
+  input,
+  context,
+  errors,
+}: Parameters<BlockWriteHandler>[0]) {
+  const task = yield* TaskService.use((service) =>
+    service.writeBlocks(context.user.id, input)
+  ).pipe(
+    Effect.catchTags({
+      InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
+      TaskNotFoundError: sendAs(errors.NOT_FOUND),
+    })
+  );
+  yield* publishTasksEvent(context.user.id);
+  return normalizeTaskTags(task);
+}
+
 export const taskRouter = {
+  addBlock: os.addBlock.effect(writeBlocks),
   create: os.create.effect(function* ({ input, context, errors }) {
     const tasks = yield* TaskService.use((service) =>
       service.createTask(context.user.id, {
@@ -58,6 +81,7 @@ export const taskRouter = {
     return null;
   }),
 
+  deleteBlock: os.deleteBlock.effect(writeBlocks),
   get: os.get.effect(function* ({ input, context, errors }) {
     const task = yield* TaskService.use((service) =>
       service.getTask(context.user.id, input.id)
@@ -92,6 +116,7 @@ export const taskRouter = {
     return null;
   }),
 
+  split: os.split.effect(writeBlocks),
   update: os.update.effect(function* ({ input, context, errors }) {
     const task = input.task.links
       ? { ...input.task, links: dedupeLinks(input.task.links) }
@@ -110,4 +135,6 @@ export const taskRouter = {
     yield* publishTasksEvent(context.user.id);
     return tasks.map(normalizeTaskTags);
   }),
+
+  updateBlock: os.updateBlock.effect(writeBlocks),
 };

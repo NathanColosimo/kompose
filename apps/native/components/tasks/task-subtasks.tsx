@@ -1,5 +1,5 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
+import { clampSubtaskDate } from "@kompose/api/routers/task/subtasks";
 import {
   useTaskMutations,
   useTasksQuery,
@@ -152,10 +152,7 @@ export function TaskSubtasks({
   const addHref: Href = {
     params: {
       parentId: parent.id,
-      startDate: moveSubtaskInsideParent(
-        { dueDate: null, startDate: today },
-        parent
-      ).startDate?.toString(),
+      startDate: clampSubtaskDate(today, parent).toString(),
       without: "repeat",
     },
     pathname: "/task/new",

@@ -27,6 +27,7 @@ function makeTag(overrides: Partial<TagSelect>): TagSelect {
 
 function makeTask(id: string, overrides: Partial<Task> = {}): Task {
   return {
+    blocks: [],
     completedAt: overrides.status === "done" ? now.toInstant() : null,
     createdAt: now.toInstant(),
     description: null,

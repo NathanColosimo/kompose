@@ -5,6 +5,7 @@ import type {
   CreateTaskInput,
   DeleteScope,
   Task,
+  UpdateTaskInput,
 } from "@kompose/api/routers/task/contract";
 import { completedAtChange } from "@kompose/api/routers/task/contract";
 import {
@@ -24,7 +25,7 @@ import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
-import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
+import type { TaskQuestion } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
 
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
@@ -93,6 +94,7 @@ export function useTaskMutations() {
 
       const optimisticId = uuidv7();
       const optimisticTask: Task = {
+        blocks: [],
         completedAt: task.status === "done" ? now : null,
         createdAt: now,
         description: task.description ?? null,
@@ -145,7 +147,7 @@ export function useTaskMutations() {
     // checklist ticks landing out of order would drop the first.
     mutationKey: TASK_UPDATE_KEY,
     scope: { id: "task-update" },
-    mutationFn: (input: TaskUpdateVariables) => orpc.tasks.update(input),
+    mutationFn: (input: UpdateTaskInput) => orpc.tasks.update(input),
     onError: (err, _variables, context) => {
       notifyError?.(err);
       if (context?.previousTasks) {
@@ -158,7 +160,7 @@ export function useTaskMutations() {
       moveSubtasksInside,
       task,
       scope,
-    }: TaskUpdateVariables) => {
+    }: UpdateTaskInput) => {
       // Only optimistic update for scope="this" (single task)
       if (scope !== "this") {
         return { previousTasks: undefined };
@@ -222,7 +224,7 @@ export function useTaskMutations() {
    */
   const { mutate: sendUpdate } = updateTask;
   const updateTaskOrAsk = useCallback(
-    (update: TaskUpdateVariables) => {
+    (update: UpdateTaskInput) => {
       const question = questionBeforeUpdate(
         queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [],
         update

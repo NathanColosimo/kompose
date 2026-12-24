@@ -1,6 +1,6 @@
 # MCP Server
 
-Lets the user's own AI agents (ChatGPT, Claude, any MCP client) search and manage their Kompose tasks. The agent connects to `https://kompose.dev/api/mcp`, signs the user in with OAuth, and gets seven tools.
+Lets the user's own AI agents (ChatGPT, Claude, any MCP client) search and manage their Kompose tasks. The agent connects to `https://kompose.dev/api/mcp`, signs the user in with OAuth, and gets eleven tools.
 
 ## How it works
 
@@ -46,17 +46,17 @@ JWT access tokens can't be revoked, so `/api/mcp` looks up the user's `oauth_con
 
 `packages/api/src/mcp/tools.ts` exposes the app's own procedures as tools: `tool(procedure, meta)` copies a procedure from `taskRouter` / `tagRouter` and adds `mcp.tool()` meta (name, description, annotations). `McpRegistrar` from `@orpc/mcp` registers them on each request's `McpServer`. Inputs, outputs, validation, recurrence handling, realtime sync events, and rate limits are the apps' own; there are no MCP-specific schemas. `/api/mcp` puts the token's user in the context, so the procedures' `requireAuth` works unchanged.
 
-The tools are `search_tasks` (`tasks.list`), `get_task`, `create_task`, `update_task`, `delete_task`, `reorder_subtasks` and `list_tags`.
+The tools are `search_tasks` (`tasks.list`), `get_task`, `create_task`, `update_task`, `delete_task`, `reorder_subtasks`, `list_tags`, and for tasks split into scheduled blocks ([task-blocks.md](./task-blocks.md)) `split_task`, `add_task_block`, `update_task_block` and `delete_task_block`.
 
 - `search_tasks`' description tells agents to set `params.limit`, since the procedure returns every match without one.
 - `create_task` creates a whole series when given a `recurrence`, and returns every created occurrence.
-- `update_task` and `delete_task` take `scope` (`this` or `following`) for recurring tasks. `delete_task` is marked destructive so clients confirm first.
+- `update_task` and `delete_task` take `scope` (`this` or `following`) for recurring tasks. `delete_task` and `delete_task_block` are marked destructive so clients confirm first.
 
-Agents get the same task shape as the apps, with each date as ISO text. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 40 KB.
+Agents get the same task shape as the apps, with each date as ISO text. Array results reach 2025-era clients as `{ "result": [...] }` (the SDK's SEP-2106 wrap). Format hints that the shared schemas don't carry (time format, all-day tasks, default duration) live in the tool descriptions. The full schemas make `tools/list` about 81 KB, most of it the task output schema each tool repeats.
 
 ## Task filters
 
-`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; they are read as `Instant`s, and `task.completed_at` holds UTC without an offset. `TaskService.listTasks` passes them to one Drizzle relational query (`db.query.taskTable.findMany`), which loads tags through the many-to-many `tags` relation in `packages/db/src/schema/relations.ts` (`with: { tags: true }`) and applies `limit` per task, so tasks with several tags still count once. Unset params become `EmptyFilter`; relational queries reject `undefined`. The apps still call `tasks.list()` with no params.
+`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights; they are read as `Instant`s, and `task.completed_at` holds UTC without an offset. `TaskService.listTasks` passes them to one Drizzle relational query (`db.query.taskTable.findMany`), which loads tags and blocks through the relations in `packages/db/src/schema/relations.ts` (`with: taskRelations`) and applies `limit` per task, so tasks with several tags still count once. Unset params become `EmptyFilter`; relational queries reject `undefined`. The apps still call `tasks.list()` with no params.
 
 ## Transport
 

@@ -1,16 +1,18 @@
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import type { InferContractRouterInputs } from "@orpc/contract";
 import { Layer, ManagedRuntime } from "effect";
 import { Temporal } from "temporal-polyfill";
-import type z from "zod";
 import type {
   CreateTaskInput,
-  listTasksParamsSchema,
   Task,
   TaskChanges,
+  taskContract,
 } from "./contract";
 
 /** As a caller sends them: an agent gives a date or time as text. */
-type ListParams = z.input<typeof listTasksParamsSchema>;
+type ListParams = NonNullable<
+  InferContractRouterInputs<typeof taskContract>["list"]
+>["params"];
 
 // Run with a migrated scratch DATABASE_URL. Redis is faked.
 describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
