@@ -91,16 +91,19 @@ export function useGoogleEventMutations() {
     deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc })
   );
 
+  // A mutation is a new object on every render; its functions are not, and
+  // the phone's blocks are drawn again when what saves a drag changes.
+  const { mutateAsync: updateAndWait } = updateEvent;
+
   /** Saves a move or a new length from a drag, and offers Undo for one event. */
-  const saveEventDrag = (update: UpdateGoogleEventInput) => {
+  const saveEventDrag = (update: UpdateGoogleEventVariables) => {
     const cached = () => newestCachedEvent(queryClient, update);
     const before = cached();
     const id = uuidv7();
     let isSaved = true;
     let isUndone = false;
-    const save = updateEvent
-      .mutateAsync({ ...update, failureMessage: null })
-      .catch((error) => {
+    const save = updateAndWait({ ...update, failureMessage: null }).catch(
+      (error) => {
         const isNeverCreated = error instanceof NeverCreatedError;
         // Google can have it, with only its answer to us or to the server lost.
         // The undo decides, and says so if it fails too.
@@ -111,10 +114,11 @@ export function useGoogleEventMutations() {
         store.set(withdrawUndoStepAtom, id);
         // The create has said that it failed.
         if (!isNeverCreated) {
-          notifyError?.(error);
+          reportHeldSaveFailure(notifyError, error, update);
         }
         throw error;
-      });
+      }
+    );
     // Not every caller waits for it.
     save.catch(() => undefined);
     if (before && (update.recurrenceScope ?? "this") === "this") {
@@ -135,20 +139,18 @@ export function useGoogleEventMutations() {
             const { end, start } = before;
             isUndone = true;
             undoNotice?.show({ message: `Undone: ${step.message}` });
-            updateEvent
-              .mutateAsync({
-                ...update,
-                event: { ...event, end, start },
-                failureMessage: null,
-              })
-              .catch((error) => {
-                if (isSaved) {
-                  store.set(offerUndoStepAtom, {
-                    ...step,
-                    ...undoFailure(step, error),
-                  });
-                }
-              });
+            updateAndWait({
+              ...update,
+              event: { ...event, end, start },
+              failureMessage: null,
+            }).catch((error) => {
+              if (isSaved) {
+                store.set(offerUndoStepAtom, {
+                  ...step,
+                  ...undoFailure(step, error),
+                });
+              }
+            });
           } else {
             notifyError?.(
               new Error(

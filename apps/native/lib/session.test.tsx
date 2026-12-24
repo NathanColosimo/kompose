@@ -90,7 +90,10 @@ mock.module("@/components/ui/alert", () => ({
   AlertTitle: mock(),
 }));
 mock.module("@/components/ui/text", () => ({ Text: () => null }));
-mock.module("@/components/ui/undo-notice", () => ({ undoNotice: {} }));
+const hideNotice = mock();
+mock.module("@/components/ui/undo-notice", () => ({
+  undoNotice: { hide: hideNotice },
+}));
 mock.module("@/components/workspace/inspector", () => ({
   InspectorStack: Stack,
 }));
@@ -147,15 +150,18 @@ test("after expiry the next account never sees old connections or a late task ro
   expect(renders.at(-1)).toEqual(["A"]);
   const previous = client;
   rpc.mockClear();
+  hideNotice.mockClear();
   await renderAs(null);
   await act(async () => deletion.reject(new Error("offline")));
   expect(previous.getQueryData(TASKS_QUERY_KEY)).toEqual([
     { id: "t", title: "A task" },
   ]);
   expect(rpc).not.toHaveBeenCalled();
+  expect(hideNotice).toHaveBeenCalledTimes(1);
 
   renders.length = 0;
   await renderAs("B");
+  expect(hideNotice).toHaveBeenCalledTimes(2);
   expect(renders.length).toBeGreaterThan(0);
   expect(renders.flat()).toEqual([]);
   expect(client.isFetching({ queryKey: PLUGIN_CONNECTIONS_QUERY_KEY })).toBe(1);

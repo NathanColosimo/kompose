@@ -210,6 +210,8 @@ const stateConfig: StateConfig = {
 
 function SessionProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = React.useState(createQueryClient);
+  // The notice is outside this session's stores: the last session's would stay.
+  React.useEffect(() => undoNotice.hide(), []);
 
   return (
     <QueryClientProvider client={queryClient}>
