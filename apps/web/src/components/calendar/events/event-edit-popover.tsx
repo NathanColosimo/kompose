@@ -830,6 +830,8 @@ export function EventEditPopover({
     seriesMaster.data,
     timeZone
   );
+  // Here, not in the JSX: there React Compiler gives up on the component.
+  const saveSubject = savedSubject(pendingSave, event, moved, timeZone);
   const saveScopeChanges: EventSaveChanges = {
     calendarMoved: Boolean(pendingSave?.calendarChanged),
     dateMoved,
@@ -1099,7 +1101,7 @@ export function EventEditPopover({
         }
         open={scopeDialogOpen}
         options={RECURRENCE_SCOPE_OPTIONS}
-        subject={savedSubject(pendingSave, event, moved, timeZone)}
+        subject={saveSubject}
         title={SCOPE_DIALOG_COPY.saveEvent.title}
         value={saveScope}
       />
