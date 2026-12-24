@@ -3,8 +3,11 @@ import type {
   TaskChanges,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
-import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
-import { Temporal } from "temporal-polyfill";
+import {
+  bySubtaskOrder,
+  isSubtaskInsideParent,
+} from "@kompose/api/routers/task/subtasks";
+import type { Temporal } from "temporal-polyfill";
 import { formatDuration, formatScheduledAt } from "./temporal-utils";
 
 /**
@@ -15,15 +18,11 @@ import { formatDuration, formatScheduledAt } from "./temporal-utils";
 
 type Dates = Pick<Task, "dueDate" | "startDate">;
 
-/** A task's subtasks, in their order: as set, then as added. */
+/** A task's subtasks, in their order. */
 export function subtasksOf(tasks: readonly Task[], parentId: string): Task[] {
   return tasks
     .filter((task) => task.parentTaskId === parentId)
-    .sort(
-      (a, b) =>
-        a.subtaskPosition - b.subtaskPosition ||
-        Temporal.Instant.compare(a.createdAt, b.createdAt)
-    );
+    .sort(bySubtaskOrder);
 }
 
 const SHORT_DATE = { day: "numeric", month: "short" } as const;

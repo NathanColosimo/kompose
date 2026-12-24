@@ -1,7 +1,24 @@
 import type { Task } from "@kompose/api/routers/task/contract";
+import { subtasksUnderParents } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
 
-type DatedTask = Pick<Task, "dueDate" | "startDate" | "startTime" | "status">;
+type DatedTask = Pick<
+  Task,
+  | "createdAt"
+  | "dueDate"
+  | "id"
+  | "parentTaskId"
+  | "startDate"
+  | "startTime"
+  | "status"
+  | "subtaskPosition"
+>;
+
+/** Those with no time first. */
+const byStartTime = (a: DatedTask, b: DatedTask): number =>
+  a.startTime && b.startTime
+    ? Temporal.PlainTime.compare(a.startTime, b.startTime)
+    : Number(a.startTime !== null) - Number(b.startTime !== null);
 
 /**
  * Unfinished tasks that start, or with no start are due, after `today`,
@@ -23,16 +40,10 @@ export function upcomingDays<T extends DatedTask>(
       upcoming.push({ date, task });
     }
   }
-  const midnight = new Temporal.PlainTime();
   upcoming.sort(
     (a, b) =>
       Temporal.PlainDate.compare(a.date, b.date) ||
-      Number(a.task.startTime !== null) - Number(b.task.startTime !== null) ||
-      Number(a.task.startDate === null) - Number(b.task.startDate === null) ||
-      Temporal.PlainTime.compare(
-        a.task.startTime ?? midnight,
-        b.task.startTime ?? midnight
-      )
+      Number(a.task.startDate === null) - Number(b.task.startDate === null)
   );
 
   const days: { date: Temporal.PlainDate; tasks: T[] }[] = [];
@@ -44,5 +55,8 @@ export function upcomingDays<T extends DatedTask>(
       days.push({ date, tasks: [task] });
     }
   }
-  return days;
+  return days.map((day) => ({
+    ...day,
+    tasks: subtasksUnderParents(day.tasks).sort(byStartTime),
+  }));
 }

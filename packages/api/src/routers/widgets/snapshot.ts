@@ -19,6 +19,7 @@ import {
   deriveTaskPresentation,
   TODAY_SECTION_ORDER,
 } from "../task/presentation";
+import { subtasksUnderParents } from "../task/subtasks";
 import type { WidgetSnapshot } from "./contract";
 import { SNAPSHOT_DAYS } from "./contract";
 
@@ -181,19 +182,19 @@ export function buildWidgetSnapshot({
       name,
     })),
     tasks: TODAY_SECTION_ORDER.flatMap((section) =>
-      tasks
-        .filter((_, index) => sections[index] === section)
-        .map((task) => {
-          const start = taskStart(task, timeZone);
-          return {
-            color: taskTagSwatch(task.tags) ?? null,
-            durationMinutes: task.durationMinutes,
-            id: task.id,
-            section,
-            start: start ? instantString(start) : null,
-            title: task.title,
-          };
-        })
+      subtasksUnderParents(
+        tasks.filter((_, index) => sections[index] === section)
+      ).map((task) => {
+        const start = taskStart(task, timeZone);
+        return {
+          color: taskTagSwatch(task.tags) ?? null,
+          durationMinutes: task.durationMinutes,
+          id: task.id,
+          section,
+          start: start ? instantString(start) : null,
+          title: task.title,
+        };
+      })
     ),
     timeZone,
   };

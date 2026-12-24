@@ -526,6 +526,33 @@ describe("section grouping and ordering", () => {
     ).toEqual(["milk", "parent in Today", "trip", "first", "second", "bread"]);
   });
 
+  test("Today and tags list subtasks under their parent too", () => {
+    const on = (id: string, minutesAgo: number, rest: Partial<Task> = {}) =>
+      makeTask({
+        createdAt: now.subtract({ minutes: minutesAgo }).toInstant(),
+        id,
+        startDate: today,
+        ...rest,
+      });
+    const parentTaskId = "trip";
+    // Newest first, as the server lists them.
+    const tasks = [
+      on("done one", 1, { parentTaskId, status: "done" }),
+      on("second", 2, { parentTaskId }),
+      on("first", 5, { parentTaskId }),
+      on("milk", 20),
+      on("trip", 30, { dueDate: future }),
+      on("bread", 40),
+    ];
+    const listed = ["milk", "trip", "first", "second", "bread"];
+    const { doneTasks, unplannedTasks } = getTaskSections(tasks, context);
+    expect(unplannedTasks.map(({ id }) => id)).toEqual(listed);
+    expect(doneTasks.map(({ id }) => id)).toEqual(["done one"]);
+    expect(
+      getTagTaskSections(tasks, tag.id, context).todoTasks.map(({ id }) => id)
+    ).toEqual(["trip", "first", "second", "milk", "bread"]);
+  });
+
   test("tag sections retain overdue, due/start date, and completion ordering", () => {
     const oldestDue = makeTask({
       dueDate: past.subtract({ days: 1 }),

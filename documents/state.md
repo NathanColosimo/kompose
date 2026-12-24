@@ -186,11 +186,12 @@ all read it.
   considered. Remaining unfinished dated untimed tasks open their own date.
   Completed untimed tasks open their local completion date, the same date
   used by Done.
-- **Order:** Inbox sorts by newest update, with subtasks under their parent in
-  the parent's order when it's there too. Date sections keep query order.
+- **Order:** Inbox sorts by newest update. Date sections keep query order.
   Tags sort Overdue by the earliest due-date midnight or scheduled start,
   Todo by due date then start date (nulls last) then newest update, and
-  Done by newest completion.
+  Done by newest completion. In all of them a subtask is under its parent, in
+  the parent's order, when that's in the same section; only Upcoming's tasks
+  with a time stay in the order of their times.
 
 `bun test` in `packages/state` covers the 64 combinations of start date,
 start time, due date and completion, each across past, today and future

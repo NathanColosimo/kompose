@@ -1,6 +1,7 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import { subtasksUnderParents } from "@kompose/api/routers/task/subtasks";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -9,7 +10,6 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
-import { subtasksOf } from "../subtasks";
 import { useTasksQuery } from "./use-tasks";
 
 interface TaskSections {
@@ -41,27 +41,17 @@ export function getTaskSections(
       sections[`${section}Tasks`].push(task);
     }
   }
-  sections.inboxTasks = subtasksUnderParents(
-    sections.inboxTasks.sort((a, b) =>
-      Temporal.Instant.compare(b.updatedAt, a.updatedAt)
-    )
-  );
-  return sections;
-}
-
-/** A subtask whose parent isn't among `tasks` keeps its place. */
-function subtasksUnderParents(tasks: Task[]): Task[] {
-  const subtasks = new Map<string | null, Task[]>(
-    tasks.map(({ id }) => [id, []])
-  );
-  for (const task of tasks) {
-    subtasks.get(task.parentTaskId)?.push(task);
-  }
-  return tasks.flatMap((task) =>
-    subtasks.has(task.parentTaskId)
-      ? []
-      : [task, ...subtasksOf(subtasks.get(task.id) ?? [], task.id)]
-  );
+  return {
+    doneTasks: subtasksUnderParents(sections.doneTasks),
+    inboxTasks: subtasksUnderParents(
+      sections.inboxTasks.sort((a, b) =>
+        Temporal.Instant.compare(b.updatedAt, a.updatedAt)
+      )
+    ),
+    overdueTasks: subtasksUnderParents(sections.overdueTasks),
+    plannedTasks: subtasksUnderParents(sections.plannedTasks),
+    unplannedTasks: subtasksUnderParents(sections.unplannedTasks),
+  };
 }
 
 interface UseTaskSectionsOptions {
