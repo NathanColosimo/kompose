@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { Effect } from "effect";
-import { ConflictError } from "./src/api-client";
+import { APIError, ConflictError } from "./src/api-client";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
@@ -183,22 +183,71 @@ test("editing from the first occurrence reads and updates the series once", asyn
   });
 });
 
+test("deleting one event sends only that it's cancelled, so the rest of it stays", async () => {
+  const review = {
+    end: { dateTime: "2026-12-21T15:00:00Z" },
+    id: "review_20261221T140000Z",
+    recurringEventId: "review",
+    start: { dateTime: "2026-12-21T14:00:00Z" },
+    summary: "Design review",
+  };
+  const patch = spyOn(Events.prototype, "patch").mockResolvedValue(review);
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.deleteEvent("primary", review.id, "this", review)
+  );
+
+  expect(patch.mock.calls).toEqual([
+    [review.id, { calendarId: "primary", status: "cancelled" }],
+  ]);
+});
+
 test("deleting a series uses the checked occurrence's series ID without another read", async () => {
   const retrieve = spyOn(Events.prototype, "retrieve").mockRejectedValue(
     new Error("unexpected read")
   );
-  const remove = spyOn(Events.prototype, "delete").mockResolvedValue(undefined);
+  const remove = spyOn(Events.prototype, "delete")
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(
+      APIError.generate(410, undefined, undefined, new Headers())
+    );
   const google = makeGoogleCalendarService("test-token");
+  const deleteSeries = google.deleteEvent("primary", "first", "all", {
+    start: { date: "2026-12-14" },
+    end: { date: "2026-12-15" },
+    id: "first",
+    recurringEventId: "series",
+  });
 
-  await Effect.runPromise(
-    google.deleteEvent("primary", "first", "all", {
-      start: { date: "2026-12-14" },
-      end: { date: "2026-12-15" },
-      id: "first",
-      recurringEventId: "series",
-    })
-  );
-
+  await Effect.runPromise(deleteSeries);
   expect(retrieve).not.toHaveBeenCalled();
   expect(remove).toHaveBeenCalledWith("series", { calendarId: "primary" });
+  // Already deleted, on a try whose answer was lost.
+  await Effect.runPromise(deleteSeries);
+});
+
+test("a deleted event comes back by its status alone, unless Google no longer has it", async () => {
+  const failure = (status: number) =>
+    APIError.generate(status, undefined, undefined, new Headers());
+  const patch = spyOn(Events.prototype, "patch")
+    .mockResolvedValueOnce({})
+    .mockRejectedValueOnce(failure(404))
+    .mockRejectedValueOnce(failure(410))
+    .mockRejectedValueOnce(failure(403));
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(google.restoreEvent("primary", "dentist"));
+  expect(patch).toHaveBeenCalledWith("dentist", {
+    calendarId: "primary",
+    status: "confirmed",
+  });
+
+  const restore = Effect.flip(google.restoreEvent("primary", "dentist"));
+  const [notFound, gone, forbidden] = await Effect.runPromise(
+    Effect.all([restore, restore, restore])
+  );
+  expect(notFound._tag).toBe("GoogleEventGoneError");
+  expect(gone._tag).toBe("GoogleEventGoneError");
+  expect(forbidden._tag).toBe("GoogleApiError");
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -12,8 +13,6 @@ import {
 import { atom, useAtom } from "jotai";
 import { useState } from "react";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
-
-const DELETE_FAILURE_MESSAGE = "Couldn't delete it. Try again.";
 
 /** A recurring event's delete, waiting for its scope. */
 export interface RecurringDelete {
@@ -66,21 +65,24 @@ function DeleteScopeDialog({
   target: RecurringDelete;
 }) {
   const { accountId, calendarId, event } = target;
-  const { deleteEvent } = useGoogleEventMutations();
+  const { deleteEventWithUndo } = useGoogleEventMutations();
   // Deletes offer all three scopes.
   const [scope, setScope] = useState(target.defaultScope);
   const { description, title } = SCOPE_DIALOG_COPY.deleteEvent;
 
-  // A failure rejects, so the dialog stays open.
   const confirm = async () => {
-    await deleteEvent.mutateAsync({
+    const deleted = deleteEventWithUndo(event, {
       accountId,
       calendarId,
       eventId: event.id,
-      failureMessage: DELETE_FAILURE_MESSAGE,
-
+      failureMessage: `Couldn't delete “${eventTitle(event)}”. Try again.`,
       scope,
     });
+    // The other scopes are off the calendar by now. A failure rejects, so the
+    // dialog stays open.
+    if (scope === "following") {
+      await deleted;
+    }
   };
 
   return (

@@ -724,7 +724,8 @@ export function EventEditPopover({
     [isControlled, controlledOnOpenChange]
   );
 
-  const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
+  const { createEvent, deleteEventWithUndo, updateEvent } =
+    useGoogleEventMutations();
   const setRecurringDelete = useSetAtom(recurringDeleteAtom);
   const moveEvent = useMoveGoogleEventMutation();
   const [dialogState, dispatchDialog] = useReducer(
@@ -901,14 +902,14 @@ export function EventEditPopover({
     if (!event) {
       return;
     }
-    deleteEvent.mutate({
+    deleteEventWithUndo(event, {
       accountId,
       calendarId,
       eventId: event.id,
       scope: "this",
     });
     dispatchDialog({ type: "set-simple-delete-open", value: false });
-  }, [accountId, calendarId, deleteEvent, event]);
+  }, [accountId, calendarId, deleteEventWithUndo, event]);
 
   const handleCancel = useCallback(() => {
     if (!savingRef.current) {
@@ -1121,7 +1122,7 @@ export function EventEditPopover({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete event?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone.
+              You can undo this right after.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

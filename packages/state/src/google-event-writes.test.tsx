@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
-import type { Event } from "@kompose/google-cal/schema";
+import type { Event, RecurrenceScope } from "@kompose/google-cal/schema";
+import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
@@ -59,10 +60,13 @@ type Answer = "made" | "lost" | "refused";
 async function render(prepare?: (client: QueryClient) => Promise<void>) {
   shown = [];
   const stored = new Map<string, Event & { calendarId: string }>();
+  /** What Google still has of a deleted event. */
+  const bin = new Map<string, Event & { calendarId: string }>();
   const calls: string[] = [];
   const told: string[] = [];
   let notice: string | null = null;
   let isDown = false;
+  let areAnswersLost = false;
   const answers: ((answer: Answer) => void)[] = [];
   const save = (id: string, event: Omit<Event, "id">, calendarId = "work") => {
     stored.set(id, { ...event, calendarId, id });
@@ -84,10 +88,28 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
           }
           return stored.get(event.id);
         },
-        delete: ({ eventId }: { eventId: string }) => {
+        delete: async (input: { eventId: string; scope: string }) => {
           calls.push("delete");
-          stored.delete(eventId);
-          return Promise.resolve(null);
+          await wait(5);
+          if (isDown) {
+            throw new Error("Google is down");
+          }
+          const series = stored.get(input.eventId)?.recurringEventId;
+          for (const [id, event] of stored) {
+            if (
+              id === input.eventId ||
+              (input.scope === "all" &&
+                series &&
+                event.recurringEventId === series)
+            ) {
+              stored.delete(id);
+              bin.set(id, event);
+            }
+          }
+          if (areAnswersLost) {
+            throw new TypeError("Failed to fetch");
+          }
+          return null;
         },
         list: async ({ calendarId }: { calendarId: string }) => {
           const listed = [...stored.values()].filter(
@@ -102,6 +124,27 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
           return Promise.resolve(
             event && save(event.id, event, input.destinationCalendarId)
           );
+        },
+        restore: async ({ eventId }: { eventId: string }) => {
+          calls.push(`restore ${eventId}`);
+          await wait(5);
+          if (isDown) {
+            throw new Error("Google is down");
+          }
+          const deleted = [...bin].filter(
+            ([id, event]) =>
+              id === eventId || event.recurringEventId === eventId
+          );
+          if (deleted.length === 0) {
+            throw new ORPCError("GONE", { message: "It's gone" });
+          }
+          for (const [id, event] of deleted) {
+            stored.set(id, event);
+          }
+          if (areAnswersLost) {
+            throw new TypeError("Failed to fetch");
+          }
+          return null;
         },
         update: async (input: { event: Event; eventId: string }) => {
           calls.push(`update ${input.event.summary}`);
@@ -144,10 +187,14 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
   return {
     /** Answers the oldest create still out. */
     answer: (answer: Answer) => settle(() => answers.shift()?.(answer)),
+    bin,
     calls,
     client,
     notice: () => notice,
     save,
+    setAnswersLost: (lost: boolean) => {
+      areAnswersLost = lost;
+    },
     setDown: (down: boolean) => {
       isDown = down;
     },
@@ -417,4 +464,136 @@ test("a drag that isn't saved can't be undone, and an undo that isn't can be tri
   setDown(false);
   await undo();
   expect(events).toMatchObject([lunch]);
+});
+
+const discard = (event: Event, scope: RecurrenceScope = "this") =>
+  mutations
+    .deleteEventWithUndo(event, { ...calendar, eventId: event.id, scope })
+    .catch(() => undefined);
+
+/** Lunch, which Google has, on the calendar. */
+async function renderLunch() {
+  const app = await render();
+  app.save("lunch", lunch);
+  await settle(() => app.client.invalidateQueries());
+  shown = [];
+  return app;
+}
+
+/** Deletes lunch, and undoes it before Google has answered. */
+async function discardAndUndo({ store }: Awaited<ReturnType<typeof render>>) {
+  await act(async () => {
+    discard(lunch);
+    await wait(0);
+  });
+  await settle(() => store.set(undoLastAtom));
+}
+
+test("an undone delete shows at once, and is sent after the delete", async () => {
+  const app = await renderLunch();
+  await discardAndUndo(app);
+  expect(app.calls).toEqual(["delete", "restore lunch"]);
+  expect(shown).toEqual(["", "Lunch"]);
+  expect(app.notice()).toBe("Undone: Deleted “Lunch”");
+  await rename("Brunch");
+  expect(titles).toEqual(["Brunch"]);
+});
+
+test("an undo is sent after a failed delete too, and leaves the event where it is if it fails", async () => {
+  const app = await renderLunch();
+  app.setDown(true);
+  await discardAndUndo(app);
+  expect(app.calls).toEqual(["delete", "restore lunch"]);
+  expect(shown).toEqual(["", "Lunch"]);
+  expect(app.notice()).toBe("Couldn't undo: Deleted “Lunch”");
+});
+
+test("a delete of which only the answer is lost is undone, and can be until the undo is answered", async () => {
+  const app = await renderLunch();
+  app.setAnswersLost(true);
+  await discardAndUndo(app);
+  expect(app.calls).toEqual(["delete", "restore lunch"]);
+  expect(shown).toEqual(["", "Lunch"]);
+  expect(app.notice()).toBe("Couldn't undo: Deleted “Lunch”");
+
+  app.setAnswersLost(false);
+  await app.undo();
+  expect(app.calls).toEqual(["delete", "restore lunch", "restore lunch"]);
+  expect(titles).toEqual(["Lunch"]);
+  expect(app.notice()).toBe("Undone: Deleted “Lunch”");
+});
+
+test("a deleted event that isn't brought back is off the calendar, and can be undone again until Google has thrown it away", async () => {
+  const app = await renderLunch();
+  await settle(() => discard(lunch));
+  expect(app.notice()).toBe("Deleted “Lunch”");
+  app.setDown(true);
+  await app.undo();
+  expect(shown).toEqual(["", "Lunch", ""]);
+  expect(app.notice()).toBe("Couldn't undo: Deleted “Lunch”");
+
+  app.setDown(false);
+  app.bin.clear();
+  await app.undo();
+  expect(titles).toEqual([]);
+  expect(app.notice()).toBe("Couldn't undo: Deleted “Lunch”");
+  expect(app.told).toEqual([]);
+  await app.undo();
+  expect(app.calls.length).toBe(3);
+});
+
+test("an event whose create fails doesn't come back when its delete is undone", async () => {
+  const app = await render();
+  await make();
+  await discardAndUndo(app);
+  expect(titles).toEqual(["Lunch"]);
+  await app.answer("refused");
+  expect(app.calls).toEqual(["create Lunch"]);
+  expect(titles).toEqual([]);
+  expect(app.told).toEqual(["Google is down"]);
+  expect(app.notice()).toBeNull();
+});
+
+test("a whole series goes and comes back at once, and one day of it alone", async () => {
+  const day = (id: string): Event => ({
+    ...lunch,
+    id,
+    recurringEventId: "series",
+    summary: id,
+  });
+  const app = await render();
+  for (const id of ["Mon", "Tue", "Wed"]) {
+    app.save(id, day(id));
+  }
+  await settle(() => app.client.invalidateQueries());
+  shown = [];
+  await act(async () => {
+    discard(day("Tue"), "all");
+    await wait(0);
+  });
+  // Another of its days is changed before the series is back.
+  await settle(() => {
+    app.store.set(undoLastAtom);
+    mutations.updateEvent.mutate({
+      ...calendar,
+      event: { ...day("Wed"), summary: "Thu" },
+      eventId: "Wed",
+    });
+  });
+  expect(shown).toEqual(["", "Mon,Tue,Thu"]);
+  await settle(() => discard(day("Tue")));
+  await app.undo();
+  expect(titles.toSorted()).toEqual(["Mon", "Thu", "Tue"]);
+  expect(app.calls).toEqual([
+    "delete",
+    "restore series",
+    "update Thu",
+    "delete",
+    "restore Tue",
+  ]);
+
+  await settle(() => discard(day("Tue"), "following"));
+  expect(app.notice()).toBe("Undone: Deleted “Tue”");
+  await app.undo();
+  expect(app.calls.length).toBe(6);
 });
