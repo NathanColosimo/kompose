@@ -40,12 +40,14 @@ import {
 } from "@/components/ui/tooltip";
 import { focusTaskList, listedTaskIds } from "@/hooks/use-list-keys";
 import { dropRowsAtom, keepRowsAtom } from "@/hooks/use-toggle-done";
+import { cn } from "@/lib/utils";
 import { selectedTaskIdsAtom } from "@/state/task-selection";
 
 /** More names than this are a count: "12 of 60 tasks". */
 const MAX_NAMED = 3;
 
 function Action({
+  className,
   label,
   ...props
 }: { label: string } & ComponentProps<"button">) {
@@ -55,7 +57,10 @@ function Action({
         <Button
           aria-label={label}
           // In a narrow list with large text these give way before the count.
-          className="text-muted-foreground size-8 min-w-5 shrink-[9999]"
+          className={cn(
+            "text-muted-foreground size-8 min-w-5 shrink-[9999] pointer-coarse:size-11",
+            className
+          )}
           size="icon"
           variant="ghost"
           {...props}
@@ -164,8 +169,13 @@ export function SelectedTaskActions() {
 
   return (
     <>
-      {/* Not last: "+" takes that place at once, and a double click would press it. */}
-      <Action label="Clear selection" onClick={end}>
+      {/* Not last: "+" takes that place at once, and a double click would press
+          it. For a finger it goes before the count, away from Done. */}
+      <Action
+        className="pointer-coarse:order-first"
+        label="Clear selection"
+        onClick={end}
+      >
         <X />
       </Action>
       <Action

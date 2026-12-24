@@ -613,7 +613,7 @@ export function SidebarLeft() {
             <div
               className={cn(
                 "flex items-center justify-between pr-2 pl-4",
-                isSelecting ? "" : "gap-2"
+                isSelecting ? "pointer-coarse:pl-0.5" : "gap-2"
               )}
             >
               <h2
