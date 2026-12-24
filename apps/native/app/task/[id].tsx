@@ -1,15 +1,19 @@
+import { isRefused } from "@kompose/state/errors";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { resolveTaskRecurrenceForEditor } from "@kompose/state/task-recurrence";
 import { useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, View } from "react-native";
+import { NoEditor } from "@/components/form/no-editor";
 import { TaskEditor } from "@/components/tasks/task-editor";
-import { Text } from "@/components/ui/text";
 import { useKeptState } from "@/hooks/use-kept-state";
 import { draftFromTask } from "@/hooks/use-task-editor";
 
 export default function EditTaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const tasksQuery = useTasksQuery();
+  const tasksQuery = useTasksQuery({
+    // A page that came back without a connection has nothing to pull.
+    refetchInterval: ({ state }) =>
+      state.data || isRefused(state.error) ? false : 3000,
+  });
   const tasks = tasksQuery.data ?? [];
   const found = tasks.find((candidate) => candidate.id === id);
   // The task as last seen: a delete takes it out of the list while the
@@ -22,15 +26,10 @@ export default function EditTaskScreen() {
 
   if (!task) {
     return (
-      <View className="flex-1 items-center justify-center p-6">
-        {tasksQuery.isPending ? (
-          <ActivityIndicator />
-        ) : (
-          <Text className="text-muted-foreground text-center">
-            This task no longer exists.
-          </Text>
-        )}
-      </View>
+      <NoEditor
+        isLate={tasksQuery.isFetched}
+        problem={tasksQuery.data ? "This task no longer exists." : null}
+      />
     );
   }
 

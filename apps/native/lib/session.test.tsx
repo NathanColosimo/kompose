@@ -103,6 +103,7 @@ mock.module("@/lib/stack-options", () => ({
   usePageScreenOptions: mock(),
   useShortSheetScreenOptions: mock(),
 }));
+mock.module("@/lib/unsaved-words", () => ({ useUnsavedWords: () => true }));
 mock.module("@/lib/theme", () => ({
   NAV_THEME: { light: { colors: { card: "white" } } },
 }));

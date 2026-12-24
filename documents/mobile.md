@@ -326,6 +326,13 @@ it; its tests hold the cases.
   and Jotai store.** Resetting queries leaves unmounted atoms holding their
   last result, and a failed save can still roll back into the old client
   after sign-out.
+- **Only what a person typed is stored on the phone, never server data.**
+  iOS and Android close an app that is off the screen, and unsaved words
+  went with it. So as the app leaves the screen, values kept with
+  `useStoredState` are written to SecureStore with the open pages, if one of
+  them holds words (`useHoldsWords`). They are for that person and one day.
+  The next start reads them once and deletes them first, so a start they
+  break is followed by one without them.
 
 ## Running locally
 

@@ -1,15 +1,60 @@
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
+import { errorMessage, isRefused } from "@kompose/state/errors";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRoute } from "expo-router";
 import { useAtomValue } from "jotai";
-import type { EventDraft } from "@/components/calendar/calendar-editor-types";
+import type {
+  CreateEventDraft,
+  EventDraft,
+} from "@/components/calendar/calendar-editor-types";
 import {
   EventEditor,
   NewEventEditor,
 } from "@/components/calendar/event-editor";
-import { eventEditorDraftAtom } from "@/hooks/use-event-editor";
-import { useKeptState } from "@/hooks/use-kept-state";
+import { NoEditor } from "@/components/form/no-editor";
+import { draftFromEvent, eventEditorDraftAtom } from "@/hooks/use-event-editor";
+import { useKeptState, useStoredState } from "@/hooks/use-kept-state";
+import { orpc } from "@/utils/orpc";
+
+/** What brings the page back at a start: a new event's slot, or whose event. */
+type EventSource =
+  CreateEventDraft | (CalendarIdentifier & { eventId: string; mode: "edit" });
 
 function isSameEvent(a: EventDraft | null, b: EventDraft | null) {
   return a?.mode === "edit" && b?.mode === "edit" && a.eventId === b.eventId;
+}
+
+/** The draft of a page that came back without one. */
+function useDraftAgain(source: EventSource | null) {
+  const timeZone = useAtomValue(timezoneAtom);
+  const {
+    data: event,
+    error,
+    isFetched,
+  } = useQuery({
+    queryFn:
+      source?.mode === "edit"
+        ? () => orpc.googleCal.events.get(source)
+        : skipToken,
+    queryKey: ["event-again", source],
+    // Without a connection, or while Google fails, the page waits.
+    refetchInterval: ({ state }) =>
+      state.data || isRefused(state.error) ? false : 3000,
+  });
+  if (source?.mode !== "edit") {
+    return { draft: source, isLate: false, problem: null };
+  }
+  if (event && event.status !== "cancelled") {
+    const draft = draftFromEvent({ ...source, event }, timeZone);
+    return { draft, isLate: false, problem: null };
+  }
+  const refused = isRefused(error) ? errorMessage(error) : null;
+  return {
+    draft: null,
+    isLate: isFetched,
+    problem: event ? "This event no longer exists." : refused,
+  };
 }
 
 export default function EventScreen() {
@@ -20,13 +65,28 @@ export default function EventScreen() {
   // before its page takes this one's place, which "Discard changes?" may
   // stop. Its own event's changes (an invitation answered) still come.
   const [own, setOwn] = useKeptState<EventDraft | null>("event", null);
-  const draft = own && !isSameEvent(latest, own) ? own : latest;
+  const [source, setSource] = useStoredState<EventSource | null>(
+    "source",
+    null
+  );
+  const again = useDraftAgain(own ? null : source);
+  const first = source ? again.draft : latest;
+  const draft = isSameEvent(latest, own) ? latest : (own ?? first);
   const isOpen = !useRoute().isPreloaded;
-  if (isOpen && draft !== own) {
+  if (isOpen && draft && draft !== own) {
     setOwn(draft);
+    setSource(
+      draft.mode === "create"
+        ? draft
+        : { ...draft.sourceCalendar, eventId: draft.eventId, mode: "edit" }
+    );
   }
   if (!draft) {
-    return <Redirect href="/calendar" />;
+    return source ? (
+      <NoEditor isLate={again.isLate} problem={again.problem} />
+    ) : (
+      <Redirect href="/calendar" />
+    );
   }
   // Only a new event's title is read, so only its page loads the model. A
   // page built for one event and pushed for another (see `prefetchPage`)

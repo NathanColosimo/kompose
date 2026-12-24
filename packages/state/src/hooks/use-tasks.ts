@@ -11,6 +11,7 @@ import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
 } from "@kompose/api/routers/task/subtasks";
+import type { Query } from "@tanstack/react-query";
 import {
   keepPreviousData,
   useMutation,
@@ -39,6 +40,7 @@ interface SubtaskOrder {
 }
 
 interface UseTasksQueryOptions<T> {
+  refetchInterval?: (query: Query<Task[]>) => number | false;
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
   /**
