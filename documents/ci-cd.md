@@ -272,7 +272,8 @@ gh variable set TURBO_TEAM --body nathan-colosimo
   Database Settings → SSL Configuration), which expires on 2031-04-26. It
   isn't a secret. Without it, and with no `sslmode` in `DATABASE_URL`, the app
   connects to Postgres unencrypted, which Supabase refuses while "Enforce SSL"
-  is on.
+  is on. The migration step reads the same certificate from
+  `packages/db/supabase-ca.crt`, so replace both when it changes.
 - A deployment keeps the variables it was built with. Removing one takes
   effect at the next deploy.
 
