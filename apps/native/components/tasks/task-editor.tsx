@@ -567,9 +567,7 @@ function TaskForm({
           ) : null}
         </FormSection>
 
-        {task ? (
-          <TaskTimeRows parent={parent ?? undefined} task={task} />
-        ) : null}
+        {task ? <TaskTimeRows parent={parent} task={task} /> : null}
 
         <TaskChecklist
           description={draft.description}

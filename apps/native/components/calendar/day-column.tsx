@@ -31,7 +31,7 @@ import {
   segmentEndMinutes,
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { blockState, blockStateLabel } from "@kompose/state/task-blocks";
+import { blockDetail, blockState } from "@kompose/state/task-blocks";
 import {
   formatClockTime,
   formatDuration,
@@ -359,14 +359,15 @@ export function MoreEventRow({
 function TaskSegmentBlock({
   block,
   ...rest
-}: Omit<ComponentProps<typeof TaskBlock>, "needsConfirming"> & {
-  block: TaskSegment["block"];
-}) {
+}: ComponentProps<typeof TaskBlock> & { block: TaskSegment["block"] }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
   return (
     <TaskBlock
       {...rest}
-      details={[...blockDetail(block, now), ...(rest.details ?? [])]}
+      details={[
+        ...blockDetail(block, now, BLOCK_STATE_ICONS),
+        ...(rest.details ?? []),
+      ]}
       needsConfirming={
         block !== null && blockState(block, now) === "needsConfirming"
       }
@@ -468,26 +469,10 @@ function SleepBand({
   );
 }
 
-/**
- * "Worked 2h" or "Needs confirming" on a block; a planned one, like a task
- * with no blocks, says nothing.
- */
-export function blockDetail(
-  block: TaskSegment["block"],
-  now: Temporal.ZonedDateTime
-): BlockDetail[] {
-  const state = block && blockState(block, now);
-  if (!(block && state) || state === "planned") {
-    return [];
-  }
-  return [
-    {
-      icon: state === "worked" ? CircleCheck : CircleDashed,
-      label: blockStateLabel(block, state),
-      needsLabel: true,
-    },
-  ];
-}
+export const BLOCK_STATE_ICONS = {
+  needsConfirming: CircleDashed,
+  worked: CircleCheck,
+};
 
 /**
  * A subtask's parent, the task's first tag, its due date, checklist and
@@ -948,7 +933,6 @@ export const DayColumn = memo(function DayColumnInner({
   const createGutter = createGutterPt(visibleDays);
   // Its border and the create strip aren't for blocks.
   const areaWidth = dayWidth - 1 - createGutter;
-  // A split task's blocks are each their own block, keyed by the block.
   const taskBlocks = tasks.map((segment) => ({
     id: segment.block?.id ?? segment.task.id,
     segment,

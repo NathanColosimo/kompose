@@ -80,14 +80,14 @@ const notCarriedAtom = atom(false);
 
 /**
  * While something of the grid is carried: a task the tray would take, one
- * "over" it, which a drop unschedules, or an event, which it doesn't take.
+ * "over" it, which a drop unschedules, or an event or block, which it
+ * doesn't take.
  */
 export const trayDropAtom = atom((get) => {
   const carried = get(carriedAtom);
   if (!carried || carried.dropped || carried.fromTray) {
     return null;
   }
-  // The tray doesn't take a block either.
   if ("source" in carried.what || carried.what.isBlock) {
     return "event";
   }

@@ -21,6 +21,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
+import { blockDetail } from "@kompose/state/task-blocks";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
@@ -66,7 +67,7 @@ import {
   useTaskMarkColor,
 } from "./calendar-blocks";
 import {
-  blockDetail,
+  BLOCK_STATE_ICONS,
   taskDetails,
   useGoogleEventColors,
   WORKOUT_COLOR,
@@ -333,8 +334,8 @@ export function TaskRow({
   const today = useAtomValue(todayPlainDateAtom);
   const now = useAtomValue(nowZonedDateTimeAtom);
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
-  const details = [
-    ...blockDetail(times?.block ?? null, now),
+  const details: BlockDetail[] = [
+    ...blockDetail(times?.block ?? null, now, BLOCK_STATE_ICONS),
     ...taskDetails(task, subtasks, today),
   ];
   const isDone = task.status === "done";

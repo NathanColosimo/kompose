@@ -14,6 +14,7 @@ import {
   menuOrder,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { Stack } from "expo-router/stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
@@ -55,10 +56,7 @@ export function SelectionBar({
   /** `isOnAll`: every selected task has the tag, so picking it takes it off. */
   onTag: (tagId: string, isOnAll: boolean) => void;
   tags: readonly { id: string; name: string }[];
-  tasks: readonly {
-    blocks: readonly unknown[];
-    tags: readonly { id: string }[];
-  }[];
+  tasks: readonly Task[];
   today: Temporal.PlainDate;
 }) {
   const hasTasks = tasks.length > 0;

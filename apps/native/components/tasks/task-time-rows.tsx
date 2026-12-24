@@ -5,17 +5,20 @@ import type {
   TaskBlock,
 } from "@kompose/api/routers/task/contract";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
-import type { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
-import { useTaskTime } from "@kompose/state/hooks/use-tasks";
+import { useAddTime, useTaskBlocks } from "@kompose/state/hooks/use-tasks";
 import {
-  blockMinutes,
+  addedBlock,
   blockState,
   blockStateLabel,
   blockTotalLabel,
   equalSplit,
-  slotWhen,
+  splitCounts,
 } from "@kompose/state/task-blocks";
-import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
+import {
+  formatDayLabel,
+  formatDuration,
+  formatEventWhen,
+} from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import React from "react";
 import { View } from "react-native";
@@ -36,48 +39,33 @@ import { Text } from "@/components/ui/text";
 import { durationOptionsFor, formatPlainTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
-/**
- * A timed task's scheduled blocks, the time worked in them, and the ways to
- * add them, as the web's editor has them: "Add time" (more work later) and
- * "Split" (several sessions up front). Each acts on the task as saved. See
- * documents/task-blocks.md.
- */
+/** Each change acts on the task as saved. See documents/task-blocks.md. */
 export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
-  const { writes, adding, cancel, open, submit, error } = useTaskTime(task.id);
+  const adding = useAddTime(task.id, parent);
+  const { splitTask } = useTaskBlocks();
   const { durationMinutes, startDate, startTime } = task;
   // The server refuses blocks on a repeating task.
   if (!(startDate && startTime) || task.recurrence || task.seriesMasterId) {
     return null;
   }
   const slot = { durationMinutes, startDate, startTime };
+  const splits = splitCounts(durationMinutes);
 
   return (
-    <FormSection footer={error ?? undefined} footerIsError title="Time">
+    <FormSection footer={adding.error ?? undefined} footerIsError title="Time">
       {task.blocks.length > 0 ? (
         <FormItem className="px-4 py-3">
-          <Text className="text-[15px]">
-            {blockTotalLabel(blockMinutes(task))}
-          </Text>
+          <Text className="text-[15px]">{blockTotalLabel(task)}</Text>
         </FormItem>
       ) : null}
       {task.blocks.map((block) => (
-        <BlockRow
-          block={block}
-          key={block.id}
-          now={now}
-          taskId={task.id}
-          writes={writes}
-        />
+        <BlockRow block={block} key={block.id} now={now} taskId={task.id} />
       ))}
-      {adding ? (
+      {adding.block ? (
         <AddTimeRows
-          initial={adding}
-          onClose={() => {
-            animateFormLayout();
-            cancel();
-          }}
-          onSubmit={submit}
+          {...adding}
+          block={adding.block}
           today={now.toPlainDate()}
         />
       ) : (
@@ -85,24 +73,30 @@ export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
           <FormChip
             onPress={() => {
               animateFormLayout();
-              open(task.blocks.at(-1) ?? slot, now.toPlainDate(), parent);
+              adding.setBlock(
+                addedBlock(
+                  task.blocks.at(-1) ?? slot,
+                  now.toPlainDate(),
+                  parent
+                )
+              );
             }}
           >
             Add time
           </FormChip>
-          {task.blocks.length === 0 ? (
+          {task.blocks.length === 0 && splits.length > 0 ? (
             <FormMenu
               accessibilityLabel="Split into blocks"
               label="Split"
               onChange={(count) =>
-                writes.splitTask.mutate({
+                splitTask.mutate({
                   blocks: equalSplit(slot, Number(count)),
                   taskId: task.id,
                 })
               }
-              options={["2", "3", "4"].map((count) => ({
+              options={splits.map((count) => ({
                 label: `${count} blocks, one a day`,
-                value: count,
+                value: String(count),
               }))}
               value=""
             />
@@ -113,21 +107,25 @@ export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
   );
 }
 
-/** A block's day, time and worked state; a tap opens its choices. */
 function BlockRow({
   block,
   now,
   taskId,
-  writes,
 }: {
-  writes: ReturnType<typeof useTaskBlocks>;
   block: TaskBlock;
   now: Temporal.ZonedDateTime;
   taskId: string;
 }) {
-  const { deleteBlock, updateBlock } = writes;
+  const { deleteBlock, updateBlock } = useTaskBlocks();
   const state = blockState(block, now);
-  const when = slotWhen(block, now.timeZoneId);
+  const start = block.startDate.toZonedDateTime({
+    plainTime: block.startTime,
+    timeZone: now.timeZoneId,
+  });
+  const when = formatEventWhen(
+    start,
+    start.add({ minutes: block.durationMinutes })
+  );
   const text = blockStateLabel(block, state);
 
   return (
@@ -184,17 +182,15 @@ function BlockRow({
 type AddTimePicker = "day" | "length" | "time";
 
 function AddTimeRows({
-  initial,
+  block,
+  error,
+  setBlock,
+  submit,
   today,
-  onClose,
-  onSubmit,
-}: {
-  initial: BlockSlot;
+}: ReturnType<typeof useAddTime> & {
+  block: BlockSlot;
   today: Temporal.PlainDate;
-  onClose: () => void;
-  onSubmit: ReturnType<typeof useTaskTime>["submit"];
 }) {
-  const [block, setBlock] = React.useState(initial);
   const [picker, setPicker] = React.useState<AddTimePicker | null>(null);
   function toggle(which: AddTimePicker) {
     animateFormLayout();
@@ -252,14 +248,21 @@ function AddTimeRows({
         </FormDrawer>
       </FormRow>
       <FormItem className="flex-row justify-end gap-2 p-3">
-        <FormChip muted onPress={onClose}>
+        <FormChip
+          muted
+          onPress={() => {
+            animateFormLayout();
+            setBlock(null);
+          }}
+        >
           Cancel
         </FormChip>
         <FormChip
           active
+          disabled={Boolean(error)}
           onPress={() => {
             animateFormLayout();
-            onSubmit(block);
+            submit(block);
           }}
         >
           Add time

@@ -2,12 +2,9 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
-import { blockMinutes, blockTotalLabel } from "@kompose/state/task-blocks";
+import { blockTotalLabel } from "@kompose/state/task-blocks";
 import { matchedNotes } from "@kompose/state/task-search";
-import {
-  formatDuration,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { formatScheduledAt } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
@@ -249,15 +246,14 @@ function TaskDetails({
           {subtasks.parentTitle || "(No title)"}
         </TaskDetail>
       )}
-      {task.blocks.length > 0 ? (
-        <TaskDetail icon={Clock}>
-          {blockTotalLabel(blockMinutes(task))}
-        </TaskDetail>
-      ) : (
-        <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
-          {formatDuration(task.durationMinutes)}
-        </TaskDetail>
-      )}
+      <TaskDetail
+        icon={Clock}
+        label={
+          task.blocks.length ? undefined : spokenDuration(task.durationMinutes)
+        }
+      >
+        {blockTotalLabel(task)}
+      </TaskDetail>
       {scheduled ? (
         <TaskDetail icon={CalendarClock}>
           {formatScheduledAt(scheduled, today)}

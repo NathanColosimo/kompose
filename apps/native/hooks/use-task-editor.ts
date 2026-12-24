@@ -156,7 +156,7 @@ export function useTaskEditor({
   const draft = { ...untouched, ...edits };
 
   const tasks = tasksQuery.data ?? [];
-  const parent = tasks.find((other) => other.id === parentTaskId) ?? null;
+  const parent = tasks.find((other) => other.id === parentTaskId);
   const scheduleError = parent
     ? outsideParent({ ...draft, blocks: task?.blocks ?? [] }, parent)
     : null;

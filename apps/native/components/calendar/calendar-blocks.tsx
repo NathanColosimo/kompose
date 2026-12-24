@@ -1460,7 +1460,7 @@ export function TaskCard({
   height,
   lifted,
   minutes,
-  needsConfirming = false,
+  needsConfirming,
   onToggleDone,
   start,
   title,
@@ -1555,7 +1555,6 @@ export function TaskBlock({
   drag,
   end,
   minutes,
-  needsConfirming = false,
   onPress,
   onPressIn,
   onPressOut,
@@ -1571,7 +1570,7 @@ export function TaskBlock({
     <GestureDetector gesture={dragged.pan}>
       <AnimatedPressable
         accessible={false}
-        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done || needsConfirming ? "opacity-75" : ""}`}
+        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done || rest.needsConfirming ? "opacity-75" : ""}`}
         hitSlop={rest.hitSlop}
         onPress={(event) => {
           event.stopPropagation();
@@ -1585,12 +1584,7 @@ export function TaskBlock({
         style={[dragged.placement, held.isHeld && HELD, dragged.style]}
       >
         <CardMenu menu={dragged.menu}>
-          <TaskCard
-            {...rest}
-            done={done}
-            needsConfirming={needsConfirming}
-            {...dragged.card}
-          />
+          <TaskCard {...rest} done={done} {...dragged.card} />
         </CardMenu>
         {dragged.liftedParts ? <LiftedParts {...dragged.liftedParts} /> : null}
       </AnimatedPressable>
