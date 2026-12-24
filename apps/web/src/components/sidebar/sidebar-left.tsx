@@ -2,6 +2,7 @@
 
 import { useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
+import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import {
   currentDateAtom,
   todayPlainDateAtom,
@@ -19,7 +20,7 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
@@ -50,6 +51,9 @@ import {
 import { TaskItem } from "./task-item";
 
 export const SIDEBAR_TASK_LIST_DROPPABLE_ID = "sidebar-task-list";
+
+/** About a row's height: 55px without tags, 79px with two lines of them. */
+const ROW_PX = 64;
 
 interface SidebarNavItem {
   icon: ReactNode;
@@ -192,7 +196,8 @@ function renderSidebarLoadingContent() {
 }
 
 interface TaskSection {
-  label: string;
+  /** The Inbox is one section without a heading. */
+  label?: string;
   tasks: Task[];
   tone?: "overdue";
 }
@@ -210,40 +215,61 @@ function renderTaskSections({
   sections: TaskSection[];
 }) {
   const visibleSections = sections.filter(({ tasks }) => tasks.length > 0);
-  if (visibleSections.length === 0) {
-    return renderEmptyMessage(emptyMessage, emptyHint);
+  return visibleSections.length === 0 ? (
+    renderEmptyMessage(emptyMessage, emptyHint)
+  ) : (
+    <TaskSections hiddenTagId={hiddenTagId} sections={visibleSections} />
+  );
+}
+
+function TaskSections({
+  hiddenTagId,
+  sections,
+}: {
+  hiddenTagId?: string;
+  sections: TaskSection[];
+}) {
+  // A list opens with two windows full of rows, and the rest follow at once
+  // after: nobody waits for rows out of sight. Their room is there from the
+  // start, or the scrollbar's thumb would shrink as they come. A task opened
+  // from search can be far down, and the list opens there.
+  const opensTask = useAtomValue(commandBarTaskOpenRequestAtom) !== null;
+  const rowLimit = useDeferredValue(
+    Number.POSITIVE_INFINITY,
+    opensTask
+      ? Number.POSITIVE_INFINITY
+      : Math.ceil((2 * window.innerHeight) / ROW_PX)
+  );
+  let rowsLeft = rowLimit;
+  const drawn: (TaskSection & { rows: Task[] })[] = [];
+  for (const section of sections) {
+    const rows = section.tasks.slice(0, rowsLeft);
+    rowsLeft -= rows.length;
+    drawn.push({ ...section, rows });
   }
 
   return (
     <div className="flex flex-col gap-3 px-2 pt-2 pb-4">
-      {visibleSections.map(({ label, tasks, tone }) => (
-        <section aria-label={label} key={label}>
-          <h3
-            className={cn(
-              "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
-              tone === "overdue" ? "text-destructive" : "text-muted-foreground"
-            )}
-          >
-            {label}
-            <span className="font-normal tabular-nums">{tasks.length}</span>
-          </h3>
-          {tasks.map((task) => (
+      {drawn.map(({ label, rows, tasks, tone }) => (
+        <section aria-label={label} key={label ?? "inbox"}>
+          {label === undefined ? null : (
+            <h3
+              className={cn(
+                "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
+                tone === "overdue"
+                  ? "text-destructive"
+                  : "text-muted-foreground"
+              )}
+            >
+              {label}
+              <span className="font-normal tabular-nums">{tasks.length}</span>
+            </h3>
+          )}
+          {rows.map((task) => (
             <TaskItem hiddenTagId={hiddenTagId} key={task.id} task={task} />
           ))}
+          <div style={{ height: (tasks.length - rows.length) * ROW_PX }} />
         </section>
-      ))}
-    </div>
-  );
-}
-
-function renderInboxContent(inboxTasks: Task[]) {
-  if (inboxTasks.length === 0) {
-    return renderEmptyMessage("Your inbox is empty.");
-  }
-  return (
-    <div className="flex flex-col px-2 pt-2 pb-4">
-      {inboxTasks.map((task) => (
-        <TaskItem key={task.id} task={task} />
       ))}
     </div>
   );
@@ -371,7 +397,10 @@ function getSidebarContent({
 
   switch (activeItem.id) {
     case "inbox":
-      return renderInboxContent(inboxTasks);
+      return renderTaskSections({
+        emptyMessage: "Your inbox is empty.",
+        sections: [{ tasks: inboxTasks }],
+      });
     case "today":
       return renderTodayContent({
         dateTitle,
@@ -626,12 +655,10 @@ export function SidebarLeft() {
               ) : null}
             </div>
           </SidebarHeader>
-          <SidebarContent className="flex-1">
+          {/* It scrolls: its key opens each list at the top. */}
+          <SidebarContent className="flex-1" key={activeItem?.id ?? "inbox"}>
             <SidebarGroup className="flex-1 px-0">
-              <SidebarGroupContent
-                className="flex-1"
-                key={activeItem?.id ?? "inbox"}
-              >
+              <SidebarGroupContent className="flex-1">
                 {content}
               </SidebarGroupContent>
             </SidebarGroup>
