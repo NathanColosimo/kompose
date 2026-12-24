@@ -1,5 +1,7 @@
+import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import { atom, useAtomValue } from "jotai";
 import { useMemo } from "react";
+import type { TaskDropUpdate } from "./drop-handlers";
 import type { DragData } from "./types";
 
 /**
@@ -7,6 +9,12 @@ import type { DragData } from "./types";
  * the move, not only the part that was grabbed.
  */
 export const movingItemKeyAtom = atom<string | null>(null);
+
+/** A drop that asks which days of a repeat it's for. It shows meanwhile. */
+export const askedDropAtom = atom<
+  TaskDropUpdate | UpdateGoogleEventInput | null
+>(null);
+askedDropAtom.onMount = (setAsked) => () => setAsked(null);
 
 export function taskItemKey(taskId: string) {
   return `task:${taskId}`;

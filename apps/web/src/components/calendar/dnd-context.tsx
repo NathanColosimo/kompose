@@ -33,7 +33,7 @@ import {
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import { formatEventWhen } from "@kompose/state/temporal-utils";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
@@ -68,7 +68,11 @@ import {
   MINUTES_STEP,
   resizedRange,
 } from "./dnd/helpers";
-import { movingItemKey, movingItemKeyAtom } from "./dnd/moving-item";
+import {
+  askedDropAtom,
+  movingItemKey,
+  movingItemKeyAtom,
+} from "./dnd/moving-item";
 import type { ActiveGoogleEventData, DragData, PreviewRect } from "./dnd/types";
 import { eventScopeSubject } from "./events/event-edit-utils";
 import { GoogleCalendarEventPreview } from "./events/google-event";
@@ -213,9 +217,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     useState<PendingGoogleUpdate | null>(null);
   /** The user's own pick in the drop's scope dialog; null until they pick. */
   const [googlePick, setGooglePick] = useState<RecurrenceScope | null>(null);
-  const [scopeDialog, setScopeDialog] = useState<"google" | "task" | null>(
-    null
-  );
+  const [askedDrop, setAskedDrop] = useAtom(askedDropAtom);
+  const asksAboutEvent = askedDrop !== null && "changes" in askedDrop;
   // The dragged occurrence's series loads from the drag's start (the hook
   // fetches for an occurrence only), so the drop's dialog usually opens
   // with its choices ready.
@@ -228,7 +231,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       activeGoogleEvent?.calendarId ??
       pendingGoogleUpdate?.update.calendarId ??
       "",
-    enabled: Boolean(activeGoogleEvent) || scopeDialog === "google",
+    enabled: Boolean(activeGoogleEvent) || asksAboutEvent,
     event: activeGoogleEvent?.event ?? pendingGoogleUpdate?.occurrence ?? null,
   });
 
@@ -281,13 +284,13 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
           update,
         });
         setTaskScope("this");
-        setScopeDialog("task");
+        setAskedDrop(update);
         return;
       }
 
       updateTaskOrAsk(update);
     },
-    [updateTaskOrAsk, timeZone]
+    [setAskedDrop, updateTaskOrAsk, timeZone]
   );
 
   /** Today keeps a date without a time; other sidebar drops return the task to Inbox. */
@@ -329,13 +332,13 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
           update,
         });
         setTaskScope("this");
-        setScopeDialog("task");
+        setAskedDrop(update);
         return;
       }
 
       updateTaskOrAsk(update);
     },
-    [updateTaskOrAsk, timeZone]
+    [setAskedDrop, updateTaskOrAsk, timeZone]
   );
 
   const saveGoogleDrop = useCallback(
@@ -350,12 +353,12 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
           occurrence: data.event,
           update,
         });
-        setScopeDialog("google");
+        setAskedDrop(update);
         return;
       }
       updateGoogleEventMutation.mutate(update);
     },
-    [updateGoogleEventMutation]
+    [setAskedDrop, updateGoogleEventMutation]
   );
 
   const handleDragStart = useCallback(
@@ -815,9 +818,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         description={googleDialog.description}
         disabledScopes={googleDialog.disabled}
         onConfirm={confirmGoogleScope}
-        onOpenChange={(open) => setScopeDialog(open ? "google" : null)}
+        onOpenChange={() => setAskedDrop(null)}
         onValueChange={setGooglePick}
-        open={scopeDialog === "google"}
+        open={asksAboutEvent}
         options={RECURRENCE_SCOPE_OPTIONS}
         subject={
           droppedGoogleEvent
@@ -835,9 +838,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       <RecurrenceScopeDialog
         description={SCOPE_DIALOG_COPY.saveTask.description}
         onConfirm={confirmTaskScope}
-        onOpenChange={(open) => setScopeDialog(open ? "task" : null)}
+        onOpenChange={() => setAskedDrop(null)}
         onValueChange={setTaskScope}
-        open={scopeDialog === "task"}
+        open={askedDrop !== null && !asksAboutEvent}
         options={TASK_UPDATE_SCOPE_OPTIONS}
         subject={pendingUpdate?.subject}
         title={SCOPE_DIALOG_COPY.saveTask.title}

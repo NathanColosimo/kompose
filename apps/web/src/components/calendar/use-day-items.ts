@@ -1,4 +1,5 @@
 import type { Task } from "@kompose/api/routers/task/contract";
+import { withChanges } from "@kompose/google-cal/event-changes";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { workoutsAtom } from "@kompose/state/atoms/day-data";
 import {
@@ -17,6 +18,7 @@ import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
+import { askedDropAtom } from "./dnd/moving-item";
 
 // Avoid expanding the whole task history into zoned segments on every page
 // of the hours grid. Allow an extra day for a clock change during a task.
@@ -56,19 +58,36 @@ export function useDayItems(
   const workouts = useAtomValue(workoutsAtom);
   const tasksQuery = useTasksQuery();
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
+  const asked = useAtomValue(askedDropAtom);
   const tasks = useMemo(() => {
     const first = visibleDays?.[0];
     const last = visibleDays?.at(-1);
-    const all = tasksQuery.data ?? [];
+    const all = (tasksQuery.data ?? []).map((task) =>
+      asked && "task" in asked && asked.id === task.id
+        ? { ...task, ...asked.task }
+        : task
+    );
     return tasksByDay(
       first && last
         ? all.filter((task) => mayTouchDays(task, first, last))
         : all,
       timeZone
     );
-  }, [tasksQuery.data, timeZone, visibleDays]);
+  }, [asked, tasksQuery.data, timeZone, visibleDays]);
   const items = useMemo(() => {
-    const { allDay, timed } = googleEventsByDay(events, calendars, timeZone);
+    const { allDay, timed } = googleEventsByDay(
+      events.map((item) =>
+        asked &&
+        "changes" in asked &&
+        asked.eventId === item.event.id &&
+        asked.calendarId === item.calendarId &&
+        asked.accountId === item.accountId
+          ? { ...item, event: withChanges(item.event, asked.changes) }
+          : item
+      ),
+      calendars,
+      timeZone
+    );
     return {
       allDay,
       allDayTasks: tasks.allDay,
@@ -76,6 +95,6 @@ export function useDayItems(
       timed,
       workouts: workoutSegmentsByDay(workouts, timeZone),
     };
-  }, [calendars, events, tasks, timeZone, workouts]);
+  }, [asked, calendars, events, tasks, timeZone, workouts]);
   return { isLoading, items };
 }
