@@ -9,7 +9,12 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { Temporal } from "temporal-polyfill";
 import { saveFacts } from "../events/event-edit-utils";
-import { durationInMinutes, edgeDay, resizedRange } from "./helpers";
+import {
+  durationInMinutes,
+  edgeDay,
+  MINUTES_STEP,
+  resizedRange,
+} from "./helpers";
 import type { Landing } from "./moving-item";
 import type {
   ActiveGoogleEventData,
@@ -55,6 +60,45 @@ export function buildTaskMoveUpdate(
     scope: "this",
     task: { startDate, startTime },
   };
+}
+
+/** Tasks one after another from `start`, each from the next slot line. */
+export function oneAfterAnother(tasks: Task[], start: Temporal.ZonedDateTime) {
+  let next = start;
+  return tasks.map((task) => {
+    const range: TimeRange = {
+      end: next.add({ minutes: task.durationMinutes }),
+      start: next,
+    };
+    const slots = Math.ceil(task.durationMinutes / MINUTES_STEP);
+    next = next.add({ minutes: slots * MINUTES_STEP });
+    return { ...range, task };
+  });
+}
+
+/** The tasks that a drop of several moves, each as it will be. */
+export function movedTogether(
+  tasks: Task[],
+  landing: Landing,
+  timeZone: string
+): Task[] {
+  const drops =
+    "start" in landing
+      ? oneAfterAnother(tasks, landing.start)
+      : tasks.map((task) => ({
+          start:
+            landing.type === "own-times" && task.startTime
+              ? landing.first.toZonedDateTime({
+                  plainTime: task.startTime,
+                  timeZone,
+                })
+              : landing.first,
+          task,
+        }));
+  return drops.flatMap(({ start, task }) => {
+    const update = buildTaskMoveUpdate(task, start);
+    return update ? [{ ...task, ...update.task }] : [];
+  });
 }
 
 /**

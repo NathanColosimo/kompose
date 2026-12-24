@@ -7,26 +7,47 @@ import {
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { Temporal } from "temporal-polyfill";
-import { minutesFromMidnight } from "@/lib/temporal-utils";
+import { formatPlainDate, minutesFromMidnight } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
 import { GoogleCalendarEventPreview } from "../events/google-event";
 import { TaskEventPreview } from "../events/task-event";
+import { oneAfterAnother } from "./drop-handlers";
 import { dragAtom } from "./moving-item";
+import type { DragData, TimeRange } from "./types";
 
-/** A day's part of the dragged item, drawn as it would be if let go now. */
-export function DragPreview({
-  day,
-  timeZone,
-}: {
+interface DayProps {
   day: Temporal.PlainDate;
   timeZone: string;
-}) {
+}
+
+/** A day's part of what's dragged, drawn as it would be if let go now. */
+export function DragPreview(props: DayProps) {
   const drag = useAtomValue(dragAtom);
   if (drag?.landing?.type !== "hours") {
     return null;
   }
-  const { data, landing } = drag;
+  const { data, landing, tasks } = drag;
+  return tasks ? (
+    oneAfterAnother(tasks, landing.start).map(({ task, ...range }) => (
+      <ItemPreview
+        {...props}
+        data={{ task, type: "task" }}
+        key={task.id}
+        landing={range}
+      />
+    ))
+  ) : (
+    <ItemPreview {...props} data={data} landing={landing} />
+  );
+}
+
+function ItemPreview({
+  data,
+  day,
+  landing,
+  timeZone,
+}: DayProps & { data: DragData; landing: TimeRange }) {
   const segment = daySegment(landing.start, landing.end, day, timeZone);
   if (!segment) {
     return null;
@@ -86,19 +107,26 @@ function followPointer(chip: HTMLElement | null) {
 /**
  * The moved item's name beside the pointer while it's off the hours, with
  * its days over the all-day row. By touch also over the hours, with its time.
+ * Several tasks have their number there instead, over the hours too.
  */
 export function DragChip() {
   const drag = useAtomValue(dragAtom);
   if (!drag || "isBar" in drag.data) {
     return null;
   }
-  const { data, landing } = drag;
-  const title = "task" in data ? data.task.title : data.event.summary;
+  const { data, landing, tasks } = drag;
+  const name = "task" in data ? data.task.title : data.event.summary;
   let when: string | undefined;
   if (landing?.type === "hours") {
     when = formatTimeRange(landing.start, landing.end);
   } else if (landing?.type === "month") {
     when = formatEventWhen(landing.start, landing.end);
+  } else if (landing?.type === "own-times") {
+    when = formatPlainDate(landing.first, {
+      day: "numeric",
+      month: "short",
+      weekday: "short",
+    });
   } else if (landing) {
     when =
       "task" in data
@@ -116,11 +144,14 @@ export function DragChip() {
       <div
         className={cn(
           "bg-popover text-popover-foreground ring-foreground/10 absolute top-0 left-0 max-w-72 -translate-full rounded px-2 py-1 text-xs shadow-lg ring-1",
-          landing?.type === "hours" ? "data-touch:visible" : ""
+          landing?.type === "hours" ? "data-touch:visible" : "",
+          tasks ? "visible" : ""
         )}
         ref={followPointer}
       >
-        <div className="truncate">{title || "(No title)"}</div>
+        <div className="truncate">
+          {tasks ? `${tasks.length} tasks` : name || "(No title)"}
+        </div>
         {when ? (
           <div className="text-muted-foreground whitespace-nowrap tabular-nums">
             {when}

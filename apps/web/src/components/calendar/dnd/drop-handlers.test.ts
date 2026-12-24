@@ -14,7 +14,9 @@ import {
   draggedRange,
   googleDropScopes,
   movedByDays,
+  movedTogether,
 } from "./drop-handlers";
+import type { Landing } from "./moving-item";
 import type { ActiveGoogleEventData } from "./types";
 
 const zoned = (iso: string) => Temporal.ZonedDateTime.from(iso);
@@ -182,6 +184,49 @@ describe("calendar drops", () => {
       buildTaskUnscheduleUpdate(unplannedTask, start.toPlainDate())
     ).toBeNull();
     expect(buildTaskUnscheduleUpdate(task, null)?.task.startDate).toBeNull();
+  });
+});
+
+describe("several tasks dropped together", () => {
+  const list = [
+    { durationMinutes: 30, id: "a", startDate: null, startTime: null },
+    {
+      durationMinutes: 50,
+      id: "b",
+      startDate: Temporal.PlainDate.from("2026-11-10"),
+      startTime: Temporal.PlainTime.from("09:30"),
+    },
+    { durationMinutes: 60, id: "c", startDate: null, startTime: null },
+  ] as Task[];
+  const drop = (landing: Landing) =>
+    movedTogether(list, landing, "America/New_York").map(
+      ({ id, startDate, startTime }) =>
+        `${id} ${startDate} ${startTime?.toString({ smallestUnit: "minute" })}`
+    );
+  const day = Temporal.PlainDate.from("2026-11-10");
+
+  test("on an hour, follow one another from the next quarter hour", () => {
+    const start = zoned("2026-11-12T14:00-05:00[America/New_York]");
+    expect(drop({ type: "hours", end: start, start })).toEqual([
+      "a 2026-11-12 14:00",
+      "b 2026-11-12 14:30",
+      "c 2026-11-12 15:30",
+    ]);
+  });
+
+  test("on a day of the month, keep their times, and one there already stays", () => {
+    expect(drop({ type: "own-times", first: day, last: day })).toEqual([
+      "a 2026-11-10 undefined",
+      "c 2026-11-10 undefined",
+    ]);
+  });
+
+  test("in the all-day row, all lose their times", () => {
+    expect(drop({ type: "all-day", first: day, last: day })).toEqual([
+      "a 2026-11-10 undefined",
+      "b 2026-11-10 undefined",
+      "c 2026-11-10 undefined",
+    ]);
   });
 });
 

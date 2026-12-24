@@ -1,3 +1,4 @@
+import type { Task } from "@kompose/api/routers/task/contract";
 import { atom, useAtomValue } from "jotai";
 import { useMemo } from "react";
 import type { DayRange, DragData, TimeRange } from "./types";
@@ -8,7 +9,9 @@ export type Landing =
   /** A day of the month, at its own time. */
   | ({ type: "month" } & TimeRange)
   /** The all-day row, from its first day to its last. */
-  | ({ type: "all-day" } & DayRange);
+  | ({ type: "all-day" } & DayRange)
+  /** A day of the month for several tasks, each at its own time. */
+  | ({ type: "own-times" } & DayRange);
 
 interface Drag {
   data: DragData;
@@ -16,6 +19,11 @@ interface Drag {
   landing?: Landing | null;
   /** The drop target and slot that `landing` is for. */
   place?: string;
+  /**
+   * The selected tasks that move together when the row of one is dragged,
+   * itself among them, in the list's order.
+   */
+  tasks?: Task[];
 }
 
 /**
@@ -70,16 +78,23 @@ export function draggedItemKey(data: DragData): string {
 
 /**
  * Whether `key`'s item is drawn where a drag would put it, so every day of
- * it hides where it was. Re-renders only when that changes.
+ * it hides where it was. Its row in the list hides only when rows are
+ * dragged. Re-renders only when that changes.
  */
-export function useIsItemMoving(key: string) {
+export function useIsItemMoving(key: string, isRow = false) {
   const isMovingAtom = useMemo(
     () =>
       atom((get) => {
         const drag = get(dragAtom);
-        return drag?.landing !== undefined && draggedItemKey(drag.data) === key;
+        if (drag?.landing === undefined || (isRow && !("isRow" in drag.data))) {
+          return false;
+        }
+        return (
+          draggedItemKey(drag.data) === key ||
+          Boolean(drag.tasks?.some(({ id }) => taskItemKey(id) === key))
+        );
       }),
-    [key]
+    [isRow, key]
   );
   return useAtomValue(isMovingAtom);
 }
