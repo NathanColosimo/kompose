@@ -5,6 +5,7 @@ import {
   getLinkDurationMinutes,
   getLinkWordCount,
   getProviderLabel,
+  webAddress,
 } from "@kompose/state/link-meta-utils";
 import { Image } from "expo-image";
 import { Link2, X } from "lucide-react-native";
@@ -23,7 +24,7 @@ import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { useKeptCaret } from "@/hooks/use-kept-state";
 import type { TaskDraft } from "@/hooks/use-task-editor";
-import { isWebUrl, linksWithTyped } from "@/hooks/use-task-editor";
+import { linksWithTyped } from "@/hooks/use-task-editor";
 import { spokenDuration } from "@/lib/time-format";
 
 function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
@@ -96,8 +97,8 @@ export function TaskLinkRows({
   const textColor = useColor("text");
 
   function addLink() {
-    const url = typedLink.trim();
-    if (!isWebUrl(url)) {
+    const url = webAddress(typedLink);
+    if (url === null) {
       return;
     }
     updateDraft((current) => ({

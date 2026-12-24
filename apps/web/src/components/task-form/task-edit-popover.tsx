@@ -23,7 +23,7 @@ import {
   getLinkDurationMinutes,
   getLinkWordCount,
   getProviderLabel,
-  URL_REGEX,
+  webAddress,
 } from "@kompose/state/link-meta-utils";
 import {
   SCOPE_DIALOG_COPY,
@@ -1285,19 +1285,14 @@ function LinkListEditor({
   const linkInputId = useId();
   const [linkInput, setLinkInput] = useState("");
 
-  const submitUrl = (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) {
+  const submitUrl = (typed: string) => {
+    const url = webAddress(typed);
+    if (url === null) {
       return;
     }
-    if (!URL_REGEX.test(trimmed)) {
-      return;
+    if (links.every((link) => link.url !== url)) {
+      onAddLink(url);
     }
-    if (links.some((l) => l.url === trimmed)) {
-      setLinkInput("");
-      return;
-    }
-    onAddLink(trimmed);
     setLinkInput("");
   };
 
@@ -1337,8 +1332,9 @@ function LinkListEditor({
             }
           }}
           onPaste={(e) => {
-            const pasted = e.clipboardData.getData("text/plain").trim();
-            if (pasted && URL_REGEX.test(pasted)) {
+            const pasted = e.clipboardData.getData("text/plain");
+            // A whole one: "page.html" can be the rest of what's typed.
+            if (webAddress(pasted) === pasted.trim()) {
               e.preventDefault();
               submitUrl(pasted);
             }

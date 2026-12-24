@@ -9,7 +9,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
-import { URL_REGEX } from "@kompose/state/link-meta-utils";
+import { webAddress } from "@kompose/state/link-meta-utils";
 import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
@@ -21,6 +21,7 @@ import {
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
+import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 
@@ -61,25 +62,10 @@ export function draftFromTask(task: Task): TaskDraft {
   };
 }
 
-/**
- * An http(s) address the URL parser accepts too: the pattern alone lets
- * through "https://host:abc", whose hostname the title fallback reads.
- */
-export function isWebUrl(text: string): boolean {
-  if (!URL_REGEX.test(text)) {
-    return false;
-  }
-  try {
-    return new URL(text).hostname.length > 0;
-  } catch {
-    return false;
-  }
-}
-
 /** The draft's links and, once it is an address, the one being typed. */
 export function linksWithTyped({ links, typedLink }: TaskDraft): LinkMeta[] {
-  const url = typedLink.trim();
-  if (!isWebUrl(url) || links.some((link) => link.url === url)) {
+  const url = webAddress(typedLink);
+  if (url === null || links.some((link) => link.url === url)) {
     return links;
   }
   return [
@@ -101,6 +87,10 @@ function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
     title: resolvedTitle(draft, read),
   };
 }
+
+/** What's in "Add a link" and is no address, so it can't be saved. */
+const strayLinkText = ({ typedLink }: TaskDraft) =>
+  webAddress(typedLink) === null ? typedLink.trim() : "";
 
 function scopeDecisionFor(draft: TaskDraft, task: Task) {
   const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
@@ -230,10 +220,26 @@ export function useTaskEditor({
       (!draft.recurrence || draft.startDate) &&
       !scheduleError
   );
-  const hasChanges = task
+  const isEdited = task
     ? scopeDecisionFor(draft, task).hasChanges
     : JSON.stringify({ ...initialDraft, ...edits }) !==
       JSON.stringify(initialDraft);
+  const strayText = strayLinkText(draft);
+
+  function askAboutStrayText(saveWithout: () => void) {
+    if (!strayText) {
+      saveWithout();
+      return;
+    }
+    Alert.alert(
+      `“${strayText}” isn't a web address`,
+      "It can't be saved as a link.",
+      [
+        { style: "cancel", text: "Keep editing" },
+        { onPress: saveWithout, text: "Save without it" },
+      ]
+    );
+  }
 
   function commitUpdate(
     target: Task,
@@ -282,14 +288,20 @@ export function useTaskEditor({
   }
 
   function save() {
-    if (!canSave) {
-      return;
+    if (canSave) {
+      askAboutStrayText(saveWritten);
     }
-    if (task) {
+  }
+
+  function saveWritten() {
+    if (task && isEdited) {
       saveOver(task, draft);
       return;
     }
     onClose();
+    if (task) {
+      return;
+    }
     if (!reading || reading.parse.status === "done") {
       create(read);
       return;
@@ -303,14 +315,16 @@ export function useTaskEditor({
       return;
     }
     const status = draft.status === "done" ? "todo" : "done";
-    if (!hasChanges) {
-      updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
-      onClose();
-      return;
-    }
-    if (canSave) {
-      saveOver(task, { ...draft, status });
-    }
+    askAboutStrayText(() => {
+      if (!isEdited) {
+        updateTaskOrAsk({ id: task.id, scope: "this", task: { status } });
+        onClose();
+        return;
+      }
+      if (canSave) {
+        saveOver(task, { ...draft, status });
+      }
+    });
   }
 
   // On a saved task a tick or a reorder saves at once, as the Done circle
@@ -338,7 +352,7 @@ export function useTaskEditor({
     canRepeat,
     canSave,
     draft,
-    hasChanges,
+    hasChanges: isEdited || strayText !== "",
     /** A checklist item becomes a subtask with its text. */
     makeSubtask: canNest
       ? (item: ChecklistItem) =>

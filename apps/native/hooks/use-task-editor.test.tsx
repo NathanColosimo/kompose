@@ -8,7 +8,8 @@ import { createStore, Provider } from "jotai";
 import { useState } from "react";
 import type { TaskEdits } from "./use-task-editor";
 
-mock.module("react-native", () => ({ Alert: {} }));
+const alert = mock();
+mock.module("react-native", () => ({ Alert: { alert } }));
 const { draftFromTask, useTaskEditor } = await import("./use-task-editor");
 
 const saved = { fetchedAt: "", provider: "unknown", url: "https://a.example" };
@@ -71,7 +72,13 @@ test("a typed address that wasn't confirmed is a change, and is saved", async ()
   });
 });
 
-test("half an address, or one the task has, is no change", () => {
-  expect(open("https:/").hasChanges).toBe(false);
-  expect(open(saved.url).hasChanges).toBe(false);
+test("an address the task has already is no change", () => {
+  expect(open("a.example").hasChanges).toBe(false);
+});
+
+test("text that can't be a link asks before it's lost", () => {
+  const { hasChanges, save } = open("ferries");
+  expect(hasChanges).toBe(true);
+  save();
+  expect(alert.mock.lastCall?.[0]).toBe("“ferries” isn't a web address");
 });
