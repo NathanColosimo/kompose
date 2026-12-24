@@ -201,8 +201,16 @@ function RootLayoutContent({
 }
 
 const stateConfig: StateConfig = {
-  notifyError: (error: Error) => {
-    Alert.alert(errorMessage(error));
+  notifyError: (error, failed) => {
+    // An edit sent again could undo what has changed since.
+    if (!failed || failed.hasChanged) {
+      Alert.alert(errorMessage(error));
+      return;
+    }
+    Alert.alert(failed.title, errorMessage(error), [
+      { style: "cancel", text: "OK" },
+      { isPreferred: true, onPress: failed.tryAgain, text: "Try again" },
+    ]);
   },
   orpc,
   undoNotice,

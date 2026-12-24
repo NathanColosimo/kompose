@@ -4,7 +4,6 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import React from "react";
-import { uuidv7 } from "uuidv7";
 
 // Long enough to see the check in its place: with the write and the next
 // frame, it is on screen for about 200 ms before the row leaves.
@@ -32,20 +31,17 @@ export function useTaskTicks() {
     );
   }
 
-  function writeDone(tasks: Task[]) {
-    const offersUndo = uuidv7();
-    for (const task of tasks) {
-      beats.current.delete(task.id);
-      updateAndWait({
-        id: task.id,
-        offersUndo,
-        scope: "this",
-        task: { status: "done" },
-      })
-        // `notifyError` has shown the failure, and the task is to-do again.
-        .catch(() => undefined)
-        .finally(() => stopCompleting(task));
-    }
+  function writeDone(task: Task) {
+    beats.current.delete(task.id);
+    updateAndWait({
+      id: task.id,
+      offersUndo: true,
+      scope: "this",
+      task: { status: "done" },
+    })
+      // `notifyError` has shown the failure, and the task is to-do again.
+      .catch(() => undefined)
+      .finally(() => stopCompleting(task));
   }
 
   function toggleDone(task: Task) {
@@ -73,10 +69,10 @@ export function useTaskTicks() {
       setCompleting((current) => new Set(current).add(task));
       beats.current.set(
         task.id,
-        setTimeout(() => writeDone([task]), COMPLETE_BEAT_MS)
+        setTimeout(() => writeDone(task), COMPLETE_BEAT_MS)
       );
     }
   }
 
-  return { completeAll: writeDone, completing, toggleDone };
+  return { completing, toggleDone };
 }

@@ -1,20 +1,14 @@
 "use client";
 
 import { useDndContext } from "@dnd-kit/core";
-import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { changesForDay } from "@kompose/api/routers/task/presentation";
 import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import type { StateConfig } from "@kompose/state/config";
-import { useStateConfig } from "@kompose/state/config";
-import { errorMessage, isRefused } from "@kompose/state/errors";
+import { useSaveTogether } from "@kompose/state/hooks/use-save-together";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import {
-  useTaskMutations,
-  useTasksQuery,
-} from "@kompose/state/hooks/use-tasks";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { scheduleDays } from "@kompose/state/schedule-days";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
@@ -33,7 +27,6 @@ import {
 import type { ComponentProps } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import type { Temporal } from "temporal-polyfill";
-import { uuidv7 } from "uuidv7";
 import { hotkeyOptions } from "@/components/hotkeys/calendar-hotkeys";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import {
@@ -83,9 +76,6 @@ import {
   toggleTaskSelectedAtom,
 } from "@/state/task-selection";
 
-/** More names than this are a count: "12 of 60 tasks". */
-const MAX_NAMED = 3;
-
 function Action({
   label,
   ...props
@@ -107,51 +97,8 @@ function Action({
   );
 }
 
-/**
- * Saves each task on its own, as one step for Undo. Says once which ones
- * failed, and offers to send those again that can still go through.
- */
-async function saveAll(
-  notifyError: StateConfig["notifyError"],
-  verb: string,
-  sent: Task[],
-  save: (task: Task) => Promise<unknown>
-) {
-  const results = await Promise.allSettled(sent.map(save));
-  const failed = results.flatMap((result, at) => {
-    const task = sent[at];
-    return task && result.status === "rejected"
-      ? [{ reason: result.reason, task }]
-      : [];
-  });
-  const [first] = failed;
-  if (!first) {
-    return;
-  }
-  const { reason } = first;
-  const title = `Couldn't ${verb} ${
-    failed.length > MAX_NAMED
-      ? `${failed.length} of ${sent.length} tasks`
-      : failed.map(({ task }) => `“${task.title || "(No title)"}”`).join(", ")
-  }`;
-  // What the server refused, it would refuse again.
-  const again = failed.filter((failure) => !isRefused(failure.reason));
-  if (again.length > 0) {
-    const tasks = again.map(({ task }) => task);
-    notifyError?.(reason, {
-      title,
-      tryAgain: () => saveAll(notifyError, verb, tasks, save),
-    });
-  } else {
-    notifyError?.(
-      new Error(`${title}. ${errorMessage(reason)}`, { cause: reason })
-    );
-  }
-}
-
 function useSelectedTaskActions() {
-  const { notifyError } = useStateConfig();
-  const { deleteTask, updateTask } = useTaskMutations();
+  const { deleteTogether, updateTogether } = useSaveTogether();
   const { data: allTasks = [] } = useTasksQuery();
   const [selectedIds, setSelected] = useAtom(selectedTaskIdsAtom);
   const dropRows = useSetAtom(dropRowsAtom);
@@ -168,44 +115,21 @@ function useSelectedTaskActions() {
     focusList();
   };
 
-  function updateAll(
-    verb: string,
-    changing: Task[],
-    changesOf: (task: Task) => TaskChanges
-  ) {
-    end();
-    const together = uuidv7();
-    saveAll(notifyError, verb, changing, (task) =>
-      updateTask.mutateAsync({
-        failureMessage: null,
-        id: task.id,
-        // One question for each task would be too many.
-        moveSubtasksInside: true,
-        offersUndo: together,
-        scope: "this",
-        task: changesOf(task),
-      })
-    );
-  }
-
   function toggleDone() {
     const changing = isAllDone ? tasks : todo;
     for (const { id } of changing) {
       keepRows(id);
     }
-    updateAll(isAllDone ? "change" : "complete", changing, () => ({
+    end();
+    updateTogether(isAllDone ? "change" : "complete", changing, () => ({
       status: isAllDone ? "todo" : "done",
     }));
   }
 
   /** What is done stays on its day. */
   function schedule(startDate: Temporal.PlainDate | null) {
-    // Subtasks last: each has to fit inside its task's new dates.
-    const inOrder = todo.toSorted(
-      (a, b) =>
-        Number(a.parentTaskId !== null) - Number(b.parentTaskId !== null)
-    );
-    updateAll("move", inOrder, (task) =>
+    end();
+    updateTogether("move", todo, (task) =>
       changesForDay(task, startDate, timeZone)
     );
   }
@@ -216,7 +140,8 @@ function useSelectedTaskActions() {
   /** Puts the tag on every task, or takes it off when all have it. */
   function toggleTag(tagId: string) {
     const isTakenOff = isOnAll(tagId);
-    updateAll(
+    end();
+    updateTogether(
       "change",
       isTakenOff
         ? tasks
@@ -230,23 +155,10 @@ function useSelectedTaskActions() {
 
   function deleteAll() {
     end();
-    const together = uuidv7();
     for (const { id } of tasks) {
       dropRows(id);
     }
-    // A subtask goes with its parent, whose Undo brings it back. Its own
-    // delete could fail after that and take it out of the Undo.
-    const sent = tasks.filter(
-      ({ parentTaskId }) => !(parentTaskId && selectedIds.has(parentTaskId))
-    );
-    saveAll(notifyError, "delete", sent, ({ id }) =>
-      deleteTask.mutateAsync({
-        failureMessage: null,
-        id,
-        offersUndo: together,
-        scope: "this",
-      })
-    );
+    deleteTogether(tasks);
   }
 
   const haveOtherSubtasks = allTasks.some(

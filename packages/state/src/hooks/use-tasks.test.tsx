@@ -18,6 +18,7 @@ import type { FailedSave, StateConfig } from "../config";
 import { stateConfigAtom } from "../config";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskUpdateVariables } from "../subtasks";
+import { useSaveTogether } from "./use-save-together";
 import { useTaskMutations } from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -34,9 +35,11 @@ let createTask: ReturnType<typeof useTaskMutations>["createTask"];
 let deleteTask: ReturnType<typeof useTaskMutations>["deleteTask"];
 let reorderSubtasks: ReturnType<typeof useTaskMutations>["reorderSubtasks"];
 let updateTask: ReturnType<typeof useTaskMutations>["updateTask"];
+let updateTogether: ReturnType<typeof useSaveTogether>["updateTogether"];
 function Row() {
   ({ createTask, deleteTask, reorderSubtasks, updateTask } =
     useTaskMutations());
+  ({ updateTogether } = useSaveTogether());
   return null;
 }
 
@@ -285,6 +288,34 @@ test.each(["this", "following"] as const)(
     expect(hasChanged?.([])).toBe(true);
   }
 );
+
+test("a tag sent again for several tasks keeps one added elsewhere since", async () => {
+  const sent: unknown[] = [];
+  const notifyError = mock((_error: Error, _failed?: FailedSave) => undefined);
+  const client = await renderRow((_path, input) => {
+    sent.push((input as TaskUpdateVariables).task.tagIds);
+    return Promise.reject(new Error("offline"));
+  }, notifyError);
+  const list = (...tags: string[]) =>
+    client.setQueryData(TASKS_QUERY_KEY, [
+      { ...makeTask("rent"), tags: tags.map((id) => ({ id })) },
+    ]);
+  list();
+  await act(() =>
+    updateTogether(
+      "change",
+      [{ ...makeTask("rent"), tags: [] }],
+      ({ tags }) => ({
+        tagIds: [...tags.map(({ id }) => id), "home"],
+      })
+    )
+  );
+  list("work");
+  await act(async () => {
+    await notifyError.mock.lastCall?.[1]?.tryAgain();
+  });
+  expect(sent).toEqual([["home"], ["work", "home"]]);
+});
 
 test("a tick that fails has no words to keep", async () => {
   const offline = new Error("offline");
