@@ -23,6 +23,13 @@ function DropdownMenuTrigger({
   return (
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
+      // Radix opens it as a finger lands. With a held block's menu open
+      // (`openContextMenu`), a press outside only closes that.
+      onPointerDown={(event) => {
+        if (document.querySelector("[role=menu][data-state=open]")) {
+          event.preventDefault();
+        }
+      }}
       {...props}
     />
   );

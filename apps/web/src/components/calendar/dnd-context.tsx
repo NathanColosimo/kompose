@@ -152,10 +152,10 @@ function pressPoint(press: Event) {
   return (isHold(press) ? press.touches[0] : press) as MouseEvent | Touch;
 }
 
-/** A menu's width, and a little. */
-const MENU_PX = 150;
-/** From an item's middle to past the handles that are drawn there. */
-const HANDLE_PX = 18;
+/** A menu's width and a little, in rem as it is. */
+const MENU_REM = 9.4;
+/** From an item's middle to past where its handles can be touched. */
+const HANDLE_REM = 1.375;
 
 /**
  * The menu of an item held and let go where it was. It opens beside the item,
@@ -168,18 +168,23 @@ function openHeldMenu(press: Event, { left, right, width }: ClientRect) {
   }
   const { clientX, clientY } = pressPoint(press);
   const middle = left + width / 2;
+  const rem = Number.parseFloat(
+    getComputedStyle(document.documentElement).fontSize
+  );
+  const menu = MENU_REM * rem;
+  const handle = HANDLE_REM * rem;
   // On a wide item that's under the finger, out of the handles' reach.
-  if (Math.abs(clientX - middle) > HANDLE_PX + MENU_PX) {
+  if (Math.abs(clientX - middle) > handle + menu) {
     openContextMenu(press.target, clientX, clientY, 2);
     return;
   }
-  const isNarrow = width < 2 * MENU_PX;
-  const hasRoom = Math.max(left, window.innerWidth - right) > MENU_PX;
+  const isNarrow = width < 2 * menu;
+  const hasRoom = Math.max(left, window.innerWidth - right) > menu;
   openContextMenu(
     press.target,
     middle,
     clientY,
-    isNarrow && hasRoom ? width / 2 + 4 : HANDLE_PX
+    isNarrow && hasRoom ? width / 2 + 4 : handle
   );
 }
 
