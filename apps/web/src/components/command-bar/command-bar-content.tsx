@@ -33,7 +33,13 @@ export function CommandBarContent({
   const [openedAt] = useState(() => Date.now());
   const search = openedAt - usedAt < TEXT_KEPT_MS ? text : "";
   const setSearch = useCallback(
-    (next: string) => setKept({ text: next, usedAt: Date.now() }),
+    (next: string) =>
+      setKept(({ offTags }) => ({
+        // Emptied, or typed over: another task, to guess the tags of anew.
+        offTags: next.length > 1 ? offTags : [],
+        text: next,
+        usedAt: Date.now(),
+      })),
     [setKept]
   );
 
