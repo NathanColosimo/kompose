@@ -1214,6 +1214,8 @@ export default function CalendarTab() {
       ])
     ),
     week: shows.week,
+    month: shows.month,
+    agenda: shows.agenda,
     "new-event": createFromHeader,
     today: goToToday,
     ...pageKeys(view, isWeek, turn, moveOneDay),

@@ -44,7 +44,6 @@ web:
   larger count.
 - `←` and `→` turn a page of the view shown (a month in Month, nothing in
   the agenda).
-- `m` and `a` do nothing.
 - `Esc` closes the task or event composer as a tap outside it does, then
   the open page, Settings or the Calendars popover. `⌘↩` adds from a
   composer too.
