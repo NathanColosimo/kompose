@@ -82,11 +82,16 @@ export default function AppProviders({
   const showReactQueryDevtools =
     clientEnv.NEXT_PUBLIC_DEPLOYMENT_ENV !== "production" && !isCommandBarRoute;
 
-  // What a key opens is there at once (`opens` in index.css).
+  // What a key opens is there at once (`opens` in index.css), and Tab shows a
+  // tooltip.
   useEffect(() => {
-    const note = ({ type }: Event) => {
-      document.documentElement.dataset.lastInput =
-        type === "keydown" ? "key" : "pointer";
+    const note = (event: Event) => {
+      const { dataset } = document.documentElement;
+      if (event instanceof KeyboardEvent) {
+        dataset.lastInput = event.key === "Tab" ? "key-tab" : "key";
+      } else {
+        dataset.lastInput = "pointer";
+      }
     };
     window.addEventListener("keydown", note, true);
     window.addEventListener("pointerdown", note, true);

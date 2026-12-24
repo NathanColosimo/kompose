@@ -250,7 +250,7 @@
   animation: opens 140ms var(--ease-out) -16ms;
 
   /* Not `none`, or the next press would start it on a layer already open. */
-  :root[data-last-input="key"] & {
+  :root[data-last-input|="key"] & {
     animation-duration: 0s !important;
   }
 
