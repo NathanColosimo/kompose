@@ -72,9 +72,10 @@ export function usePager(pageAt: (offset: number) => string) {
         return;
       }
       if (placedWidth.current && matchMedia("(pointer: coarse)").matches) {
-        // In Chromium a swipe that still glides goes on to its place in pixels,
-        // now another page's. It ends with the strip's box: this makes a new one.
-        // It costs too much for each step of a window's edge pulled by a mouse.
+        // A swipe that still glides would go on: in Chromium to its old place in
+        // pixels, now another page's, and in Safari to rest between two pages.
+        // It ends with the strip's box: this makes a new one. It costs too much
+        // for each step of a window's edge pulled by a mouse.
         strip.style.display = "none";
         strip.getBoundingClientRect();
         strip.style.display = "";
