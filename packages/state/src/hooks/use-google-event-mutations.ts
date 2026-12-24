@@ -99,16 +99,20 @@ export function useGoogleEventMutations() {
     const id = uuidv7();
     let isSaved = true;
     let isUndone = false;
-    const save = updateEvent.mutateAsync({ ...update, failureMessage: null });
-    save.catch((error) => {
-      // Google can have it, with only the answer lost. The undo decides.
-      if (isUndone && !isRefused(error)) {
-        return;
-      }
-      isSaved = false;
-      store.set(withdrawUndoStepAtom, id);
-      notifyError?.(error);
-    });
+    const save = updateEvent
+      .mutateAsync({ ...update, failureMessage: null })
+      .catch((error) => {
+        // Google can have it, with only the answer lost. The undo decides.
+        if (isUndone && !isRefused(error)) {
+          return;
+        }
+        isSaved = false;
+        store.set(withdrawUndoStepAtom, id);
+        notifyError?.(error);
+        throw error;
+      });
+    // Not every caller waits for it.
+    save.catch(() => undefined);
     if (before && (update.recurrenceScope ?? "this") === "this") {
       const step = {
         ...describeEventDrag(

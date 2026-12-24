@@ -379,17 +379,23 @@ test("Google may have a drag when no answer comes, so its undo can be pressed un
   await make();
   await answer("made");
   setDown(true);
+  let failure: unknown = null;
   await act(async () => {
-    mutations.saveEventDrag({
-      ...calendar,
-      event: { ...lunch, ...at("15:00", "15:30") },
-      eventId: lunch.id,
-    });
+    mutations
+      .saveEventDrag({
+        ...calendar,
+        event: { ...lunch, ...at("15:00", "15:30") },
+        eventId: lunch.id,
+      })
+      .catch((error) => {
+        failure = error;
+      });
     await wait(0);
     store.set(undoLastAtom);
   });
   await settle(() => undefined);
   expect(told).toEqual([]);
+  expect(failure).toBeNull();
   expect(notice()).toBe(
     "Couldn't undo: Moved “Lunch” to Mon, Nov 9 at 3:00 PM"
   );
