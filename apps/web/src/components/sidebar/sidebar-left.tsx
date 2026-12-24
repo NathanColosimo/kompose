@@ -40,6 +40,7 @@ import {
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
 } from "@/state/sidebar";
+import { SwipeRow } from "./swipe-row";
 import { TaskItem } from "./task-item";
 
 export const SIDEBAR_TASK_LIST_DROPPABLE_ID = "sidebar-task-list";
@@ -203,7 +204,9 @@ function renderTaskSections({
             <span className="font-normal tabular-nums">{tasks.length}</span>
           </h3>
           {tasks.map((task) => (
-            <TaskItem hiddenTagId={hiddenTagId} key={task.id} task={task} />
+            <SwipeRow key={task.id} task={task}>
+              <TaskItem hiddenTagId={hiddenTagId} task={task} />
+            </SwipeRow>
           ))}
         </section>
       ))}
@@ -218,7 +221,9 @@ function renderInboxContent(inboxTasks: Task[]) {
   return (
     <div className="flex flex-col px-2 pt-2 pb-4">
       {inboxTasks.map((task) => (
-        <TaskItem key={task.id} task={task} />
+        <SwipeRow key={task.id} task={task}>
+          <TaskItem task={task} />
+        </SwipeRow>
       ))}
     </div>
   );

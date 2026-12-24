@@ -230,6 +230,10 @@
     html:has([data-dashboard-layout]),
     body:has([data-dashboard-layout]) {
       overscroll-behavior-y: none;
+      /* A swipe that starts beside a task's row would go Back in Chrome. */
+      @variant phone {
+        overscroll-behavior-x: none;
+      }
     }
   }
 }
