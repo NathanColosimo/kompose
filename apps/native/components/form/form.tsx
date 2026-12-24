@@ -1,4 +1,3 @@
-import { MenuView } from "@expo/ui/community/menu";
 import { useIsFocused, useNavigation, useRoute, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
@@ -26,6 +25,8 @@ import Animated, {
   useScrollOffset,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { MenuOption } from "@/components/form/choice-menu";
+import { ChoiceMenu } from "@/components/form/choice-menu";
 import { askDiscard, useIsGuarded } from "@/components/form/leave-guard";
 import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
@@ -36,12 +37,14 @@ import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
 import { useKeyboardRoom } from "@/hooks/use-keyboard-room";
 import { BAR_ICONS } from "@/lib/bar-icons";
+import { useColorScheme } from "@/lib/color-scheme-context";
 import {
   InspectorFirstPageContext,
   SLIDE_MS,
   useIsInInspector,
 } from "@/lib/layout";
 import { usePageInsets } from "@/lib/page-bar";
+import { MENU_BACKGROUND } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { whenKeyboardFree } from "@/lib/window-focus";
 
@@ -586,46 +589,6 @@ export function FormChip({
   );
 }
 
-export interface MenuOption<TValue extends string> {
-  color?: string;
-  label: string;
-  value: TValue;
-}
-
-export function ChoiceMenu<TValue extends string>({
-  children,
-  onChange,
-  options,
-  value,
-}: {
-  children: React.ReactNode;
-  onChange: (value: TValue) => void;
-  options: readonly MenuOption<TValue>[];
-  value: TValue;
-}) {
-  return (
-    <MenuView
-      actions={options.map((option) => ({
-        id: option.value,
-        image: option.color ? "circle.fill" : undefined,
-        imageColor: option.color,
-        state: option.value === value ? "on" : "off",
-        title: option.label,
-      }))}
-      onPressAction={({ nativeEvent }) => {
-        const picked = options.find(
-          (option) => option.value === nativeEvent.event
-        );
-        if (picked) {
-          onChange(picked.value);
-        }
-      }}
-    >
-      {children}
-    </MenuView>
-  );
-}
-
 export function FormMenu<TValue extends string>({
   accessibilityLabel,
   label,
@@ -856,6 +819,7 @@ export function EditorBar({
         }
       : {}
   );
+  const { colorScheme } = useColorScheme();
   return (
     <>
       <Stack.Screen
@@ -865,7 +829,11 @@ export function EditorBar({
         }}
       />
       <LeaveButton hasChanges={hasChanges} />
-      <Stack.Toolbar placement="right">
+      <Stack.Toolbar
+        backgroundColor={MENU_BACKGROUND[colorScheme]}
+        buttonContainerColor="transparent"
+        placement="right"
+      >
         {onDelete ? (
           <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
             <Stack.Toolbar.MenuAction
