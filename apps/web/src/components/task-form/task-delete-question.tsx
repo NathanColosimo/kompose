@@ -47,7 +47,7 @@ export function TaskDeleteQuestion({
           {hasSubtasks ? "Its subtasks are deleted with it. " : null}
           {isRecurring
             ? SCOPE_DIALOG_COPY.deleteTask.description
-            : SCOPE_DIALOG_COPY.deleteTaskAlone.description}
+            : "You can undo this right after."}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter

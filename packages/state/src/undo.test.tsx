@@ -45,6 +45,7 @@ const trip: Task = {
 };
 const pack: Task = {
   ...trip,
+  createdAt: LONG_AGO.subtract({ hours: 1 }),
   id: "pack",
   parentTaskId: "trip",
   title: "Pack",
@@ -52,6 +53,7 @@ const pack: Task = {
 const packed: Task = {
   ...pack,
   completedAt: LONG_AGO,
+  createdAt: LONG_AGO.subtract({ hours: 2 }),
   id: "book",
   status: "done",
   title: "Book",
@@ -68,6 +70,7 @@ let renderer: ReactTestRenderer | undefined;
 let client: QueryClient;
 let store: ReturnType<typeof createStore>;
 let update: ReturnType<typeof useTaskMutations>["updateTask"]["mutate"];
+let remove: ReturnType<typeof useTaskMutations>["deleteTask"]["mutate"];
 let notice: UndoNotice | null;
 let errors: string[];
 let sent: { id: string; scope: string; task: TaskChanges }[];
@@ -75,7 +78,9 @@ let sent: { id: string; scope: string; task: TaskChanges }[];
 let answer: () => Promise<unknown>;
 
 function Row() {
-  update = useTaskMutations().updateTask.mutate;
+  const { deleteTask, updateTask } = useTaskMutations();
+  remove = deleteTask.mutate;
+  update = updateTask.mutate;
   return null;
 }
 
@@ -372,6 +377,67 @@ test("one of several that fails after something else was done leaves that the ne
   expect(list()?.at(-1)?.tags).toHaveLength(1);
   await settle(undoLast);
   expect(list()).toEqual(picked);
+});
+
+test("undo restores a deleted task with its subtasks, once it's deleted", async () => {
+  const deleting = Promise.withResolvers<unknown>();
+  answer = () => deleting.promise;
+  await settle(() => remove({ id: "trip", offersUndo: true, scope: "this" }));
+  expect(list()).toEqual([]);
+  expect(notice).toMatchObject({
+    detail: "And its 2 subtasks",
+    message: "Deleted “Trip”",
+  });
+  await settle(undoLast);
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(sent).toHaveLength(1);
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(() => deleting.resolve(null));
+  expect(sent).toHaveLength(2);
+  expect(list()).toEqual([]);
+
+  answer = () => Promise.resolve(null);
+  await settle(undoLast);
+  expect(sent.at(-1)).toMatchObject({ tasks: [trip, pack, packed] });
+  expect(list()).toEqual([trip, pack, packed]);
+});
+
+test("a restore sent for a task that's still there never shows it twice", async () => {
+  const deleting = Promise.withResolvers<unknown>();
+  const restoring = Promise.withResolvers<unknown>();
+  answer = () => deleting.promise;
+  await settle(() => remove({ id: "trip", offersUndo: true, scope: "this" }));
+  await settle(undoLast);
+  answer = () => restoring.promise;
+  await settle(() => deleting.reject(new Error("offline")));
+  expect(list()).toEqual([trip, pack, packed]);
+  // Neither was saved, so nothing is left to undo.
+  await settle(() => restoring.reject(new Error("offline")));
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(notice?.undo).toBeUndefined();
+});
+
+test("a deleted subtask comes back inside its parent's new dates", async () => {
+  await settle(() => remove({ id: "pack", offersUndo: true, scope: "this" }));
+  await settle(() =>
+    update({
+      id: "trip",
+      scope: "this",
+      task: { startDate: day("2026-12-15") },
+    })
+  );
+  await settle(undoLast);
+  const back = { ...pack, startDate: day("2026-12-15") };
+  expect(sent.at(-1)).toMatchObject({ tasks: [back] });
+  expect(list()).toContainEqual(back);
+});
+
+test("a day of a series is deleted without an undo", async () => {
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [
+    { ...trip, seriesMasterId: "trip" },
+  ]);
+  await settle(() => remove({ id: "trip", offersUndo: true, scope: "this" }));
+  expect(notice).toBeNull();
 });
 
 test("a task moved again elsewhere stays there", async () => {

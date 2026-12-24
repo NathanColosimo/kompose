@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import type { InferContractRouterInputs } from "@orpc/contract";
 import { ORPCError } from "@orpc/server";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { createTestUser } from "../user-fixture.test";
 import type { taskContract } from "./contract";
 
@@ -19,6 +20,7 @@ async function newUser() {
     },
   }));
   const { call } = await import("@orpc/server");
+  const { tagRouter } = await import("../tag/router");
   const { taskRouter } = await import("./router");
   const { context } = await createTestUser();
 
@@ -26,12 +28,16 @@ async function newUser() {
     create: async (input: Input["create"]) =>
       (await call(taskRouter.create, input, { context }))[0] ??
       expect.unreachable(),
+    createTag: () =>
+      call(tagRouter.create, { icon: "Home", name: "home" }, { context }),
     delete: (taskId: string) =>
       call(taskRouter.delete, { id: taskId, scope: "this" }, { context }),
     list: (params: NonNullable<Input["list"]>["params"]) =>
       call(taskRouter.list, { params }, { context }),
     reorderSubtasks: (input: Input["reorderSubtasks"]) =>
       call(taskRouter.reorderSubtasks, input, { context }),
+    restore: (tasks: Input["restore"]["tasks"]) =>
+      call(taskRouter.restore, { tasks }, { context }),
     update: (input: Input["update"]) =>
       call(taskRouter.update, input, { context }),
   };
@@ -362,5 +368,48 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     const kept = await api.create({ title: "Unrelated" });
     await api.delete(parent.id);
     expect((await api.list({})).map(({ id }) => id)).toEqual([kept.id]);
+  });
+
+  test("a deleted task comes back with its subtasks, all as they were", async () => {
+    const api = await newUser();
+    const tag = await api.createTag();
+    const parent = await api.create({ ...project, tagIds: [tag.id] });
+    const parentTaskId = parent.id;
+    const draft = await api.create({ parentTaskId, title: "Draft" });
+    const outline = await api.create({
+      parentTaskId,
+      status: "done",
+      title: "Outline",
+    });
+    await api.reorderSubtasks({
+      parentTaskId,
+      subtaskIds: [outline.id, draft.id],
+    });
+    const before = await api.list({});
+    await api.delete(parentTaskId);
+
+    await api.restore(before);
+    expect(await api.list({})).toEqual(before);
+    // Sent again after its answer was lost, or one delete wasn't saved.
+    await api.restore(before);
+    await api.delete(before[0]?.id ?? expect.unreachable());
+    expect(await api.list({})).toEqual(before.slice(1));
+    await api.restore(before);
+    expect(await api.list({})).toEqual(before);
+  });
+
+  test("a restore puts back nothing when one of the tasks can't be", async () => {
+    const api = await newUser();
+    const other = await (await newUser()).create({ title: "Someone else's" });
+    const task = await api.create({ title: "Mine" });
+    await api.delete(task.id);
+    const error = await failure(
+      api.restore([task, { ...task, id: uuidv7(), parentTaskId: other.id }])
+    );
+    expect(error).toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Parent task not found.",
+    });
+    expect(await api.list({})).toEqual([]);
   });
 });
