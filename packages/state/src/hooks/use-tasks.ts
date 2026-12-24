@@ -21,7 +21,7 @@ import { atom, useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { TAGS_QUERY_KEY } from "../atoms/tags";
+import { TAGS_QUERY_KEY, tagsMade } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
@@ -69,7 +69,10 @@ export function useTaskMutations() {
   const setQuestion = useSetAtom(taskQuestionAtom);
 
   const createTask = useMutation({
-    mutationFn: (task: CreateTaskInput) => orpc.tasks.create(task),
+    mutationFn: async (task: CreateTaskInput) => {
+      await tagsMade(queryClient, task.tagIds);
+      return await orpc.tasks.create(task);
+    },
     onError: (err, _variables, context) => {
       notifyError?.(err);
       if (context?.previousTasks) {
@@ -145,7 +148,10 @@ export function useTaskMutations() {
     // checklist ticks landing out of order would drop the first.
     mutationKey: TASK_UPDATE_KEY,
     scope: { id: "task-update" },
-    mutationFn: (input: TaskUpdateVariables) => orpc.tasks.update(input),
+    mutationFn: async (input: TaskUpdateVariables) => {
+      await tagsMade(queryClient, input.task.tagIds);
+      return await orpc.tasks.update(input);
+    },
     onError: (err, _variables, context) => {
       notifyError?.(err);
       if (context?.previousTasks) {

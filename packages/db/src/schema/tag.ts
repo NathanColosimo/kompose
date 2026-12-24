@@ -9,7 +9,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
 import { Temporal } from "temporal-polyfill";
-import type { infer as ZodInfer } from "zod";
+import z from "zod";
 import { user } from "./auth";
 import { taskTable } from "./task";
 import { instant, instantSchema } from "./temporal";
@@ -59,15 +59,16 @@ export const tagSelectSchema = createSelectSchema(tagTable, {
   createdAt: () => instantSchema,
   updatedAt: () => instantSchema,
 });
-// Drizzle types an overridden column as required on an insert, though both
-// of these have a default.
+// Drizzle types an overridden column as required on an insert, though the
+// times have a default. A client can choose the ID, to use it at once.
 export const tagInsertSchema = createInsertSchema(tagTable, {
   createdAt: instantSchema.optional(),
+  id: z.uuidv7().optional(),
   updatedAt: instantSchema.optional(),
-}).omit({ id: true });
+});
 
-export type TagSelect = ZodInfer<typeof tagSelectSchema>;
-export type TagInsert = ZodInfer<typeof tagInsertSchema>;
+export type TagSelect = z.infer<typeof tagSelectSchema>;
+export type TagInsert = z.infer<typeof tagInsertSchema>;
 
 export type TagInsertRow = typeof tagTable.$inferInsert;
 export type TagUpdate = Partial<TagInsertRow>;

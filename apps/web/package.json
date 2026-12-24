@@ -54,6 +54,7 @@
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "temporal-polyfill": "catalog:",
+    "uuidv7": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

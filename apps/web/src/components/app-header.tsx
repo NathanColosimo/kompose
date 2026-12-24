@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
+import { uuidv7 } from "uuidv7";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -54,7 +55,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Tooltip,
   TooltipContent,
@@ -258,24 +258,23 @@ function TagsMenu() {
             sidebar.
           </p>
         ) : (
-          <ScrollArea className="max-h-[240px]">
-            <div className="px-1.5 py-0.5">
-              {tags.map((tag) => (
-                <TagRow
-                  key={tag.id}
-                  onDelete={(id) => deleteTag.mutateAsync(id)}
-                  onUpdate={(input) => updateTag.mutate(input)}
-                  tag={tag}
-                />
-              ))}
-            </div>
-          </ScrollArea>
+          <div className="max-h-[240px] overflow-y-auto px-1.5 py-0.5">
+            {tags.map((tag) => (
+              <TagRow
+                key={tag.id}
+                onDelete={(id) => deleteTag.mutateAsync(id)}
+                onUpdate={(input) => updateTag.mutate(input)}
+                tag={tag}
+              />
+            ))}
+          </div>
         )}
 
         <div className="border-t px-1.5 py-1">
           <CreateTagRow
-            isPending={createTag.isPending}
-            onCreate={(input) => createTag.mutateAsync(input)}
+            onCreate={(input) =>
+              createTag.mutateAsync({ ...input, id: uuidv7() })
+            }
           />
         </div>
       </PopoverContent>
@@ -417,10 +416,8 @@ const NEW_TAG_STYLE = { color: null, icon: "Tag" } as const;
 
 function CreateTagRow({
   onCreate,
-  isPending,
 }: {
   onCreate: (input: CreateTagInput) => Promise<unknown>;
-  isPending: boolean;
 }) {
   const [active, setActive] = useState(false);
   const [name, setName] = useState("");
@@ -435,15 +432,20 @@ function CreateTagRow({
     }
   }, []);
 
-  const handleCreate = async () => {
+  const handleCreate = () => {
     const trimmed = name.trim();
-    if (!trimmed || isPending) {
+    if (!trimmed) {
       return;
     }
-    await onCreate({ ...style, name: trimmed });
+    onCreate({ ...style, name: trimmed }).catch(() => {
+      // Back for another try, unless the next one is being typed.
+      if (!inputRef.current?.value) {
+        setName(trimmed);
+        setStyle(style);
+      }
+    });
     setName("");
     setStyle(NEW_TAG_STYLE);
-    inputRef.current?.focus();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
