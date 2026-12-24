@@ -51,13 +51,6 @@ The differences here:
 - A recurring event's new calendar applies to the entire series: Google
   moves a series only as a whole.
 
-### A "following" write that fails part way
-
-`GoogleCalendar` in `packages/google-cal/src/client.ts` implements
-`following` updates and moves on the server. If the master is truncated but
-creating the replacement series fails, it tries to put the master's
-recurrence back (best effort).
-
 ## Create mode
 
 - The popover has `Event` and `Task` tabs with Save and Cancel in its
