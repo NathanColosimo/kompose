@@ -1,5 +1,6 @@
 import { usePreventRemove, useRouter } from "expo-router";
-import { Alert, Platform } from "react-native";
+import { Platform } from "react-native";
+import { Alert } from "@/lib/alert";
 import { useIsInInspector } from "@/lib/layout";
 
 export function askDiscard(discard: () => void) {

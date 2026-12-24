@@ -79,7 +79,7 @@ import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from "react-native";
-import { ActionSheetIOS, RefreshControl, View } from "react-native";
+import { RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
@@ -168,6 +168,7 @@ import {
 import { dayFromLink } from "@/lib/link-params";
 import { prefetchPage } from "@/lib/page-prefetch";
 import { askTaskSaveScope } from "@/lib/scope-alert";
+import { showChoices } from "@/lib/show-choices";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
@@ -789,7 +790,7 @@ export default function CalendarTab() {
   const openCreateChooserAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
       const slot = nearestSlotMinutes(minutes);
-      ActionSheetIOS.showActionSheetWithOptions(
+      showChoices(
         {
           cancelButtonIndex: 3,
           disabledButtonIndices: eventBlockedReason ? [0] : [],
