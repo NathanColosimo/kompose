@@ -87,7 +87,7 @@ const build = (input: {
   buildWidgetSnapshot({ calendars: [], now, tags: [], tasks: [], ...input });
 
 describe("buildWidgetSnapshot", () => {
-  test("lists today's tasks by section, keeping the given order inside each", () => {
+  test("lists today's tasks by section, Planned by time and the others as given", () => {
     const tasks = [
       makeTask("due-yesterday", { dueDate: today.subtract({ days: 1 }) }),
       makeTask("done-today", {
@@ -96,6 +96,7 @@ describe("buildWidgetSnapshot", () => {
         status: "done",
       }),
       makeTask("planned", { startDate: today, startTime: at("15:00") }),
+      makeTask("planned-earlier", { startDate: today, startTime: at("14:30") }),
       makeTask("unplanned", { startDate: today }),
       makeTask("ended-this-morning", {
         startDate: today,
@@ -117,13 +118,14 @@ describe("buildWidgetSnapshot", () => {
       ["overdue", "ended-this-morning"],
       ["unplanned", "unplanned"],
       ["unplanned", "carried-over"],
+      ["planned", "planned-earlier"],
       ["planned", "planned"],
       ["done", "done-today"],
     ]);
-    // Unfinished tasks starting that day: planned, unplanned and the one
+    // Unfinished tasks starting that day: the planned, unplanned and the one
     // that ended this morning; then tomorrow's.
     expect(snapshot.days.map((day) => day.openTaskCount)).toEqual([
-      3, 1, 0, 0, 0, 0, 0,
+      4, 1, 0, 0, 0, 0, 0,
     ]);
   });
 
