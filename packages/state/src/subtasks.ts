@@ -119,13 +119,9 @@ export function questionBeforeUpdate(
     };
   }
   const { dueDate = task.dueDate, startDate = task.startDate } = update.task;
+  const next = { blocks: task.blocks, dueDate, startDate };
   const outside = subtasks.filter(
-    (subtask) =>
-      !isSubtaskInsideParent(subtask, {
-        blocks: task.blocks,
-        dueDate,
-        startDate,
-      })
+    (subtask) => !isSubtaskInsideParent(subtask, next)
   );
   if (update.moveSubtasksInside === undefined && outside.length > 0) {
     return {
