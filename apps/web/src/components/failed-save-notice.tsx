@@ -65,11 +65,16 @@ export function FailedSaveNotice({
           "min-w-0 flex-1 transition-[visibility] duration-1 ease-[step-start]",
           isOpen && "max-h-40 basis-full overflow-y-auto wrap-anywhere"
         )}
-        onTransitionEnd={({ currentTarget }) =>
-          onShowAgain(
-            isOpen || getComputedStyle(currentTarget).visibility === "hidden"
-          )
-        }
+        onTransitionEnd={({ currentTarget }) => {
+          if (hasChanged && !failed.holdsWords) {
+            // Done by hand since, which had a notice of its own.
+            onClose();
+          } else {
+            onShowAgain(
+              isOpen || getComputedStyle(currentTarget).visibility === "hidden"
+            );
+          }
+        }}
       >
         <p className={cn("font-medium", line)}>{failed.title}</p>
         <p className={cn("text-muted-foreground", line)}>
