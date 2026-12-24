@@ -635,16 +635,19 @@ type PendingSave = Omit<
 >;
 
 interface EventEditDialogState {
+  /** The one that's open: this popover's own, or RecurringDeleteDialog's. */
+  deleteQuestion: "single" | "repeating" | null;
   pendingSave: PendingSave | null;
   scopeDialogOpen: boolean;
   /** The user's own pick in the scope dialog; null until they pick. */
   selectedScope: RecurrenceScope | null;
-  simpleDeleteConfirmOpen: boolean;
 }
 
 type EventEditDialogAction =
-  | { type: "open-simple-delete" }
-  | { type: "set-simple-delete-open"; value: boolean }
+  | {
+      type: "set-delete-question";
+      value: EventEditDialogState["deleteQuestion"];
+    }
   | {
       type: "open-scope-dialog";
       pendingSave: EventEditDialogState["pendingSave"];
@@ -653,10 +656,10 @@ type EventEditDialogAction =
   | { type: "set-selected-scope"; value: RecurrenceScope };
 
 const eventEditDialogInitialState: EventEditDialogState = {
+  deleteQuestion: null,
   pendingSave: null,
   scopeDialogOpen: false,
   selectedScope: null,
-  simpleDeleteConfirmOpen: false,
 };
 
 function eventEditDialogReducer(
@@ -664,10 +667,8 @@ function eventEditDialogReducer(
   action: EventEditDialogAction
 ): EventEditDialogState {
   switch (action.type) {
-    case "open-simple-delete":
-      return { ...state, simpleDeleteConfirmOpen: true };
-    case "set-simple-delete-open":
-      return { ...state, simpleDeleteConfirmOpen: action.value };
+    case "set-delete-question":
+      return { ...state, deleteQuestion: action.value };
     case "open-scope-dialog":
       return {
         ...state,
@@ -726,12 +727,8 @@ export function EventEditPopover({
     eventEditDialogReducer,
     eventEditDialogInitialState
   );
-  const {
-    simpleDeleteConfirmOpen,
-    scopeDialogOpen,
-    pendingSave,
-    selectedScope,
-  } = dialogState;
+  const { deleteQuestion, scopeDialogOpen, pendingSave, selectedScope } =
+    dialogState;
 
   // The form and scope dialog share the series query.
   const seriesMaster = useRecurringEventMaster({
@@ -853,11 +850,13 @@ export function EventEditPopover({
     holdForSave(save);
   }, [holdForSave, pendingSave, saveEdits, saveScope]);
 
-  const restoreTriggerFocus = useCallback((e: Event) => {
+  /** Back to the editor, unless the block's menu asked. */
+  const focusAfterDeleteQuestion = useCallback((e: Event) => {
     e.preventDefault();
-    trigger.current?.focus();
+    (contentRef.current ?? trigger.current)?.focus();
   }, []);
 
+  // Asks over the editor, which Cancel goes back to with the edits.
   const handleDelete = useCallback(() => {
     if (savingRef.current) {
       return;
@@ -865,9 +864,9 @@ export function EventEditPopover({
     if (!event) {
       return;
     }
-    setOpen(false);
     if (event.recurringEventId || event.recurrence?.length) {
       const defaultScope = event.recurringEventId ? "this" : "all";
+      dispatchDialog({ type: "set-delete-question", value: "repeating" });
       // Asked outside this block, which a delete takes off the calendar.
       setRecurringDelete((before) => ({
         id: (before?.id ?? 0) + 1,
@@ -877,17 +876,20 @@ export function EventEditPopover({
           calendarId,
           defaultScope,
           event,
-          onCloseAutoFocus: restoreTriggerFocus,
+          onClose: () =>
+            dispatchDialog({ type: "set-delete-question", value: null }),
+          onCloseAutoFocus: focusAfterDeleteQuestion,
+          onDelete: () => setOpen(false),
         },
       }));
     } else {
-      dispatchDialog({ type: "open-simple-delete" });
+      dispatchDialog({ type: "set-delete-question", value: "single" });
     }
   }, [
     accountId,
     calendarId,
     event,
-    restoreTriggerFocus,
+    focusAfterDeleteQuestion,
     setOpen,
     setRecurringDelete,
   ]);
@@ -896,14 +898,15 @@ export function EventEditPopover({
     if (!event) {
       return;
     }
+    setOpen(false);
     deleteEvent.mutate({
       accountId,
       calendarId,
       eventId: event.id,
       scope: "this",
     });
-    dispatchDialog({ type: "set-simple-delete-open", value: false });
-  }, [accountId, calendarId, deleteEvent, event]);
+    dispatchDialog({ type: "set-delete-question", value: null });
+  }, [accountId, calendarId, deleteEvent, event, setOpen]);
 
   const handleCancel = useCallback(() => {
     if (!savingRef.current) {
@@ -958,7 +961,7 @@ export function EventEditPopover({
     }
   }, [createEvent, holdForSave, saveEdits, setOpen]);
 
-  const dialogOver = scopeDialogOpen || simpleDeleteConfirmOpen;
+  const dialogOver = scopeDialogOpen || deleteQuestion !== null;
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -1029,10 +1032,10 @@ export function EventEditPopover({
             e.preventDefault();
             handleCancel();
           }}
-          // Clicks in the scope dialog over the editor land outside it.
+          // Clicks in a dialog over the editor land outside it.
           onInteractOutside={(e) => {
             e.preventDefault();
-            if (!scopeDialogOpen) {
+            if (!dialogOver) {
               handleCancel();
             }
           }}
@@ -1106,12 +1109,12 @@ export function EventEditPopover({
 
       {/* Simple delete confirmation for non-recurring events */}
       <AlertDialog
-        onOpenChange={(value) =>
-          dispatchDialog({ type: "set-simple-delete-open", value })
+        onOpenChange={() =>
+          dispatchDialog({ type: "set-delete-question", value: null })
         }
-        open={simpleDeleteConfirmOpen}
+        open={deleteQuestion === "single"}
       >
-        <AlertDialogContent onCloseAutoFocus={restoreTriggerFocus}>
+        <AlertDialogContent onCloseAutoFocus={focusAfterDeleteQuestion}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete event?</AlertDialogTitle>
             <AlertDialogDescription>
