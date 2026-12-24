@@ -12,11 +12,18 @@ import { useIsFetching, useQuery } from "@tanstack/react-query";
  * Share one model across app windows without blocking typing.
  * See documents/command-bar.md for worker loading and failure behavior.
  */
-function loadParser() {
-  const worker = new SharedWorker(
-    new URL("./task-parser.worker.ts", import.meta.url),
-    { name: "task-parser", type: "module" }
-  );
+export function loadParser() {
+  // Chrome on Android has no shared workers, so each tab there has its own.
+  const worker =
+    typeof SharedWorker === "undefined"
+      ? new Worker(new URL("./task-parser.worker.ts", import.meta.url), {
+          name: "task-parser",
+          type: "module",
+        })
+      : new SharedWorker(new URL("./task-parser.worker.ts", import.meta.url), {
+          name: "task-parser",
+          type: "module",
+        });
   // A worker whose script can't load only fires `error`; the port never
   // hears, so without this `load` would wait forever.
   const failedToStart = new Promise<never>((_, reject) => {
@@ -26,7 +33,8 @@ function loadParser() {
       { once: true }
     );
   });
-  return Promise.race([connectTaskParser(worker.port), failedToStart]);
+  const port = "port" in worker ? worker.port : worker;
+  return Promise.race([connectTaskParser(port), failedToStart]);
 }
 
 const parserQuery = taskParserQuery(loadParser);

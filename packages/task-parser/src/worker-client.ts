@@ -2,7 +2,7 @@ import { Temporal } from "temporal-polyfill";
 import type { ParsedTask } from "./parser";
 import type { ParseRequest, WireTask } from "./worker";
 
-function receive<T>(port: MessagePort) {
+function receive<T>(port: MessagePort | Worker) {
   return new Promise<T>((resolve, reject) => {
     port.onmessage = ({ data }: MessageEvent<T | Error>) => {
       port.onmessage = null;
@@ -15,8 +15,8 @@ function receive<T>(port: MessagePort) {
   });
 }
 
-/** Connect once the shared worker has loaded its model. */
-export async function connectTaskParser(port: MessagePort) {
+/** Connect once the worker has loaded its model. */
+export async function connectTaskParser(port: MessagePort | Worker) {
   await receive<null>(port);
   return {
     async parse(

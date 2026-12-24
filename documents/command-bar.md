@@ -94,8 +94,9 @@ and then, so the rule is applied to its labels (`isTitleNumber` in
   or the error. Each parse sends its own reply port; Temporal values cross the
   boundary as ISO strings, and `worker-client.ts` turns them back into
   Temporal objects. Every window and tab of a deploy shares one worker and one
-  loaded model. If the worker's script can't load, its `error` event fails the
-  load, and the command bar creates plain tasks.
+  loaded model, except in Chrome on Android: it has no shared workers, so each
+  tab there runs its own. If the worker's script can't load, its `error` event
+  fails the load, and the command bar creates plain tasks.
 - Enter clears the submitted input immediately and creates the task optimistically. If the model has no parse yet, creation waits for it. Clearing the input blocks a second submit; save completion never clears newer typing.
 
 ### On the phone

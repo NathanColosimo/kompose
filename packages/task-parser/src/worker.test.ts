@@ -1,8 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
-import "./worker";
 import { Temporal } from "temporal-polyfill";
 import { createTaskParser } from "./parser";
 import { shippedWeights } from "./test-fixtures";
+import { serve } from "./worker";
 import { connectTaskParser } from "./worker-client";
 
 const now = Temporal.ZonedDateTime.from(
@@ -16,7 +16,7 @@ test("windows share one loaded model that parses like the in-thread parser", asy
   try {
     const clients = await Promise.all(
       channels.map(({ port1, port2 }) => {
-        dispatchEvent(new MessageEvent("connect", { ports: [port1] }));
+        serve(port1);
         return connectTaskParser(port2);
       })
     );

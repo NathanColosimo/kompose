@@ -3,8 +3,6 @@ import { Temporal } from "temporal-polyfill";
 import type { TagOption, TaskParser } from "./parser";
 import { createTaskParser } from "./parser";
 
-declare const self: SharedWorkerGlobalScope;
-
 const WEIGHTS_URL = new URL("../task-parser.bin", import.meta.url).href;
 
 /**
@@ -58,10 +56,8 @@ export type WireTask = ReturnType<typeof parseRequest>;
 // All windows of a deploy share the same content-hashed weights.
 let loading: Promise<TaskParser> | undefined;
 
-self.addEventListener("connect", async ({ ports: [port] }) => {
-  if (!port) {
-    return;
-  }
+/** Tells `port` once the model has loaded, then answers its parses. */
+export async function serve(port: MessagePort | DedicatedWorkerGlobalScope) {
   loading ??= fetchWeights()
     .then(createTaskParser)
     .catch((error) => {
@@ -83,4 +79,4 @@ self.addEventListener("connect", async ({ ports: [port] }) => {
   } catch (error) {
     port.postMessage(error);
   }
-});
+}
