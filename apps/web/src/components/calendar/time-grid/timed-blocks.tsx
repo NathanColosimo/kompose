@@ -76,8 +76,9 @@ export const TimedBlocks = memo(function TimedBlocksInner({
           "pointer-events-auto absolute z-(--block-z) rounded-md has-[:focus-visible]:z-(--front-z) has-[[aria-expanded=true]]:z-(--front-z) has-[[data-state=open]]:z-(--front-z)",
           // An edge against the block it lies on. Its top is in the free pixel
           // over the block, not on the last one of the block that ends there.
+          // It goes with the block while that is dragged (opacity-0).
           layout.stackDepth > 0 &&
-            "before:ring-background before:pointer-events-none before:absolute before:inset-0 before:top-px before:rounded-md before:ring-1"
+            "before:ring-background before:pointer-events-none before:absolute before:inset-0 before:top-px before:rounded-md before:ring-1 has-[>.opacity-0]:before:hidden"
         )}
         key={id}
         style={blockStyle(layout, row.item, front)}
