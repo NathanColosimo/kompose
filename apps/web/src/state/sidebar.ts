@@ -144,21 +144,6 @@ export const phoneLayoutAtom = atom<"upright" | "sideways" | null>(null);
 
 export const isPhoneAtom = atom((get) => get(phoneLayoutAtom) !== null);
 
-/**
- * Where an editor opens. An upright phone has no room beside what it edits,
- * and one on its side has none below it, so there the editor slides over it.
- */
-export const editorPlacementAtom = atom((get) => {
-  switch (get(phoneLayoutAtom)) {
-    case "upright":
-      return { side: "bottom" } as const;
-    case "sideways":
-      return { collisionStrategy: "shift" } as const;
-    default:
-      return null;
-  }
-});
-
 /** Whether the phone layout shows the task list instead of the calendar. */
 export const sidebarLeftNarrowOpenAtom = atom(false);
 

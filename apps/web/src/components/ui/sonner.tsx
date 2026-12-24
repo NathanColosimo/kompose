@@ -13,8 +13,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
 
   return (
     <Sonner
-      // Above the phone's bottom bar. Sonner's own margin is unlayered.
-      className="toaster group phone:mb-14! phone-sideways:mb-0!"
+      // Above the phone's bottom bar, or a sheet's buttons. Sonner's own margin
+      // is unlayered.
+      className="toaster group phone:mb-14!"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

@@ -2,7 +2,6 @@ import type { WorkoutActivity } from "@kompose/state/atoms/day-data";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
 import { heartRateZones, workoutStats } from "@kompose/state/workout-stats";
-import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
@@ -18,7 +17,6 @@ import type { Temporal } from "temporal-polyfill";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { editorPlacementAtom } from "@/state/sidebar";
 import { DetailList } from "../detail-list";
 import { eventColor } from "./block-content";
 import { BlockMenuTrigger } from "./block-menu-trigger";
@@ -67,14 +65,13 @@ export function WorkoutPopover({
 }) {
   const titleId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const placement = useAtomValue(editorPlacementAtom);
   return (
     <Popover>
       <BlockMenuTrigger trigger={trigger}>{children}</BlockMenuTrigger>
       <PopoverContent
-        align={placement?.side ? "center" : "start"}
+        align="start"
         aria-labelledby={titleId}
-        className="max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
+        className="phone-sheet phone:px-3 phone:pt-3 max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
         collisionPadding={8}
         // Focus stays on the trigger, and its text names the workout.
         onOpenAutoFocus={(event) => {
@@ -82,7 +79,6 @@ export function WorkoutPopover({
           trigger.current?.focus({ preventScroll: true });
         }}
         side="right"
-        {...placement}
       >
         <WorkoutDetails
           details={details}

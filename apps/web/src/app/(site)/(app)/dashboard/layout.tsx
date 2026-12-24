@@ -81,7 +81,9 @@ export default function DashboardLayout({
   // Keep a live viewport width so day/sidebar capacity can be derived centrally.
   useLayoutEffect(() => {
     const updateWidth = () => {
-      setViewportWidth(window.innerWidth);
+      // Not innerWidth: a touch screen zooms out for a moment to fit the days of
+      // a wider window, and counts that in.
+      setViewportWidth(document.documentElement.clientWidth);
       const layout = getComputedStyle(document.documentElement)
         .getPropertyValue("--phone")
         .trim();
@@ -98,6 +100,45 @@ export default function DashboardLayout({
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, [setPhoneLayout, setViewportWidth]);
+
+  // A phone's keyboard covers the page without shrinking it, which CSS can't
+  // see: an editor's sheet stands on it (index.css).
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!(isPhone && viewport)) {
+      return;
+    }
+    // How far someone pinched in, from 1. Safari's `scale` has its page zoom in
+    // it as well.
+    const getPinch = () =>
+      Math.max(document.documentElement.clientWidth / viewport.width, 1);
+    // Safari also scrolls the page to show the field, which would lift the
+    // sheet twice. (Pinched, the view is where someone moved it.)
+    const holdPage = () => {
+      if (getPinch() < 1.01 && document.querySelector(".phone-sheet")) {
+        window.scrollTo(0, 0);
+      }
+    };
+    const updateHeight = () => {
+      // Pinching shrinks the viewport too.
+      const height = Math.round(viewport.height * getPinch());
+      document.body.style.setProperty("--visible-height", `${height}px`);
+      holdPage();
+      if (getPinch() < 1.01) {
+        // The field typed in can end up under the keyboard or the buttons.
+        document
+          .querySelector(".phone-sheet :focus")
+          ?.scrollIntoView({ block: "nearest" });
+      }
+    };
+    viewport.addEventListener("resize", updateHeight);
+    viewport.addEventListener("scroll", holdPage);
+    return () => {
+      viewport.removeEventListener("resize", updateHeight);
+      viewport.removeEventListener("scroll", holdPage);
+      document.body.style.removeProperty("--visible-height");
+    };
+  }, [isPhone]);
 
   const showsTaskList = useShowsTaskList();
 

@@ -247,6 +247,164 @@
 }
 
 /*
+ * On a phone an editor is a sheet from the bottom edge. It's the same element
+ * as the popover beside its block, so turning the phone or resizing the window
+ * keeps what was typed. Radix places a popover with inline styles on a wrapper,
+ * which take `!important` to override.
+ */
+.phone-sheet {
+  /* Or a popover would stretch to its place as the window goes wide. */
+  transition: none;
+  @variant phone {
+    --visible: min(100dvh, var(--visible-height, 100dvh));
+    --keyboard: calc(100dvh - var(--visible));
+    /* Below 0 when what's left can't also hold a row of buttons. Above its
+       keyboard an iPhone leaves 139px upright with the page at 200%, which
+       can, and 90px on its side, which can't. */
+    --room: calc(10 * (var(--visible) - 8rem));
+    /* How far the row of buttons slides off, with little left. */
+    --slid: min(0px, calc(var(--visible) - 12rem));
+    /* How much of one end that row covers. */
+    --covered: clamp(0px, var(--room), 8rem + var(--slid));
+    --sheet-end: max(1rem, env(safe-area-inset-bottom) - var(--keyboard));
+    --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
+    @apply overscroll-contain;
+    position: fixed;
+    /* Never above the screen: turned with the keyboard up, Safari reports
+       less room than the 3rem a sheet keeps. */
+    inset: auto 0 min(var(--keyboard), 100dvh - 3rem);
+    width: 100%;
+    /* !important: an editor can also limit itself inline, by the room beside
+       its block. */
+    max-width: 40rem !important;
+    max-height: max(
+      3rem,
+      var(--visible) -
+      clamp(0px, var(--room), 1.5rem)
+    ) !important;
+    padding-bottom: var(--sheet-end);
+    margin-inline: auto;
+    scroll-padding-bottom: var(--covered);
+    &:has(.phone-sheet-actions:first-child) {
+      scroll-padding-block: var(--covered) 0.5rem;
+    }
+    /* Over a keyboard, Safari leaves a strip of page in sight for its address
+       bar. The sheet's own color fills it. */
+    --tw-ring-offset-shadow: 0 min(100px, var(--keyboard)) 0 var(--popover);
+    cursor: auto;
+    border-radius: 1rem 1rem 0 0;
+    translate: none;
+    /* Starts 33ms in, so its first frame already shows it. */
+    transition: transform 300ms var(--sheet-ease) -33ms;
+    animation: none;
+
+    /* With a picker open over the sheet, a tap on the dimmed page lands on the
+       sheet instead, so it closes the picker and keeps the sheet. */
+    &:has(
+      [aria-haspopup][aria-expanded="true"],
+      button[role="combobox"][aria-expanded="true"]
+    ) {
+      cursor: pointer;
+      &::before {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        content: "";
+      }
+    }
+
+    /* Only as it opens: a window that turns or narrows doesn't replay it. */
+    @variant starting {
+      transform: translateY(100%);
+    }
+    &[data-state="closed"] {
+      transform: translateY(100%);
+      transition-duration: 200ms;
+      animation: stays 200ms;
+    }
+  }
+}
+[data-radix-popper-content-wrapper]:has(> .phone-sheet) {
+  @variant phone {
+    cursor: pointer;
+    /* Either would hold the sheet to Radix's place for it. On a sharp screen,
+       as every phone's, Radix sets will-change too. */
+    transform: none !important;
+    will-change: auto !important;
+    &::before {
+      z-index: -1;
+      content: "";
+    }
+  }
+}
+
+/* What a sheet leaves in sight is dimmed, and a tap on it closes the sheet.
+   Radix waits for the click, which Safari on iPhone sends for a tap on plain
+   page only under a pointer cursor. It hangs on the sheet's own wrapper: a
+   `body:has()` restyles the whole page as the sheet starts to move. */
+[data-radix-popper-content-wrapper]:has(> .phone-sheet)::before,
+.phone-sheet-dim {
+  @variant phone {
+    @apply backdrop-blur-none;
+    position: fixed;
+    inset: 0;
+    cursor: pointer;
+    background: rgb(0 0 0 / 35%);
+    transition: opacity 200ms ease-out;
+    animation: none;
+    @variant starting {
+      opacity: 0;
+    }
+  }
+}
+[data-radix-popper-content-wrapper]:has(
+  > .phone-sheet[data-state="closed"]
+)::before,
+.phone-sheet-dim[data-state="closed"] {
+  @variant phone {
+    pointer-events: none;
+    opacity: 0;
+    animation: stays 200ms;
+  }
+}
+/* Moves nothing: Radix keeps what closes only while an animation runs. */
+@keyframes stays {
+  to {
+    visibility: visible;
+  }
+}
+
+/* A sheet's buttons stay in sight as the form scrolls: at the top when they
+   come first, otherwise at the bottom. With little left above the keyboard they
+   slide off, and in two lines the one with Save goes last. */
+.phone-sheet-actions {
+  @variant phone {
+    position: sticky;
+    bottom: calc(var(--slid) - var(--sheet-end));
+    z-index: 1;
+    flex-wrap: wrap-reverse;
+    padding: 0.5rem 1rem var(--sheet-end);
+    margin: 0 -1rem calc(-1 * var(--sheet-end));
+    background: var(--popover);
+    border-top: 1px solid var(--border);
+
+    & button:not([role="tab"]) {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+      font-size: 0.875rem;
+    }
+    &:first-child {
+      inset-block: calc(var(--slid) - 1rem) auto;
+      flex-wrap: wrap;
+      padding: 0.75rem 1rem 0.5rem;
+      margin: -1rem -1rem 0;
+      border-top: 0;
+      border-bottom: 1px solid var(--border);
+    }
+  }
+}
+
+/*
  * A timed block on the calendar: a tint of its color (--event), with the
  * full color as a bar on the left. Text stays in the page foreground so
  * every calendar color reads the same.
