@@ -25,6 +25,8 @@ type Words = Omit<UndoNotice, "undo">;
 export interface ChangedTask {
   after: Task | null;
   before: Task;
+  /** The other days of the series one was deleted from. */
+  otherDays?: readonly Task[];
 }
 
 /** What one press of Undo takes back, in the order it was done. */
@@ -86,7 +88,14 @@ export function changedTasks(before: readonly Task[], after: readonly Task[]) {
     const edited =
       isTick && task ? { ...task, completedAt, status, updatedAt } : task;
     if (isChanged(old, edited)) {
-      edits.push({ after: edited, before: old });
+      const series = !edited && old.seriesMasterId;
+      const otherDays = series
+        ? before.filter(
+            ({ id, seriesMasterId }) =>
+              seriesMasterId === series && id !== old.id
+          )
+        : [];
+      edits.push({ after: edited, before: old, otherDays });
     }
     if (edited && isChanged(edited, task)) {
       ticks.push({ after: task, before: edited });
@@ -147,7 +156,13 @@ function describeChange(
   today: Temporal.PlainDate
 ): Words {
   if (!after) {
-    return { message: `Deleted ${what}` };
+    return {
+      detail:
+        before.seriesMasterId && before.startDate
+          ? "Only this occurrence"
+          : undefined,
+      message: `Deleted ${what}`,
+    };
   }
   if (after.status !== before.status) {
     return {
@@ -282,6 +297,25 @@ export function undoUpdates(
 }
 
 /**
+ * Whether the days of a series are as they were when one was deleted, or it
+ * would come back beside those that took its place. Ticks don't count.
+ */
+function isSeriesUnchanged(
+  { otherDays = [] }: ChangedTask,
+  { changed }: UndoStep,
+  tasks: readonly Task[]
+) {
+  const now = new Map(tasks.map((task) => [task.id, task]));
+  return otherDays.every((day) => {
+    const { completedAt, status } = now.get(day.id) ?? day;
+    return (
+      changed.some(({ before }) => before.id === day.id) ||
+      !isChanged({ ...day, completedAt, status }, now.get(day.id) ?? null)
+    );
+  });
+}
+
+/**
  * What a step deleted, for `tasks.restore`. A task is still there if its
  * delete wasn't saved.
  */
@@ -289,14 +323,19 @@ export function undoDeletes(
   step: UndoStep,
   tasks: readonly Task[]
 ): ChangedTask[] {
-  return step.changed.flatMap(({ after, before }) => {
-    if (after || tasks.some(({ id }) => id === before.id)) {
+  return step.changed.flatMap((each) => {
+    const { after, before } = each;
+    if (
+      after ||
+      tasks.some(({ id }) => id === before.id) ||
+      !isSeriesUnchanged(each, step, tasks)
+    ) {
       return [];
     }
     // Its parent can have other dates since, and has to hold it.
     const parent = tasks.find(({ id }) => id === before.parentTaskId);
     const dates = parent && moveSubtaskInsideParent(before, parent);
-    return [{ after, before: { ...before, ...dates } }];
+    return [{ ...each, before: { ...before, ...dates } }];
   });
 }
 

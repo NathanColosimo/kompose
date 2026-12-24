@@ -514,12 +514,42 @@ test("a deleted subtask comes back inside its parent's new dates", async () => {
   expect(list()).toContainEqual(back);
 });
 
-test("a day of a series is deleted without an undo", async () => {
-  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [
-    { ...trip, seriesMasterId: "trip" },
-  ]);
-  await settle(() => remove({ id: "trip", offersUndo: true, scope: "this" }));
-  expect(notice).toBeNull();
+test("a deleted day of a series comes back, unless the series is another since", async () => {
+  const days = ["2026-12-20", "2026-12-21", "2026-12-22"].map((date) => ({
+    ...trip,
+    id: date,
+    seriesMasterId: "2026-12-20",
+    startDate: day(date),
+  }));
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, days);
+  const removeSecond = () =>
+    remove({ id: "2026-12-21", offersUndo: true, scope: "this" });
+  await settle(removeSecond);
+  expect(notice).toMatchObject({
+    detail: "Only this occurrence",
+    message: "Deleted “Trip”",
+  });
+  // Another day is ticked meanwhile.
+  await settle(() =>
+    update({ id: "2026-12-22", scope: "this", task: { status: "done" } })
+  );
+  await settle(undoLast);
+  expect(sent.at(-1)).toMatchObject({ tasks: [days[1]] });
+  expect(list()).toHaveLength(3);
+
+  await settle(removeSecond);
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
+    tasks?.map((task) => ({ ...task, title: "Tour" }))
+  );
+  await settle(undoLast);
+  expect(list()).toHaveLength(2);
+  expect(errors).toEqual(["“Trip” has changed since, so it stays as it is."]);
+
+  await settle(() =>
+    remove({ id: "2026-12-20", offersUndo: true, scope: "following" })
+  );
+  expect(list()).toEqual([]);
+  expect(notice?.undo).toBeUndefined();
 });
 
 test("a task moved again elsewhere stays there", async () => {

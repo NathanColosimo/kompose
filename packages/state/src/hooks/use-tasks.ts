@@ -262,12 +262,14 @@ export function useTaskMutations() {
       undoNotice?.show({ message: `Undone: ${step.message}` });
     }
     changeUndoStep({ change: () => [], id: step.id });
+    const undone = new Set([
+      ...updates.map(({ id }) => id),
+      ...deleted.map(({ before }) => before.id),
+    ]);
     // By ID: a step can have two changes of one task.
     const kept = new Map(
       step.changed
-        .filter(
-          ({ after }) => after && !updates.some(({ id }) => id === after.id)
-        )
+        .filter(({ before }) => !undone.has(before.id))
         .map(({ after, before }) => [before.id, (after ?? before).title])
     );
     if (kept.size > 0) {
@@ -543,11 +545,7 @@ export function useTaskMutations() {
             )
           : tasks.filter((t) => t.id !== id && t.parentTaskId !== id);
       });
-      const deleted = change.before?.find((t) => t.id === id);
-      // `tasks.restore` takes none of a series.
-      return offerUndo(change, {
-        offersUndo: !deleted?.seriesMasterId && offersUndo,
-      });
+      return offerUndo(change, { offersUndo: scope === "this" && offersUndo });
     },
     onSettled: readAfterLastWrite,
   });

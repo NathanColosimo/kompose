@@ -1146,7 +1146,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
                 yield* checkSubtask(userId, task.parentTaskId, {
                   ...task,
                   hasSubtasks: false,
-                  repeats: false,
+                  repeats: Boolean(task.seriesMasterId || task.recurrence),
                 });
               }
               yield* dbInsert([{ ...task, userId }]);

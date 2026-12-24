@@ -170,8 +170,9 @@ noise, and ⌘Z then says what it took back.
   the rest until the server answers. With another repeat not even that, as the
   server makes the day again under a new ID.
 - A deleted task comes back through `tasks.restore`, with its ID, times and
-  subtasks: a create would stamp it anew. It takes no day of a series, as the
-  series can have been changed since.
+  subtasks: a create would stamp it anew. A day of a series stays deleted when
+  the other days have changed since, other than ticked, as it could come back
+  beside the day that took its place.
 - A Google event dragged in the calendar goes through `saveEventDrag`, and an
   editor's Save of one through `saveEventEdits`. Undo puts back the changed
   fields and nothing else. There's none for a Save with a new repeat, video
