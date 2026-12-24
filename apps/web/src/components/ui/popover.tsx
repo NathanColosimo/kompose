@@ -37,11 +37,19 @@ function PopoverContent({
         data-slot="popover-content"
         // A phone's sheet is gone only once its animation ends. If something
         // else opened meanwhile and has the focus, taking that back would
-        // close it.
+        // close it. A tap beside a picker leaves the focus on the page, and the
+        // editor under it would close at the next Tab.
         onCloseAutoFocus={(event) => {
-          if (isPhone && document.activeElement !== document.body) {
-            event.preventDefault();
+          if (!isPhone) {
+            return;
           }
+          if (document.activeElement !== document.body) {
+            event.preventDefault();
+            return;
+          }
+          [...document.querySelectorAll<HTMLElement>(".phone-sheet")]
+            .findLast((sheet) => sheet.dataset.state === "open")
+            ?.focus({ preventScroll: true });
         }}
         sideOffset={sideOffset}
         {...props}
