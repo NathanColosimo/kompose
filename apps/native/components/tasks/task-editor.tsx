@@ -434,7 +434,6 @@ function TaskForm({
     task,
   });
   const leave = useLeaveGuard(hasChanges);
-  const hasBlocks = Boolean(task?.blocks.length);
 
   const readTagIds = reading?.parse.task?.tags.map((tag) => tag.id) ?? [];
   const readTags = tags.filter(
@@ -549,7 +548,7 @@ function TaskForm({
           <TaskScheduleRows
             closePicker={closePicker}
             draft={draft}
-            hasBlocks={hasBlocks}
+            hasBlocks={Boolean(task?.blocks.length)}
             openPicker={openPicker}
             today={today}
             togglePicker={togglePicker}

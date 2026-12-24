@@ -864,10 +864,9 @@ export default function CalendarTab() {
       // time: its row from the sidebar, or a block dropped on the all-day
       // row, goes back.
       if (task.blocks.length > 0) {
-        const block = "block" in item ? item.block : null;
-        if (block && fields.startTime !== null) {
+        if ("block" in item && item.block && fields.startTime !== null) {
           mutateBlock(
-            { block: fields, blockId: block.id, taskId: task.id },
+            { block: fields, blockId: item.block.id, taskId: task.id },
             { onError: putBack }
           );
         } else {

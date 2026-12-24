@@ -7,12 +7,12 @@ import type {
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { useAddTime, useTaskBlocks } from "@kompose/state/hooks/use-tasks";
 import {
-  addedBlock,
   blockState,
   blockStateLabel,
   blockTotalLabel,
   equalSplit,
   splitCounts,
+  suggestedBlock,
 } from "@kompose/state/task-blocks";
 import {
   formatDayLabel,
@@ -42,7 +42,7 @@ import { cn } from "@/lib/utils";
 /** Each change acts on the task as saved. See documents/task-blocks.md. */
 export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
-  const adding = useAddTime(task.id, parent);
+  const adding = useAddTime(task, parent);
   const { splitTask } = useTaskBlocks();
   const { durationMinutes, startDate, startTime } = task;
   // The server refuses blocks on a repeating task.
@@ -64,8 +64,10 @@ export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
       ))}
       {adding.block ? (
         <AddTimeRows
-          {...adding}
           block={adding.block}
+          error={adding.error}
+          setBlock={adding.setBlock}
+          submit={adding.submit}
           today={now.toPlainDate()}
         />
       ) : (
@@ -74,7 +76,7 @@ export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
             onPress={() => {
               animateFormLayout();
               adding.setBlock(
-                addedBlock(
+                suggestedBlock(
                   task.blocks.at(-1) ?? slot,
                   now.toPlainDate(),
                   parent
@@ -126,7 +128,7 @@ function BlockRow({
     start,
     start.add({ minutes: block.durationMinutes })
   );
-  const text = blockStateLabel(block, state);
+  const statusLabel = blockStateLabel(block, state);
 
   return (
     <FormItem>
@@ -157,7 +159,7 @@ function BlockRow({
       >
         <View
           accessibilityHint="Opens the block's choices"
-          accessibilityLabel={`${when}, ${text}`}
+          accessibilityLabel={`${when}, ${statusLabel}`}
           accessibilityRole="button"
           accessible
           className="min-h-[52px] flex-row items-center gap-3 px-4 py-2"
@@ -171,7 +173,7 @@ function BlockRow({
               state !== "worked" && "text-muted-foreground"
             )}
           >
-            {text}
+            {statusLabel}
           </Text>
         </View>
       </MenuView>
@@ -187,8 +189,11 @@ function AddTimeRows({
   setBlock,
   submit,
   today,
-}: ReturnType<typeof useAddTime> & {
+}: {
   block: BlockSlot;
+  error: string | null;
+  setBlock: (block: BlockSlot | null) => void;
+  submit: () => void;
   today: Temporal.PlainDate;
 }) {
   const [picker, setPicker] = React.useState<AddTimePicker | null>(null);
@@ -259,10 +264,10 @@ function AddTimeRows({
         </FormChip>
         <FormChip
           active
-          disabled={Boolean(error)}
+          disabled={error !== null}
           onPress={() => {
             animateFormLayout();
-            submit(block);
+            submit();
           }}
         >
           Add time
