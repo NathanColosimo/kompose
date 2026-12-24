@@ -50,9 +50,12 @@ export const pluginSettings: Record<
 };
 
 /** Resolves after the in-app browser closes. */
-export function linkAccount(plugin: OAuthPlugin) {
-  return authClient.linkSocial({
+export async function linkAccount(plugin: OAuthPlugin) {
+  const { error } = await authClient.linkSocial({
     callbackURL: createURL("settings"),
     provider: plugin.provider,
   });
+  if (error) {
+    throw new Error(error.message);
+  }
 }

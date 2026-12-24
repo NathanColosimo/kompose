@@ -52,8 +52,6 @@ export function failWaitingRequests() {
   }
 }
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>;
-
 /** Reads an answer in the pieces it comes in, so that each counts as heard. */
 async function readAnswer(body: ReadableStream<Uint8Array>) {
   const reader = body.getReader();
@@ -75,8 +73,10 @@ async function readAnswer(body: ReadableStream<Uint8Array>) {
  * can't be sent. A connection can die without either end noticing, and then
  * Expo's fetch waits forever and a browser for minutes.
  */
-export function withTimeLimit(fetch: Fetch): Fetch {
-  return async (url, init) => {
+export function withTimeLimit<Url>(
+  fetch: (url: Url, init: RequestInit) => Promise<Response>
+) {
+  return async (url: Url, init: RequestInit = {}) => {
     const { signal } = init;
     signal?.throwIfAborted();
     const limit = new AbortController();

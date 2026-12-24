@@ -1,3 +1,4 @@
+import { errorMessage } from "@kompose/state/errors";
 import { useMutation } from "@tanstack/react-query";
 import { createURL } from "expo-linking";
 import { AlertCircle } from "lucide-react-native";
@@ -38,7 +39,7 @@ export function SocialAuthButtons() {
           <AlertTitle>Sign in failed</AlertTitle>
           <AlertDescription>
             {signIn.error instanceof Error
-              ? signIn.error.message
+              ? errorMessage(signIn.error)
               : `Failed to sign in with ${signIn.variables.name}`}
           </AlertDescription>
         </Alert>
