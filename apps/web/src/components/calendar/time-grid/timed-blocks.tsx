@@ -160,11 +160,12 @@ function MoreBlocks({
     >
       <div
         className="pointer-events-none absolute"
-        // In the free strip beside the blocks. What doesn't fit there covers
-        // their padding, not their text.
+        // In the free strip beside the blocks, off the next day's line and the
+        // window's edge. What doesn't fit there covers their padding, not their
+        // text.
         style={{
           zIndex,
-          right: -COLUMN_FREE_STRIP,
+          right: 1 - COLUMN_FREE_STRIP,
           top: (start * PIXELS_PER_HOUR) / 60,
           height: Math.max(20, ((end - start) * PIXELS_PER_HOUR) / 60),
         }}
@@ -172,7 +173,7 @@ function MoreBlocks({
         <PopoverTrigger asChild>
           <button
             aria-label={`Show ${rows.length} more overlapping ${rows.length === 1 ? "item" : "items"}`}
-            className="focus-visible:outline-ring bg-foreground text-background ring-background hover:bg-foreground/85 pointer-events-auto sticky top-1 block h-5 min-w-[16px] cursor-pointer rounded-full px-px text-[0.625rem] font-bold tracking-tight tabular-nums shadow-sm ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:-left-2"
+            className="focus-visible:outline-ring bg-foreground text-background ring-background hover:bg-foreground/85 pointer-events-auto sticky top-1 block h-5 min-w-[15px] cursor-pointer rounded-full px-[0.5px] text-[0.625rem] font-bold tracking-tight tabular-nums shadow-sm ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:-left-2"
             ref={trigger}
             type="button"
           >
