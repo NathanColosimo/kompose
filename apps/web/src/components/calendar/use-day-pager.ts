@@ -52,17 +52,30 @@ export function useDayPager(days: Temporal.PlainDate[]) {
     };
   });
 
-  const placeStrip = useEffectEvent(() => {
-    const strip = stripRef.current;
-    if (strip) {
-      // Not clientWidth: rounded, it's off by a page after some hundred.
-      strip.scrollLeft = slot * strip.getBoundingClientRect().width;
-    }
+  const placeStrip = useEffectEvent((strip: HTMLDivElement, width: number) => {
+    strip.scrollLeft = slot * width;
   });
   useLayoutEffect(() => {
-    if (isPhone) {
-      placeStrip();
+    const strip = stripRef.current;
+    if (!(isPhone && strip)) {
+      return;
     }
+    let placedWidth = 0;
+    const place = () => {
+      // Not clientWidth: rounded, it's off by a page after some hundred.
+      const { width } = strip.getBoundingClientRect();
+      // On a new height it would stop a finger's scroll.
+      if (width !== placedWidth) {
+        placedWidth = width;
+        placeStrip(strip, width);
+      }
+    };
+    place();
+    // As the phone is turned, Safari cuts the scroll to the end of the shorter
+    // strip, which would read as a swipe. An observer runs before that.
+    const observer = new ResizeObserver(place);
+    observer.observe(strip);
+    return () => observer.disconnect();
   }, [isPhone]);
 
   const onSwipe = ({ currentTarget: strip, type }: UIEvent<HTMLDivElement>) => {
