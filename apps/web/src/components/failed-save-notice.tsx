@@ -60,9 +60,10 @@ export function FailedSaveNotice({
       <div
         // Only CSS knows that a phone's sheet or a newer notice hides it. The
         // transition tells, and shows or hides at once. Not on the outer
-        // element: Sonner turns transitions off there for reduced motion.
+        // element: Sonner turns transitions off there for reduced motion. And
+        // `!`, as a rule for all elements may do so too.
         className={cn(
-          "min-w-0 flex-1 transition-[visibility] duration-1 ease-[step-start]",
+          "min-w-0 flex-1 transition-[visibility] duration-1! ease-[step-start]",
           isOpen && "max-h-40 basis-full overflow-y-auto wrap-anywhere"
         )}
         onTransitionEnd={({ currentTarget }) => {
