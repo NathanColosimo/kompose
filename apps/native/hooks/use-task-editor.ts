@@ -88,10 +88,6 @@ function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
   };
 }
 
-/** What's in "Add a link" and is no address, so it can't be saved. */
-const strayLinkText = ({ typedLink }: TaskDraft) =>
-  webAddress(typedLink) === null ? typedLink.trim() : "";
-
 function scopeDecisionFor(draft: TaskDraft, task: Task) {
   const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
     next: draft,
@@ -224,7 +220,9 @@ export function useTaskEditor({
     ? scopeDecisionFor(draft, task).hasChanges
     : JSON.stringify({ ...initialDraft, ...edits }) !==
       JSON.stringify(initialDraft);
-  const strayText = strayLinkText(draft);
+  // What's in "Add a link" and is no address, so it can't be saved.
+  const strayText =
+    webAddress(draft.typedLink) === null ? draft.typedLink.trim() : "";
 
   function askAboutStrayText(saveWithout: () => void) {
     if (!strayText) {
