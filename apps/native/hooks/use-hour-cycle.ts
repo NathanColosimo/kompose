@@ -3,17 +3,15 @@ import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import HourClock from "@/modules/hour-clock";
 
-let hourCycle: "h12" | "h23" | undefined;
+let hourCycle: "h12" | "h23";
 
 /**
- * Hermes goes by the language alone, so every format is told what the phone is
- * set to. iOS's switch doesn't reach Hermes either, and isn't read yet.
+ * Hermes goes by the language alone, on both platforms, so every format is
+ * told what the phone is set to.
  */
 function readHourCycle() {
-  if (HourClock) {
-    hourCycle = HourClock.is24Hour() ? "h23" : "h12";
-    setHourCycle(hourCycle);
-  }
+  hourCycle = HourClock.is24Hour() ? "h23" : "h12";
+  setHourCycle(hourCycle);
 }
 
 readHourCycle();

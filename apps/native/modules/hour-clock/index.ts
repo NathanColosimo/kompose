@@ -1,6 +1,4 @@
-import { requireOptionalNativeModule } from "expo";
+import { requireNativeModule } from "expo";
 
-/** The phone's "Use 24-hour format". Null on iOS, whose switch isn't read yet. */
-export default requireOptionalNativeModule<{ is24Hour: () => boolean }>(
-  "HourClock"
-);
+/** iOS's "24-Hour Time" and Android's "Use 24-hour format". */
+export default requireNativeModule<{ is24Hour: () => boolean }>("HourClock");

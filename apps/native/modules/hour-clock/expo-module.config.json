@@ -1,5 +1,8 @@
 {
-  "platforms": ["android"],
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["HourClockModule"]
+  },
   "android": {
     "modules": ["com.nathancolosimo.kompose.hourclock.HourClockModule"]
   }
