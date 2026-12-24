@@ -86,7 +86,7 @@ function ScheduleTask({
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
   const list = useAnimatedRef<FlatList>();
-  const headerHeight = useBarHeight();
+  const headerHeight = useBarHeight(true);
   const query = text.trim();
 
   const offered = slotTasks(tasks, today);

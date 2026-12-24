@@ -1,7 +1,13 @@
 import type { NativeStackNavigationOptions } from "expo-router/native-stack";
-import { useHeaderHeight } from "expo-router/react-navigation";
+import {
+  getDefaultHeaderHeight,
+  useHeaderHeight,
+} from "expo-router/react-navigation";
 import { Platform, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
 import { usePaneSize } from "@/lib/layout";
 
@@ -58,33 +64,35 @@ export function usePageScreenOptions(): NativeStackNavigationOptions {
 /**
  * `useHeaderHeight` for what is drawn with its page. The router goes by the
  * bars of iOS 18 until iOS has said how tall the bar is, which a busy start
- * hears up to 0.8 s late, and the page then moved by 4 to 38 points. While
+ * hears up to 0.8 s late, and the page then moved by 4 to 50 points. While
  * the height is still the router's guess, this answers with iOS 27's bar.
  */
-export function useBarHeight() {
+export function useBarHeight(hasTitle = false) {
   const height = useHeaderHeight();
   const { top } = useSafeAreaInsets();
-  const window = useWindowDimensions();
+  const window = useSafeAreaFrame();
   const pane = usePaneSize();
   if (
     Platform.OS !== "ios" ||
     Number.parseInt(Platform.Version, 10) < 27 ||
-    // The router's guesses. 39 is the 44 of an iPhone with a Dynamic Island,
-    // 32 a phone on its side.
-    !(Platform.isPad ? [50] : [32, 39, 44]).includes(Math.ceil(height - top))
+    // It guesses by the shape of its own column, or of the window the app
+    // started in, so the guess can be for either way round.
+    (height !== getDefaultHeaderHeight({ height: 1, width: 0 }, false, top) &&
+      height !== getDefaultHeaderHeight({ height: 0, width: 1 }, false, 0))
   ) {
     return height;
   }
-  // An iPhone Duo has the bar's buttons beside the page, or opened and
-  // upright beside the clock, inside the safe area.
+  // An iPhone Duo has the bar's buttons beside the page, so only a title takes
+  // room above it. Opened and upright, both are beside the clock, inside the
+  // safe area.
   if (top === 0) {
-    return 24;
+    return hasTitle ? 82 : 24;
+  }
+  if (!Platform.isPad && window.width > 600) {
+    return top;
   }
   // An inspector over the calendar starts under the calendar's bar.
-  if (pane.height < window.height) {
-    return 64;
-  }
-  return !Platform.isPad && window.width > 600 ? top : top + 54;
+  return (pane.height < window.height ? 10 : top) + 54;
 }
 
 const SHORT_SHEET_MAX_HEIGHT = 0.85;
