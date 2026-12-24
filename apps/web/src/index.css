@@ -254,6 +254,12 @@
     animation-duration: 0s !important;
   }
 
+  /* Or Radix can take the opening for a closing animation, and wait for an end
+     that never comes: what a key opened then stays after Escape. */
+  &[data-state="closed"] {
+    animation: none;
+  }
+
   /* Only the fade. The rule below would cut that too. */
   @media (prefers-reduced-motion: reduce) {
     --opens-from: 1;
