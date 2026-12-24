@@ -280,8 +280,8 @@ export function TaskEditPopover({
 
   return (
     <Popover open={open || matchesOpenRequest}>
-      {/* The button has its own: with an anchor in it, Radix would build the
-          button of every row twice. */}
+      {/* The button has its own: Radix builds it anew whenever an anchor comes
+          or goes beside it, and the list's Tab stop goes with it. */}
       <Popover
         onOpenChange={(nextOpen) => {
           if (nextOpen) {
@@ -1477,7 +1477,7 @@ function LinkListEditor({
             }
           }}
           // The browser alone takes "example.com:8080" for a whole address.
-          pattern={URL_REGEX.source}
+          pattern="https?://\S+"
           placeholder="Add a link"
           ref={fieldRef}
           title="A link that starts with https://"
