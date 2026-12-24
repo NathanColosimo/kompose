@@ -123,7 +123,7 @@ export function CommandBarContent({
           "[&_[cmdk-group]:has(~.sticky)_[cmdk-item]]:scroll-mb-36",
           // One height, whatever each letter finds, and the server's events
           // after the device's.
-          (search || view === "search-events") && "min-h-80"
+          (search || view === "search-events") && "h-80"
         )}
         ref={listRef}
       >
