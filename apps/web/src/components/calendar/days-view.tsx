@@ -247,9 +247,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   );
   // Kept while a plugin that records day data is linked, so the grid doesn't
   // move when paging to days without data.
-  const hasStatsRow = useAtomValue(hasDayDataAtom);
   const [keptStatsRow, keepStatsRow] = useAtom(keptStatsRowAtom);
-  const showStatsRow = isOpening ? keptStatsRow : hasStatsRow;
+  const showStatsRow = useAtomValue(hasDayDataAtom) ?? keptStatsRow;
   useEffect(() => keepStatsRow(showStatsRow), [keepStatsRow, showStatsRow]);
 
   const sleeps = useAtomValue(sleepsAtom);

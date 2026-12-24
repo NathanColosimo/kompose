@@ -36,9 +36,12 @@ const dayDataPluginIds = new Set(
   plugins.filter((plugin) => plugin.dayData).map((plugin) => plugin.id)
 );
 
-/** Whether the user connected a plugin that records day data, such as WHOOP. */
+/**
+ * Whether the user connected a plugin that records day data, such as WHOOP.
+ * Undefined until that's known.
+ */
 export const hasDayDataAtom = atom((get) =>
-  (get(pluginConnectionsQueryAtom).data ?? []).some((connection) =>
+  get(pluginConnectionsQueryAtom).data?.some((connection) =>
     dayDataPluginIds.has(connection.pluginId)
   )
 );
