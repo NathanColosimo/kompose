@@ -267,6 +267,26 @@ test("editing from the first occurrence reads and updates the series once", asyn
   });
 });
 
+test("deleting one event sends only that it's cancelled, so the rest of it stays", async () => {
+  const review = {
+    end: { dateTime: "2026-12-21T15:00:00Z" },
+    id: "review_20261221T140000Z",
+    recurringEventId: "review",
+    start: { dateTime: "2026-12-21T14:00:00Z" },
+    summary: "Design review",
+  };
+  const patch = spyOn(Events.prototype, "patch").mockResolvedValue(review);
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.deleteEvent("primary", review.id, "this", review)
+  );
+
+  expect(patch.mock.calls).toEqual([
+    [review.id, { calendarId: "primary", status: "cancelled" }],
+  ]);
+});
+
 test("deleting a series uses the checked occurrence's series ID without another read", async () => {
   const retrieve = spyOn(Events.prototype, "retrieve").mockRejectedValue(
     new Error("unexpected read")
@@ -285,6 +305,46 @@ test("deleting a series uses the checked occurrence's series ID without another 
 
   expect(retrieve).not.toHaveBeenCalled();
   expect(remove).toHaveBeenCalledWith("series", { calendarId: "primary" });
+});
+
+test("each kind of delete says which guests to email", async () => {
+  const series = {
+    end: { dateTime: "2026-12-14T15:00:00Z" },
+    id: "series",
+    recurrence: ["RRULE:FREQ=WEEKLY"],
+    start: { dateTime: "2026-12-14T14:00:00Z" },
+  };
+  const second = {
+    end: { dateTime: "2026-12-21T15:00:00Z" },
+    id: "second",
+    recurringEventId: series.id,
+    start: { dateTime: "2026-12-21T14:00:00Z" },
+  };
+  spyOn(Events.prototype, "retrieve").mockResolvedValue(series);
+  const writes = (["patch", "update"] as const).map((method) =>
+    spyOn(Events.prototype, method).mockResolvedValue(second).mockClear()
+  );
+  const remove = spyOn(Events.prototype, "delete")
+    .mockResolvedValue(undefined)
+    .mockClear();
+  const google = makeGoogleCalendarService("test-token");
+
+  await Promise.all(
+    (["this", "following", "all"] as const).map((scope) =>
+      Effect.runPromise(
+        google.deleteEvent("primary", second.id, scope, second, "all")
+      )
+    )
+  );
+
+  const sent = [...writes, remove].flatMap(({ mock: { calls } }) =>
+    calls.map(([id, params]) => [id, params?.sendUpdates])
+  );
+  expect(sent).toEqual([
+    ["second", "all"],
+    ["series", "all"],
+    ["series", "all"],
+  ]);
 });
 
 const invitation = EventSchema.parse({

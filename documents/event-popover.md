@@ -47,6 +47,8 @@ command bar.
   repeating event asks with a box in the scope question, so there's one
   question. A color is only the user's own and sends "none", but not for "This
   and following": that makes a new series, which guests get as a new invitation.
+- **A delete asks with the same box.** It goes by the guests of the meeting it
+  was opened from, also when the whole series is deleted.
 - **"Don't send" is `externalOnly`,** as in Google Calendar. Its guests see a
   change without an email; for all others the email is the only way to hear of
   it. With "none" they'd come at the old time. It's Google's default too, so

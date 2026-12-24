@@ -146,6 +146,8 @@ export const DeleteEventInputSchema = z.object({
   calendarId: z.string(),
   eventId: z.string(),
   scope: RecurrenceScopeSchema,
+  /** The user's answer; left out when there was nobody to ask about. */
+  sendUpdates: SendUpdatesSchema.optional(),
 });
 export type CreateEventInput = z.infer<typeof CreateEventInputSchemaFull>;
 export type MoveEventInput = z.infer<typeof MoveEventInputSchema>;
