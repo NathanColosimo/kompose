@@ -1,7 +1,9 @@
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import { useSetAtom } from "jotai";
+import { useSetAtom, useStore } from "jotai";
 import type { RefObject } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { dropSlotAtom } from "@/components/calendar/dnd/day-column-slots";
+import { movingItemKeyAtom } from "@/components/calendar/dnd/moving-item";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,8 +35,14 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
   const [asked, setAsked] = useState<Exit | null>(null);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const fieldRef = useRef<HTMLElement | null>(null);
+  const store = useStore();
 
   const leave = (exit = close) => {
+    // In the middle of a move, or of a stretched edge, Escape only puts the
+    // block back.
+    if (store.get(movingItemKeyAtom) || store.get(dropSlotAtom)) {
+      return;
+    }
     if (!exit.hasChanges()) {
       exit.discard();
       return;
