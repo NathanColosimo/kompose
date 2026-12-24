@@ -7,6 +7,7 @@ import undo from "@expo/material-symbols/undo.xml";
 import sunrise from "@expo/material-symbols/wb_twilight.xml";
 import { Link } from "expo-router";
 import { useState } from "react";
+import { Keyboard } from "react-native";
 import type { RowAction } from "@/components/tasks/task-row";
 import { PopupMenu } from "@/components/ui/popup-menu";
 import { impactHaptic } from "@/lib/haptics";
@@ -45,7 +46,11 @@ export const RowLink: typeof Ios.RowLink = ({
         href={`/task/${id}`}
         onAccessibilityAction={open}
         onLongPress={open}
-        onPress={onPress}
+        onPress={() => {
+          // A search's keyboard would stay over the page until it has come in.
+          Keyboard.dismiss();
+          onPress();
+        }}
       >
         {children}
       </Link>

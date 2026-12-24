@@ -44,6 +44,12 @@ function confirmSignOut() {
   ]);
 }
 
+/** A phone that can't feed a plugin lists it only once another has connected it. */
+const isUsableHere = ({ connections, plugin }: PluginSection) =>
+  connections.length > 0 ||
+  plugin.link !== "device" ||
+  pluginSettings[plugin.id].requestAccess !== null;
+
 function ConnectionLink({
   loaded,
   section: { connections, plugin },
@@ -165,7 +171,7 @@ export default function SettingsScreen() {
         }
         title="Connections"
       >
-        {sections.map((section) => (
+        {sections.filter(isUsableHere).map((section) => (
           <ConnectionLink
             key={section.plugin.id}
             loaded={connectionsQuery.data !== undefined}

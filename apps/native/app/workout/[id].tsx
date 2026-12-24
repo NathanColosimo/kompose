@@ -4,12 +4,11 @@ import { workoutsAtom } from "@kompose/state/atoms/day-data";
 import { formatDuration, formatEventWhen } from "@kompose/state/temporal-utils";
 import { heartRateZones, workoutStats } from "@kompose/state/workout-stats";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { ScrollView, View } from "react-native";
 import { FormSection } from "@/components/form/form";
+import { SheetBar } from "@/components/sheet-bar";
 import { Text } from "@/components/ui/text";
-import { BAR_ICONS } from "@/lib/bar-icons";
 import { useShortSheetScrollProps } from "@/lib/stack-options";
 
 function Stat({ name, value }: { name: string; value: string }) {
@@ -43,25 +42,15 @@ export default function WorkoutScreen() {
   const workout = useAtomValue(workoutsAtom).find(
     (candidate) => candidate.id === id
   );
-  const close = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button
-        accessibilityLabel="Close"
-        icon={BAR_ICONS.close}
-        onPress={() => router.back()}
-      />
-    </Stack.Toolbar>
-  );
   if (!workout) {
     return (
       <>
+        <SheetBar closeLabel="Close" onClose={router.back} title="Workout" />
         <ScrollView contentContainerClassName="px-4" {...scrollProps}>
           <Text className="text-muted-foreground py-6 text-center text-base">
             This workout is no longer here.
           </Text>
         </ScrollView>
-        <Stack.Screen options={{ headerTitle: "Workout" }} />
-        {close}
       </>
     );
   }
@@ -73,6 +62,11 @@ export default function WorkoutScreen() {
 
   return (
     <>
+      <SheetBar
+        closeLabel="Close"
+        onClose={router.back}
+        title={workout.title || "Workout"}
+      />
       <ScrollView contentContainerClassName="gap-5 px-4" {...scrollProps}>
         <Text className="text-muted-foreground px-4 text-[15px]">
           {formatEventWhen(
@@ -114,9 +108,6 @@ export default function WorkoutScreen() {
           </FormSection>
         ) : null}
       </ScrollView>
-      {/* `headerTitle`: a page's options in the inspector leave it blank. */}
-      <Stack.Screen options={{ headerTitle: workout.title || "Workout" }} />
-      {close}
     </>
   );
 }

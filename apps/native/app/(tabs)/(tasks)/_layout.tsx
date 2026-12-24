@@ -4,6 +4,7 @@ import { TabFrame } from "@/components/tab-frame";
 import { useWatchEditors } from "@/components/tasks/open-editor";
 import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
+import { useSheetShape } from "@/lib/page-bar";
 import {
   useTabRootScreenOptions,
   useTabStackOptions,
@@ -39,7 +40,7 @@ export default function TasksLayout() {
             presentation: "formSheet",
             sheetAllowedDetents: "fitToContents",
             sheetGrabberVisible: true,
-            title: "Schedule",
+            ...useSheetShape(),
           }}
         />
       </Stack>
