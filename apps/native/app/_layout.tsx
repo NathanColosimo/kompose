@@ -19,10 +19,6 @@ import {
   View,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import {
-  unstable_ImmediatePriority,
-  unstable_scheduleCallback,
-} from "scheduler";
 import ridge from "@/assets/images/ridge.webp";
 import { pageSlid } from "@/components/composer";
 import { SocialAuthButtons } from "@/components/social-auth-buttons";
@@ -45,6 +41,14 @@ import {
 import { storage } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
 import { createQueryClient, orpc } from "@/utils/orpc";
+
+/** What React Native gives React to run its work with. Not documented. */
+const { nativeRuntimeScheduler: scheduler } = globalThis as {
+  nativeRuntimeScheduler?: {
+    unstable_ImmediatePriority: number;
+    unstable_scheduleCallback: (priority: number, run: () => void) => void;
+  };
+};
 
 SplashScreen.preventAutoHideAsync();
 // A link can open the app with a field to type in.
@@ -113,9 +117,13 @@ function StartScreenEnd() {
   const { isPending } = useTasksQuery();
   React.useLayoutEffect(() => {
     if (!isPending) {
-      // Not at once: the page isn't on screen yet. And not in `onLayout`: it
-      // waits for the rest of the start's work.
-      unstable_scheduleCallback(unstable_ImmediatePriority, SplashScreen.hide);
+      // Not at once, nor in `useEffect` or `setImmediate`: they run before iOS
+      // gets the page. `onLayout` waits for the rest of the start's work, and
+      // timers, `requestAnimationFrame` too, came a second late.
+      scheduler?.unstable_scheduleCallback(
+        scheduler.unstable_ImmediatePriority,
+        SplashScreen.hide
+      );
     }
   }, [isPending]);
   return null;
