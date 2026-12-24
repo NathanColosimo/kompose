@@ -2,6 +2,7 @@ import type { UndoNotice } from "@kompose/state/undo";
 import type { MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { undoInList } from "@/hooks/use-toggle-done";
 
 const NOTICE_MS = 6000;
 
@@ -20,6 +21,7 @@ export const undoNotice = {
     }
   },
   show: (notice: UndoNotice) => {
+    const { undo } = notice;
     shows += 1;
     const forget = () => {
       if (shown?.notice === notice) {
@@ -27,10 +29,10 @@ export const undoNotice = {
       }
     };
     const id = toast(notice.message, {
-      action: notice.undo ? (
+      action: undo ? (
         <Button
           className="ml-auto"
-          onClick={notice.undo}
+          onClick={() => undoInList(undo)}
           onMouseDown={keepFocus}
           size="sm"
           variant="outline"

@@ -17,6 +17,8 @@ const FADE_MS = 40;
 const SLIDE_MS = 110;
 /** People take about this long to see the list move and aim anew. */
 const AIM_MS = 300;
+/** Longer than an undo takes to change the list, also on a slow phone. */
+const UNDO_MS = 500;
 
 const listRows = () => [
   ...document.querySelectorAll<HTMLElement>("[data-list-row]"),
@@ -24,12 +26,62 @@ const listRows = () => [
 
 const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Slides every row and heading that `letGo` moves to its new place. */
-function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
-  const before = listRows();
-  const places = new Map(
-    before.map((row) => [row.dataset.listRow, row.getBoundingClientRect()])
-  );
+const rowPlaces = () =>
+  new Map(listRows().map((row) => [row, row.getBoundingClientRect()]));
+
+/**
+ * Slides every row and heading to its new place from where it was. One that's
+ * in another section now has no old place, and fades in: it's a new element.
+ */
+function slideFrom(places: ReadonlyMap<HTMLElement, DOMRect>) {
+  // All read before the first one moves, or each would lay out the list again.
+  const moves = listRows().map((row) => ({
+    from: places.get(row),
+    row,
+    to: row.getBoundingClientRect().top,
+  }));
+  if (isStill()) {
+    return moves;
+  }
+  for (const { from, row, to } of moves) {
+    if (!from) {
+      // Not from the start, when the next row still lies where it goes.
+      row.animate({ opacity: [0, 0, 1], offset: [0, 0.4, 1] }, SLIDE_MS);
+    } else if (from.top !== to) {
+      row.animate(
+        { transform: [`translateY(${from.top - to}px)`, "none"] },
+        { duration: SLIDE_MS, easing: "ease-out" }
+      );
+    }
+  }
+  return moves;
+}
+
+/**
+ * Runs an undo, and slides the rows to where it puts them. CSS can bring a row
+ * in, but in Today the same one also leaves Done.
+ */
+export function undoInList(undo: () => void) {
+  const places = rowPlaces();
+  const [row] = places.keys();
+  const list = row?.closest("[data-slot=sidebar-content]");
+  if (list) {
+    // Called once React has changed the list, before that's drawn.
+    const changes = new MutationObserver(() => {
+      changes.disconnect();
+      slideFrom(places);
+    });
+    changes.observe(list, { childList: true, subtree: true });
+    // An undo of something else leaves the list as it is.
+    setTimeout(() => changes.disconnect(), UNDO_MS);
+  }
+  undo();
+}
+
+/** Slides the rows to where `letGo` puts them. */
+function closeUp(letGo: () => void) {
+  const places = rowPlaces();
+  const before = [...places.keys()];
   const focused = before.findIndex((row) =>
     row.querySelector(":focus-visible")
   );
@@ -57,13 +109,7 @@ function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
     );
   }
 
-  // All read before the first one moves, or each would lay out the list again.
-  // A ticked row that is now under Done has no old place: it isn't the same.
-  const moves = listRows().map((row) => {
-    const id = row.dataset.listRow ?? "";
-    const from = leaving.has(id) ? undefined : places.get(id);
-    return { from, row, to: row.getBoundingClientRect().top };
-  });
+  const moves = slideFrom(places);
   // A press goes to the row that was there when it was aimed, wherever that
   // row is. Where a row has left, it goes to the one that took its place, once
   // that's there.
@@ -109,20 +155,6 @@ function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
     },
     { capture: true, signal: aiming.signal }
   );
-
-  if (isStill()) {
-    return;
-  }
-  for (const { from, row, to } of moves) {
-    if (!from) {
-      row.animate({ opacity: [0, 1] }, SLIDE_MS);
-    } else if (from.top !== to) {
-      row.animate(
-        { transform: [`translateY(${from.top - to}px)`, "none"] },
-        { duration: SLIDE_MS, easing: "ease-out" }
-      );
-    }
-  }
 }
 
 let leave: ReturnType<typeof setTimeout> | undefined;
@@ -174,7 +206,7 @@ export const restartWaitAtom = atom(
           )
         );
       leave = setTimeout(() => {
-        closeUp(leaving, () => set(keptRowsAtom, new Map()));
+        closeUp(() => set(keptRowsAtom, new Map()));
         stopFades();
       }, FADE_MS);
     };
