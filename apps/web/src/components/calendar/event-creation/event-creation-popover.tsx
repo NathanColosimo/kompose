@@ -19,6 +19,8 @@ import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
 } from "@/lib/temporal-utils";
+import { cn } from "@/lib/utils";
+import { isPhoneAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
@@ -65,6 +67,29 @@ export function EventCreationPopover() {
   );
 }
 
+/**
+ * On a phone the slot can be out of sight, or under the sheet: scroll it just
+ * above, as far as it takes. Under a sheet over all the hours, it's in sight
+ * once that closes.
+ */
+function showSlot(slot: HTMLElement | null, sheet: HTMLElement | null) {
+  const hours = slot?.closest("[data-hours-scroller]");
+  if (!(slot && hours && sheet)) {
+    return;
+  }
+  const covered =
+    hours.getBoundingClientRect().bottom -
+    (window.innerHeight - sheet.offsetHeight);
+  const hasRoomAbove = covered + slot.offsetHeight <= hours.clientHeight;
+  const lift = hasRoomAbove ? Math.max(covered, 0) : 0;
+  slot.style.scrollMarginBlock = `8px ${lift + 8}px`;
+  const isCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  slot.scrollIntoView({
+    behavior: isCalm ? "instant" : "smooth",
+    block: "nearest",
+  });
+}
+
 function CreationChooser({
   mode,
   onModeChange,
@@ -77,6 +102,7 @@ function CreationChooser({
   >;
 }) {
   const { state, actions, eventUnavailableReason } = useEventCreation();
+  const isPhone = useAtomValue(isPhoneAtom);
   const { createEvent } = useGoogleEventMutations();
   const { block, content } = useEditorPlace(true, () => state.previewElement);
   // With no calendar to write to on opening, it shows Task (the Event tab
@@ -247,13 +273,16 @@ function CreationChooser({
         {...content}
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
-        className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
+        className="phone-sheet max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
         data-editor="new-event"
         onEscapeKeyDown={onLeave}
         onInteractOutside={onLeave}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           focusFirstField();
+          if (isPhone) {
+            showSlot(state.previewElement, contentRef.current);
+          }
         }}
         ref={contentRef}
         // A smaller window leaves the slot's old place outside it.
@@ -261,12 +290,15 @@ function CreationChooser({
       >
         <SavingFields isSaving={isSaving}>
           <Tabs
-            className="gap-3"
+            // On a phone every tab takes the height of the tallest: a sheet
+            // stands on its bottom edge, so another height would move the tabs
+            // from under the finger, and the click would miss them.
+            className="phone:grid phone:grid-cols-1 phone:*:data-[slot=tabs-content]:col-start-1 phone:*:data-[slot=tabs-content]:row-start-2 gap-3"
             onValueChange={handleModeChange}
             value={isPicking ? PICK : shownMode}
           >
             {/* Wraps the buttons under the choices on a phone. */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
               {/* A click focuses its tab, after the panel's own focus. */}
               <TabsList
                 className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
@@ -285,22 +317,25 @@ function CreationChooser({
                 >
                   Cancel
                 </Button>
-                {isPicking ? null : (
-                  <Button
-                    disabled={eventBlocked}
-                    onClick={handleSave}
-                    size="sm"
-                    type="button"
-                  >
-                    {isSaving ? "Saving…" : "Save"}
-                  </Button>
-                )}
+                {/* On a phone it keeps its place while hidden, or Cancel and
+                    the tabs would move. */}
+                <Button
+                  className={cn(
+                    isPicking && "phone:invisible phone:inline-flex hidden"
+                  )}
+                  disabled={eventBlocked}
+                  onClick={handleSave}
+                  size="sm"
+                  type="button"
+                >
+                  {isSaving ? "Saving…" : "Save"}
+                </Button>
               </div>
             </div>
 
             {/* Keep both forms mounted so tab switches can transfer values in-place. */}
             <TabsContent
-              className="mt-0 data-[state=inactive]:hidden"
+              className="phone:data-[state=inactive]:invisible phone:data-[state=inactive]:block phone:data-[state=inactive]:overflow-hidden mt-0 data-[state=inactive]:hidden"
               forceMount
               value="event"
             >
@@ -327,7 +362,7 @@ function CreationChooser({
             </TabsContent>
 
             <TabsContent
-              className="mt-0 data-[state=inactive]:hidden"
+              className="phone:data-[state=inactive]:invisible phone:data-[state=inactive]:block phone:data-[state=inactive]:overflow-hidden mt-0 data-[state=inactive]:hidden"
               forceMount
               value="task"
             >

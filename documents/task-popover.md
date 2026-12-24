@@ -65,12 +65,18 @@ and the task side of the calendar's create popover. It is
 
 ## Phone widths
 
-Below 768px:
-
-- The task panel folds to its icon rail, so the calendar gets the width. A
-  rail icon opens the list full width, with a "Show calendar" button; the
-  calendar behind it is clipped and inert. The list folds again on leaving
-  the calendar, when the command bar or the **c** key creates an event, and
-  when search or the desktop app opens a task on the calendar.
-- The fold doesn't change the panel choice saved for wide windows
+- In the phone layout (the `phone` variant in `apps/web/src/index.css`) an editor
+  or create popover is a sheet from the bottom. It is the same element, restyled
+  by `.phone-sheet`, not a second component: turning the phone or narrowing the
+  window swaps the layout under an open editor, and a remount would lose what
+  was typed.
+- Only a new task or event may focus a field as it opens. A field focused within
+  the tap brings up the iPhone's keyboard, which would cover an item someone
+  only wanted to read.
+- The task list and the calendar are two pages of the bottom bar. The list
+  lies over the calendar, which stays laid out and inert, so both keep their
+  scroll place and an open editor keeps its anchor. The calendar comes back when
+  the command bar or the **c** key creates an event, and when search or the
+  desktop app opens a task on it. Back from Settings shows the page you left.
+- Which page shows doesn't change the panel choice saved for wide windows
   (`apps/web/src/state/sidebar.ts`).

@@ -7,7 +7,6 @@ import type {
 } from "@kompose/api/routers/tag/contract";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import type { User } from "better-auth";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
   LogOut,
@@ -68,12 +67,13 @@ import { sidebarRightViewAtom, toggleSidebarRightAtom } from "@/state/sidebar";
 import { TagGlyph } from "./tags/tag-glyph";
 import { TagStylePickerPopover } from "./tags/tag-style-picker";
 
-export function AppHeader({ user }: { user: User }) {
+/** On a phone the bottom bar and the page headers have all this. */
+export function AppHeader() {
   return (
     // The whole header drags the window; app-region is inherited, and the
     // index.css rule opts buttons and other controls out.
     <header
-      className="bg-background flex h-10 shrink-0 items-center border-b px-2"
+      className="bg-background phone:hidden desktop-app:flex flex h-10 shrink-0 items-center border-b px-2"
       data-desktop-drag-region
     >
       <div className="flex w-full items-center">
@@ -88,7 +88,7 @@ export function AppHeader({ user }: { user: User }) {
           <UpdatePromptButton />
           <TagsMenu />
           <RightSidebarToggleButton />
-          <UserMenu user={user} />
+          <UserMenu />
         </div>
       </div>
     </header>
@@ -104,7 +104,7 @@ function RightSidebarToggleButton() {
     <Button
       aria-label="Right sidebar"
       aria-pressed={isOpen}
-      className="text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground"
+      className="text-muted-foreground aria-pressed:bg-muted aria-pressed:text-foreground phone:hidden"
       onClick={() => toggleRightSidebar()}
       size="icon"
       type="button"
@@ -134,7 +134,8 @@ function SearchButton() {
   );
 }
 
-function UserMenu({ user }: { user: User }) {
+export function UserMenu() {
+  const user = authClient.useSession().data?.user;
   const { push } = useRouter();
   const { theme, setTheme } = useTheme();
 
@@ -155,6 +156,9 @@ function UserMenu({ user }: { user: User }) {
     }
   };
 
+  if (!user) {
+    return null;
+  }
   const avatarSrc = user.image || "";
 
   const initials = user.name
@@ -170,7 +174,7 @@ function UserMenu({ user }: { user: User }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Account"
-        className="ring-offset-background focus-visible:ring-ring ml-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+        className="ring-offset-background focus-visible:ring-ring phone:ml-0 ml-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
       >
         <Avatar className="size-7 cursor-pointer">
           <AvatarImage alt={user.name} src={avatarSrc} />
@@ -218,7 +222,7 @@ function UserMenu({ user }: { user: User }) {
   );
 }
 
-function TagsMenu() {
+export function TagsMenu() {
   const { tagsQuery, createTag, updateTag, deleteTag } = useTags();
   const [open, setOpen] = useState(false);
   const tags = tagsQuery.data ?? [];

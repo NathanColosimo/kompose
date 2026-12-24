@@ -279,7 +279,7 @@ export function TaskEditPopover({
       </PopoverTrigger>
       <PopoverContent
         {...content}
-        className="max-h-(--radix-popover-content-available-height) w-90 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
+        className="phone-sheet max-h-(--radix-popover-content-available-height) w-90 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
@@ -737,10 +737,10 @@ function TaskEditForm({
         values={form.watch()}
       />
 
-      <PopoverActions className="space-y-3">
-        <Separator />
+      <PopoverActions className="phone:contents space-y-3">
+        <Separator className="phone:hidden" />
         {/* Wraps rather than clipping Save if the labels grow (larger text). */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
           <AlertDialog
             onOpenChange={setShowDeleteConfirm}
             open={showDeleteConfirm}
@@ -981,7 +981,7 @@ export function TaskCreateForm({
         values={values}
       />
       {onCreated ? (
-        <div className="flex justify-end">
+        <div className="phone-sheet-actions flex justify-end">
           <Button disabled={!canCreate} type="submit">
             Create
           </Button>
