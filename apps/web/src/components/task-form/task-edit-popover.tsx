@@ -922,15 +922,21 @@ export function TaskCreateForm({
 
   function showAllFields() {
     const sheet = formRef.current?.closest<HTMLElement>("[data-editor]");
-    const height = sheet?.offsetHeight ?? 0;
+    const top = sheet?.getBoundingClientRect().top ?? 0;
     flushSync(() => setIsOneLine(false));
     focusTitle();
     if (sheet && !isStill()) {
       // Slides on up, or the title would be somewhere else at once. Not by
-      // `transform`, which slides it out if it's closed meanwhile.
+      // `transform`, which slides it out if it's closed meanwhile, and on top
+      // of the `translate` that centers it in a window that grew wide.
+      const below = top - sheet.getBoundingClientRect().top;
       sheet.animate(
-        { translate: [`0 ${sheet.offsetHeight - height}px`, "none"] },
-        { duration: 300, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
+        { translate: [`0 ${below}px`, "0 0"] },
+        {
+          composite: "add",
+          duration: 300,
+          easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+        }
       );
     }
   }
