@@ -101,6 +101,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DurationPicker } from "@/components/ui/duration-picker";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -236,7 +237,12 @@ export function TaskEditPopover({
     setOverId(id === task.id ? null : id);
   };
   const triggerRef = useRef<HTMLElement | null>(null);
-  const { content } = useEditorPlace(open, () => triggerRef.current);
+  const { block, content } = useEditorPlace(
+    open,
+    // The whole row or block, with its checkbox.
+    () =>
+      triggerRef.current?.closest("[data-slot=context-menu-trigger]") ?? null
+  );
   // Radix types the trigger as a button; the child here can be any element.
   const setTrigger = useCallback((element: HTMLElement | null) => {
     triggerRef.current = element;
@@ -247,11 +253,16 @@ export function TaskEditPopover({
       // the title: there Backspace would edit it instead of deleting the task.
       event.preventDefault();
       contentRef.current?.focus();
+      // The button is in a popover of its own, and names that one's content.
+      contentRef.current?.setAttribute(
+        "id",
+        triggerRef.current?.getAttribute("aria-controls") ?? ""
+      );
       if (!(matchesOpenRequest && openRequest)) {
         return;
       }
       // Opened from search, the task can be scrolled out of its list or
-      // the calendar's hours; the editor follows it, so bring it into view.
+      // the calendar's hours.
       triggerRef.current?.scrollIntoView({
         block: "center",
         inline: "nearest",
@@ -268,21 +279,39 @@ export function TaskEditPopover({
   );
 
   return (
-    <Popover
-      onOpenChange={(nextOpen) => {
-        if (nextOpen) {
-          setOpen(true);
-        }
-      }}
-      open={open || matchesOpenRequest}
-    >
-      <PopoverTrigger asChild ref={setTrigger}>
-        {children}
-      </PopoverTrigger>
+    <Popover open={open || matchesOpenRequest}>
+      {/* The button has its own: with an anchor in it, Radix would build the
+          button of every row twice. */}
+      <Popover
+        onOpenChange={(nextOpen) => {
+          if (nextOpen) {
+            setOpen(true);
+          }
+        }}
+        open={open || matchesOpenRequest}
+      >
+        <PopoverTrigger asChild ref={setTrigger}>
+          {children}
+        </PopoverTrigger>
+      </Popover>
+      {/* Where its row was, as a row can move under an open editor. */}
+      {block ? (
+        <PopoverAnchor
+          virtualRef={{ current: { getBoundingClientRect: () => block } }}
+        />
+      ) : null}
       <PopoverContent
         {...content}
         className="max-h-(--radix-popover-content-available-height) w-100 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
         data-editor=""
+        // As Radix does for a button in the editor's own popover, but without
+        // scrolling to it.
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          if (document.activeElement === document.body) {
+            triggerRef.current?.focus({ preventScroll: true });
+          }
+        }}
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
         onContextMenu={(e) => e.stopPropagation()}
@@ -298,6 +327,8 @@ export function TaskEditPopover({
         onInteractOutside={onLeave}
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
+        // A smaller window leaves the row's old place outside it.
+        sticky="always"
       >
         <TaskEditForm
           editorRef={contentRef}
