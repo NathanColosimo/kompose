@@ -136,7 +136,6 @@ export const TaskEvent = memo(function TaskEventInner({
 
   const { updateTaskOrAsk } = useTaskMutations();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-  const openEditor = () => editorButtonRef.current?.click();
 
   const handleStatusToggle = useCallback(
     (e: React.MouseEvent) => {
@@ -240,14 +239,14 @@ export const TaskEvent = memo(function TaskEventInner({
           <ResizeGrip
             blockId={dragId}
             data={{ ...resized, direction: "start" }}
-            onClick={openEditor}
+            onClick={() => editorButtonRef.current?.click()}
           />
         ) : null}
         {segmentEnd.equals(taskEnd) ? (
           <ResizeGrip
             blockId={dragId}
             data={{ ...resized, direction: "end" }}
-            onClick={openEditor}
+            onClick={() => editorButtonRef.current?.click()}
           />
         ) : null}
       </div>
