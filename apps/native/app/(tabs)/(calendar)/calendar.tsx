@@ -1258,7 +1258,7 @@ export default function CalendarTab() {
 
       {isAgenda ? (
         <Agenda
-          areTasksLoading={tasksQuery.isPending}
+          areTasksLoading={!tasksQuery.isFetched}
           earlier={agendaDays.earlier}
           items={itemsByDay}
           later={agendaDays.later}
@@ -1474,7 +1474,7 @@ export default function CalendarTab() {
       </GestureDetector>
       {isMonth ? (
         <MonthView
-          areTasksLoading={tasksQuery.isPending}
+          areTasksLoading={!tasksQuery.isFetched}
           items={itemsByDay}
           // Today at the next half hour, other days at 9 AM.
           onCreate={(day) =>
