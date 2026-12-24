@@ -1,10 +1,10 @@
 "use client";
 
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { commandBarItemOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { tagsQueryAtom } from "@kompose/state/atoms/tags";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
-import { deserializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
+import { deserializeCommandBarItemOpenRequest } from "@kompose/state/task-search-routing";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
@@ -24,7 +24,7 @@ import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
 import { createEventRequestedAtom } from "@/state/calendar-navigation";
-import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
+import { applyCommandBarItemOpenRequestAtom } from "@/state/command-bar";
 import {
   dashboardViewportWidthAtom,
   isNarrowViewportAtom,
@@ -70,8 +70,8 @@ export default function DashboardLayout({
   const sessionUser = session?.user;
   const { push } = useRouter();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
-  const applyCommandBarTaskOpenRequest = useSetAtom(
-    applyCommandBarTaskOpenRequestAtom
+  const applyCommandBarItemOpenRequest = useSetAtom(
+    applyCommandBarItemOpenRequestAtom
   );
   useRealtimeSync({ userId: sessionUser?.id });
 
@@ -97,14 +97,14 @@ export default function DashboardLayout({
   const showsTaskList = isNarrow && narrowOpen;
   // The calendar or page takes over from that list whenever it's asked for:
   // on leaving the calendar (Settings shows), and on a request to create an
-  // event or open a task on the calendar, since their popovers anchor in it.
+  // event or open an item on the calendar, since their popovers anchor in it.
   // Those requests come from the command bar, the "c" key and the desktop
   // app. Arriving at the calendar keeps the list, which a request for an
   // Inbox task may just have opened.
   const pathname = usePathname();
   const createEventRequestedAt = useAtomValue(createEventRequestedAtom);
   const calendarTaskRequested =
-    useAtomValue(commandBarTaskOpenRequestAtom)?.target === "calendar";
+    useAtomValue(commandBarItemOpenRequestAtom)?.target === "calendar";
   useEffect(() => {
     if (pathname !== "/dashboard") {
       setNarrowOpen(false);
@@ -128,9 +128,9 @@ export default function DashboardLayout({
 
     const bridge = desktopBridge();
     const unsubscribe = bridge.onOpenTask((payload) => {
-      const request = deserializeCommandBarTaskOpenRequest(payload);
+      const request = deserializeCommandBarItemOpenRequest(payload);
       push("/dashboard");
-      applyCommandBarTaskOpenRequest(request);
+      applyCommandBarItemOpenRequest(request);
     });
     // The hosted dashboard can load before a desktop update installs.
     const stopDays = bridge.onOpenCalendarDay?.((date) => {
@@ -150,7 +150,7 @@ export default function DashboardLayout({
       unsubscribe();
       bridge.setTaskListenerReady(false);
     };
-  }, [applyCommandBarTaskOpenRequest, push, sessionUser]);
+  }, [applyCommandBarItemOpenRequest, push, sessionUser]);
 
   if (isSessionPending || (!sessionUser && sessionError)) {
     return (

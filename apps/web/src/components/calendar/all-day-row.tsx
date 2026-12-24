@@ -3,13 +3,14 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
+import { commandBarItemOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
 import { eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import {
   Popover,
@@ -51,6 +52,15 @@ export function AllDayRow({
       }),
     [byDay, days]
   );
+  const request = useAtomValue(commandBarItemOpenRequestAtom);
+  // An event without a bar has its editor in its day's full list.
+  const isBarless =
+    request?.target === "calendar" &&
+    bars.some(
+      (bar) =>
+        bar.lane >= MAX_ALL_DAY_LANES &&
+        eventKey(bar.item.source) === request.itemKey
+    );
 
   return (
     <div className="border-border bg-background/80 relative border-t">
@@ -100,6 +110,9 @@ export function AllDayRow({
               <AllDayOverflow
                 count={count}
                 day={day}
+                isRequested={
+                  isBarless && request?.date?.toString() === day.toString()
+                }
                 items={byDay.get(day.toString()) ?? []}
                 timeZone={timeZone}
               />
@@ -131,17 +144,21 @@ function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
 function AllDayOverflow({
   count,
   day,
+  isRequested,
   items,
   timeZone,
 }: {
   /** How many of the day's events have no bar. */
   count: number;
   day: Temporal.PlainDate;
+  /** The command bar asks for the editor of an event in the list. */
+  isRequested: boolean;
   items: AllDayGoogleEvent[];
   timeZone: string;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <Popover>
+    <Popover onOpenChange={setOpen} open={open || isRequested}>
       <PopoverTrigger asChild>
         <button
           className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-sm px-1 text-[11px]"
@@ -150,7 +167,18 @@ function AllDayOverflow({
           +{count} more
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 gap-1.5 p-2">
+      <PopoverContent
+        align="start"
+        className="w-64 gap-1.5 p-2"
+        onOpenAutoFocus={(event) => {
+          if (isRequested) {
+            // The focus goes to the editor. That waits for the next frame, when
+            // its row has its place: it looks for room around it as it opens.
+            event.preventDefault();
+            requestAnimationFrame(() => setOpen(true));
+          }
+        }}
+      >
         <p className="text-muted-foreground px-1 text-xs font-medium">
           {day.toLocaleString(undefined, {
             day: "numeric",
@@ -161,6 +189,7 @@ function AllDayOverflow({
         {items.map((item) => (
           <DayItemRow
             key={eventKey(item.source)}
+            opensPick={isRequested && open}
             row={{ type: "allDay", item }}
             timeZone={timeZone}
           />
@@ -228,6 +257,7 @@ function AllDayEventChip({
       event={source.event}
       readOnly={readOnlyReason !== null}
       readOnlyReason={readOnlyReason}
+      requestKey={eventKey(source)}
       start={zonedDateTimeToDate(start)}
     >
       <button

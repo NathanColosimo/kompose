@@ -37,6 +37,16 @@ function PopoverContent({
   );
 }
 
+/**
+ * An editor's `onCloseAutoFocus`: closed by another one opening, it would take
+ * the focus back to its own trigger, and that closes the new one.
+ */
+function leaveFocusInPopover(event: Event) {
+  if (document.activeElement?.closest('[data-slot="popover-content"]')) {
+    event.preventDefault();
+  }
+}
+
 function PopoverAnchor({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
@@ -77,6 +87,7 @@ function PopoverDescription({
 }
 
 export {
+  leaveFocusInPopover,
   Popover,
   PopoverAnchor,
   PopoverContent,

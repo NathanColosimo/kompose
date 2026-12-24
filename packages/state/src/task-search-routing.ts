@@ -5,58 +5,62 @@ import type {
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 
-export interface CommandBarTaskOpenRequest {
+export interface CommandBarItemOpenRequest {
   date?: Temporal.PlainDate;
+  /** A task's ID, or on the calendar also an event's `eventKey`. */
+  itemKey: string;
   requestId: string;
   sidebarView?: TaskSearchSidebarView;
   target: "calendar" | "sidebar";
-  taskId: string;
 }
 
-export interface SerializedCommandBarTaskOpenRequest {
+export interface SerializedCommandBarItemOpenRequest {
   date?: string;
   requestId: string;
   sidebarView?: TaskSearchSidebarView;
   target: "calendar" | "sidebar";
+  /** The item's key, by the desktop bridge's name for it. */
   taskId: string;
 }
 
-export function createCommandBarTaskOpenRequest(args: {
+export function createCommandBarItemOpenRequest(args: {
   destination: Exclude<TaskSearchDestination, { kind: "unmapped" }>;
-  taskId: string;
-}): CommandBarTaskOpenRequest {
+  itemKey: string;
+}): CommandBarItemOpenRequest {
   if (args.destination.kind === "calendar") {
     return {
       date: args.destination.date,
+      itemKey: args.itemKey,
       requestId: uuidv7(),
       target: "calendar",
-      taskId: args.taskId,
     };
   }
 
   return {
     date: args.destination.date,
+    itemKey: args.itemKey,
     requestId: uuidv7(),
     sidebarView: args.destination.view,
     target: "sidebar",
-    taskId: args.taskId,
   };
 }
 
-export function serializeCommandBarTaskOpenRequest(
-  request: CommandBarTaskOpenRequest
-): SerializedCommandBarTaskOpenRequest {
-  return {
-    ...request,
-    date: request.date?.toString(),
-  };
+export function serializeCommandBarItemOpenRequest({
+  date,
+  itemKey,
+  ...request
+}: CommandBarItemOpenRequest): SerializedCommandBarItemOpenRequest {
+  return { ...request, date: date?.toString(), taskId: itemKey };
 }
 
-export function deserializeCommandBarTaskOpenRequest(
-  request: SerializedCommandBarTaskOpenRequest
-): CommandBarTaskOpenRequest {
+export function deserializeCommandBarItemOpenRequest({
+  date,
+  taskId,
+  ...request
+}: SerializedCommandBarItemOpenRequest): CommandBarItemOpenRequest {
   return {
     ...request,
-    date: request.date ? Temporal.PlainDate.from(request.date) : undefined,
+    date: date ? Temporal.PlainDate.from(date) : undefined,
+    itemKey: taskId,
   };
 }

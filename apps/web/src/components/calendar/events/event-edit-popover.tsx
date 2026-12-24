@@ -13,6 +13,7 @@ import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
+import { commandBarItemOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
@@ -60,7 +61,7 @@ import {
   SCOPE_DIALOG_COPY,
 } from "@kompose/state/recurrence-scope-options";
 import { savedSeriesRecurrence } from "@kompose/state/series-edit";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarIcon,
   Check,
@@ -113,6 +114,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  leaveFocusInPopover,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -166,6 +168,8 @@ interface EventEditPopoverProps {
   open?: boolean;
   readOnly?: boolean;
   readOnlyReason?: string | null;
+  /** The event's `eventKey`, where a pick in the command bar opens this one. */
+  requestKey?: string;
   side?: "top" | "right" | "bottom" | "left";
   start: Date;
 }
@@ -700,6 +704,7 @@ export function EventEditPopover({
   mode: modeProp,
   readOnly = false,
   readOnlyReason,
+  requestKey,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
 }: EventEditPopoverProps) {
@@ -707,16 +712,22 @@ export function EventEditPopover({
 
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
-  const open = isControlled ? controlledOpen : internalOpen;
+  const [openRequest, setOpenRequest] = useAtom(commandBarItemOpenRequestAtom);
+  // The day too: the event may have moved since it was found.
+  const isRequested =
+    `${openRequest?.itemKey} ${openRequest?.date}` ===
+    `${requestKey} ${pickerDateToTemporal(start)}`;
+  const open = isControlled ? controlledOpen : internalOpen || isRequested;
   const setOpen = useCallback(
     (nextOpen: boolean) => {
-      if (isControlled) {
-        controlledOnOpenChange?.(nextOpen);
-      } else {
-        setInternalOpen(nextOpen);
+      controlledOnOpenChange?.(nextOpen);
+      setInternalOpen(nextOpen);
+      // Picked again while open, it would otherwise stay open.
+      if (isRequested) {
+        setOpenRequest(null);
       }
     },
-    [isControlled, controlledOnOpenChange]
+    [controlledOnOpenChange, isRequested, setOpenRequest]
   );
 
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
@@ -1031,6 +1042,7 @@ export function EventEditPopover({
           // long notes rather than running off screen.
           collisionPadding={8}
           data-editor={readOnly ? undefined : ""}
+          onCloseAutoFocus={leaveFocusInPopover}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
             handleCancel();
@@ -1058,6 +1070,13 @@ export function EventEditPopover({
               return;
             }
             contentRef.current?.focus();
+            if (isRequested) {
+              trigger.current?.scrollIntoView({
+                block: "center",
+                inline: "nearest",
+              });
+              setOpen(true);
+            }
           }}
           ref={contentRef}
           // Beside its event there's no room for it on a narrow window, and

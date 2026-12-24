@@ -88,10 +88,11 @@ function foundGroups({
   };
 }
 
+const titleOf = ({ item }: EventRow) => item.source.event.summary ?? "";
+
 /** What the text finds, around `children`, the row that creates a task. */
 export function Found({
   children,
-  hasCalendar,
   onEditorClosed,
   onShowEvents,
   onShowTasks,
@@ -99,30 +100,40 @@ export function Found({
   selectionMode,
 }: {
   children: ReactNode;
-  hasCalendar: boolean;
   onEditorClosed: (key: string) => void;
   onShowEvents: () => void;
   onShowTasks: () => void;
   search: string;
   selectionMode: "desktop-popup" | "local";
 }) {
+  const query = search.trim();
+  const today = useAtomValue(todayPlainDateAtom);
   const { done, row, tasks, todo } = useTaskSearch({ search, selectionMode });
+  const { rows: coming } = useComingRows(today);
+  const { error, rows: searched } = useEventSearch(
+    query.length < LETTERS_ASKED ? "" : query.slice(0, LETTERS_ASKED),
+    today,
+    { retry: false }
+  );
   // A done task goes below: typing one again is for making it again. So does
   // one still being saved, whose ID changes once it is.
   const [there] = useState(
     () =>
-      new Map(
-        tasks
-          ?.filter(
+      new Map([
+        ...(tasks ?? [])
+          .filter(
             ({ status, userId }) => status !== "done" && userId !== "optimistic"
           )
-          .map((task) => [task.id, task.title])
-      )
+          .map((task) => [task.id, task.title] as const),
+        ...eventsFound(coming, "").map(
+          (event) => [event.key, titleOf(event)] as const
+        ),
+      ])
   );
-  const groups = foundGroups({
+  const foundTasks = foundGroups({
     heading: "Tasks",
     onShowAll: onShowTasks,
-    query: search.trim(),
+    query,
     rows: [...todo, ...done].map((task) => ({
       key: task.id,
       render: () => row(task),
@@ -130,82 +141,38 @@ export function Found({
     })),
     there,
   });
-  const createAndBelow = (
-    <>
-      {children}
-      {groups.below}
-    </>
-  );
-  return (
-    <>
-      {groups.above}
-      {hasCalendar ? (
-        <FoundEvents
-          onEditorClosed={onEditorClosed}
-          onShowAll={onShowEvents}
-          query={search.trim()}
-        >
-          {createAndBelow}
-        </FoundEvents>
-      ) : (
-        createAndBelow
-      )}
-    </>
-  );
-}
-
-const titleOf = ({ item }: EventRow) => item.source.event.summary ?? "";
-
-function FoundEvents({
-  children,
-  onEditorClosed,
-  onShowAll,
-  query,
-}: {
-  children: ReactNode;
-  onEditorClosed: (key: string) => void;
-  onShowAll: () => void;
-  query: string;
-}) {
-  const today = useAtomValue(todayPlainDateAtom);
-  const { rows: coming } = useComingRows(today);
-  const [there] = useState(
-    () => new Map(eventsFound(coming, "").map((row) => [row.key, titleOf(row)]))
-  );
-  const { error, rows: searched } = useEventSearch(
-    query.length < LETTERS_ASKED ? "" : query.slice(0, LETTERS_ASKED),
-    today,
-    { retry: false }
-  );
-  const events = foundGroups({
+  const foundEvents = foundGroups({
     heading: "Events",
-    onShowAll,
+    onShowAll: onShowEvents,
     query,
-    rows: eventsFound([...coming, ...searched], query).map((row) => ({
-      key: row.key,
+    rows: eventsFound([...coming, ...searched], query).map((event) => ({
+      key: event.key,
       render: () => (
         <EventResult
-          key={row.key}
+          key={event.key}
           onEditorClosed={onEditorClosed}
-          row={row}
+          row={event}
           search={query}
+          selectionMode={selectionMode}
           today={today}
         />
       ),
-      title: titleOf(row),
+      title: titleOf(event),
     })),
     there,
   });
   return (
     <>
-      {events.above}
+      {foundTasks.above}
+      {foundEvents.above}
       {children}
+      {foundTasks.below}
       {error && (
         <p className="text-destructive px-3.5 pt-2 text-xs">
           Some calendars couldn’t be searched.
         </p>
       )}
-      {events.below}
+      {foundEvents.below}
     </>
   );
 }

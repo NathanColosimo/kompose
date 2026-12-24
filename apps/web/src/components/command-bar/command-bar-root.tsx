@@ -31,6 +31,7 @@ interface CommandBarRootProps {
 interface Action {
   icon: React.ElementType;
   label: string;
+  /** Not in the desktop popup, which is a separate window from the calendar. */
   needsCalendar?: boolean;
   onSelect: () => void;
   shortcut?: string;
@@ -46,9 +47,6 @@ export function CommandBarRoot({
 }: CommandBarRootProps) {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const requestCreateEvent = useRequestCreateEvent();
-  // The desktop popup is a separate window from the calendar: it has no
-  // event editor to open or create in.
-  const hasCalendar = selectionMode === "local";
 
   const actions: Action[] = [
     {
@@ -74,7 +72,6 @@ export function CommandBarRoot({
     {
       icon: CalendarSearchIcon,
       label: "Search events",
-      needsCalendar: true,
       onSelect: () => onNavigate("search-events"),
     },
   ];
@@ -84,7 +81,7 @@ export function CommandBarRoot({
   const shown = actions.filter(({ label, needsCalendar }) => {
     const words = label.toLowerCase().split(" ");
     return (
-      (hasCalendar || !needsCalendar) &&
+      (selectionMode === "local" || !needsCalendar) &&
       typed.every((start) => words.some((word) => word.startsWith(start)))
     );
   });
@@ -112,7 +109,6 @@ export function CommandBarRoot({
       )}
       {search.trim() && (
         <Found
-          hasCalendar={hasCalendar}
           onEditorClosed={onEditorClosed}
           onShowEvents={() => onNavigate("search-events", search)}
           onShowTasks={() => onNavigate("search-tasks", search)}
