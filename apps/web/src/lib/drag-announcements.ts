@@ -11,12 +11,23 @@ import { formatPlainDate } from "@/lib/temporal-utils";
 // What a screen reader says while something is dragged. By default dnd-kit
 // reads out ids. A drop is silent: its place was said on the way there.
 
-/** "Book flights, 2 of 4", in a list put in order by dragging. */
+/** "Book flights, 2 of 4", in a list whose order can change. */
+export const placeInList = (
+  name: string | undefined,
+  index: number,
+  total: number
+) => `${name}, ${index + 1} of ${total}`;
+
+/** `placeInList` for a list put in order by dragging. */
 export function sortAnnouncements(
   items: { id: UniqueIdentifier; name: string }[]
 ): Announcements {
   const say = (dragged: UniqueIdentifier, place: UniqueIdentifier) =>
-    `${items.find(({ id }) => id === dragged)?.name}, ${items.findIndex(({ id }) => id === place) + 1} of ${items.length}`;
+    placeInList(
+      items.find(({ id }) => id === dragged)?.name,
+      items.findIndex(({ id }) => id === place),
+      items.length
+    );
   return {
     onDragCancel: ({ active }) => say(active.id, active.id),
     onDragEnd: () => undefined,

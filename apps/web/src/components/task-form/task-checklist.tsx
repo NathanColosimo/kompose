@@ -27,7 +27,7 @@ import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
-import { sortAnnouncements } from "@/lib/drag-announcements";
+import { placeInList, sortAnnouncements } from "@/lib/drag-announcements";
 import { cn } from "@/lib/utils";
 
 /** An item's row. Its key stays with it while rows above come and go. */
@@ -67,6 +67,8 @@ export function TaskChecklist({
 }) {
   const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
+  /** For a screen reader, after an arrow key. */
+  const [movedTo, setMovedTo] = useState("");
   const [adding, setAdding] = useState("");
   const addRef = useRef<HTMLInputElement>(null);
   const headingId = useId();
@@ -118,7 +120,7 @@ export function TaskChecklist({
   }
 
   function move(from: number, to: number, tell = onArrange) {
-    if (to < 0 || to >= rows.length || from === to) {
+    if (from === to) {
       return;
     }
     change(arrayMove(rows, from, to), adding, tell);
@@ -151,6 +153,9 @@ export function TaskChecklist({
           </span>
         </h3>
       ) : null}
+      <span className="sr-only" role="status">
+        {movedTo}
+      </span>
       <DndContext
         accessibility={{
           announcements: sortAnnouncements(
@@ -193,7 +198,13 @@ export function TaskChecklist({
                       }
                     : undefined
                 }
-                onMove={(by) => move(index, index + by)}
+                onMove={(by) => {
+                  const to = index + by;
+                  if (rows[to]) {
+                    move(index, to);
+                    setMovedTo(placeInList(row.text, to, rows.length));
+                  }
+                }}
                 onRemove={() => remove(row.key)}
                 onText={(text) => changeRow(row.key, { text: oneLine(text) })}
                 row={row}
@@ -278,6 +289,7 @@ function ChecklistRow({
         "group hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-center gap-2 rounded-md px-1",
         isDragging && "bg-muted z-10"
       )}
+      data-dragging={isDragging || undefined}
       ref={setNodeRef}
       style={{
         transform: transform

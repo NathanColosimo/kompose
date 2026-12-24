@@ -142,6 +142,7 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
         "hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-center gap-2 rounded-md px-1",
         isDragging && "bg-muted z-10"
       )}
+      data-dragging={isDragging || undefined}
       ref={setNodeRef}
       style={{
         transform: transform
