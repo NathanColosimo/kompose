@@ -22,6 +22,7 @@ import { Temporal } from "temporal-polyfill";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { usePaneSize } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 import type { DayStrip } from "./day-paging";
 import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
 
@@ -227,35 +228,81 @@ export function useDayPager({
     todayPage,
     /** `page`, for a worklet. */
     slide,
+    /** The slot of the first day in view, or being slid to. */
+    slot: strip.origin.until(strip.date).days,
     stripStyle,
   };
 }
 
 export type DayPager = ReturnType<typeof useDayPager>;
 
+interface StripRowHeights {
+  /** Of a day not in `heights`. */
+  empty: number;
+  /** For each drawn day, by slot. */
+  heights: Record<number, number>;
+}
+
 /**
- * `heights` is the row's height for each drawn day, by slot. With the strip
- * between two slots, the row is between the heights of the days in view
- * from each.
+ * A row's height with the strip at `at`. Between two slots, the row is
+ * between the heights of the days in view from each.
  */
-export function useStripRowHeight(
-  { count, position }: Pick<DayPager, "count" | "position">,
-  heights: Record<number, number>,
-  emptyHeight: number
-) {
-  return useAnimatedStyle(() => {
-    const heightFrom = (slot: number) => {
-      let tallest = emptyHeight;
-      for (let day = slot; day < slot + count; day += 1) {
-        tallest = Math.max(tallest, heights[day] ?? 0);
-      }
-      return tallest;
-    };
-    const at = position.get();
-    const from = heightFrom(Math.floor(at));
-    const to = heightFrom(Math.floor(at) + 1);
-    return { height: from + (to - from) * (at - Math.floor(at)) };
-  });
+export function stripRowHeight(
+  at: number,
+  count: number,
+  { empty, heights }: StripRowHeights
+): number {
+  "worklet";
+  const heightFrom = (slot: number) => {
+    let tallest = empty;
+    for (let day = slot; day < slot + count; day += 1) {
+      tallest = Math.max(tallest, heights[day] ?? 0);
+    }
+    return tallest;
+  };
+  const from = heightFrom(Math.floor(at));
+  const to = heightFrom(Math.floor(at) + 1);
+  return from + (to - from) * (at - Math.floor(at));
+}
+
+/** A row over the hours, as tall as the days in view need. */
+export function StripRow({
+  borders,
+  children,
+  className,
+  heights,
+  pager: { count, position, slot },
+}: {
+  /** Part of the row's height, as `heights` counts them. */
+  borders: string;
+  children: ReactNode;
+  className?: string;
+  heights: StripRowHeights;
+  pager: Pick<DayPager, "count" | "position" | "slot">;
+}) {
+  const height = stripRowHeight(slot, count, heights);
+  // A page's own change of height, as with its first tasks, is in `base`:
+  // React draws it at once, with the hours under it. An animated style comes
+  // some frames after a drawing, so only the turns between pages are in one.
+  // A jump back from a taller page can take `base` below zero, as a margin
+  // may be and a height not.
+  const [drawn, setDrawn] = useState({ base: height, height, slot });
+  if (drawn.height !== height || drawn.slot !== slot) {
+    const grown = drawn.slot === slot ? height - drawn.height : 0;
+    setDrawn({ base: drawn.base + grown, height, slot });
+  }
+  const { base } = drawn;
+  const turn = useAnimatedStyle(() => ({
+    marginBottom: stripRowHeight(position.get(), count, heights) - base,
+  }));
+  return (
+    <View className={className}>
+      <Animated.View style={[{ marginTop: base }, turn]} />
+      <View className={cn("border-border absolute inset-0 flex-row", borders)}>
+        {children}
+      </View>
+    </View>
+  );
 }
 
 export function DayStripRow({

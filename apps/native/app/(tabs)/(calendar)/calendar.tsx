@@ -82,10 +82,8 @@ import type {
 } from "react-native";
 import { ActionSheetIOS, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated, {
-  useAnimatedRef,
-  useSharedValue,
-} from "react-native-reanimated";
+import type Animated from "react-native-reanimated";
+import { useAnimatedRef, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { Agenda, useAgendaDays } from "@/components/calendar/agenda";
@@ -114,9 +112,10 @@ import {
 import { eventDays } from "@/components/calendar/day-paging";
 import {
   DayStripRow,
+  StripRow,
+  stripRowHeight,
   TIME_GUTTER_WIDTH_PT,
   useDayPager,
-  useStripRowHeight,
 } from "@/components/calendar/day-strip";
 import {
   blockDraggingAtom,
@@ -140,6 +139,7 @@ import { nowScrollTop, TimeGrid } from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
 import { useOpeningOffset } from "@/components/calendar/use-opening-offset";
+import { useStillHours } from "@/components/calendar/use-still-hours";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle, useTitleFit } from "@/components/tab-title";
 import { Text } from "@/components/ui/text";
@@ -331,16 +331,19 @@ function stripRowHeights({
   hasStats: (key: string) => boolean;
   textScale: number;
 }) {
-  const headerHeights: Record<number, number> = {};
-  const allDayHeights: Record<number, number> = {};
+  const header: Record<number, number> = {};
+  const allDay: Record<number, number> = {};
   for (const day of days) {
-    headerHeights[day.slot] = dayHeaderRowHeight(hasStats(day.key), textScale);
-    allDayHeights[day.slot] = allDayRowHeight(
-      allDayRows[day.slot] ?? 0,
-      textScale
-    );
+    header[day.slot] = dayHeaderRowHeight(hasStats(day.key), textScale);
+    allDay[day.slot] = allDayRowHeight(allDayRows[day.slot] ?? 0, textScale);
   }
-  return { allDayHeights, headerHeights };
+  return {
+    allDayHeights: { empty: allDayRowHeight(0, textScale), heights: allDay },
+    headerHeights: {
+      empty: dayHeaderRowHeight(false, textScale),
+      heights: header,
+    },
+  };
 }
 
 type TabsNavigation = NavigationProp<
@@ -892,6 +895,15 @@ export default function CalendarTab() {
   const scrollOffsetRef = useRef(firstScrollTop);
   const [gridOffset, setGridOffset] = useState(firstScrollTop);
   const gridScrollTop = useSharedValue(firstScrollTop);
+  // A grid drawn at its place sends no scroll event. The place it was last
+  // drawn at does nothing again, as at the day's ends, so that one is set
+  // under a pixel off.
+  const drawnAt = useCallback((scrollTop: number) => {
+    scrollOffsetRef.current = scrollTop;
+    setGridOffset((last) =>
+      last === scrollTop ? scrollTop + 0.01 : scrollTop
+    );
+  }, []);
   const dragSession = useDragSession({
     active: dragging,
     hourHeight,
@@ -919,9 +931,7 @@ export default function CalendarTab() {
     if (glides) {
       scrollRef.current?.scrollTo({ animated: true, y });
     } else {
-      // Early and late, `y` is held at the day's end, so it can be the offset
-      // last set, which does nothing again. This differs by under a pixel.
-      setGridOffset(y + now / 1000);
+      drawnAt(y);
     }
   };
   // What a task carried out of the tray, or the workspace's sidebar, needs
@@ -962,11 +972,6 @@ export default function CalendarTab() {
   useEffect(() => () => store.set(sidebarTrayAtom, null), [store]);
   // A pinch's new hour height is laid out in a new grid; see `TimeGrid`.
   const [zooms, setZooms] = useState(0);
-  // A grid drawn at its place sends no scroll event.
-  const drawnAt = useCallback((scrollTop: number) => {
-    scrollOffsetRef.current = scrollTop;
-    setGridOffset(scrollTop);
-  }, []);
   const zoomTo = (height: number, scrollTop: number) => {
     drawnAt(scrollTop);
     setHourHeight(height);
@@ -995,12 +1000,6 @@ export default function CalendarTab() {
           })
         ),
       ]),
-    onSettled: () => {
-      scrollRef.current?.scrollTo({
-        animated: false,
-        y: scrollOffsetRef.current,
-      });
-    },
   });
 
   // The tap that puts a lifted block down isn't also a tap on a slot.
@@ -1096,7 +1095,7 @@ export default function CalendarTab() {
     byDay: allDayItemsByDay,
     count: pager.count,
     days: pager.days,
-    firstSlot: pager.days.find((day) => day.inView)?.slot ?? 0,
+    firstSlot: pager.slot,
   });
   const { allDayHeights, headerHeights } = stripRowHeights({
     allDayRows: allDay.rows,
@@ -1105,30 +1104,29 @@ export default function CalendarTab() {
     hasStats: (key) => pager.count < 7 && hasDayStats(metricsByDay.get(key)),
     textScale,
   });
-  const headerStyle = useStripRowHeight(
-    pager,
-    headerHeights,
-    dayHeaderRowHeight(false, textScale)
-  );
-  const allDayStyle = useStripRowHeight(
-    pager,
-    allDayHeights,
-    allDayRowHeight(0, textScale)
-  );
   const showsToday = isWithin(today, {
     first: pager.date,
     last: pager.date.add({ days: pager.count - 1 }),
   });
-  const daysInView = pager.days.filter((day) => day.inView);
+  const rowsHeight =
+    stripRowHeight(pager.slot, pager.count, headerHeights) +
+    stripRowHeight(pager.slot, pager.count, allDayHeights);
   const opening = useOpeningOffset({
     gridOffset,
     hasHours: !tasksQuery.isPending,
     hourHeight,
     onSeen: drawnAt,
-    rowsHeight:
-      Math.max(0, ...daysInView.map(({ slot }) => headerHeights[slot] ?? 0)) +
-      Math.max(0, ...daysInView.map(({ slot }) => allDayHeights[slot] ?? 0)),
+    rowsHeight,
     showsToday,
+  });
+  const underRows = useStillHours({
+    areHoursTaken: opening.isUnseen || dragging,
+    onScrolled: drawnAt,
+    // A jump, as by a day picked in the Month view, keeps the slot.
+    place: `${pager.slot} ${gridOffset}`,
+    rowsHeight,
+    scrollOffset: scrollOffsetRef,
+    scrollTop: gridScrollTop,
   });
   // The chooser is drawn outside the strip, so only on a day in view.
   const chosenSlotColumn = chosenSlot
@@ -1343,9 +1341,10 @@ export default function CalendarTab() {
           }
           pointerEvents={isAgenda ? "none" : "auto"}
         >
-          <Animated.View
-            className="border-border flex-row border-t border-b"
-            style={headerStyle}
+          <StripRow
+            borders="border-t border-b"
+            heights={headerHeights}
+            pager={pager}
           >
             <View
               className="border-border border-r"
@@ -1367,17 +1366,19 @@ export default function CalendarTab() {
                 />
               )}
             </DayStripRow>
-          </Animated.View>
+          </StripRow>
 
-          {/* Shown once the first tasks are in: the all-day row grows to
-              fit theirs, and drawn before, it moved every hour down. */}
+          {/* Shown once the first tasks are in, with the all-day row as tall
+              as they need. */}
           <View
             className={tasksQuery.isPending ? "flex-1 opacity-0" : "flex-1"}
           >
             {/* Over the grid, for the fade under it. */}
-            <Animated.View
-              className="border-border z-10 flex-row border-b"
-              style={allDayStyle}
+            <StripRow
+              borders="border-b"
+              className="z-10"
+              heights={allDayHeights}
+              pager={pager}
             >
               <View
                 className="border-border items-end justify-center border-r pr-2"
@@ -1414,7 +1415,7 @@ export default function CalendarTab() {
                 className="from-background to-background/0 absolute right-0 -bottom-[7px] left-0 h-1.5 bg-linear-to-b"
                 pointerEvents="none"
               />
-            </Animated.View>
+            </StripRow>
 
             <TimeGrid
               hourHeight={hourHeight}
@@ -1427,6 +1428,7 @@ export default function CalendarTab() {
               scrollEnabled={!dragging}
               scrollRef={scrollRef}
               scrollTop={gridScrollTop}
+              underRows={underRows}
               viewportHeight={gridViewportHeight}
             >
               <HourLines hourHeight={hourHeight} left={TIME_GUTTER_WIDTH_PT} />
