@@ -1,4 +1,5 @@
 import { makeGoogleCalendarService } from "@kompose/google-cal/client";
+import { plainNotes } from "@kompose/google-cal/event-notes";
 import type { Event } from "@kompose/google-cal/schema";
 import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 import type { InferContractRouterInputs } from "@orpc/contract";
@@ -35,7 +36,7 @@ function filterEventsBySearch(events: Event[], query: string) {
   return events.filter(
     (event) =>
       includesSearchText(event.summary, query) ||
-      includesSearchText(event.description, query) ||
+      includesSearchText(plainNotes(event), query) ||
       includesSearchText(event.location, query)
   );
 }

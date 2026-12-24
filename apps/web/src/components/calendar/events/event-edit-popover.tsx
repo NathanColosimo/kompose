@@ -854,10 +854,16 @@ export function EventEditPopover({
     holdForSave(save);
   }, [holdForSave, pendingSave, saveEdits, saveScope]);
 
-  const restoreTriggerFocus = useCallback((e: Event) => {
-    e.preventDefault();
-    trigger.current?.focus();
-  }, []);
+  const restoreTriggerFocus = useCallback(
+    (e: Event) => {
+      e.preventDefault();
+      trigger.current?.focus();
+      // The row of a found event can't take it: the command bar's search
+      // field gets it back, as when the editor closes.
+      controlledOnOpenChange?.(false);
+    },
+    [controlledOnOpenChange]
+  );
 
   const handleDelete = useCallback(() => {
     if (savingRef.current) {

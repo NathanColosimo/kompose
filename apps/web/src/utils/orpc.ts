@@ -46,7 +46,7 @@ export function createAppQueryClient({
           }
           return;
         }
-        if (isCommandBarWindow) {
+        if (isCommandBarWindow || query.meta?.showsOwnError) {
           return;
         }
 

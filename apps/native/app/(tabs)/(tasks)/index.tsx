@@ -688,7 +688,7 @@ export default function TasksScreen() {
   );
   const composer = React.useRef<TaskComposerHandle>(null);
   useShortcuts({
-    // The command bar's Create task: a link to this tab drew the list
+    // The command bar's New task: a link to this tab drew the list
     // again in the inspector.
     "new-task": () => {
       if (pane && !pane.sidebarShown) {

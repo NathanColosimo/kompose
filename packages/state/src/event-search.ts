@@ -1,3 +1,4 @@
+import { plainNotes } from "@kompose/google-cal/event-notes";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import type {
@@ -6,7 +7,7 @@ import type {
 } from "./atoms/google-data";
 import type { ByDay, DayItem, ItemsByDay } from "./day-items";
 import { dayItemsInOrder, eventKey, googleEventsByDay } from "./day-items";
-import { lineWith } from "./match-parts";
+import { fold, lineWith } from "./match-parts";
 import { startOfDayZoned } from "./temporal-utils";
 
 type FoundEvent = Extract<DayItem, { type: "allDay" | "event" }>;
@@ -20,6 +21,8 @@ export type SearchRow = {
   | FoundEvent
 );
 
+export type EventRow = Extract<SearchRow, FoundEvent>;
+
 const NO_ITEMS: ByDay<never> = new Map();
 
 export function foundBy(
@@ -31,9 +34,34 @@ export function foundBy(
   }
   const place = lineWith(event.location, query);
   return {
-    notes: place ? null : lineWith(event.description, query),
+    notes: place ? null : lineWith(plainNotes(event), query),
     place,
   };
+}
+
+/**
+ * The events with `query` in their title, place or notes. A repeating event
+ * is found once, at the first of its times in `rows`.
+ */
+export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
+  const wanted = fold(query);
+  const found = new Set<string>();
+  return rows.filter((row): row is EventRow => {
+    if (row.type === "day" || row.type === "earlier") {
+      return false;
+    }
+    const { calendarId, event } = row.item.source;
+    const key = `${calendarId}-${event.recurringEventId ?? event.id}`;
+    const texts = [event.summary, event.location, plainNotes(event)];
+    if (
+      found.has(key) ||
+      !texts.some((text) => fold(text ?? "").includes(wanted))
+    ) {
+      return false;
+    }
+    found.add(key);
+    return true;
+  });
 }
 
 function startsOn({ item, type }: FoundEvent, day: Temporal.PlainDate) {

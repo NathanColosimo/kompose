@@ -121,16 +121,20 @@ function BarCard({ onClose }: { onClose: () => void }) {
         icon: CirclePlus,
         key: "create-task",
         run: closing(() => runShortcut("new-task")),
-        title: "Create task",
+        synonyms: "create task add task",
+        title: "New task",
       },
       {
         icon: CalendarPlus,
         key: "create-event",
         run: closing(() => runShortcut("new-event")),
-        title: "Create event",
+        synonyms: "create event add event",
+        title: "New event",
         trailing: "C",
       },
-    ].filter(({ title }) => fold(title).includes(fold(query)));
+    ].filter(({ synonyms = "", title }) =>
+      fold(`${title} ${synonyms}`).includes(fold(query))
+    );
     none = "No commands found.";
   } else {
     // A repeating task is on the calendar, as on the web.

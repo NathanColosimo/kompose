@@ -35,7 +35,9 @@ export function CommandBar() {
       >
         <DialogHeader className="sr-only">
           <DialogTitle>Command Palette</DialogTitle>
-          <DialogDescription>Search for a command to run...</DialogDescription>
+          <DialogDescription>
+            Find tasks and events, add a task or run a command.
+          </DialogDescription>
         </DialogHeader>
         {open ? (
           <CommandBarContent onRequestClose={handleRequestClose} />
