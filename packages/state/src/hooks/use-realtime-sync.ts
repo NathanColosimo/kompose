@@ -17,6 +17,7 @@ import {
   invalidateGoogleEventQueries,
 } from "../google-calendar-query-keys";
 import { refreshQueries } from "../refresh-queries";
+import { heardFromServer } from "../time-limit";
 
 const BASE_RECONNECT_DELAY_MS = 1000;
 const MAX_RECONNECT_ATTEMPTS = 10;
@@ -202,6 +203,7 @@ export function useRealtimeSync({
           return false;
         }
 
+        heardFromServer();
         reconnectAttempts = 0;
         // The server sends its first keepalive only after Redis subscribes.
         const catchUp = firstEvent && hasConnected;

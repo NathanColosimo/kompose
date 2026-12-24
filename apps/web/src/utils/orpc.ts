@@ -3,6 +3,7 @@ import { rpcSerializer } from "@kompose/api/rpc-serializer";
 import { clientEnv } from "@kompose/env/client";
 import { errorMessage, isUnauthorized } from "@kompose/state/errors";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
+import { withTimeLimit } from "@kompose/state/time-limit";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
@@ -65,12 +66,9 @@ export function createAppQueryClient({
 }
 
 const link = new RPCLink({
-  fetch(url, init) {
-    return globalThis.fetch(url, {
-      ...init,
-      credentials: "include",
-    });
-  },
+  fetch: withTimeLimit((url, init) =>
+    globalThis.fetch(url, { ...init, credentials: "include" })
+  ),
   headers: async () => {
     if (typeof window !== "undefined") {
       const h: Record<string, string> = {
