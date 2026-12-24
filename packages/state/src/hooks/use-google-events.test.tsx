@@ -38,9 +38,12 @@ const allDay = (id: string, date: string): GoogleEvent => ({
 
 /** The events the harness last drew. */
 let events: GoogleEventWithSource[] = [];
+let drawn: ReturnType<typeof useGoogleEvents>[] = [];
 
 function Harness({ windows }: { windows: GoogleEventsWindow[] }) {
-  ({ events } = useGoogleEvents({ visibleCalendars: [CALENDAR], windows }));
+  const result = useGoogleEvents({ visibleCalendars: [CALENDAR], windows });
+  ({ events } = result);
+  drawn.push(result);
   return null;
 }
 
@@ -86,23 +89,24 @@ test("a month loaded in front keeps the events already loaded", async () => {
   await act(() => renderer?.unmount());
 });
 
-test("events wait for their calendar list only until its first answer or failure", async () => {
+/** Draws December, whose one event is loaded, before anything else answers. */
+async function drawDecember() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
   });
   queryClient.setQueryData(getGoogleEventsQueryKey(CALENDAR, DECEMBER), [
     allDay("dec", "2026-12-02"),
   ]);
+  /** The last request of each kind. */
+  const requests = new Map<string, PromiseWithResolvers<unknown>>();
   const store = createStore();
-  let failList: () => void = () => undefined;
   store.set(stateConfigAtom, {
     orpc: createORPCClient<AppRouterClient>({
-      call: (path) =>
-        new Promise((_, reject) => {
-          if (path.join(".") === "googleCal.calendars.list") {
-            failList = () => reject(new Error("no list"));
-          }
-        }),
+      call: (path) => {
+        const request = Promise.withResolvers<unknown>();
+        requests.set(path.join("."), request);
+        return request.promise;
+      },
     }),
   });
   /** Does it, and waits for TanStack Query's timers and the drawing. */
@@ -113,8 +117,8 @@ test("events wait for their calendar list only until its first answer or failure
         setTimeout(resolve, 10);
       });
     });
+  drawn = [];
   let renderer: ReactTestRenderer | undefined;
-
   await settle(() => {
     renderer = create(
       <Provider store={store}>
@@ -124,19 +128,41 @@ test("events wait for their calendar list only until its first answer or failure
       </Provider>
     );
   });
+  const stop = async () => {
+    await act(() => renderer?.unmount());
+    queryClient.clear();
+  };
+  return { queryClient, requests, settle, stop };
+}
+
+test("the first events drawn have their calendar, and their own colors are asked for", async () => {
+  const { requests, settle, stop } = await drawDecember();
+  expect(requests.has("googleCal.colors.list")).toBe(true);
+
+  await settle(() =>
+    requests.get("googleCal.calendars.list")?.resolve([{ id: "c" }])
+  );
+  expect(
+    drawn.find((result) => result.events.length > 0)?.calendars
+  ).toHaveLength(1);
+  await stop();
+});
+
+test("events wait for their calendar list only until its first answer or failure", async () => {
+  const { queryClient, requests, settle, stop } = await drawDecember();
+  const failList = () =>
+    requests.get("googleCal.calendars.list")?.reject(new Error("no list"));
   expect(events).toEqual([]);
 
   // It fails, and is tried again.
-  await settle(() => failList());
+  await settle(failList);
   expect(events.map(({ event }) => event.id)).toEqual(["dec"]);
 
   // It has failed for good, and is asked for afresh.
-  await settle(() => failList());
+  await settle(failList);
   await settle(() => {
     queryClient.refetchQueries({ queryKey: getGoogleCalendarsQueryKey("a") });
   });
   expect(events.map(({ event }) => event.id)).toEqual(["dec"]);
-
-  await act(() => renderer?.unmount());
-  queryClient.clear();
+  await stop();
 });
