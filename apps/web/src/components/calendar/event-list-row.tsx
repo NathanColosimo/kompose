@@ -59,7 +59,7 @@ export function ListRowBody({
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            "line-clamp-2",
+            "line-clamp-2 wrap-anywhere",
             struck && "text-muted-foreground line-through"
           )}
         >
