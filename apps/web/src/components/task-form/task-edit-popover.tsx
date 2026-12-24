@@ -59,6 +59,7 @@ import {
   Link2,
   Loader2,
   Repeat,
+  SlidersHorizontal,
   Tag,
   XCircle,
 } from "lucide-react";
@@ -72,12 +73,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type { FieldPathValue, UseFormReturn } from "react-hook-form";
 import { useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
+import {
+  PreviewBadge,
+  ReadChips,
+} from "@/components/command-bar/command-bar-create-task";
 import { DatePicker } from "@/components/date-picker";
 import {
   EditorActions,
@@ -90,6 +96,7 @@ import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { TitleField } from "@/components/title-field";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DurationPicker } from "@/components/ui/duration-picker";
 import {
@@ -103,6 +110,7 @@ import { useEditorPlace } from "@/hooks/use-editor-place";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import {
   dropRowsAtom,
+  isStill,
   keepRowsAtom,
   restartWaitAtom,
   useToggleDone,
@@ -793,6 +801,7 @@ export function TaskCreateForm({
   initialValues,
   isAsking = false,
   isClosing = false,
+  isOneLine: startsAsOneLine = false,
   submitRef,
   onCancel,
   onCreated,
@@ -805,6 +814,8 @@ export function TaskCreateForm({
   isAsking?: boolean;
   /** Cancelled and sliding out: a late Enter must not create the task. */
   isClosing?: boolean;
+  /** At first only the title and its chips, which stay for the next task. */
+  isOneLine?: boolean;
   submitRef?: React.Ref<() => boolean>;
   onCancel?: () => void;
   onCreated?: () => void;
@@ -815,10 +826,19 @@ export function TaskCreateForm({
   const formRef = useRef<HTMLFormElement>(null);
   const { createTask } = useTaskMutations();
   const { tagsQuery } = useTags();
-  const [initial, setInitial] = useState(() =>
+  const [given, setGiven] = useState(() =>
     buildTaskCreateValues(initialValues)
   );
   const [edits, setEdits] = useState<Partial<TaskFormValues>>({});
+  const [isOneLine, setIsOneLine] = useState(startsAsOneLine);
+  /** The chips taken off: parts of the reading, "day" and tags by ID. */
+  const [without, setWithout] = useState<ReadonlySet<string>>(new Set());
+  const initial = {
+    ...given,
+    startDate:
+      without.has("start") || without.has("day") ? null : given.startDate,
+    tagIds: given.tagIds.filter((id) => !without.has(id)),
+  };
   const text = (edits.title ?? initial.title).trim();
   const magic = useMagicTask(
     text,
@@ -829,7 +849,15 @@ export function TaskCreateForm({
   );
 
   function resolveDraft(parsed: ParsedTask | null) {
-    const read = parsed && taskReadingAfterEdits(parsed, edits);
+    const read =
+      parsed &&
+      taskReadingAfterEdits(
+        parsed,
+        edits,
+        // "At 3pm" is on the day the task was added on, not today.
+        { ...initial, ...edits }.startDate ?? undefined,
+        without
+      );
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };
     if (edits.links) {
       values.links = edits.links.map((link) => linkMetaMap[link.url] ?? link);
@@ -841,11 +869,15 @@ export function TaskCreateForm({
         initial.durationMinutes;
     }
     const title = resolvedTitle(values, read) || text;
-    return { values, title };
+    return { read, title, values };
   }
-  const { values, title } = resolveDraft(magic.parse.task);
+  const { read, title, values } = resolveDraft(magic.parse.task);
   const blocked = Boolean(values.recurrence && !values.startDate);
   const canCreate = Boolean(text || values.links.length) && !blocked;
+
+  function focusTitle() {
+    formRef.current?.querySelector("textarea")?.focus({ focusVisible: false });
+  }
 
   function submit() {
     // The browser points at a link that isn't one yet, which would be lost.
@@ -855,7 +887,6 @@ export function TaskCreateForm({
     if (isClosing || !canCreate || submitted.current) {
       return canCreate;
     }
-    submitted.current = true;
     function create(parsed: ParsedTask | null) {
       const final = resolveDraft(parsed);
       createTask.mutate({
@@ -870,8 +901,38 @@ export function TaskCreateForm({
     } else {
       magic.resolve().then(create);
     }
-    onCreated?.();
+    if (isOneLine) {
+      setEdits({});
+      setWithout(new Set());
+      focusTitle();
+    } else {
+      submitted.current = true;
+      onCreated?.();
+    }
     return true;
+  }
+
+  const takeOff = (field: string) => () => {
+    // The chip goes, and the focus would go with it.
+    focusTitle();
+    // The list's own day. One that's typed later still counts.
+    const isListDay = field === "start" && !read?.startDate;
+    setWithout((current) => new Set(current).add(isListDay ? "day" : field));
+  };
+
+  function showAllFields() {
+    const sheet = formRef.current?.closest<HTMLElement>("[data-editor]");
+    const height = sheet?.offsetHeight ?? 0;
+    flushSync(() => setIsOneLine(false));
+    focusTitle();
+    if (sheet && !isStill()) {
+      // Slides on up, or the title would be somewhere else at once. Not by
+      // `transform`, which slides it out if it's closed meanwhile.
+      sheet.animate(
+        { translate: [`0 ${sheet.offsetHeight - height}px`, "none"] },
+        { duration: 300, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
+      );
+    }
   }
 
   useHotkeys(
@@ -888,13 +949,14 @@ export function TaskCreateForm({
   useImperativeHandle(
     hasChangesRef,
     () => () =>
-      Boolean(formRef.current?.link.value.trim()) ||
-      JSON.stringify({ ...initial, ...edits }) !==
+      // The one line has no field for a link.
+      Boolean(formRef.current?.link?.value.trim()) ||
+      JSON.stringify({ ...given, ...edits }) !==
         JSON.stringify(buildTaskCreateValues(initialValues))
   );
   useImperativeHandle(createInteropRef, () => ({
     applySharedFields(fields: CalendarCreateSharedFields) {
-      setInitial(
+      setGiven(
         buildTaskCreateValues({
           title: fields.title,
           description: fields.description,
@@ -922,6 +984,26 @@ export function TaskCreateForm({
       ref={formRef}
     >
       <TaskFields
+        chips={
+          isOneLine ? (
+            <>
+              <ReadChips
+                {...values}
+                durationMinutes={read?.durationMinutes ?? null}
+                links={values.links.map(({ url }) => url)}
+                onRemove={takeOff}
+              />
+              {values.description && (
+                <PreviewBadge onRemove={takeOff("note")}>
+                  <AlignLeft className="size-3.5" />
+                  <span className="max-w-40 truncate">
+                    {values.description}
+                  </span>
+                </PreviewBadge>
+              )}
+            </>
+          ) : null
+        }
         loadingLinks={linkQueries.some((query) => query.isPending)}
         savedTitle={
           magic.parse.status === "reading" &&
@@ -929,21 +1011,41 @@ export function TaskCreateForm({
             ? text
             : title
         }
-        setField={(name, value) =>
-          setEdits((current) => ({ ...current, [name]: value }))
-        }
+        setField={(name, value) => {
+          setEdits((current) => ({ ...current, [name]: value }));
+          if (isOneLine && name === "title" && !value) {
+            // Emptied for another task, to read anew.
+            setWithout(new Set());
+          }
+        }}
         values={values}
       />
-      {onCancel ? (
+      {isOneLine && (
+        // On a phone's side, where a keyboard leaves little, beside the chips.
+        // biome-ignore lint/a11y/noStaticElementInteractions: a second tap on Add, disabled by the first, lands here and must leave the cursor in the title
+        // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
+        <div
+          className="phone-sideways:-mt-12 phone-sideways:ml-auto phone-sideways:w-fit flex justify-between *:text-sm"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <Button onClick={showAllFields} variant="ghost">
+            <SlidersHorizontal />
+            Details
+          </Button>
+          <Button disabled={!canCreate} type="submit">
+            Add
+          </Button>
+        </div>
+      )}
+      {onCancel && !isOneLine && (
         <EditorActions
           onCancel={onCancel}
           saveDisabled={!canCreate}
           saveLabel="Add"
         />
-      ) : (
-        // Without a button of its own, a form ignores Enter.
-        <input disabled={!canCreate} hidden type="submit" />
       )}
+      {/* Without a button of its own, a form ignores Enter. */}
+      {!onCancel && <input disabled={!canCreate} hidden type="submit" />}
     </form>
   );
 }
@@ -961,6 +1063,7 @@ function titleNote(typed: string, saved: string): string | null {
 
 function TaskFields({
   canRepeat = true,
+  chips,
   datesError,
   mark,
   onArrangeChecklist,
@@ -976,6 +1079,8 @@ function TaskFields({
 }: {
   /** False for a subtask or a task with subtasks: neither may repeat. */
   canRepeat?: boolean;
+  /** What the title was read as, in place of all other fields. */
+  chips?: ReactNode;
   /** Why the dates can't be saved, under them. */
   datesError?: string | null;
   /** What ticks it, beside its title. */
@@ -1014,22 +1119,38 @@ function TaskFields({
     links,
     recurrence,
   } = values;
+  const titleRow = (
+    <EditorRow icon={mark ?? <CircleDashed />}>
+      <TitleField
+        note={
+          savedTitle === undefined
+            ? undefined
+            : titleNote(values.title.trim(), savedTitle)
+        }
+        onValueChange={(title) => setField("title", title)}
+        placeholder="Task title"
+        // A new task can take its title from its link.
+        required={savedTitle === undefined || links.length === 0}
+        value={values.title}
+      />
+    </EditorRow>
+  );
+  if (chips) {
+    return (
+      <>
+        {titleRow}
+        <EditorRow icon={null}>
+          {/* One line whatever is read, so that nothing moves as you type. */}
+          <div className="phone-sideways:mr-36 -mr-4 flex min-h-11 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pr-4 pl-1.5 *:shrink-0">
+            {chips}
+          </div>
+        </EditorRow>
+      </>
+    );
+  }
   return (
     <>
-      <EditorRow icon={mark ?? <CircleDashed />}>
-        <TitleField
-          note={
-            savedTitle === undefined
-              ? undefined
-              : titleNote(values.title.trim(), savedTitle)
-          }
-          onValueChange={(title) => setField("title", title)}
-          placeholder="Task title"
-          // A new task can take its title from its link.
-          required={savedTitle === undefined || links.length === 0}
-          value={values.title}
-        />
-      </EditorRow>
+      {titleRow}
       <EditorRow icon={<Clock />}>
         <div className="flex flex-wrap">
           <DatePicker

@@ -21,15 +21,18 @@ export const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
   title: "",
 };
 
-// Clearing a suggestion puts the words back in the title. Replacing its
-// value keeps the new value without putting the old one in the title.
-// `day` is where a time with no day of its own lands (`readingWithout`).
+// Clearing a suggestion puts its words back in the title, except a "#tag".
+// Replacing its value keeps the new value without putting the old one in the
+// title. `day` is where a time with no day of its own lands
+// (`readingWithout`), and `takenOff` are the parts and tags whose chip was
+// taken off.
 export function taskReadingAfterEdits(
   parsed: ParsedTask,
   edits: Partial<TaskFormValues>,
-  day?: Temporal.PlainDate
+  day?: Temporal.PlainDate,
+  takenOff?: ReadonlySet<string>
 ) {
-  const without = new Set<string>();
+  const without = new Set(takenOff);
   if (edits.startDate === null) {
     without.add("start");
   }

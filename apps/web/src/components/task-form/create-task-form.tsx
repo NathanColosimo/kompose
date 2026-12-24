@@ -51,7 +51,13 @@ function newTaskDefaults(
 }
 
 /** A new task for the open list. The trigger is a button that opens it. */
-export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
+export function CreateTaskForm({
+  isOneLine,
+  trigger,
+}: {
+  isOneLine?: boolean;
+  trigger: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const hasChangesRef = useRef<(() => boolean) | null>(null);
@@ -85,7 +91,7 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
         showCloseButton={false}
       >
         <SheetHandle />
-        <DialogHeader>
+        <DialogHeader className={isOneLine ? "sr-only" : undefined}>
           <DialogTitle>New task</DialogTitle>
         </DialogHeader>
         <TaskCreateForm
@@ -96,6 +102,7 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
           }}
           isAsking={isAsking}
           isClosing={!open}
+          isOneLine={isOneLine}
           onCancel={() => setOpen(false)}
           onCreated={() => setOpen(false)}
         />

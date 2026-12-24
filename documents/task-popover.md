@@ -15,6 +15,10 @@ and the task side of the calendar's create popover. It is
   `submitRef`, and the two tabs swap title, description, date, time and
   duration through `createInteropRef`. See
   [event-popover.md](./event-popover.md).
+- A phone's **+** opens it as one line with its reading as chips, as the
+  iPhone app does. It's the same form shown short, so **Details** keeps the
+  words and the chips taken off. Adding from the line keeps it open for the
+  next task.
 - `TaskFields` is what both forms share.
 
 ## Fields
@@ -31,9 +35,9 @@ and the task side of the calendar's create popover. It is
   what was typed until **Try again** or **Discard**.
 - Escape and a click outside ask before dropping unsaved edits; Cancel
   doesn't ([event-popover.md](./event-popover.md#saving-edit-mode)).
-- Repeated submits commit once per editor opening. The standalone Create
-  Task dialog also closes on submit, so an old save can't reset a reopened
-  draft.
+- Repeated submits commit once per editor opening, or once per text on the
+  phone's one line. The New task dialog with all its fields also closes on
+  submit, so an old save can't reset a reopened draft.
 - Mark done includes unsaved edits in the same write, after choosing scope
   when needed.
 - Save writes only the fields edited in it, and nothing when none was. A

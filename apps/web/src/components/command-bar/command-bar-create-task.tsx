@@ -14,6 +14,7 @@ import {
   getLinkDurationMinutes,
   getProviderLabel,
 } from "@kompose/state/link-meta-utils";
+import type { ReadField } from "@kompose/state/reading-without";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
 import type { TaskFields } from "@kompose/task-parser/fields";
@@ -27,6 +28,7 @@ import {
   Loader2Icon,
   PlayCircleIcon,
   RepeatIcon,
+  XIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useMemo, useTransition } from "react";
@@ -121,20 +123,37 @@ const TIME_FORMAT: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
 };
 
-function PreviewBadge({
+export function PreviewBadge({
   children,
   className,
+  onRemove,
 }: {
   children: ReactNode;
   className?: string;
+  onRemove?: () => void;
 }) {
-  return (
+  const badge = (
     <Badge
       className={cn("text-2xs h-6 gap-1.5 px-2 font-normal", className)}
       variant="secondary"
     >
       {children}
+      {onRemove && <XIcon className="text-muted-foreground size-3!" />}
     </Badge>
+  );
+  if (!onRemove) {
+    return badge;
+  }
+  return (
+    <button
+      aria-description="Remove"
+      // As high as the other chips; what's around it is for a finger.
+      className="focus-visible:ring-ring relative flex min-h-0! cursor-pointer rounded-full outline-none after:absolute after:-inset-2.5 focus-visible:ring-2"
+      onClick={onRemove}
+      type="button"
+    >
+      {badge}
+    </button>
   );
 }
 
@@ -157,6 +176,92 @@ function smartFieldClassName(parse: MagicParse) {
   }
 }
 
+/** What a task's words were read as. */
+export function ReadChips({
+  className,
+  dueDate,
+  durationMinutes,
+  links,
+  onRemove,
+  recurrence,
+  startDate,
+  startTime,
+  tagIds,
+}: Pick<
+  TaskFields,
+  | "dueDate"
+  | "durationMinutes"
+  | "links"
+  | "recurrence"
+  | "startDate"
+  | "startTime"
+> & {
+  className?: string;
+  /** What takes off a part of the reading, or a tag by its ID. */
+  onRemove?: (field: ReadField | (string & {})) => () => void;
+  tagIds: string[];
+}) {
+  const today = useAtomValue(todayPlainDateAtom);
+  const { tagsQuery } = useTags();
+  const { linkMetaMap, linkQueries } = useTaskLinkMetadata(links);
+  return (
+    <>
+      {startDate && (
+        <PreviewBadge className={className} onRemove={onRemove?.("start")}>
+          <PlayCircleIcon className="size-3.5" />
+          {startLabel(startDate, startTime, today)}
+        </PreviewBadge>
+      )}
+      {recurrence && (
+        <PreviewBadge className={className} onRemove={onRemove?.("repeat")}>
+          <RepeatIcon className="size-3.5" />
+          {getTaskRecurrenceDisplayText(recurrence)}
+        </PreviewBadge>
+      )}
+      {dueDate && (
+        <PreviewBadge className={className} onRemove={onRemove?.("due")}>
+          <CalendarIcon className="size-3.5" />
+          Due {formatDayLabel(dueDate, today)}
+        </PreviewBadge>
+      )}
+      {durationMinutes !== null && (
+        <PreviewBadge className={className} onRemove={onRemove?.("duration")}>
+          <ClockIcon className="size-3.5" />
+          {formatDuration(durationMinutes)}
+        </PreviewBadge>
+      )}
+      {links.map((url) => {
+        const meta = linkMetaMap[url];
+        return (
+          <PreviewBadge key={url}>
+            {linkQueries.find((query) => query.url === url)?.isPending ? (
+              <Loader2Icon className="size-3.5 animate-spin" />
+            ) : (
+              <Link2Icon className="size-3.5" />
+            )}
+            {meta ? getProviderLabel(meta.provider) : "Link"}
+          </PreviewBadge>
+        );
+      })}
+      {tagIds.map((id) => {
+        const tag = tagsQuery.data?.find((t) => t.id === id);
+        return (
+          tag && (
+            <PreviewBadge
+              className={className}
+              key={id}
+              onRemove={onRemove?.(id)}
+            >
+              <TagGlyph className="size-3.5" tag={tag} />
+              {tag.name}
+            </PreviewBadge>
+          )
+        );
+      })}
+    </>
+  );
+}
+
 interface CommandBarCreateTaskProps {
   onCreated: () => void;
   onUpdateSearch: (next: string) => void;
@@ -169,7 +274,6 @@ export function CommandBarCreateTask({
   onCreated,
   onUpdateSearch,
 }: CommandBarCreateTaskProps) {
-  const today = useAtomValue(todayPlainDateAtom);
   const { createTask } = useTaskMutations();
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? EMPTY_TAGS;
@@ -187,7 +291,7 @@ export function CommandBarCreateTask({
   // Links alone are enough to create a task — the title will come from metadata
   const isValid = parsed.title.length > 0 || parsed.links.length > 0;
 
-  const { linkQueries, linkMetaMap } = useTaskLinkMetadata(parsed.links);
+  const { linkMetaMap } = useTaskLinkMetadata(parsed.links);
   const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
 
   const tagQuery = useMemo(() => {
@@ -292,61 +396,12 @@ export function CommandBarCreateTask({
                 </span>
               )}
               <div className="flex flex-wrap items-center gap-1.5">
-                {parsed.startDate && (
-                  <PreviewBadge className={smartClassName}>
-                    <PlayCircleIcon className="size-3.5" />
-                    {startLabel(parsed.startDate, parsed.startTime, today)}
-                  </PreviewBadge>
-                )}
-
-                {parsed.recurrence && (
-                  <PreviewBadge className={smartClassName}>
-                    <RepeatIcon className="size-3.5" />
-                    {getTaskRecurrenceDisplayText(parsed.recurrence)}
-                  </PreviewBadge>
-                )}
-
-                {parsed.dueDate && (
-                  <PreviewBadge className={smartClassName}>
-                    <CalendarIcon className="size-3.5" />
-                    Due {formatDayLabel(parsed.dueDate, today)}
-                  </PreviewBadge>
-                )}
-
-                {durationMinutes !== null && (
-                  <PreviewBadge className={smartClassName}>
-                    <ClockIcon className="size-3.5" />
-                    {formatDuration(durationMinutes)}
-                  </PreviewBadge>
-                )}
-
-                {parsed.links.map((url) => {
-                  const meta = linkMetaMap[url];
-                  return (
-                    <PreviewBadge key={url}>
-                      {linkQueries.find((query) => query.url === url)
-                        ?.isPending ? (
-                        <Loader2Icon className="size-3.5 animate-spin" />
-                      ) : (
-                        <Link2Icon className="size-3.5" />
-                      )}
-                      {meta ? getProviderLabel(meta.provider) : "Link"}
-                    </PreviewBadge>
-                  );
-                })}
-
-                {parsed.tags.map(({ id }) => {
-                  const tag = tags.find((t) => t.id === id);
-                  if (!tag) {
-                    return null;
-                  }
-                  return (
-                    <PreviewBadge className={smartClassName} key={tag.id}>
-                      <TagGlyph className="size-3.5" tag={tag} />
-                      {tag.name}
-                    </PreviewBadge>
-                  );
-                })}
+                <ReadChips
+                  {...parsed}
+                  className={smartClassName}
+                  durationMinutes={durationMinutes}
+                  tagIds={parsed.tags.map(({ id }) => id)}
+                />
               </div>
             </div>
           </CommandItem>

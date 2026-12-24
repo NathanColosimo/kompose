@@ -23,7 +23,8 @@ const listRows = () => [
   ...document.querySelectorAll<HTMLElement>("[data-list-row]"),
 ];
 
-const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const isStill = () =>
+  matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Slides every row and heading that `letGo` moves to its new place. */
 function closeUp(leaving: ReadonlySet<string>, letGo: () => void) {
