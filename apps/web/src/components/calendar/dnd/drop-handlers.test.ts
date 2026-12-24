@@ -276,7 +276,7 @@ test("a split must not restart COUNT or keep a timed UNTIL on an all-day event",
   expect(scopes("UNTIL=20261214T090000Z", later)).toEqual({});
 });
 
-test("a split needs one rule that includes the dropped day", () => {
+test("a weekly series on one day goes along to the dropped day, others must include it", () => {
   const day = (date: string) => ({ date: `2026-12-${date}` });
   const event = {
     id: "monday",
@@ -303,7 +303,10 @@ test("a split needs one rule that includes the dropped day", () => {
       },
       "UTC"
     ).disabled;
-  expect(disabled([monday])).toEqual({ all: true, following: true });
+  expect(disabled([monday])).toEqual({});
+  for (const rule of [`${monday},WE`, `${monday};UNTIL=20261221`]) {
+    expect(disabled([rule])).toEqual({ all: true, following: true });
+  }
   expect(disabled([`${monday},TU`])).toEqual({ all: true, following: false });
   expect(disabled(["EXDATE;VALUE=DATE:20261222", `${monday},TU`])).toEqual({
     all: true,

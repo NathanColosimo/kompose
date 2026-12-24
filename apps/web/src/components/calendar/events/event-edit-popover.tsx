@@ -1,7 +1,7 @@
 "use client";
 
 import { pastelizeColor } from "@kompose/google-cal/colors";
-import { withChanges } from "@kompose/google-cal/event-changes";
+import { movedSeries, withChanges } from "@kompose/google-cal/event-changes";
 import {
   eventPeople,
   guestAnswer,
@@ -824,19 +824,17 @@ export function EventEditPopover({
 
   // The scope the save dialog shows and saves with, worked out each time
   // from the pending edit and the series as loaded now.
-  const pendingFacts =
-    pendingSave && event
-      ? saveFacts({
-          edited: withChanges(event, pendingSave.variables.changes),
-          event,
-          timeZone,
-        })
-      : { dateMoved: false };
+  const { moved, dateMoved } = pendingMove(
+    pendingSave,
+    event,
+    seriesMaster.data,
+    timeZone
+  );
   const saveScopeChanges: EventSaveChanges = {
     calendarMoved: Boolean(pendingSave?.calendarChanged),
+    dateMoved,
     patternChanged: pendingSave?.patternChanged ?? false,
     repeatRemoved: pendingSave?.variables.changes.recurrence === null,
-    ...pendingFacts,
     ...seriesStatus,
   };
   const saveDialog = {
@@ -1101,12 +1099,7 @@ export function EventEditPopover({
         }
         open={scopeDialogOpen}
         options={RECURRENCE_SCOPE_OPTIONS}
-        subject={savedSubject(
-          pendingSave,
-          event,
-          Boolean(pendingFacts.dateMoved),
-          timeZone
-        )}
+        subject={savedSubject(pendingSave, event, moved, timeZone)}
         title={SCOPE_DIALOG_COPY.saveEvent.title}
         value={saveScope}
       />
@@ -1833,6 +1826,25 @@ function resolveWatchedDefaults(watched: Partial<EventFormValues>) {
     startMoment: watched.startMoment,
     startTime: watched.startTime ?? "",
     summary: watched.summary ?? "",
+  };
+}
+
+/** Whether a save moves the event to another day, and its series can't follow. */
+function pendingMove(
+  pendingSave: PendingSave | null,
+  event: GoogleEvent | undefined,
+  master: GoogleEvent | undefined,
+  timeZone: string
+) {
+  if (!(pendingSave && event)) {
+    return { dateMoved: false, moved: false };
+  }
+  const { changes } = pendingSave.variables;
+  const edited = withChanges(event, changes);
+  const { dateMoved: moved } = saveFacts({ edited, event, timeZone });
+  return {
+    dateMoved: moved && !movedSeries(master ?? event, event, changes),
+    moved,
   };
 }
 

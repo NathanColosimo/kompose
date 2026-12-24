@@ -16,19 +16,22 @@ export function withChanges(event: Event, changes: EventChanges): Event {
   return { ...event, ...Object.fromEntries(changed) };
 }
 
-/** The same clock times and length, starting on the day `on` is. */
+const dayIn = ({ date, dateTime }: EventTime, zone: string) =>
+  dateTime
+    ? Temporal.Instant.from(dateTime).toZonedDateTimeISO(zone).toPlainDate()
+    : Temporal.PlainDate.from(date ?? "");
+
+/** The same clock times and length, starting `after` days from the day `on` is. */
 export function startingOn(
   { start, end }: { end: EventTime; start: EventTime },
-  on: EventTime
+  on: EventTime,
+  after = 0
 ) {
   const zone = start.timeZone ?? on.timeZone ?? "UTC";
   const local = (dateTime: string) =>
     Temporal.Instant.from(dateTime).toZonedDateTimeISO(zone);
-  const day = ({ date, dateTime }: EventTime) =>
-    dateTime
-      ? local(dateTime).toPlainDate()
-      : Temporal.PlainDate.from(date ?? "");
-  const days = day(start).until(day(on));
+  const day = (time: EventTime) => dayIn(time, zone);
+  const days = day(start).until(day(on).add({ days: after }));
   const move = (time: EventTime): EventTime =>
     time.dateTime
       ? {
@@ -39,6 +42,47 @@ export function startingOn(
         }
       : { ...time, date: day(time).add(days).toString() };
   return { end: move(end), start: move(start) };
+}
+
+const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+const RULE_DAYS = /BYDAY=[^;]+/u;
+const RULE_END = /UNTIL=|COUNT=/u;
+
+/**
+ * How a weekly series goes along when one of its meetings moves to another day.
+ * Undefined when that would be a guess: it repeats on several days or by more
+ * than one line, or an end date could cut off its last meeting.
+ */
+export function movedSeries(
+  { recurrence = [], start }: Pick<Event, "recurrence" | "start">,
+  meeting: Pick<Event, "originalStartTime" | "start">,
+  changes: Pick<EventChanges, "recurrence" | "start">
+) {
+  const [rule = ""] = recurrence;
+  const to = changes.start;
+  if (
+    !to ||
+    changes.recurrence !== undefined ||
+    !to.date !== !start.date ||
+    recurrence.length !== 1 ||
+    !rule.includes("FREQ=WEEKLY") ||
+    RULE_END.test(rule)
+  ) {
+    return;
+  }
+  const zone = to.timeZone ?? start.timeZone ?? "UTC";
+  const day = dayIn(to, zone);
+  const from = dayIn(meeting.originalStartTime ?? meeting.start, zone);
+  const byDay = (date: Temporal.PlainDate) =>
+    `BYDAY=${WEEKDAYS[date.dayOfWeek - 1]}`;
+  // Google names the day. Without one it's the day of the first meeting.
+  const named = RULE_DAYS.exec(rule)?.[0] ?? byDay(from);
+  return named === byDay(from) && !day.equals(dayIn(meeting.start, zone))
+    ? {
+        days: from.until(day).days,
+        repeat: { recurrence: [rule.replace(named, byDay(day))] },
+      }
+    : undefined;
 }
 
 const moment = ({ date, dateTime }: EventTime) =>

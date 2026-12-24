@@ -1,3 +1,4 @@
+import { movedSeries } from "@kompose/google-cal/event-changes";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type {
@@ -20,7 +21,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
   const {
     updateEvent: { mutate },
   } = useGoogleEventMutations();
-  const { retry, ruleFailed, ruleReady } = useRecurringEventMaster({
+  const { data, retry, ruleFailed, ruleReady } = useRecurringEventMaster({
     accountId: held?.accountId ?? "",
     calendarId: held?.calendarId ?? "",
     event: held?.event ?? null,
@@ -61,7 +62,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
       askEventSaveScope(
         {
           calendarMoved: false,
-          dateMoved,
+          dateMoved: dateMoved && !movedSeries(data ?? event, event, times),
           patternChanged: false,
           seriesRuleFailed: ruleFailed,
           seriesRuleLoaded: Boolean(event.recurrence?.length || ruleReady),
@@ -70,6 +71,6 @@ export function useEventDrag(held: GoogleEventSource | null) {
         retry
       );
     },
-    [mutate, retry, ruleFailed, ruleReady, timeZone]
+    [data, mutate, retry, ruleFailed, ruleReady, timeZone]
   );
 }

@@ -1,4 +1,5 @@
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
+import { movedSeries } from "@kompose/google-cal/event-changes";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { canSplitGoogleSeries } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
@@ -6,6 +7,7 @@ import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-eve
 import {
   eventSaveDescription,
   eventSaveDisabledScopes,
+  SCOPE_DIALOG_COPY,
 } from "@kompose/state/recurrence-scope-options";
 import type { Temporal } from "temporal-polyfill";
 import { saveFacts } from "../events/event-edit-utils";
@@ -125,7 +127,8 @@ function toGoogleDateTime(dateTime: Temporal.ZonedDateTime): string {
 }
 
 /** The server updates the master for "all", and for "following" on the
- * first occurrence. That update preserves both the date and the all-day kind. */
+ * first occurrence. Unless the series goes along (`movedSeries`), that update
+ * preserves both the date and the all-day kind. */
 export function googleDropScopes(
   event: GoogleEvent,
   edited: GoogleEvent,
@@ -146,6 +149,12 @@ export function googleDropScopes(
   const master = series.data;
   if (!(master && series.ruleReady)) {
     return standard;
+  }
+  if (movedSeries(master, event, edited)) {
+    return {
+      description: SCOPE_DIALOG_COPY.saveEvent.description,
+      disabled: {},
+    };
   }
   const original = event.originalStartTime ?? event.start;
   // Compare the same ISO values as the server, including all-day dates.

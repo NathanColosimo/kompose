@@ -1,4 +1,5 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import { movedSeries } from "@kompose/google-cal/event-changes";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -354,13 +355,16 @@ export function useEventEditor({
     };
   }
 
-  function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
-    const { accountId, calendarId } = current.sourceCalendar;
-    const changes = eventChanges(
+  const changesOf = (current: EditEventDraft) =>
+    eventChanges(
       payloadOf(withEventEdits(initialDraft)),
       payloadOf(current),
       current.sourceEvent
     );
+
+  function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
+    const { accountId, calendarId } = current.sourceCalendar;
+    const changes = changesOf(current);
 
     function move(saved?: GoogleEvent) {
       moveEvent.mutate({
@@ -397,8 +401,16 @@ export function useEventEditor({
   function saveChanges(current: EditEventDraft): EventSaveChanges {
     return {
       calendarMoved,
-      // The draft opened on the occurrence's own day (`draftFromEvent`).
-      dateMoved: !initialDraft.startDate.equals(current.startDate),
+      dateMoved:
+        // The draft opened on the occurrence's own day (`draftFromEvent`).
+        !(
+          initialDraft.startDate.equals(current.startDate) ||
+          movedSeries(
+            series.data ?? current.sourceEvent,
+            current.sourceEvent,
+            changesOf(current)
+          )
+        ),
       patternChanged: sentRecurrence !== undefined,
       repeatRemoved: sentRecurrence?.length === 0,
       seriesRuleFailed: series.ruleFailed,

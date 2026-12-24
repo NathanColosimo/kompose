@@ -86,7 +86,9 @@ The slot under a drag is worked out from geometry in
 - A drop that leaves the start and end unchanged saves nothing and asks
   nothing: the payload builders return `null` for it.
 - **A recurring event's occurrence asks for the scope first,** in the
-  shared scope dialog (`eventSaveDisabledScopes`). Updates to the master
+  shared scope dialog (`eventSaveDisabledScopes`). A weekly series on one
+  day goes along to the new day (`movedSeries`); the rest of this is for
+  every other one. Updates to the master
   keep its date and all-day setting. This includes This and following
   on the first occurrence. Later splits copy the rule verbatim, so drops
   can split only a single uncounted RRULE that includes the new start.
