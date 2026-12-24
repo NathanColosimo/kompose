@@ -516,8 +516,15 @@ function TaskEditForm({
     ? outsideParent({ dueDate, startDate }, parent)
     : null;
   const saveBlocked = Boolean(recurrence && !startDate) || datesError !== null;
+  // Whether it repeated when the Repeat panel opened, until that closes. If
+  // Subtasks left at a pick, the editor would shrink behind the panel.
+  const [repeatedBefore, setRepeatedBefore] = useState<boolean | null>(null);
   // One level deep, and a repeating task has no subtasks.
-  const canHaveSubtasks = !(task.parentTaskId || isRecurring || recurrence);
+  const canHaveSubtasks = !(
+    task.parentTaskId ||
+    isRecurring ||
+    (repeatedBefore ?? recurrence)
+  );
 
   /** Save the edits, plus any status change, and close immediately. */
   const commitUpdate = useCallback(
@@ -689,15 +696,22 @@ function TaskEditForm({
                 })
             : undefined
         }
+        onRepeatOpenChange={(isOpen) =>
+          setRepeatedBefore(isOpen ? recurrence !== null : null)
+        }
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
           canHaveSubtasks ? (
-            <TaskSubtasks
-              onAdd={onAddSubtask}
-              onOpen={onShowTask}
-              parent={task}
-              subtasks={subtasks}
-            />
+            // With a repeat picked it leaves as the panel closes, and a press
+            // in it would lose the focus.
+            <div inert={recurrence !== null}>
+              <TaskSubtasks
+                onAdd={onAddSubtask}
+                onOpen={onShowTask}
+                parent={task}
+                subtasks={subtasks}
+              />
+            </div>
           ) : null
         }
         values={form.watch()}
@@ -941,6 +955,7 @@ function TaskFields({
   datesError,
   onArrangeChecklist,
   onMakeSubtask,
+  onRepeatOpenChange,
   values,
   setField,
   savedTitle,
@@ -960,6 +975,7 @@ function TaskFields({
   onArrangeChecklist?: (description: string) => void;
   /** Make a subtask titled as a checklist item, which leaves the notes. */
   onMakeSubtask?: (item: ChecklistItem) => void;
+  onRepeatOpenChange?: (isOpen: boolean) => void;
   savedTitle?: string;
   loadingLinks?: boolean;
   editForm?: UseFormReturn<TaskFormValues>;
@@ -1155,6 +1171,7 @@ function TaskFields({
                 setStartIsRepeats(false);
               }
             }}
+            onOpenChange={onRepeatOpenChange}
             start={startDate ?? today}
             value={recurrence}
           />

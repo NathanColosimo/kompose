@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 
 interface RecurrenceEditorProps {
   onChange: (recurrence: TaskRecurrence | null) => void;
+  onOpenChange?: (isOpen: boolean) => void;
   /** The day a new repeat starts from. */
   start: Temporal.PlainDate;
   value: TaskRecurrence | null;
@@ -43,7 +44,7 @@ interface RecurrenceEditorProps {
 /** Each change is the form's at once, as in the event editor. */
 export function RecurrenceEditor(props: RecurrenceEditorProps) {
   return (
-    <Popover>
+    <Popover onOpenChange={props.onOpenChange}>
       <PopoverTrigger asChild>
         <Button
           className={cn(
