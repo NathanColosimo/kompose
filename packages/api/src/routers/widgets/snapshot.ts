@@ -19,6 +19,7 @@ import {
   deriveTaskPresentation,
   TODAY_SECTION_ORDER,
 } from "../task/presentation";
+import { subtasksUnderParents } from "../task/subtasks";
 import type { WidgetSnapshot } from "./contract";
 import { SNAPSHOT_DAYS } from "./contract";
 
@@ -157,7 +158,8 @@ export function buildWidgetSnapshot({
   const events = eventItems(calendars, now);
   const dated = taskItems(tasks, now);
   const context = { now, timeZone, today };
-  const sections = tasks.map(
+  const grouped = subtasksUnderParents(tasks);
+  const sections = grouped.map(
     (task) => deriveTaskPresentation(task, context).section
   );
 
@@ -181,7 +183,7 @@ export function buildWidgetSnapshot({
       name,
     })),
     tasks: TODAY_SECTION_ORDER.flatMap((section) =>
-      tasks
+      grouped
         .filter((_, index) => sections[index] === section)
         .map((task) => {
           const start = taskStart(task, timeZone);

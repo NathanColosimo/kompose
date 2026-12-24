@@ -1,4 +1,5 @@
 import { Temporal } from "temporal-polyfill";
+import type { Task } from "./contract";
 
 /**
  * The date rule for subtasks, which the server enforces and the apps check
@@ -43,4 +44,29 @@ export function isSubtaskInsideParent(subtask: Dates, parent: Dates): boolean {
   const stays = (date: Temporal.PlainDate | null) =>
     date === null || date.equals(clamp(date, parent) ?? date);
   return stays(subtask.startDate) && stays(subtask.dueDate);
+}
+
+type Listed = Pick<
+  Task,
+  "createdAt" | "id" | "parentTaskId" | "subtaskPosition"
+>;
+
+/** A task's subtasks go as set, then as added. */
+export const bySubtaskOrder = (a: Listed, b: Listed): number =>
+  a.subtaskPosition - b.subtaskPosition ||
+  Temporal.Instant.compare(a.createdAt, b.createdAt);
+
+/** A subtask whose parent isn't in `tasks` keeps its place. */
+export function subtasksUnderParents<T extends Listed>(
+  tasks: readonly T[]
+): T[] {
+  const subtasks = new Map<string | null, T[]>(tasks.map(({ id }) => [id, []]));
+  for (const task of tasks) {
+    subtasks.get(task.parentTaskId)?.push(task);
+  }
+  return tasks.flatMap((task) =>
+    subtasks.has(task.parentTaskId)
+      ? []
+      : [task, ...(subtasks.get(task.id) ?? []).sort(bySubtaskOrder)]
+  );
 }

@@ -9,12 +9,21 @@ const today = Temporal.PlainDate.from("2026-12-02");
 const task = (
   title: string,
   start: string | null,
-  rest: { due?: string; status?: "done" | "todo"; time?: string } = {}
+  rest: {
+    due?: string;
+    parent?: string;
+    status?: "done" | "todo";
+    time?: string;
+  } = {}
 ) => ({
+  createdAt: Temporal.Instant.from("2026-12-01T12:00:00Z"),
   dueDate: rest.due ? Temporal.PlainDate.from(rest.due) : null,
+  id: title,
+  parentTaskId: rest.parent ?? null,
   startDate: start ? Temporal.PlainDate.from(start) : null,
   startTime: rest.time ? Temporal.PlainTime.from(rest.time) : null,
   status: rest.status ?? ("todo" as const),
+  subtaskPosition: 0,
   title,
 });
 
@@ -60,6 +69,38 @@ test("lists a day's tasks with no time first, those due after those that start, 
       task("Some time that day", "2026-12-03"),
     ])
   ).toEqual([["Some time that day", "Book flights", "Run", "Dinner"]]);
+});
+
+test("lists a day's subtasks under their parent, done or not, and those with a time by time", () => {
+  expect(
+    titles([
+      task("Light candles", "2026-12-04", { parent: "Party" }),
+      task("Pack the car", "2026-12-04", { parent: "Trip", time: "18:30" }),
+      task("Buy firewood", null, { due: "2026-12-04", parent: "Trip" }),
+      task("Water plants", "2026-12-04"),
+      task("Trip", "2026-12-04"),
+      task("Party", "2026-12-04", { status: "done" }),
+      task("Pay rent", "2026-12-04"),
+      task("Lunch", "2026-12-04", { time: "12:00" }),
+      task("Buy wine", "2026-12-04", { parent: "Dinner" }),
+      task("Draw the flow", "2026-12-04", { parent: "Slides" }),
+      task("Dinner", "2026-12-04", { status: "done", time: "18:00" }),
+      task("Slides", "2026-12-04", { time: "09:45" }),
+    ])
+  ).toEqual([
+    [
+      "Water plants",
+      "Trip",
+      "Buy firewood",
+      "Light candles",
+      "Pay rent",
+      "Slides",
+      "Draw the flow",
+      "Lunch",
+      "Buy wine",
+      "Pack the car",
+    ],
+  ]);
 });
 
 test("lists a task with a due date and no start on its due day", () => {

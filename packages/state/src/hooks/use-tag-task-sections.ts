@@ -1,6 +1,7 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import { subtasksUnderParents } from "@kompose/api/routers/task/subtasks";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -127,9 +128,9 @@ export function getTagTaskSections(
   );
 
   return {
-    doneTasks,
-    overdueTasks: overdue.map(({ task }) => task),
-    todoTasks,
+    doneTasks: subtasksUnderParents(doneTasks),
+    overdueTasks: subtasksUnderParents(overdue.map(({ task }) => task)),
+    todoTasks: subtasksUnderParents(todoTasks),
   };
 }
 

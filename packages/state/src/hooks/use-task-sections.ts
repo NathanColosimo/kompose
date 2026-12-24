@@ -1,6 +1,7 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import { subtasksUnderParents } from "@kompose/api/routers/task/subtasks";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -31,7 +32,9 @@ export function getTaskSections(
     unplannedTasks: [],
   };
 
-  for (const task of tasks) {
+  // Grouped before they're split: a subtask stays where it is when its parent
+  // leaves the section.
+  for (const task of subtasksUnderParents(tasks)) {
     const { inbox, section } = deriveTaskPresentation(task, context);
     if (inbox) {
       sections.inboxTasks.push(task);
@@ -40,8 +43,10 @@ export function getTaskSections(
       sections[`${section}Tasks`].push(task);
     }
   }
-  sections.inboxTasks.sort((a, b) =>
-    Temporal.Instant.compare(b.updatedAt, a.updatedAt)
+  sections.inboxTasks = subtasksUnderParents(
+    sections.inboxTasks.sort((a, b) =>
+      Temporal.Instant.compare(b.updatedAt, a.updatedAt)
+    )
   );
   return sections;
 }

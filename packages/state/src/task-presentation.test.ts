@@ -505,6 +505,63 @@ describe("section grouping and ordering", () => {
     expect(input).toEqual([older, unplanned, newest, planned, done]);
   });
 
+  test("Inbox lists subtasks under their parent, in the parent's order", () => {
+    const inbox = (id: string, minutesAgo: number, rest: Partial<Task> = {}) =>
+      makeTask({
+        id,
+        updatedAt: now.subtract({ minutes: minutesAgo }).toInstant(),
+        ...rest,
+      });
+    const parentTaskId = "trip";
+    const tasks = [
+      inbox("trip", 30),
+      inbox("first", 5, { parentTaskId, subtaskPosition: -2 }),
+      inbox("second", 1, { parentTaskId, subtaskPosition: -1 }),
+      inbox("milk", 20),
+      inbox("bread", 40),
+      inbox("parent in Today", 25, { parentTaskId: "elsewhere" }),
+    ];
+    expect(
+      getTaskSections(tasks, context).inboxTasks.map(({ id }) => id)
+    ).toEqual(["milk", "parent in Today", "trip", "first", "second", "bread"]);
+  });
+
+  test("Today and tags list subtasks under their parent too", () => {
+    const on = (id: string, minutesAgo: number, rest: Partial<Task> = {}) =>
+      makeTask({
+        createdAt: now.subtract({ minutes: minutesAgo }).toInstant(),
+        id,
+        startDate: today,
+        ...rest,
+      });
+    const parentTaskId = "trip";
+    // Newest first, as the server lists them.
+    const tasks = [
+      on("done one", 1, { parentTaskId, status: "done" }),
+      on("second", 2, { parentTaskId }),
+      on("first", 5, { parentTaskId }),
+      on("milk", 20),
+      on("trip", 30, { dueDate: future }),
+      on("bread", 40),
+    ];
+    const listed = ["milk", "trip", "first", "second", "bread"];
+    const { doneTasks, unplannedTasks } = getTaskSections(tasks, context);
+    expect(unplannedTasks.map(({ id }) => id)).toEqual(listed);
+    expect(doneTasks.map(({ id }) => id)).toEqual(["done one"]);
+    expect(
+      getTagTaskSections(tasks, tag.id, context).todoTasks.map(({ id }) => id)
+    ).toEqual(["trip", "first", "second", "milk", "bread"]);
+
+    const parentTicked = tasks.map((task) =>
+      task.id === parentTaskId
+        ? { ...task, completedAt: now.toInstant(), status: "done" as const }
+        : task
+    );
+    expect(
+      getTaskSections(parentTicked, context).unplannedTasks.map(({ id }) => id)
+    ).toEqual(["milk", "first", "second", "bread"]);
+  });
+
   test("tag sections retain overdue, due/start date, and completion ordering", () => {
     const oldestDue = makeTask({
       dueDate: past.subtract({ days: 1 }),
