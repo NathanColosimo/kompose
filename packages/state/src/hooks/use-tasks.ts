@@ -234,35 +234,40 @@ export function useTaskMutations() {
   const updateTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
     scope: IN_ORDER,
-    mutationFn: async (input: TaskUpdateVariables) => {
+    mutationFn: async ({
+      failureMessage: _failureMessage,
+      ...input
+    }: TaskUpdateVariables) => {
       await tasksMade([input.id]);
       return await orpc.tasks.update(input);
     },
     onError: (err, variables, context) => {
       redo(context);
-      const { id, task } = variables;
+      const { failureMessage, id, task } = variables;
       /** What the list holds of everything the edit would write. */
       const written = (tasks: Task[] = []) => {
         const current: Record<string, unknown> | undefined = tasks.find(
           (other) => other.id === id
         );
-        return [...Object.keys(task), "tags"].map((key) => current?.[key]);
+        return Object.keys(task).map(
+          (key) => current?.[key === "tagIds" ? "tags" : key]
+        );
       };
       const before = written(
         context?.before ?? queryClient.getQueryData(TASKS_QUERY_KEY)
       );
       notifyError?.(
         err,
-        // Only an editor saves a title; a tick or a move holds no words.
-        task.title === undefined
-          ? undefined
-          : {
+        // Only an editor's save has one; a tick or a move is soon done again.
+        failureMessage
+          ? {
               hasChanged: (tasks) =>
                 keepUnchanged(before, written(tasks)) !== before,
               notes: task.description,
-              title: `Couldn't save “${task.title}”`,
+              title: failureMessage,
               tryAgain: () => updateTask.mutate(variables),
             }
+          : undefined
       );
     },
     onMutate: ({
@@ -325,6 +330,10 @@ export function useTaskMutations() {
   const { mutate: sendUpdate } = updateTask;
   const updateTaskOrAsk = useCallback(
     (update: TaskUpdateVariables) => {
+      if (Object.keys(update.task).length === 0) {
+        // Saved from an editor with nothing edited.
+        return;
+      }
       const question = questionBeforeUpdate(
         queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [],
         update

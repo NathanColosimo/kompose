@@ -1024,7 +1024,10 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         ...rest,
         ...completedAtChange(task.status, rest.status, Temporal.Now.instant()),
       };
-      const hasDbUpdates = Object.keys(dbInput).length > 0;
+      // New tags count too, though they're in a table of their own.
+      const isEdited = Object.values(input).some(
+        (value) => value !== undefined
+      );
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const recurrenceChanged =
         scope === "following" &&
@@ -1055,7 +1058,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       } else if (!task.seriesMasterId && dbInput.recurrence) {
         updatedTasks = yield* convertToRecurring(userId, task, dbInput);
-      } else if (hasDbUpdates) {
+      } else if (isEdited) {
         // Edit this task alone, marked as an exception to its series.
         updatedTasks = yield* dbUpdate(userId, taskId, {
           ...dbInput,

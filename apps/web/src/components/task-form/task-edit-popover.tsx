@@ -35,13 +35,13 @@ import {
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
 import { outsideParent } from "@kompose/state/subtasks";
+import { editedFields, writtenFields } from "@kompose/state/task-edits";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
   resolveTaskRecurrenceForEditor,
-  taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
@@ -532,33 +532,10 @@ function TaskEditForm({
         return;
       }
       committed.current = true;
-      const normalizedDuration =
-        Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
-          ? Math.round(values.durationMinutes)
-          : (task.durationMinutes ?? 30);
-
-      const fields = {
-        // Trimmed as on the phone: notes typed like a checklist item lose
-        // the blank line that kept them notes, and become checklist items.
-        description: values.description.trim() || null,
-        dueDate: values.dueDate,
-        durationMinutes: normalizedDuration,
-        links: values.links,
-        recurrence: values.recurrence,
-        startDate: values.startDate,
-        startTime: values.startTime,
-        tagIds: values.tagIds,
-        title: values.title.trim(),
-      };
-      const hasNewRepeat =
-        scope === "following" &&
-        !taskRecurrenceEquals(fields.recurrence, resolvedRecurrence);
-      if (isDeleted || hasNewRepeat) {
-        // It's made anew, and its old row would stay next to the new one.
-        dropRows(task.id);
-      }
       if (isDeleted) {
+        const fields = writtenFields(values, null);
         const id = uuidv7();
+        dropRows(task.id);
         createTask.mutate({
           ...fields,
           id,
@@ -581,7 +558,17 @@ function TaskEditForm({
           reorderSubtasks.mutate({ parentTaskId: id, subtaskIds });
         }
       } else {
-        updateTaskOrAsk({ id: task.id, scope, task: { ...fields, ...extra } });
+        const edited = editedFields(saved, values);
+        if (scope === "following" && edited.task.recurrence !== undefined) {
+          // It's made anew, and its old row would stay next to the new one.
+          dropRows(task.id);
+        }
+        updateTaskOrAsk({
+          ...edited,
+          id: task.id,
+          scope,
+          task: { ...edited.task, ...extra },
+        });
       }
       onClose();
     },
@@ -592,7 +579,7 @@ function TaskEditForm({
       onClose,
       parent?.id,
       reorderSubtasks,
-      resolvedRecurrence,
+      saved,
       subtasks,
       task,
       updateTaskOrAsk,

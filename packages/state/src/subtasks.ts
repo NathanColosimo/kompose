@@ -5,6 +5,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
+import type { HeldSave } from "./held-save";
 import { formatDuration, formatScheduledAt } from "./temporal-utils";
 
 /**
@@ -87,7 +88,7 @@ export function subtaskWhen(
     : null;
 }
 
-export interface TaskUpdateVariables {
+export interface TaskUpdateVariables extends HeldSave {
   /** When the task ends up done, finish its open subtasks too. */
   completeOpenSubtasks?: boolean;
   id: string;

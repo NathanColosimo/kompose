@@ -10,6 +10,11 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { outsideParent } from "@kompose/state/subtasks";
+import {
+  changedFields,
+  editedFields,
+  writtenFields,
+} from "@kompose/state/task-edits";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
@@ -57,20 +62,6 @@ export function draftFromTask(task: Task): TaskDraft {
   };
 }
 
-function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
-  return {
-    description: draft.description.trim() || null,
-    dueDate: draft.dueDate,
-    durationMinutes: draft.durationMinutes,
-    links: draft.links,
-    recurrence: draft.recurrence,
-    startDate: draft.startDate,
-    startTime: draft.startTime,
-    tagIds: draft.tagIds,
-    title: resolvedTitle(draft, read),
-  };
-}
-
 function scopeDecisionFor(draft: TaskDraft, task: Task) {
   const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
     next: draft,
@@ -98,23 +89,6 @@ function scopeDecisionFor(draft: TaskDraft, task: Task) {
 
 /** Only what the user has set by hand. */
 export type TaskEdits = Partial<TaskDraft>;
-
-/**
- * Compared by value, because a change can rebuild what it leaves the same:
- * moving an event's day makes new objects for its unchanged times.
- */
-export function changedFields<Draft extends object>(
-  shown: Draft,
-  next: Draft
-): Partial<Draft> {
-  // Object.entries and fromEntries widen the draft's keys to string.
-  return Object.fromEntries(
-    Object.entries(next).filter(
-      ([key, value]) =>
-        JSON.stringify(value) !== JSON.stringify(shown[key as keyof Draft])
-    )
-  ) as Partial<Draft>;
-}
 
 export interface TitleReading {
   /** Titles and durations of the links read so far, by address. */
@@ -212,16 +186,18 @@ export function useTaskEditor({
     nextDraft: TaskDraft,
     scope: UpdateScope
   ) {
+    const edited = editedFields(draftFromTask(target), nextDraft);
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
     // A question it has to ask first (`TaskQuestionAlerts`) outlives the page.
     updateTaskOrAsk({
+      ...edited,
       id: target.id,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields(nextDraft, null),
+        ...edited.task,
       },
     });
     onClose();

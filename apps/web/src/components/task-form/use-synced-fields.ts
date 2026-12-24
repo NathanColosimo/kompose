@@ -5,8 +5,8 @@ import type { UseFormReturn } from "react-hook-form";
 
 /**
  * What changes elsewhere while the editor is open, such as a tag set on the
- * phone, shows in every field not edited here. Save writes all the fields,
- * so it would put the old values back.
+ * phone, shows in every field not edited here. Save writes the fields that
+ * differ from `saved`, so it would put the old values back.
  *
  * The form's own `values` option with `keepDirtyValues` can't do this: it
  * finds no difference between two Temporal values, so it would write over an

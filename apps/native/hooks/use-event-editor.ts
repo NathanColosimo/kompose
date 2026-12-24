@@ -40,6 +40,7 @@ import {
   savedSeriesRecurrence,
   seriesEditFields,
 } from "@kompose/state/series-edit";
+import { changedFields } from "@kompose/state/task-edits";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
@@ -53,7 +54,6 @@ import type {
 } from "@/components/calendar/calendar-editor-types";
 import { draftTimes, withEventEdits } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
-import { changedFields } from "@/hooks/use-task-editor";
 import { useAskFailedAdd } from "@/lib/failed-add";
 import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 

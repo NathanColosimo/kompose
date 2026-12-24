@@ -181,13 +181,16 @@ const ADD = { ...WORDS, id: "door" };
 const SAVE = {
   id: "door",
   scope: "this" as const,
-  // As the web editor sends it: with the tags, changed or not.
   task: { ...WORDS, tagIds: ["home"] },
 };
 
 test.each([
   {
-    send: () => updateTask.mutateAsync(SAVE),
+    send: () =>
+      updateTask.mutateAsync({
+        ...SAVE,
+        failureMessage: "Couldn't save “Fix the door”",
+      }),
     sent: SAVE,
     title: "Couldn't save “Fix the door”",
   },
@@ -268,7 +271,9 @@ test.each(["this", "following"] as const)(
     await act(async () => {
       // One that's saved, and the list not read again yet.
       await updateTask.mutateAsync(SAVE);
-      await updateTask.mutateAsync({ ...SAVE, scope }).catch(() => undefined);
+      await updateTask
+        .mutateAsync({ ...SAVE, failureMessage: "Couldn't save", scope })
+        .catch(() => undefined);
     });
     const hasChanged = notifyError.mock.lastCall?.[1]?.hasChanged;
     expect(hasChanged?.(client.getQueryData(TASKS_QUERY_KEY) ?? [])).toBe(
@@ -295,7 +300,14 @@ test("a tick that fails has no words to keep", async () => {
 
 const edit = (id: string, task: TaskUpdateVariables["task"]) =>
   updateTask.mutateAsync({ id, scope: "this", task });
-const rename = (id: string, title: string) => edit(id, { title });
+/** As an editor does. */
+const rename = (id: string, title: string) =>
+  updateTask.mutateAsync({
+    failureMessage: `Couldn't save “${title}”`,
+    id,
+    scope: "this",
+    task: { title },
+  });
 const order = (...subtaskIds: string[]) =>
   reorderSubtasks.mutateAsync({ parentTaskId: "milk", subtaskIds });
 
