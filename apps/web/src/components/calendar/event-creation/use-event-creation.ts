@@ -6,6 +6,7 @@ import {
   googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
+import { minutesFromMidnight } from "@kompose/state/day-items";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { canWriteCalendar } from "@kompose/state/google-event-editability";
 import { useAtomValue } from "jotai";
@@ -273,8 +274,11 @@ export function useEventCreationState(): EventCreationContextValue {
           rect.height
         );
         const minutesFromTop = (offsetY / PIXELS_PER_HOUR) * 60;
-        const snappedMinutes =
-          Math.floor(minutesFromTop / MINUTES_STEP) * MINUTES_STEP;
+        // To the nearest line, as in a move: a bit past one doesn't take in
+        // the slot after it.
+        const line = Math.round(minutesFromTop / MINUTES_STEP) * MINUTES_STEP;
+        const isBelow = line > minutesFromMidnight(start);
+        const snappedMinutes = isBelow ? line - MINUTES_STEP : line;
         const clampedMinutes = Math.min(
           Math.max(snappedMinutes, 0),
           24 * 60 - MINUTES_STEP
