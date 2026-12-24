@@ -78,34 +78,26 @@ export function useDayPager(days: Temporal.PlainDate[]) {
     return () => observer.disconnect();
   }, [isPhone]);
 
-  const onSwipe = ({ currentTarget: strip, type }: UIEvent<HTMLDivElement>) => {
-    const { left, width } = strip.getBoundingClientRect();
-    const offsets = Array.from(
-      strip.children,
-      (child) => child.getBoundingClientRect().left - left
-    );
-    const index = offsets.findIndex((offset) => Math.abs(offset) < width / 2);
-    const page = pages[index];
-    // None as the phone is turned: the scroll is still the old width's.
-    if (!page?.days[0]) {
+  const onSwipe = ({ currentTarget: strip }: UIEvent<HTMLDivElement>) => {
+    const { width } = strip.getBoundingClientRect();
+    // A window made wide has no strip, and the scroll falls to 0.
+    if (strip.scrollWidth <= Math.ceil(width)) {
       return;
     }
-    if (page.slot !== slot) {
-      setSlot(page.slot);
-      setDate(page.days[0]);
+    const reached = Math.round(strip.scrollLeft / width);
+    const firstDay = days[0]?.add({ days: (reached - slot) * days.length });
+    if (firstDay && reached !== slot) {
+      setSlot(reached);
+      setDate(firstDay);
     }
-    const distance = Math.abs(offsets[index]);
+    const distance = Math.abs(strip.scrollLeft - reached * width);
     if (distance < width / 6) {
-      setNearSlot(page.slot);
+      setNearSlot(reached);
     }
     if (distance < 1) {
-      setRestSlot(page.slot);
-    } else if (type === "scrollend") {
-      // Chromium can come to rest between two pages, when it's busy as a swipe
-      // ends.
-      strip.scrollBy({ behavior: "smooth", left: offsets[index] });
+      setRestSlot(reached);
     }
   };
 
-  return { isAtRest, onSwipe, pages, slot, stripRef };
+  return { isAtRest, onSwipe, pages, restSlot, slot, stripRef };
 }

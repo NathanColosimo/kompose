@@ -102,7 +102,7 @@ export function DaysPage({
 
   return (
     <div
-      className="phone:@container phone:absolute phone:inset-y-0 phone:w-full phone:snap-start phone:snap-always phone:overflow-clip phone:[view-timeline:--days-page_inline] flex h-full flex-col"
+      className="phone:@container phone:absolute phone:inset-y-0 phone:w-full phone:overflow-clip phone:[view-timeline:--days-page_inline] flex h-full flex-col"
       inert={!inView}
       style={{ left }}
     >

@@ -34,6 +34,7 @@ import {
 } from "./event-creation/use-event-creation";
 import { columnsForDay } from "./event-position";
 import { keyboardCreateStart } from "./keyboard-create-start";
+import { StripPlaces } from "./strip-places";
 import { useDayItems } from "./use-day-items";
 import { useDayPager } from "./use-day-pager";
 
@@ -90,7 +91,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     }[]
   >([]);
   const visibleDays = pins[0]?.days ?? days;
-  const { isAtRest, onSwipe, pages, slot, stripRef } = useDayPager(visibleDays);
+  const { isAtRest, onSwipe, pages, restSlot, slot, stripRef } =
+    useDayPager(visibleDays);
   const columns = pins[0]?.columns ?? columnsForDay(gridWidth / days.length);
 
   // Event creation context for click-and-drag
@@ -251,20 +253,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       <div
         className="phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none h-full pointer-coarse:select-none"
         onScroll={onSwipe}
-        // biome-ignore lint/suspicious/noUnknownAttribute: new in React 19
-        onScrollEnd={onSwipe}
         ref={stripRef}
       >
+        {isPhone ? <StripPlaces restSlot={restSlot} /> : null}
         {pages.map((page) => {
-          const left = `${page.slot * 100}%`;
           if (!page.isDrawn) {
-            return (
-              <div
-                className="absolute inset-y-0 w-full snap-start snap-always"
-                key={page.slot}
-                style={{ left }}
-              />
-            );
+            return null;
           }
           const inView = page.slot === slot;
           return (
@@ -277,7 +271,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
               inView={inView}
               items={inView ? items : itemsAround}
               key={page.slot}
-              left={left}
+              left={`${page.slot * 100}%`}
               onHoursScroll={({ currentTarget: grid }) => {
                 // Not where a taller grid cut it before `measure` has run.
                 if (topOnPage(grid) === lastScroll.gridTop) {
