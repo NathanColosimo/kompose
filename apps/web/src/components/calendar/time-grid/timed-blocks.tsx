@@ -192,7 +192,7 @@ function MoreBlocks({
         {rows.map((row) => (
           <DayItemRow
             key={itemKey(row)}
-            opensPick={open}
+            opensPick={requested && open}
             row={row}
             timeZone={row.item.start.timeZoneId}
           />
