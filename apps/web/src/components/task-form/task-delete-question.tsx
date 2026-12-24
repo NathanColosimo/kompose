@@ -40,7 +40,7 @@ export function TaskDeleteQuestion({
         <AlertDialogDescription>
           {hasSubtasks ? "Its subtasks are deleted with it. " : null}
           {isRecurring
-            ? SCOPE_DIALOG_COPY.deleteTask.description
+            ? "This task repeats."
             : SCOPE_DIALOG_COPY.deleteTaskAlone.description}
         </AlertDialogDescription>
       </AlertDialogHeader>
