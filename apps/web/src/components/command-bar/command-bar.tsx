@@ -10,10 +10,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useGiveFocusBack } from "@/hooks/use-give-focus-back";
 import { CommandBarContent } from "./command-bar-content";
 
 export function CommandBar() {
   const [open, setOpen] = useAtom(commandBarOpenAtom);
+  const focusBack = useGiveFocusBack();
 
   const handleRequestClose = useCallback(() => setOpen(false), [setOpen]);
   const handleEscapeKeyDown = useCallback((event: KeyboardEvent) => {
@@ -30,7 +32,10 @@ export function CommandBar() {
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogContent
         className="top-1/3 translate-y-0 overflow-hidden p-0 sm:max-w-md"
+        onBlur={focusBack.onBlur}
+        onCloseAutoFocus={focusBack.onCloseAutoFocus}
         onEscapeKeyDown={handleEscapeKeyDown}
+        onFocus={focusBack.onFocus}
         showCloseButton={false}
       >
         <DialogHeader className="sr-only">
