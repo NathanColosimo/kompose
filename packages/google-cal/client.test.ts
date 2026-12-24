@@ -274,6 +274,19 @@ describe("a weekly series from October, at eight in the evening", () => {
     });
   });
 
+  test("with a new time from a moved meeting on, goes on at it on its own day", async () => {
+    const { created } = await save("following", {
+      end: at("2026-12-22T18:00:00-05:00"),
+      start: at("2026-12-22T17:00:00-05:00"),
+    });
+    expect(created).toMatchObject([
+      {
+        end: at("2026-12-21T18:00:00-05:00"),
+        start: at("2026-12-21T17:00:00-05:00"),
+      },
+    ]);
+  });
+
   test("set to never repeat, is its first meeting alone", async () => {
     expect(await save("all", { recurrence: null })).toEqual({
       created: [],
@@ -457,6 +470,32 @@ describe("a weekly series from October, at eight in the evening", () => {
       };
       const { patched } = await save("all", back, tuesday, rule);
       expect(patched[0]).not.toHaveProperty("1.recurrence");
+    });
+
+    test("from the first meeting on, a daily series starts on the new day", async () => {
+      const first = { ...monday, ...series, originalStartTime: series.start };
+      const tuesday = {
+        end: at("2026-10-06T21:00:00-04:00"),
+        start: at("2026-10-06T20:00:00-04:00"),
+      };
+      const daily = ["RRULE:FREQ=DAILY"];
+      const { created, patched } = await save(
+        "following",
+        tuesday,
+        first,
+        daily
+      );
+      expect(created).toEqual([]);
+      expect(patched).toMatchObject([["series", tuesday]]);
+    });
+
+    test("a day the rule doesn't have, from an older app, isn't its start", async () => {
+      const rule = ["RRULE:FREQ=WEEKLY;BYDAY=MO,TH"];
+      const { created } = await save("following", wednesday, monday, rule);
+      expect(created).toMatchObject([{ start: monday.start }]);
+      const first = { ...monday, originalStartTime: series.start };
+      const { patched } = await save("following", wednesday, first, rule);
+      expect(patched.at(-1)).toMatchObject(["series", { start: series.start }]);
     });
 
     test.each([

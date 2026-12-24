@@ -126,8 +126,8 @@ function toGoogleDateTime(dateTime: Temporal.ZonedDateTime): string {
 }
 
 /** The server updates the master for "all", and for "following" on the
- * first occurrence. Unless the series goes along (`movedSeries`), that update
- * preserves both the date and the all-day kind. */
+ * first occurrence. That update keeps the all-day kind, and for "all" the date
+ * too, unless the series goes along (`movedSeries`). */
 export function googleDropScopes(
   event: GoogleEvent,
   edited: GoogleEvent,
@@ -167,7 +167,7 @@ export function googleDropScopes(
   const changesDayOrKind = changes.dateMoved || seriesDayChanged || converted;
   if (
     !(
-      first ||
+      (first && !changesDayOrKind) ||
       canSplitGoogleSeries(
         master.recurrence,
         edited.start,
@@ -188,9 +188,10 @@ export function googleDropScopes(
   if (!changesDayOrKind) {
     return standard;
   }
+  const keepsDay = first && (converted || !changes.dateMoved);
   return {
-    disabled: { all: true, following: first },
-    description: first
+    disabled: { all: true, following: keepsDay },
+    description: keepsDay
       ? "Only this occurrence can change. Both series options keep the first event’s date and all-day setting."
       : "Entire series keeps the original date and all-day setting.",
   };

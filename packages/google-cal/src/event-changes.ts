@@ -89,6 +89,60 @@ export function movedSeries(
     : undefined;
 }
 
+/** Whether a rule's days include one: as "MO", "1MO" or "-1MO", or by its date. */
+function hasDay(rule: string, day: Temporal.PlainDate) {
+  const weekday = `${WEEKDAYS[day.dayOfWeek - 1]}`;
+  const fromEnd = day.daysInMonth - day.day + 1;
+  const names = [
+    weekday,
+    `${Math.ceil(day.day / 7)}${weekday}`,
+    `-${Math.ceil(fromEnd / 7)}${weekday}`,
+    `${day.day}`,
+    `-${fromEnd}`,
+  ];
+  return rule.split(";").every((part) => {
+    const [key, days = ""] = part.split("=");
+    return (
+      !key?.endsWith("DAY") ||
+      days.split(",").some((name) => names.includes(name))
+    );
+  });
+}
+
+/**
+ * What a series, or the rest of one, gets from a save of one of its meetings.
+ * From a meeting on, it starts on the day that one was moved to. But not on a
+ * day its rule doesn't have, which an older app can send: Google counts a
+ * start as a meeting, whatever the rule says. "Entire series" keeps its day.
+ */
+export function seriesChanges(
+  master: Pick<Event, "recurrence" | "start">,
+  meeting: Pick<Event, "originalStartTime" | "start">,
+  changes: EventChanges,
+  scope: "all" | "following"
+): EventChanges {
+  const { end, start } = changes;
+  // One that no longer repeats is alone from now on, on the day it was put.
+  const isAlone = scope === "following" && changes.recurrence === null;
+  if (isAlone || !(start && end)) {
+    return changes;
+  }
+  const own = meeting.originalStartTime ?? meeting.start;
+  const zone = start.timeZone ?? master.start.timeZone ?? "UTC";
+  const day = dayIn(start, zone);
+  const moved = movedSeries(master, meeting, changes);
+  const follows =
+    scope === "following" &&
+    !day.equals(dayIn(meeting.start, zone)) &&
+    (changes.recurrence || master.recurrence?.every((r) => hasDay(r, day)));
+  const days = moved?.days ?? (follows ? dayIn(own, zone).until(day).days : 0);
+  return {
+    ...changes,
+    ...moved?.repeat,
+    ...startingOn({ end, start }, scope === "all" ? master.start : own, days),
+  };
+}
+
 const moment = ({ date, dateTime }: EventTime) =>
   date ?? Date.parse(dateTime ?? "");
 

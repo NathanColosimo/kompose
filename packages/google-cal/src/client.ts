@@ -4,7 +4,7 @@ import {
   ConflictError,
   GoogleCalendar as GoogleCalendarClient,
 } from "./api-client";
-import { movedSeries, startingOn, withChanges } from "./event-changes";
+import { seriesChanges, startingOn, withChanges } from "./event-changes";
 import {
   sanitizeEventPayload,
   truncateRecurrenceForFollowing,
@@ -573,26 +573,6 @@ export function makeGoogleCalendarService(
     });
 
   /**
-   * A new time applies to the series' first event, which keeps its date unless
-   * the whole series goes along to another day.
-   */
-  const updateEventAll = (
-    calendarId: string,
-    { end, start, ...changes }: EventChanges,
-    master: Event,
-    meeting: Event
-  ) => {
-    const moved = movedSeries(master, meeting, { ...changes, start });
-    return patchEvent(calendarId, master.id, {
-      ...changes,
-      ...moved?.repeat,
-      ...(start && end
-        ? startingOn({ end, start }, master.start, moved?.days)
-        : {}),
-    });
-  };
-
-  /**
    * Starts `rest` as a new series, then ends the old one before `from`. If that
    * stops half way, the later events show twice. The other way round, not at all.
    * It goes on when the page that asked is closed.
@@ -669,14 +649,13 @@ export function makeGoogleCalendarService(
       const occurrenceStart = new Date(startIso);
       const masterStart = new Date(masterStartIso);
 
-      // First occurrence → "following" is the same as "all"
+      const along = seriesChanges(master, currentEvent, changes, "following");
+      // From the first occurrence on, it's the whole series.
       if (occurrenceStart.getTime() <= masterStart.getTime()) {
-        return yield* changes.recurrence === null
-          ? patchEvent(calendarId, master.id, {
-              ...ownFields(currentEvent),
-              ...changes,
-            })
-          : updateEventAll(calendarId, changes, master, currentEvent);
+        return yield* patchEvent(calendarId, master.id, {
+          ...(changes.recurrence === null && ownFields(currentEvent)),
+          ...along,
+        });
       }
 
       return yield* splitSeries(
@@ -689,10 +668,7 @@ export function makeGoogleCalendarService(
               currentEvent
             : // The series' own time: this one's may have been moved.
               { ...master, ...startingOn(master, seriesStart) },
-          {
-            ...changes,
-            ...movedSeries(master, currentEvent, changes)?.repeat,
-          }
+          along
         )
       );
     });
@@ -721,7 +697,11 @@ export function makeGoogleCalendarService(
         });
       case "all": {
         const master = yield* getMasterRecurrence(calendarId, currentEvent);
-        return yield* updateEventAll(calendarId, changes, master, currentEvent);
+        return yield* patchEvent(
+          calendarId,
+          master.id,
+          seriesChanges(master, currentEvent, changes, "all")
+        );
       }
       case "following":
         return yield* updateEventFollowing(calendarId, changes, currentEvent);

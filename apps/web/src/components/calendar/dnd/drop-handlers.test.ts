@@ -205,7 +205,7 @@ test("a recurring drop offers only scopes that can keep its new date and kind", 
       start: { date: "2026-12-12" },
       end: { date: "2026-12-13" },
     })
-  ).toEqual({ all: true, following: true });
+  ).toEqual({ all: true, following: false });
   const later = { ...occurrence, originalStartTime: { date: "2026-12-18" } };
   expect(scopes(later, edited)).toEqual({ all: true, following: false });
 });

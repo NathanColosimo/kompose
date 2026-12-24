@@ -89,8 +89,9 @@ The slot under a drag is worked out from geometry in
   shared scope dialog (`eventSaveDisabledScopes`). A weekly series on one
   day goes along to the new day (`movedSeries`); the rest of this is for
   every other one. Updates to the master
-  keep its date and all-day setting. This includes This and following
-  on the first occurrence. Later splits copy the rule verbatim, so drops
+  keep its all-day setting, and Entire series its date. This and following
+  on the first occurrence updates the master too, and starts it on the new
+  day. Splits copy the rule verbatim, so drops
   can split only a single uncounted RRULE that includes the new start.
   With an UNTIL, a split must also keep the date and all-day setting.
   Recurring tasks ask this-or-following in the same dialog.
