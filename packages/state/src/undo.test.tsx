@@ -7,6 +7,7 @@ import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
+import { TAGS_QUERY_KEY } from "./atoms/tags";
 import { TASKS_QUERY_KEY } from "./atoms/tasks";
 import { undoLastAtom } from "./atoms/undo";
 import { stateConfigAtom } from "./config";
@@ -56,6 +57,13 @@ const packed: Task = {
   title: "Book",
 };
 
+const taxes: Task = {
+  ...trip,
+  id: "taxes",
+  startDate: day("2026-12-02"),
+  title: "Taxes",
+};
+
 let renderer: ReactTestRenderer | undefined;
 let client: QueryClient;
 let store: ReturnType<typeof createStore>;
@@ -78,6 +86,7 @@ beforeEach(async () => {
   answer = () => Promise.resolve([]);
   client = new QueryClient();
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, [trip, pack, packed]);
+  client.setQueryData(TAGS_QUERY_KEY, [{ id: "home", name: "Home" }]);
   store = createStore();
   store.set(stateConfigAtom, {
     notifyError: ({ message }) => errors.push(message),
@@ -133,6 +142,20 @@ const move = (startDate: Temporal.PlainDate | null) =>
     task: { startDate },
   });
 const undoLast = () => store.set(undoLastAtom);
+const picked = [trip, pack, packed, taxes];
+/** Does the same to three tasks picked in a list. */
+const changeThree = (task: TaskChanges) => {
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, picked);
+  for (const id of ["pack", "trip", "taxes"]) {
+    update({
+      id,
+      moveSubtasksInside: true,
+      offersUndo: "picked",
+      scope: "this",
+      task,
+    });
+  }
+};
 
 test("undo puts back a task and only the subtasks finished with it, times and all", async () => {
   await settle(finishAll);
@@ -304,6 +327,53 @@ test("a task stays where it is when its old day would move a subtask planned sin
   expect(errors).toEqual(["“Trip” has changed since, so it stays as it is."]);
 });
 
+test("several updates with one ID are one step", async () => {
+  await settle(() => changeThree({ startDate: day("2026-12-20") }));
+  expect(notice).toMatchObject({
+    // “Pack” was picked too, and “Book” went with “Trip”.
+    detail: "And their 2 subtasks",
+    message: expect.stringContaining("Moved 2 tasks to "),
+  });
+  await settle(undoLast);
+  expect(list()).toEqual(picked);
+  expect(sent).toHaveLength(3 + 4);
+  await settle(undoLast);
+  expect(sent).toHaveLength(3 + 4);
+});
+
+test("one of several that isn't saved leaves the step", async () => {
+  answer = () =>
+    sent.at(-1)?.id === "taxes"
+      ? Promise.reject(new Error("offline"))
+      : Promise.resolve([]);
+  await settle(() => changeThree({ tagIds: ["home"] }));
+  expect(notice?.message).toBe("Added “Home” to “Trip”");
+  await settle(undoLast);
+  expect(list()).toEqual(picked);
+  expect(errors).toEqual(["offline"]);
+});
+
+test("one of several that fails after something else was done leaves that the next to be undone", async () => {
+  const saved = Promise.withResolvers<unknown>();
+  answer = () =>
+    sent.at(-1)?.id === "trip" ? saved.promise : Promise.resolve([]);
+  await settle(() => changeThree({ tagIds: ["home"] }));
+  await settle(() =>
+    update({
+      id: "taxes",
+      offersUndo: true,
+      scope: "this",
+      task: { status: "done" },
+    })
+  );
+  await settle(() => saved.reject(new Error("offline")));
+  expect(notice?.message).toBe("Completed “Taxes”");
+  await settle(undoLast);
+  expect(list()?.at(-1)?.tags).toHaveLength(1);
+  await settle(undoLast);
+  expect(list()).toEqual(picked);
+});
+
 test("a task moved again elsewhere stays there", async () => {
   await settle(() => move(day("2026-12-20")));
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
@@ -311,7 +381,9 @@ test("a task moved again elsewhere stays there", async () => {
   );
   await settle(undoLast);
   expect(sent).toHaveLength(1);
-  expect(errors).toEqual(["“Trip” has changed since, so it stays as it is."]);
+  expect(errors).toEqual([
+    "“Trip” and 2 more have changed since, so they stay as they are.",
+  ]);
 });
 
 test("the notice says where a task went, and why an overdue one is still in Today", () => {

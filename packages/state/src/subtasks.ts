@@ -95,8 +95,11 @@ export interface TaskUpdateVariables extends HeldSave {
   id: string;
   /** Move subtasks the task's new dates would leave outside them inside. */
   moveSubtasksInside?: boolean;
-  /** Says what was done, with Undo. */
-  offersUndo?: boolean;
+  /**
+   * Says what was done, with Undo. Updates given the same ID are one step:
+   * one notice, and one Undo for all.
+   */
+  offersUndo?: boolean | string;
   scope: UpdateScope;
   task: TaskChanges;
   /** What this takes back, of which step. */

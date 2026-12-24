@@ -249,13 +249,19 @@ export function useTaskMutations() {
       undoNotice?.show({ message: `Undone: ${step.message}` });
     }
     changeUndoStep(step.id, () => []);
-    const kept = step.changed.find(
-      ({ after }) => !updates.some(({ id }) => id === after.id)
+    // By ID: a step can have two changes of one task.
+    const kept = new Map(
+      step.changed
+        .filter(({ after }) => !updates.some(({ id }) => id === after.id))
+        .map(({ after }) => [after.id, after.title])
     );
-    if (kept) {
+    if (kept.size > 0) {
+      const [title] = kept.values();
       notifyError?.(
         new Error(
-          `“${kept.after.title}” has changed since, so it stays as it is.`
+          kept.size === 1
+            ? `“${title}” has changed since, so it stays as it is.`
+            : `“${title}” and ${kept.size - 1} more have changed since, so they stay as they are.`
         )
       );
     }
@@ -284,8 +290,11 @@ export function useTaskMutations() {
     onError: (err, variables, context) => {
       redo(context);
       const { failureMessage, id, task, undoes } = variables;
-      if (context?.undoable) {
-        changeUndoStep(context.undoable.id, () => []);
+      const undoable = context?.undoable;
+      if (undoable) {
+        changeUndoStep(undoable.id, (changed) =>
+          changed.filter((each) => !undoable.changed.includes(each))
+        );
       }
       // Not when refused: it would stand before the older steps for good. And
       // when the action wasn't saved either, there's nothing left to undo.
@@ -378,8 +387,9 @@ export function useTaskMutations() {
       // With another repeat the server makes this day again, under a new ID.
       if (offersUndo && (scope === "this" || task.recurrence === undefined)) {
         const changed = changedTasks(change.before ?? [], listedTasks());
-        change.undoable = { changed, id: uuidv7() };
-        changeUndoStep(change.undoable.id, () => changed);
+        const step = offersUndo === true ? uuidv7() : offersUndo;
+        change.undoable = { changed, id: step };
+        changeUndoStep(step, (earlier) => [...earlier, ...changed]);
       }
       return change;
     },
