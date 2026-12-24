@@ -80,7 +80,13 @@ function Editor({ edits, task }: { edits: TaskEdits; task: Task }) {
 
 /** The answer to every update. */
 let updated: Promise<Task[]>;
-const settled = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** Turns, not a time: a step (an answer, a save) takes one or two, however slow. */
+async function settled(turns = 10) {
+  await new Promise((resolve) => setTimeout(resolve));
+  if (turns > 1) {
+    await settled(turns - 1);
+  }
+}
 
 /** Opens a task's page, with the answers to its creates to come. */
 async function open(opened = trip, edits: TaskEdits = {}) {
