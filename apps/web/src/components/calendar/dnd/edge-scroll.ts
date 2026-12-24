@@ -76,14 +76,20 @@ export function clearHeldBlock() {
     '[data-sonner-toast][data-y-position="bottom"]'
   );
   const block = document.querySelector("[data-held]");
-  if (!(notice?.parentElement && block)) {
+  const scroller = block?.closest("[data-hours-scroller]");
+  if (!(notice?.parentElement && block && scroller)) {
+    return;
+  }
+  const { bottom, top } = block.getBoundingClientRect();
+  // It went back out of sight, as its save was refused.
+  if (top >= scroller.getBoundingClientRect().bottom) {
     return;
   }
   const noticeTop =
     notice.parentElement.getBoundingClientRect().bottom - notice.offsetHeight;
-  const covered = block.getBoundingClientRect().bottom + NOTICE_GAP - noticeTop;
+  const covered = bottom + NOTICE_GAP - noticeTop;
   if (covered > 0) {
-    block.closest("[data-hours-scroller]")?.scrollBy({
+    scroller.scrollBy({
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
         ? "instant"
         : "smooth",
