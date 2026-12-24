@@ -36,6 +36,7 @@ import {
   SidebarMenuItem,
   SidebarPanel,
 } from "@/components/ui/sidebar";
+import { useListKeys } from "@/hooks/use-list-keys";
 import { restartWaitAtom } from "@/hooks/use-toggle-done";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
@@ -435,6 +436,7 @@ export function SidebarLeft() {
   } = useTaskSections({ targetDate: currentDate });
   const upcomingTasks = useAtomValue(listedTasksAtom);
   const restartWait = useSetAtom(restartWaitAtom);
+  const listKeys = useListKeys();
   const activeTagId =
     activeViewSelection.type === "tag" ? activeViewSelection.tagId : null;
   const {
@@ -605,7 +607,11 @@ export function SidebarLeft() {
         >
           <SidebarHeader className="h-12 shrink-0 justify-center border-b p-0">
             <div className="flex items-center justify-between gap-2 pr-2 pl-4">
-              <h2 className="text-foreground min-w-0 flex-1 truncate text-base font-medium">
+              <h2
+                className="text-foreground min-w-0 flex-1 truncate text-base font-medium outline-none"
+                id="task-list-heading"
+                tabIndex={-1}
+              >
                 {activeItem?.title ??
                   (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
               </h2>
@@ -634,6 +640,7 @@ export function SidebarLeft() {
           </SidebarHeader>
           <SidebarContent
             className="flex-1"
+            {...listKeys}
             onPointerDown={restartWait}
             onPointerMove={restartWait}
             onScroll={restartWait}

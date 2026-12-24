@@ -13,13 +13,12 @@ import { calendarEventEditBlockReason } from "@kompose/state/google-event-editab
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
-import type { KeyboardEvent } from "react";
 import { useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useToggleDone } from "@/hooks/use-toggle-done";
+import { onSpace, useToggleDone } from "@/hooks/use-toggle-done";
 import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import type { BlockDetail } from "./events/block-content";
@@ -154,16 +153,7 @@ function TaskItem({
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isDone = task.status === "done";
   const ink = tagInk(taskMarkSwatch(task));
-  // A button's Space clicks it on keyup, which would open the editor too.
-  const takeSpace = (event: KeyboardEvent) => {
-    if (event.key !== " ") {
-      return;
-    }
-    event.preventDefault();
-    if (event.type === "keydown" && !event.repeat) {
-      toggleDone(task);
-    }
-  };
+  const takeSpace = onSpace(() => toggleDone(task));
   return (
     <TaskActionMenu
       editorButtonRef={editorButtonRef}

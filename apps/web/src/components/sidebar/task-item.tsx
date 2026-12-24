@@ -25,7 +25,7 @@ import {
 import { memo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
-import { useToggleDone } from "@/hooks/use-toggle-done";
+import { onSpace, useToggleDone } from "@/hooks/use-toggle-done";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
@@ -57,6 +57,7 @@ export const TaskItem = memo(function TaskItemInner({
   });
 
   const toggleDone = useToggleDone();
+  const takeSpace = onSpace(() => toggleDone(task));
   const editorButtonRef = useRef<HTMLButtonElement>(null);
 
   const scheduledZdt =
@@ -98,14 +99,22 @@ export const TaskItem = memo(function TaskItemInner({
           checked={isDone}
           className="border-muted-foreground group-hover:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
           onClick={() => toggleDone(task)}
+          tabIndex={-1}
         />
 
         <TaskEditPopover surface="sidebar" task={task}>
           <button
             // dnd-kit's drag instructions (set on DndContext).
             aria-describedby={attributes["aria-describedby"]}
-            className="focus-visible:after:ring-ring/60 flex min-w-0 flex-1 cursor-grab flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2"
+            aria-keyshortcuts="Space"
+            // The margins take in the row, the heading over it and the
+            // space under the list when an arrow key brings it into view.
+            className="focus-visible:after:ring-ring/60 flex min-w-0 flex-1 cursor-grab scroll-mt-11 scroll-mb-6 flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2"
+            onKeyDown={takeSpace}
+            onKeyUp={takeSpace}
             ref={editorButtonRef}
+            // One row takes Tab; `useListKeys` picks it.
+            tabIndex={-1}
             type="button"
           >
             <span
@@ -115,6 +124,7 @@ export const TaskItem = memo(function TaskItemInner({
               )}
             >
               {task.title}
+              {isDone ? <span className="sr-only">(done)</span> : null}
             </span>
 
             <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
