@@ -8,14 +8,14 @@ file's own comments.
 
 ## Session and sign-out
 
-- **The first queries run alongside the session check.** While the web
-  dashboard waits for the session, `DashboardQueries`
-  (`apps/web/src/components/dashboard-queries.tsx`) subscribes to its first
-  queries (tasks, tags, plugin connections, calendars, events, day data).
-  A signed-out visitor's requests fail as oRPC `UNAUTHORIZED`; the web query
-  client neither retries nor toasts these, and the layout redirects to
-  `/login`. The same error with a session loaded means the session ended, so
-  the query client refetches it and the layout redirects.
+- **The first queries run alongside the session check.** The web dashboard is
+  drawn, and asks for its data, while the session is still pending. Nothing
+  of it is rendered on the server, so what the browser has saved can be read
+  in the first render. A signed-out visitor's requests fail as oRPC
+  `UNAUTHORIZED`; the web query client neither retries nor toasts these, and
+  the layout redirects to `/login`. The same error with a session loaded
+  means the session ended, so the query client refetches it and the layout
+  redirects.
 - **Sign-out on the web is a full page load of `/login`**, not a client
   navigation. The Jotai store and the query client live as long as the page,
   and `queryClient.clear()` does not empty a Jotai query atom: it keeps the

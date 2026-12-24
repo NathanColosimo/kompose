@@ -231,6 +231,15 @@
   }
 }
 
+/* What shows only after a wait, the animation's delay. A `starting:` transition
+   doesn't wait in the page's first frame: next-themes has them all off then. */
+@keyframes appears {
+  from {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

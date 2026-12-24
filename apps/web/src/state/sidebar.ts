@@ -119,6 +119,11 @@ export const dashboardViewportWidthAtom = atom(
   getInitialDashboardViewportWidth()
 );
 
+/** Not on the server nor in the page it sends, which know no width. */
+export const isDashboardMeasuredAtom = atom(
+  (get) => get(dashboardViewportWidthAtom) > 0
+);
+
 /** The saved choice, from wide windows only. */
 const sidebarLeftPreferenceAtom = atomWithStorage<boolean>(
   "sidebar-left-open",

@@ -12,7 +12,6 @@ import { AppHeader } from "@/components/app-header";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { CommandBar } from "@/components/command-bar/command-bar";
-import { DashboardQueries } from "@/components/dashboard-queries";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { SidebarRight } from "@/components/sidebar/sidebar-right";
@@ -23,10 +22,12 @@ import { authClient } from "@/lib/auth-client";
 import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
+import { cn } from "@/lib/utils";
 import { createEventRequestedAtom } from "@/state/calendar-navigation";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 import {
   dashboardViewportWidthAtom,
+  isDashboardMeasuredAtom,
   isNarrowViewportAtom,
   SIDEBAR_LEFT_WIDTH,
   sidebarLeftNarrowOpenAtom,
@@ -70,6 +71,7 @@ export default function DashboardLayout({
   const sessionUser = session?.user;
   const { push } = useRouter();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
+  const isMeasured = useAtomValue(isDashboardMeasuredAtom);
   const applyCommandBarTaskOpenRequest = useSetAtom(
     applyCommandBarTaskOpenRequestAtom
   );
@@ -152,20 +154,26 @@ export default function DashboardLayout({
     };
   }, [applyCommandBarTaskOpenRequest, push, sessionUser]);
 
-  if (isSessionPending || (!sessionUser && sessionError)) {
+  if (!isMeasured || (!sessionUser && sessionError)) {
     return (
-      <main className="flex min-h-svh items-center justify-center p-6 text-center text-sm">
+      <main
+        className={cn(
+          "flex min-h-svh items-center justify-center p-6 text-center text-sm",
+          // The page itself most often comes before this would show.
+          !sessionError && "animate-[appears_200ms_1s_backwards]"
+        )}
+      >
         <SessionFeedback
           error={Boolean(sessionError)}
           onRetry={refetchSession}
           retrying={isRefetching}
         />
-        {isSessionPending ? <DashboardQueries /> : null}
       </main>
     );
   }
 
-  if (!sessionUser) {
+  // While it's pending the page is drawn, and asks for its data already.
+  if (!(sessionUser || isSessionPending)) {
     return <LoginRedirect />;
   }
 
