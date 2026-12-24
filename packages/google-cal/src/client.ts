@@ -168,7 +168,7 @@ export interface GoogleCalendarService {
    *
    * - `this`: moves just the instance/eventId
    * - `all`: moves the series master
-   * - `following`: truncates the original series and creates a new series in the destination
+   * - `following`: an error; Google moves a series only as a whole
    *
    * If `scope !== \"this\"` and the event is not recurring, this returns an error.
    */
@@ -592,18 +592,17 @@ export function makeGoogleCalendarService(
     calendarId: string,
     master: Event,
     from: Date,
-    rest: Event,
-    restCalendarId = calendarId
+    rest: Event
   ) =>
     Effect.gen(function* () {
       // An ID of its own: a second try can't make a second series.
       const id = crypto.randomUUID().replaceAll("-", "");
       const removeRest = Effect.tryPromise(() =>
-        client.calendars.events.delete(id, { calendarId: restCalendarId })
+        client.calendars.events.delete(id, { calendarId })
       ).pipe(Effect.ignore);
       // A room declines at once while the old series has it, so it's asked last.
       const guests = rest.attendees?.filter(({ resource }) => !resource);
-      const created = yield* createEvent(restCalendarId, {
+      const created = yield* createEvent(calendarId, {
         ...sanitizeEventPayload(rest),
         attendees: guests,
         id,
@@ -628,7 +627,7 @@ export function makeGoogleCalendarService(
       );
       return guests?.length === rest.attendees?.length
         ? created
-        : yield* patchEvent(restCalendarId, id, { attendees: rest.attendees });
+        : yield* patchEvent(calendarId, id, { attendees: rest.attendees });
     }).pipe(Effect.uninterruptible);
 
   const updateEventFollowing = (
@@ -866,41 +865,6 @@ export function makeGoogleCalendarService(
       return yield* moveSingleEvent(
         calendarId,
         currentEvent.recurringEventId || currentEvent.id,
-        destinationCalendarId
-      );
-    }
-
-    if (scope === "following") {
-      const master = yield* getMasterRecurrence(calendarId, currentEvent);
-      if (!master.recurrence?.length) {
-        return yield* Effect.fail(
-          new GoogleApiError({
-            cause: new Error("Event is not a recurring event"),
-          })
-        );
-      }
-
-      const originalStartIso =
-        currentEvent.originalStartTime?.dateTime ??
-        currentEvent.originalStartTime?.date ??
-        currentEvent.start.dateTime ??
-        currentEvent.start.date;
-
-      if (!originalStartIso) {
-        return yield* Effect.fail(
-          new GoogleApiError({
-            cause: new Error("Event start is not a date or dateTime"),
-          })
-        );
-      }
-
-      const occurrenceStart = new Date(originalStartIso);
-
-      return yield* splitSeries(
-        calendarId,
-        master,
-        occurrenceStart,
-        { ...master, ...currentEvent, recurrence: master.recurrence },
         destinationCalendarId
       );
     }
