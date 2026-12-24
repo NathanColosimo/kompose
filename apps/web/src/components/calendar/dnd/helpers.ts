@@ -41,7 +41,10 @@ export function ownPresses(
 export function ignoreRelease() {
   const released = new AbortController();
   const options = { capture: true, signal: released.signal };
-  window.addEventListener(
+  // Not on window: an open editor (Radix) must hear that the press outside it
+  // is over. Until then it doesn't notice Cmd+K taking the focus, and what was
+  // typed in it goes without a question.
+  document.addEventListener(
     "click",
     (event) => {
       // Enter, Space and `.click()` count no presses.
