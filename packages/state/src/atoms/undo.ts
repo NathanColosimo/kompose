@@ -1,7 +1,7 @@
 import { atom } from "jotai";
 import { getStateConfig } from "../config";
 import type { UndoNotice, UndoStep } from "../undo";
-import { describeAction } from "../undo";
+import { describeAction, undoFailure } from "../undo";
 import { todayPlainDateAtom } from "./current-date";
 
 type Step = UndoNotice & { changed?: UndoStep["changed"]; id: string };
@@ -49,10 +49,13 @@ export const changeUndoStepAtom = atom(
     set,
     {
       change,
+      failure,
       id,
       undo,
     }: {
       change: (changed: UndoStep["changed"]) => UndoStep["changed"];
+      /** Why its undo wasn't saved. */
+      failure?: Error;
       id: string;
       undo: (step: UndoNotice & UndoStep) => void;
     }
@@ -69,7 +72,10 @@ export const changeUndoStepAtom = atom(
       id,
       undo: () => undo(step),
     };
-    set(offerUndoStepAtom, step);
+    set(offerUndoStepAtom, {
+      ...step,
+      ...(failure && undoFailure(step, failure)),
+    });
   }
 );
 

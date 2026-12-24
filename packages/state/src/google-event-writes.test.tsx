@@ -378,11 +378,11 @@ test("neither a drag nor its undo saved leaves nothing to undo", async () => {
   expect(notice()).toBe("Undone: Moved “Lunch” to Mon, Nov 9 at 3:00 PM");
   expect(events).toMatchObject([lunch]);
   await undo();
-  expect(told).toEqual(["Google is down", "Google is down"]);
+  expect(told).toEqual(["Google is down"]);
 });
 
 test("a drag that isn't saved can't be undone, and an undo that isn't can be tried again", async () => {
-  const { answer, notice, setDown, undo } = await render();
+  const { answer, notice, setDown, told, undo } = await render();
   await make();
   await answer("made");
   setDown(true);
@@ -394,7 +394,11 @@ test("a drag that isn't saved can't be undone, and an undo that isn't can be tri
   await drag(at("08:00", "08:30"));
   setDown(true);
   await undo();
-  expect(notice()).toBe("Moved “Lunch” to Mon, Nov 9 at 8:00 AM");
+  expect(notice()).toBe(
+    "Couldn't undo: Moved “Lunch” to Mon, Nov 9 at 8:00 AM"
+  );
+  // The move at 3 PM.
+  expect(told).toEqual(["Google is down"]);
   expect(events).toMatchObject([at("08:00", "08:30")]);
   setDown(false);
   await undo();
