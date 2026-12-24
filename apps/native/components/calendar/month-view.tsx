@@ -79,6 +79,7 @@ import {
   monthsBetween,
   monthsToLoad,
 } from "./month-grid";
+import { sameWeek } from "./same-props";
 import { visibleMonthsTitle } from "./visible-months";
 
 const WEEKDAY_ROW_PT = 28;
@@ -418,7 +419,7 @@ const WeekRow = memo(function WeekRowInner({
       </Animated.View>
     </Animated.View>
   );
-});
+}, sameWeek);
 
 /** Its props stay the same while the months page, so a month already drawn isn't drawn again. */
 const MonthPage = memo(function MonthPageInner({

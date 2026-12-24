@@ -29,8 +29,8 @@ export interface SubtaskFacts {
   total: number;
 }
 
-/** Every task's `SubtaskFacts` by ID, for what draws many tasks at once. */
-export const subtaskFactsAtom = atom((get) => {
+/** Every task's `SubtaskFacts` by ID. */
+const subtaskFactsAtom = atom((get) => {
   const tasks = get(tasksQueryAtom).data ?? [];
   const titles = new Map(tasks.map((task) => [task.id, task.title]));
   const facts = new Map<string, SubtaskFacts>();

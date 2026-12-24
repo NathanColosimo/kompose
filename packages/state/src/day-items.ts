@@ -178,6 +178,18 @@ function eventSource(
   };
 }
 
+function addAll<T>(byDay: ByDay<T>, placed: ByDay<T>) {
+  for (const [day, items] of placed) {
+    // A copy: the placed lists are kept for the next grouping.
+    const dayItems = byDay.get(day);
+    if (dayItems) {
+      dayItems.push(...items);
+    } else {
+      byDay.set(day, [...items]);
+    }
+  }
+}
+
 /** One event's items by day. */
 interface PlacedEvent {
   allDay: ByDay<AllDayGoogleEvent>;
@@ -242,17 +254,6 @@ export function googleEventsByDay(
   );
   const allDay: ByDay<AllDayGoogleEvent> = new Map();
   const timed: ByDay<PositionedGoogleEvent> = new Map();
-  const addAll = <T>(byDay: ByDay<T>, placed: ByDay<T>) => {
-    for (const [day, items] of placed) {
-      // A copy: the placed lists are kept for the next grouping.
-      const dayItems = byDay.get(day);
-      if (dayItems) {
-        dayItems.push(...items);
-      } else {
-        byDay.set(day, [...items]);
-      }
-    }
-  };
   for (const event of events) {
     const placed = placeEvent(
       event,
@@ -269,34 +270,51 @@ export function taskMinutes(task: Task): number {
   return Math.max(MIN_TASK_MINUTES, task.durationMinutes);
 }
 
+interface PlacedTask {
+  allDay: ByDay<AllDayTask>;
+  timed: ByDay<TaskSegment>;
+  timeZone: string;
+}
+
+/** As `placedEvents`: a sync that changes one task leaves the others' items. */
+const placedTasks = new WeakMap<Task, PlacedTask>();
+
+function placeTask(task: Task, timeZone: string): PlacedTask {
+  const cached = placedTasks.get(task);
+  if (cached?.timeZone === timeZone) {
+    return cached;
+  }
+  const placed: PlacedTask = { allDay: new Map(), timed: new Map(), timeZone };
+  placedTasks.set(task, placed);
+  const { startDate, startTime } = task;
+  if (startDate && startTime) {
+    const start = startDate.toZonedDateTime({ plainTime: startTime, timeZone });
+    // Both grids apply a minimum height. Overflow needs the actual end
+    // to avoid resuming an expired task or spilling it into tomorrow.
+    const end = start.add({ minutes: task.durationMinutes });
+    addSegments(placed.timed, { end, start, task }, timeZone);
+  } else if (startDate) {
+    addToDay(placed.allDay, startDate, { date: startDate, task });
+  }
+  return placed;
+}
+
 /** The open ones first. */
 export function tasksByDay(
   tasks: Task[],
   timeZone: string
 ): { allDay: ByDay<AllDayTask>; timed: ByDay<TaskSegment> } {
-  const byDay: ByDay<TaskSegment> = new Map();
+  const timed: ByDay<TaskSegment> = new Map();
   const allDay: ByDay<AllDayTask> = new Map();
   const doneLast = [...tasks].sort(
     (a, b) => Number(a.status === "done") - Number(b.status === "done")
   );
   for (const task of doneLast) {
-    if (!task.startDate) {
-      continue;
-    }
-    if (!task.startTime) {
-      addToDay(allDay, task.startDate, { date: task.startDate, task });
-      continue;
-    }
-    const start = task.startDate.toZonedDateTime({
-      plainTime: task.startTime,
-      timeZone,
-    });
-    // Both grids apply a minimum height. Overflow needs the actual end
-    // to avoid resuming an expired task or spilling it into tomorrow.
-    const end = start.add({ minutes: task.durationMinutes });
-    addSegments(byDay, { end, start, task }, timeZone);
+    const placed = placeTask(task, timeZone);
+    addAll(allDay, placed.allDay);
+    addAll(timed, placed.timed);
   }
-  return { allDay, timed: byDay };
+  return { allDay, timed };
 }
 
 export function workoutSegmentsByDay(
