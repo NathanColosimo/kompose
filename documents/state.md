@@ -186,12 +186,11 @@ all read it.
   considered. Remaining unfinished dated untimed tasks open their own date.
   Completed untimed tasks open their local completion date, the same date
   used by Done.
-- **Order:** Inbox sorts by newest update. On the web an edited task moves there
-  only once another list is opened (`steadyTasksAtom`), so nothing jumps under
-  the pointer. Date sections keep query order.
-  Tags sort Overdue by the earliest due-date midnight or scheduled start,
-  Todo by due date then start date (nulls last) then newest update, and
-  Done by newest completion.
+- **Order:** Inbox goes by when a task was added, newest first, so an edit
+  never moves a row, now or after a reload. Overdue sorts by the earliest
+  due-date midnight or scheduled start, in Today and in tags. A day's other
+  sections keep query order. Tags sort Todo by due date then start date
+  (nulls last) then newest added, and Done by newest completion.
 
 `bun test` in `packages/state` covers the 64 combinations of start date,
 start time, due date and completion, each across past, today and future

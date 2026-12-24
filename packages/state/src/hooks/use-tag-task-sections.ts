@@ -14,39 +14,25 @@ import { useTasksQuery } from "./use-tasks";
 const isTagged = (task: Task, tagId: string): boolean =>
   task.tags.some((tag) => tag.id === tagId);
 
-const getOverdueAt = (
-  task: Task,
+/** When it became overdue: at the start of its due date, or at its start time. */
+const overdueSince = (
+  { dueDate, startDate, startTime }: Task,
   timeZone: string
-): Temporal.ZonedDateTime | null => {
-  // Sort overdue tasks by the earliest overdue moment (due date or start time).
-  const candidates: Temporal.ZonedDateTime[] = [];
-
-  if (task.dueDate) {
-    candidates.push(
-      task.dueDate.toZonedDateTime({
-        plainTime: Temporal.PlainTime.from("00:00"),
-        timeZone,
-      })
-    );
-  }
-
-  if (task.startDate && task.startTime) {
-    candidates.push(
-      task.startDate.toZonedDateTime({
-        plainTime: task.startTime,
-        timeZone,
-      })
-    );
-  }
-
-  if (candidates.length === 0) {
-    return null;
-  }
-
-  return candidates.reduce((earliest, current) =>
-    Temporal.ZonedDateTime.compare(current, earliest) < 0 ? current : earliest
+): number =>
+  Math.min(
+    dueDate?.toZonedDateTime(timeZone).epochMilliseconds ??
+      Number.POSITIVE_INFINITY,
+    startDate && startTime
+      ? startDate.toZonedDateTime({ plainTime: startTime, timeZone })
+          .epochMilliseconds
+      : Number.POSITIVE_INFINITY
   );
-};
+
+/** Overdue the longest first. */
+export const sortOverdue = (overdueTasks: Task[], timeZone: string): Task[] =>
+  overdueTasks.sort(
+    (a, b) => overdueSince(a, timeZone) - overdueSince(b, timeZone)
+  );
 
 const compareNullablePlainDate = (
   a: Temporal.PlainDate | null,
@@ -70,14 +56,11 @@ export function getTagTaskSections(
   tagId: string | null,
   context: TaskPresentationContext
 ) {
-  const overdue: {
-    at: Temporal.ZonedDateTime | null;
-    task: Task;
-  }[] = [];
+  const overdueTasks: Task[] = [];
   const todoTasks: Task[] = [];
   const doneTasks: Task[] = [];
   if (!tagId) {
-    return { doneTasks, overdueTasks: [], todoTasks };
+    return { doneTasks, overdueTasks, todoTasks };
   }
 
   // Tags show all dates, so overdue membership is always evaluated for today.
@@ -90,24 +73,12 @@ export function getTagTaskSections(
     if (task.status === "done") {
       doneTasks.push(task);
     } else if (section === "overdue") {
-      overdue.push({ at: getOverdueAt(task, context.timeZone), task });
+      overdueTasks.push(task);
     } else {
       todoTasks.push(task);
     }
   }
 
-  overdue.sort((a, b) => {
-    if (a.at && b.at) {
-      return Temporal.ZonedDateTime.compare(a.at, b.at);
-    }
-    if (a.at) {
-      return -1;
-    }
-    if (b.at) {
-      return 1;
-    }
-    return 0;
-  });
   todoTasks.sort((a, b) => {
     const dueCompare = compareNullablePlainDate(a.dueDate, b.dueDate);
     if (dueCompare !== 0) {
@@ -117,7 +88,7 @@ export function getTagTaskSections(
     if (startCompare !== 0) {
       return startCompare;
     }
-    return Temporal.Instant.compare(b.updatedAt, a.updatedAt);
+    return Temporal.Instant.compare(b.createdAt, a.createdAt);
   });
   doneTasks.sort((a, b) =>
     Temporal.Instant.compare(
@@ -128,29 +99,24 @@ export function getTagTaskSections(
 
   return {
     doneTasks,
-    overdueTasks: overdue.map(({ task }) => task),
+    overdueTasks: sortOverdue(overdueTasks, context.timeZone),
     todoTasks,
   };
 }
 
-/** `steadyTasks` instead of the loaded ones, for a list that keeps its order. */
-export function useTagTaskSections(
-  tagId: string | null,
-  steadyTasks?: readonly Task[]
-) {
+export function useTagTaskSections(tagId: string | null) {
   const tasksQuery = useTasksQuery();
-  const tasks = steadyTasks ?? tasksQuery.data;
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const nowZdt = useAtomValue(nowZonedDateTimeAtom);
 
   return useMemo(
     () =>
-      getTagTaskSections(tasks ?? [], tagId, {
+      getTagTaskSections(tasksQuery.data ?? [], tagId, {
         now: nowZdt,
         timeZone,
         today,
       }),
-    [nowZdt, tagId, tasks, timeZone, today]
+    [nowZdt, tagId, tasksQuery.data, timeZone, today]
   );
 }

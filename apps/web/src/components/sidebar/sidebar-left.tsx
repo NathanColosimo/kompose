@@ -46,7 +46,6 @@ import {
   isNarrowViewportAtom,
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
-  steadyTasksAtom,
 } from "@/state/sidebar";
 import { TaskItem } from "./task-item";
 
@@ -423,7 +422,6 @@ export function SidebarLeft() {
     () => formatDateSidebarTitle(currentDate, today),
     [currentDate, today]
   );
-  const { tasks: steadyTasks } = useAtomValue(steadyTasksAtom);
   const {
     tasksQuery,
     inboxTasks,
@@ -431,14 +429,14 @@ export function SidebarLeft() {
     plannedTasks,
     unplannedTasks,
     doneTasks,
-  } = useTaskSections({ targetDate: currentDate, tasks: steadyTasks });
+  } = useTaskSections({ targetDate: currentDate });
   const activeTagId =
     activeViewSelection.type === "tag" ? activeViewSelection.tagId : null;
   const {
     doneTasks: tagDoneTasks,
     overdueTasks: tagOverdueTasks,
     todoTasks: tagTodoTasks,
-  } = useTagTaskSections(activeTagId, steadyTasks);
+  } = useTagTaskSections(activeTagId);
 
   const navItems = useMemo(() => {
     const baseItems = navMain.map((item) =>

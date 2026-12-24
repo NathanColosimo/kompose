@@ -9,6 +9,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
+import { sortOverdue } from "./use-tag-task-sections";
 import { useTasksQuery } from "./use-tasks";
 
 interface TaskSections {
@@ -41,15 +42,14 @@ export function getTaskSections(
     }
   }
   sections.inboxTasks.sort((a, b) =>
-    Temporal.Instant.compare(b.updatedAt, a.updatedAt)
+    Temporal.Instant.compare(b.createdAt, a.createdAt)
   );
+  sortOverdue(sections.overdueTasks, context.timeZone);
   return sections;
 }
 
 interface UseTaskSectionsOptions {
   targetDate?: Temporal.PlainDate;
-  /** Instead of the loaded ones, for a list that keeps its order. */
-  tasks?: readonly Task[];
 }
 
 /**
@@ -60,19 +60,18 @@ export function useTaskSections(options: UseTaskSectionsOptions = {}) {
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const targetDate = options.targetDate ?? today;
-  const tasks = options.tasks ?? tasksQuery.data;
   const nowZdt = useAtomValue(nowZonedDateTimeAtom);
 
   const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
     useMemo(
       () =>
-        getTaskSections(tasks ?? [], {
+        getTaskSections(tasksQuery.data ?? [], {
           now: nowZdt,
           targetDate,
           timeZone,
           today,
         }),
-      [tasks, timeZone, targetDate, today, nowZdt]
+      [tasksQuery.data, timeZone, targetDate, today, nowZdt]
     );
 
   return {

@@ -484,13 +484,18 @@ describe("time boundaries", () => {
 });
 
 describe("section grouping and ordering", () => {
-  test("Inbox overlaps Overdue and sorts by latest update without reordering date sections", () => {
+  test("Inbox lists the newest task first and Overdue the oldest date, without reordering date sections", () => {
+    // Changed last, which doesn't move it.
     const older = makeTask({
+      createdAt: now.subtract({ hours: 1 }).toInstant(),
       dueDate: past,
       id: "older",
-      updatedAt: now.subtract({ hours: 1 }).toInstant(),
+      updatedAt: now.add({ hours: 1 }).toInstant(),
     });
-    const newest = makeTask({ dueDate: past, id: "newest" });
+    const newest = makeTask({
+      dueDate: past.subtract({ days: 1 }),
+      id: "newest",
+    });
     const unplanned = makeTask({ id: "unplanned", startDate: today });
     const planned = makeTask({ id: "planned", startDate: today, startTime });
     const done = makeTask({ id: "done", status: "done" });
@@ -498,7 +503,7 @@ describe("section grouping and ordering", () => {
     expect(getTaskSections(input, context)).toEqual({
       doneTasks: [done],
       inboxTasks: [newest, older],
-      overdueTasks: [older, newest],
+      overdueTasks: [newest, older],
       plannedTasks: [planned],
       unplannedTasks: [unplanned],
     });
@@ -537,8 +542,8 @@ describe("section grouping and ordering", () => {
     const futureStart = makeTask({ id: "future-start", startDate: future });
     const newestInbox = makeTask({ id: "newest-inbox" });
     const oldestInbox = makeTask({
+      createdAt: now.subtract({ hours: 1 }).toInstant(),
       id: "oldest-inbox",
-      updatedAt: now.subtract({ hours: 1 }).toInstant(),
     });
     const newestDone = makeTask({
       id: "newest-done",
