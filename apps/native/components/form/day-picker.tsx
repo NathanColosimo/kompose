@@ -122,7 +122,10 @@ const MonthPage = React.memo(function MonthPageInner({
                 {({ pressed }) => (
                   <View
                     className={cn(
-                      "items-center justify-center rounded-full",
+                      "items-center justify-center",
+                      // With the fill, not before it: Android builds the view
+                      // once it draws something, from what changed then alone.
+                      (isChosen || isToday || pressed) && "rounded-full",
                       isChosen && "bg-foreground",
                       isToday &&
                         !isChosen &&
@@ -192,7 +195,8 @@ function MonthChoices({
             {({ pressed }) => (
               <View
                 className={cn(
-                  "h-10 w-[104px] items-center justify-center rounded-full",
+                  "h-10 w-[104px] items-center justify-center",
+                  (isShown || isThisMonth || pressed) && "rounded-full",
                   isShown && "bg-foreground",
                   isThisMonth && !isShown && "border-foreground border-[1.5px]",
                   pressed && !isShown && VALUE_FILL,
@@ -400,6 +404,10 @@ export function DayPicker({
             }
             contentOffset={frame?.start}
             horizontal
+            // Built again once its width is known. Android cuts the offset to
+            // the content already there; it holds it for a new scroll view,
+            // whose content needs a height by then, in a closed row too.
+            key={frame ? "months" : "month"}
             onLayout={({ nativeEvent: { layout } }) => {
               if (layout.width !== frame?.width) {
                 setFrame({
@@ -433,6 +441,7 @@ export function DayPicker({
             // A sideways scroller draws no vertical bar, but iOS reads one
             // out to VoiceOver ("Vertical scroll bar, 2,401 pages").
             showsVerticalScrollIndicator={false}
+            style={{ flexShrink: 0, height: GRID_PT }}
           >
             <View
               style={{

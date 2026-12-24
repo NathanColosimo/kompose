@@ -3,6 +3,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColor } from "@/hooks/use-color";
+import { usePageBarOptions } from "@/lib/page-bar";
 
 /** The header's worded buttons are in the title's face, as "Today" is. */
 export const BAR_BUTTON_FONT = { fontFamily: "Geist-Medium" };
@@ -30,7 +31,7 @@ export function useTabStackOptions(): NativeStackNavigationOptions {
     headerShadowVisible: false,
     headerTintColor: textColor,
     headerTitleStyle: { color: textColor, ...BAR_BUTTON_FONT },
-    headerTransparent: true,
+    ...usePageBarOptions(),
     scrollEdgeEffects: TAB_SCROLL_EDGE_EFFECTS,
   };
 }
