@@ -7,6 +7,7 @@ import {
 } from "drizzle-orm/effect-postgres";
 import { Context, Duration, Effect, Layer, Redacted } from "effect";
 import { relations as dbRelations } from "./schema/relations";
+import { databaseSsl } from "./ssl";
 
 const PgClientLive = pgClientLayer({
   // The default is 60 s. An instance that wakes from a longer idle gap closes
@@ -20,6 +21,7 @@ const PgClientLive = pgClientLayer({
   // can't keep named prepared statements across transactions. The previous
   // pg-based client never named its statements either.
   prepare: false,
+  ssl: databaseSsl,
   url: Redacted.make(env.DATABASE_URL),
 });
 

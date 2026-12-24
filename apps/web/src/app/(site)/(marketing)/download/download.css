@@ -5,6 +5,7 @@
   h1 {
     max-width: 12ch;
     margin: auto;
+    font-weight: 600;
   }
   .btn {
     margin: 32px auto 0;
@@ -23,7 +24,7 @@
     color: var(--sub);
   }
   .platforms a {
-    font-weight: 550;
+    font-weight: 500;
     color: var(--text);
     text-decoration: underline;
     text-underline-offset: 4px;

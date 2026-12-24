@@ -64,7 +64,7 @@ struct ThreeDays: View {
           Eyebrow(text: "+\(blocks.count - rows)")
         }
       }
-      .padding(.bottom, 2)
+      .padding(.bottom, 1)
       if blocks.isEmpty {
         Text("Nothing on.").font(.kompose(11.5)).foregroundStyle(theme.muted)
       }
@@ -91,7 +91,7 @@ struct BlockChip: View {
       }
       .padding(.horizontal, 5)
       // Four of the smaller chips fit a medium widget's height.
-      .padding(.vertical, fontSize < 11 ? 2 : 3)
+      .padding(.vertical, fontSize < 11 ? 1.5 : 2.5)
     }
     .fixedSize(horizontal: false, vertical: true)
   }
@@ -166,7 +166,7 @@ struct AgendaList: View {
     let shown = blocks.prefix(3)
     VStack(alignment: .leading, spacing: 4) {
       HStack(alignment: .firstTextBaseline, spacing: 5) {
-        Text("\(agenda.calendar.component(.day, from: agenda.now))").font(.label(21, .semibold))
+        Text("\(agenda.calendar.component(.day, from: agenda.now))").font(.label(21, semibold: true))
         Eyebrow(text: agenda.weekday(agenda.now), color: theme.danger).widgetAccentable()
         Spacer()
         if blocks.count > shown.count {
