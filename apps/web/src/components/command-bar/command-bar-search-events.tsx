@@ -12,7 +12,7 @@ import {
 } from "@kompose/state/atoms/google-data";
 import { googleEventsByDay } from "@kompose/state/day-items";
 import { errorMessage } from "@kompose/state/errors";
-import type { SearchRow } from "@kompose/state/event-search";
+import type { EventRow, SearchRow } from "@kompose/state/event-search";
 import { comingRows } from "@kompose/state/event-search";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
@@ -32,6 +32,7 @@ import {
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command";
+import { formatTime } from "@/lib/temporal-utils";
 
 /** The coming days an empty search lists, from today, as on the phone. */
 const COMING_DAYS = 14;
@@ -40,7 +41,7 @@ const COMING_DAYS = 14;
  * With nothing typed, what is coming in the next two weeks from real today,
  * whatever the calendar shows; their months are the grid's own queries.
  */
-function useComingRows(today: Temporal.PlainDate) {
+export function useComingRows(today: Temporal.PlainDate) {
   const timeZone = useAtomValue(timezoneAtom);
   const now = useAtomValue(nowZonedDateTimeAtom);
   const calendars = useAtomValue(googleCalendarsDataAtom);
@@ -61,7 +62,7 @@ function useComingRows(today: Temporal.PlainDate) {
 function dayGroups(rows: SearchRow[]) {
   const groups: {
     day: Temporal.PlainDate;
-    events: Extract<SearchRow, { type: "allDay" | "event" }>[];
+    events: EventRow[];
     isFirstEarlier: boolean;
     key: string;
   }[] = [];
@@ -84,6 +85,75 @@ function dayGroups(rows: SearchRow[]) {
   return groups;
 }
 
+/** "Tomorrow, 8:30 AM", or the day alone if all day. */
+function startText({ item, type }: EventRow, today: Temporal.PlainDate) {
+  return type === "event"
+    ? `${formatDayLabel(item.start.toPlainDate(), today)}, ${formatTime(item.start)}`
+    : formatDayLabel(item.date, today);
+}
+
+/** An event the search found. Picking it opens its editor beside the row. */
+export function EventResult({
+  onEditorClosed,
+  row,
+  search,
+  today,
+}: {
+  /** Gives the search field its focus back. */
+  onEditorClosed: (key: string) => void;
+  row: EventRow;
+  search: string;
+  /** To end the row with its day and start, where no heading says the day. */
+  today?: Temporal.PlainDate;
+}) {
+  const timeZone = useAtomValue(timezoneAtom);
+  const [open, setOpen] = useState(false);
+  const { source } = row.item;
+  const readOnlyReason = calendarEventEditBlockReason(
+    source.event,
+    source.accessRole
+  );
+  return (
+    // The editor is rendered from the row, so its keys would reach the
+    // command list's and move its selection or pick a row. Escape has
+    // closed the editor by then.
+    // biome-ignore lint/a11y/noStaticElementInteractions: stops keys from the editor, not a control
+    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
+    <div className="contents" onKeyDown={(event) => event.stopPropagation()}>
+      <EventEditPopover
+        accountId={source.accountId}
+        calendarId={source.calendarId}
+        event={source.event}
+        onOpenChange={(next) => {
+          setOpen(next);
+          // Not while another row's editor is open: it would lose the focus
+          // and close. One can be opened while this one saves.
+          if (!next && document.querySelectorAll("[data-editor]").length < 2) {
+            onEditorClosed(row.key);
+          }
+        }}
+        open={open}
+        readOnly={readOnlyReason !== null}
+        readOnlyReason={readOnlyReason}
+        {...editorTimes(row, timeZone)}
+      >
+        <CommandItem onSelect={() => setOpen(true)} value={row.key}>
+          <EventListRow
+            row={row}
+            search={search}
+            time={today ? "" : undefined}
+          />
+          {today ? (
+            <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+              {startText(row, today)}
+            </span>
+          ) : null}
+        </CommandItem>
+      </EventEditPopover>
+    </div>
+  );
+}
+
 /**
  * Search events in the command bar. Enter or a click opens the event's
  * editor beside its row, over the results, which are there again when it
@@ -93,16 +163,13 @@ export function CommandBarSearchEvents({
   onEditorClosed,
   search,
 }: {
-  /** Gives the search field its focus back. */
-  onEditorClosed: () => void;
+  onEditorClosed: (key: string) => void;
   search: string;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const timeZone = useAtomValue(timezoneAtom);
   const query = search.trim();
   const found = useEventSearch(query, today);
   const coming = useComingRows(today);
-  const [openKey, setOpenKey] = useState<string | null>(null);
 
   const rows = query ? found.rows : coming.rows;
   const groups = useMemo(() => dayGroups(rows), [rows]);
@@ -138,48 +205,14 @@ export function CommandBarSearchEvents({
           }
           key={group.key}
         >
-          {group.events.map((row) => {
-            const { source } = row.item;
-            const readOnlyReason = calendarEventEditBlockReason(
-              source.event,
-              source.accessRole
-            );
-            return (
-              // The editor is rendered from the row, so its keys would
-              // reach the command list's and move its selection or pick
-              // a row. Escape has closed the editor by then.
-              // biome-ignore lint/a11y/noStaticElementInteractions: stops keys from the editor, not a control
-              // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
-              <div
-                className="contents"
-                key={row.key}
-                onKeyDown={(event) => event.stopPropagation()}
-              >
-                <EventEditPopover
-                  accountId={source.accountId}
-                  calendarId={source.calendarId}
-                  event={source.event}
-                  onOpenChange={(open) => {
-                    setOpenKey(open ? row.key : null);
-                    if (!open) {
-                      onEditorClosed();
-                    }
-                  }}
-                  open={openKey === row.key}
-                  readOnly={readOnlyReason !== null}
-                  readOnlyReason={readOnlyReason}
-                  {...editorTimes(row, timeZone)}
-                >
-                  <CommandItem
-                    onSelect={() => setOpenKey(row.key)}
-                    value={row.key}
-                  >
-                    <EventListRow row={row} search={query} />
-                  </CommandItem>
-                </EventEditPopover>
-              </div>
-            );
-          })}
+          {group.events.map((row) => (
+            <EventResult
+              key={row.key}
+              onEditorClosed={onEditorClosed}
+              row={row}
+              search={query}
+            />
+          ))}
         </CommandGroup>
       ))}
     </>

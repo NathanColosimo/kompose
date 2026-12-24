@@ -2,9 +2,9 @@
 
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { focusManager } from "@tanstack/react-query";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect, useState } from "react";
 import { SessionFeedback } from "@/components/auth/session-feedback";
@@ -21,8 +21,9 @@ export default function DesktopCommandBarClient() {
   usePreloadTaskParser();
   // The window stays loaded while hidden; keeping the tasks loaded with it
   // lets Search show results as it opens, instead of a short loading line
-  // that shrinks the window before the results grow it.
-  useAtomValue(tasksQueryAtom);
+  // that shrinks the window before the results grow it. Unlike the main
+  // window's they aren't kept live, so each opening reads them again.
+  useTasksQuery({ refetchOnWindowFocus: "always" });
   // Read after mount: rendering the surface during hydration would mismatch
   // the server HTML, and React's client re-render drops the preload's
   // data-desktop-runtime attribute that enables the drag styles.
@@ -59,7 +60,9 @@ export default function DesktopCommandBarClient() {
       setOpen(true);
     };
     const handleBlur = () => focusManager.setFocused(false);
-    handleFocus();
+    // Counted as focused while it loads hidden, the window would read nothing
+    // again the first time it opens.
+    focusManager.setFocused(document.hasFocus());
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
     return () => {

@@ -37,7 +37,7 @@ export function ListRowBody({
   bar?: CSSProperties;
   details?: ReactNode;
   struck?: boolean;
-  time: string;
+  time?: string;
   title: ReactNode;
 }) {
   return (
@@ -50,9 +50,11 @@ export function ListRowBody({
           <span className="w-1 rounded-full bg-(--event)" style={bar} />
         ) : null}
       </span>
-      <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
-        {time}
-      </span>
+      {time ? (
+        <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
+          {time}
+        </span>
+      ) : null}
       <span className="min-w-0 flex-1">
         <span
           className={cn(
@@ -79,9 +81,12 @@ export function ListRowBody({
 export function EventListRow({
   row: { item, type },
   search = "",
+  time,
 }: {
   row: EventListItem;
   search?: string;
+  /** Its own hours by default. Empty where the row says when after its title. */
+  time?: string;
 }) {
   const { event } = item.source;
   const palette = useAtomValue(
@@ -113,7 +118,8 @@ export function EventListRow({
       }
       struck={eventReply(event) === "declined"}
       time={
-        type === "event" ? formatTimeRange(item.start, item.end) : "All day"
+        time ??
+        (type === "event" ? formatTimeRange(item.start, item.end) : "All day")
       }
       title={<MatchText search={search} text={eventTitle(event)} />}
     />

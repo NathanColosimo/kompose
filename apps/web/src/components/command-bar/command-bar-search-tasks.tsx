@@ -12,7 +12,11 @@ import {
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { fold, matchParts } from "@kompose/state/match-parts";
-import { matchedNotes, searchTasks } from "@kompose/state/task-search";
+import {
+  matchedNotes,
+  oncePerSeries,
+  searchTasks,
+} from "@kompose/state/task-search";
 import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import {
   createCommandBarTaskOpenRequest,
@@ -207,15 +211,15 @@ export function selectLocalTask(
   store.set(commandBarOpenAtom, false);
 }
 
-/** See documents/command-bar.md for search destinations and desktop task opening. */
-export function CommandBarSearchTasks({
+/**
+ * The tasks `search` finds, and `row`, which draws one that opens when picked.
+ * See documents/command-bar.md for search destinations and desktop task opening.
+ */
+export function useTaskSearch({
   search,
   selectionMode = "local",
 }: CommandBarSearchTasksProps) {
-  const { data: tasks, isLoading } = useTasksQuery({
-    refetchOnMount: "always",
-    refetchOnWindowFocus: "always",
-  });
+  const { data: tasks, isLoading } = useTasksQuery();
   const today = useAtomValue(todayPlainDateAtom);
   const now = useAtomValue(nowZonedDateTimeAtom);
   const timeZone = useAtomValue(timezoneAtom);
@@ -225,13 +229,11 @@ export function CommandBarSearchTasks({
   const { push } = useRouter();
 
   const { todo, done } = useMemo(() => {
-    const searchable = (tasks ?? []).filter(
-      (task) => task.seriesMasterId === null
-    );
+    const searchable = oncePerSeries(tasks ?? [], today);
     return search.trim()
       ? searchTasks(searchable, search)
       : { todo: searchable.filter((task) => task.status !== "done"), done: [] };
-  }, [tasks, search]);
+  }, [tasks, search, today]);
 
   const handleSelectTask = useCallback(
     async (taskId: string, destination: TaskSearchDestination) => {
@@ -252,6 +254,24 @@ export function CommandBarSearchTasks({
     [selectionMode, store, pathname, push]
   );
 
+  const row = (task: Task) => (
+    <TaskSearchResult
+      destination={
+        deriveTaskPresentation(task, { now, timeZone, today }).destination
+      }
+      key={task.id}
+      onSelect={handleSelectTask}
+      search={search}
+      task={task}
+      today={today}
+    />
+  );
+  return { done, isLoading, row, tasks, todo };
+}
+
+export function CommandBarSearchTasks(props: CommandBarSearchTasksProps) {
+  const { done, isLoading, row, todo } = useTaskSearch(props);
+
   if (isLoading) {
     return <CommandEmpty>Loading tasks…</CommandEmpty>;
   }
@@ -259,36 +279,19 @@ export function CommandBarSearchTasks({
   if (todo.length === 0 && done.length === 0) {
     return (
       <CommandEmpty>
-        {search ? "No tasks found." : "No tasks yet."}
+        {props.search ? "No tasks found." : "No tasks yet."}
       </CommandEmpty>
     );
   }
 
-  function group(heading: string, matches: Task[]) {
-    if (!matches.length) {
-      return null;
-    }
-    return (
-      <CommandGroup heading={heading}>
-        {matches.map((task) => (
-          <TaskSearchResult
-            destination={
-              deriveTaskPresentation(task, { now, timeZone, today }).destination
-            }
-            key={task.id}
-            onSelect={handleSelectTask}
-            search={search}
-            task={task}
-            today={today}
-          />
-        ))}
-      </CommandGroup>
-    );
-  }
   return (
     <>
-      {group("Tasks", todo)}
-      {group("Done", done)}
+      {todo.length > 0 && (
+        <CommandGroup heading="Tasks">{todo.map(row)}</CommandGroup>
+      )}
+      {done.length > 0 && (
+        <CommandGroup heading="Done">{done.map(row)}</CommandGroup>
+      )}
     </>
   );
 }
