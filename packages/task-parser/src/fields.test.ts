@@ -505,7 +505,44 @@ test.each([
 
 test("a number after the title follows a deadline's cue", () => {
   const result = fields("[T:send report] by [U:5]");
-  expect([result.title, result.dueDate]).toEqual(["Send report", "2026-10-23"]);
+  expect([result.title, result.dueDate]).toEqual([
+    "Send report by 5",
+    "2026-10-23",
+  ]);
+});
+
+test.each([
+  ["[T:send report] by [U:Monday 5pm]", "Send report by 5pm"],
+  ["[T:send report]. 2. Due: [U:5 pm ET friday]", "Send report due 5 pm ET"],
+  ["[T:send report] b4 [U:quarter to 5 friday]", "Send report b4 quarter to 5"],
+  ["[T:send report] by [U:friday morning]", "Send report by morning"],
+  ["[T:bins out for pickup] [U:friday night]", "Bins out for pickup"],
+  ["[T:send report] by [U:tonight at 9]", "Send report by 9"],
+  ["[T:send report] by [U:tonight]", "Send report"],
+  ["[T:send report] by [U:friday]", "Send report"],
+  ["[T:send report] [R:every friday] by [U:5pm]", "Send report by 5pm"],
+  [
+    "[T:email Sam] by [U:friday noon] [T:about Rome]",
+    "Email Sam by noon about Rome",
+  ],
+  ["Due [U:friday 5pm]: [T:tax form]", "Tax form due 5pm"],
+  ["[T:gift before] [U:friday 2pm] [T:party]", "Gift before 2pm party"],
+  ["[T:send report] by 3pm, actually [U:friday 5pm]", "Send report by 5pm"],
+  ["[T:cut ham] by [U:3pm]! [D:Get ice] by [U:9am]", "Cut ham by 3pm"],
+  ["[T:send report] [S:monday 9am], due [U:friday 5pm]", "Send report"],
+  ["[T:trip dec 28] - [U:3 jan 10am]", "Trip dec 28"],
+])("the title keeps the clock of a deadline: %s", (marked, title) => {
+  expect(fields(marked).title).toBe(title);
+});
+
+test("a note keeps the clock of a deadline in its own sentence", () => {
+  const result = fields(
+    "[T:wash shirts], [D:Mia needs them] by [U:friday noon]"
+  );
+  expect([result.title, result.description]).toEqual([
+    "Wash shirts",
+    "Mia needs them by noon",
+  ]);
 });
 
 describe("splitRepeatTime", () => {
