@@ -93,7 +93,9 @@ export function usePager(pageAt: (offset: number) => string) {
       setSlot(reached);
     }
     const distance = Math.abs(strip.scrollLeft - reached * width);
-    if (distance < width / 6) {
+    // A hard flick flies past in Chromium, and would land on no page.
+    const isPagesEnd = Math.abs(reached - nearSlot) >= PAGES_AROUND;
+    if (isPagesEnd || distance < width / 6) {
       setNearSlot(reached);
     }
     if (distance < 1) {
