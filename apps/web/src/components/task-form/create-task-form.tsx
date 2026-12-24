@@ -21,8 +21,6 @@ import {
 import { TaskCreateForm } from "./task-edit-popover";
 
 interface NewTaskDefaults {
-  /** Null for none; the day after the start when left out. */
-  defaultDueDate?: Temporal.PlainDate | null;
   defaultStartDate: Temporal.PlainDate | null;
   defaultTagIds?: string[];
 }
@@ -30,7 +28,7 @@ interface NewTaskDefaults {
 /**
  * A new task lands in the open list: the Inbox holds tasks without a start
  * date, a tag's list starts them today, and Upcoming's + makes a task for
- * tomorrow with no due date, as on the phone.
+ * tomorrow. None is due until someone says so, as on the phone.
  */
 function newTaskDefaults(
   selection: SidebarLeftViewSelection,
@@ -46,7 +44,7 @@ function newTaskDefaults(
     case "today":
       return { defaultStartDate: todayListDate };
     case "upcoming":
-      return { defaultDueDate: null, defaultStartDate: today.add({ days: 1 }) };
+      return { defaultStartDate: today.add({ days: 1 }) };
     default:
       return selection.id satisfies never;
   }
@@ -61,11 +59,7 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
     discard: () => setOpen(false),
     hasChanges: () => hasChangesRef.current?.(),
   });
-  const {
-    defaultDueDate,
-    defaultStartDate,
-    defaultTagIds = [],
-  } = newTaskDefaults(
+  const { defaultStartDate, defaultTagIds = [] } = newTaskDefaults(
     useAtomValue(sidebarLeftViewSelectionAtom),
     useAtomValue(todayListDateAtom),
     useAtomValue(todayPlainDateAtom)
@@ -98,12 +92,6 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
           hasChangesRef={hasChangesRef}
           initialValues={{
             startDate: defaultStartDate,
-            // An Inbox task has no dates, as on the phone: due tomorrow,
-            // it would turn overdue and leave the Inbox.
-            dueDate:
-              defaultDueDate === undefined
-                ? (defaultStartDate?.add({ days: 1 }) ?? null)
-                : defaultDueDate,
             tagIds: defaultTagIds,
           }}
           isAsking={isAsking}
