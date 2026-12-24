@@ -34,6 +34,7 @@ test("a bar with its editor open stays, with its event as it is now", () => {
       <QueryClientProvider client={new QueryClient()}>
         <AllDayRow
           days={[Temporal.PlainDate.from("2026-12-15")]}
+          isOpening={false}
           items={itemsWith({
             end: { dateTime: "2026-12-17T16:00:00Z" },
             start: { dateTime: "2026-12-17T15:00:00Z" },

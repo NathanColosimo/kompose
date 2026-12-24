@@ -3,6 +3,7 @@ import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { workoutsAtom } from "@kompose/state/atoms/day-data";
 import {
   googleCalendarsDataAtom,
+  googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import type { ItemsByDay } from "@kompose/state/day-items";
@@ -47,6 +48,7 @@ export function useDayItems(
   windows: GoogleEventsWindow[],
   visibleDays?: Temporal.PlainDate[]
 ): {
+  /** Some of them haven't come in yet. */
   isLoading: boolean;
   items: ItemsByDay;
 } {
@@ -55,6 +57,7 @@ export function useDayItems(
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const workouts = useAtomValue(workoutsAtom);
   const tasksQuery = useTasksQuery();
+  const calendarsLoading = useAtomValue(googleCalendarsLoadingAtom);
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
   const tasks = useMemo(() => {
     const first = visibleDays?.[0];
@@ -79,5 +82,11 @@ export function useDayItems(
       workouts: workoutSegmentsByDay(workouts, timeZone),
     };
   }, [calendars, events, tasks, timeZone, workouts]);
-  return { isLoading, items };
+  return {
+    isLoading:
+      tasksQuery.isPending ||
+      // A saved choice of calendars loads their events without the list.
+      (visibleCalendars.length > 0 ? isLoading : calendarsLoading),
+    items,
+  };
 }

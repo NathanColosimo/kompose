@@ -14,7 +14,15 @@ import {
 } from "@kompose/state/atoms/day-data";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { atomWithStorage } from "jotai/utils";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
 import {
@@ -27,7 +35,7 @@ import {
   visibleDaysAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
-import { AllDayRow } from "./all-day-row";
+import { AllDayRow, WAITS_FOR_EVENTS } from "./all-day-row";
 import { PIXELS_PER_HOUR } from "./constants";
 import { CreationPreview } from "./event-creation/creation-preview";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
@@ -49,11 +57,12 @@ import { useDayItems } from "./use-day-items";
 
 /** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
 const DEFAULT_SCROLL_HOUR = 7;
-/**
- * Pixels above the default hour line: 12 to show its whole label, and 56
- * that the all-day row covers once it has loaded its two lanes and "+N more".
- */
-const DEFAULT_SCROLL_CLEARANCE = 12 + 56;
+/** Pixels above the default hour line, to show its whole label. */
+const DEFAULT_SCROLL_CLEARANCE = 12;
+/** Whether the dates had the row of day data, for the next time it opens. */
+const keptStatsRowAtom = atomWithStorage("day-stats-row", false, undefined, {
+  getOnInit: true,
+});
 /** The all-day row's key among the pinned days. */
 const ALL_DAY_ROW = "all-day";
 /**
@@ -218,7 +227,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   }, []);
 
   const windows = useAtomValue(eventWindowsAtom);
-  const { items } = useDayItems(windows, visibleDays);
+  const { isLoading, items } = useDayItems(windows, visibleDays);
+  // Only at first: later there are items in the all-day row already.
+  const [isOpening, setIsOpening] = useState(true);
+  if (isOpening && !isLoading) {
+    setIsOpening(false);
+  }
   // Another editor can open while this one waits for a save.
   function pinLayout(day: string, snapshot: ItemsByDay) {
     const layout = { day, days: visibleDays, items: snapshot, columns };
@@ -233,7 +247,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   );
   // Kept while a plugin that records day data is linked, so the grid doesn't
   // move when paging to days without data.
-  const showStatsRow = useAtomValue(hasDayDataAtom);
+  const hasStatsRow = useAtomValue(hasDayDataAtom);
+  const [keptStatsRow, keepStatsRow] = useAtom(keptStatsRowAtom);
+  const showStatsRow = isOpening ? keptStatsRow : hasStatsRow;
+  useEffect(() => keepStatsRow(showStatsRow), [keepStatsRow, showStatsRow]);
 
   const sleeps = useAtomValue(sleepsAtom);
 
@@ -265,7 +282,9 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           </span>
           {/* The all-day row always shows, so paging doesn't move the grid. */}
           <span className="flex h-7 items-center justify-end border-t pr-2 text-right leading-3 whitespace-pre-line">
-            {allDayRowLabel(visibleDays.map(String), pinnedRow ?? items)}
+            <span className={cn(isOpening && WAITS_FOR_EVENTS)}>
+              {allDayRowLabel(visibleDays.map(String), pinnedRow ?? items)}
+            </span>
           </span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden" ref={headerRef}>
@@ -291,6 +310,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           >
             <AllDayRow
               days={visibleDays}
+              isOpening={isOpening}
               items={items}
               pinned={pinnedRow}
               timeZone={timeZone}
