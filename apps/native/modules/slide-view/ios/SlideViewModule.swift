@@ -24,32 +24,43 @@ public class SlideViewModule: Module {
 class SlideView: ExpoView {
   /// 0 moves it at once.
   var slideMs: Double = 0
-  /// Where its picture was as React moved it.
-  private var from: CATransform3D?
+  /// Where it was, and where its picture was, as React moved it.
+  private var from: (place: CATransform3D, picture: CATransform3D)?
 
   override func action(for layer: CALayer, forKey event: String) -> CAAction? {
     if event == "transform" {
-      from = (layer.presentation() ?? layer).transform
+      from = (layer.transform, (layer.presentation() ?? layer).transform)
     }
     return super.action(for: layer, forKey: event)
   }
 
   func slideIfMoved() {
-    guard let from else { return }
-    self.from = nil
-    // iOS works out what covers a view, and lays out its bars, as the view
-    // changes size; not as it is moved.
-    let size = bounds.size
-    bounds.size.height += 1
-    bounds.size = size
+    defer { self.from = nil }
+    guard let from, let superview else { return }
+    if superview.bounds.intersects(frame) {
+      // iOS works out what covers a view, and lays out its bars, as the view
+      // changes size; not as it is moved.
+      let size = bounds.size
+      bounds.size.height += 1
+      bounds.size = size
+    } else {
+      // It leaves the screen. iOS lays out its bars again as its keyboard goes:
+      // done here, where it was. Laid out for off the screen, the buttons were
+      // on top of its words.
+      let place = layer.transform
+      layer.transform = from.place
+      endEditing(true)
+      layoutIfNeeded()
+      layer.transform = place
+    }
     guard slideMs > 0, window != nil, !UIAccessibility.isReduceMotionEnabled else {
       layer.removeAnimation(forKey: "slide")
       return
     }
     let slide = CABasicAnimation(keyPath: "transform")
-    slide.fromValue = from
+    slide.fromValue = from.picture
     slide.duration = slideMs / 1000
-    // `EASE_IN_OUT` in lib/easing.ts.
+    // From rest to rest, beside what stays.
     slide.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.2, 1)
     layer.add(slide, forKey: "slide")
   }
