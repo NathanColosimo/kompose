@@ -118,7 +118,7 @@ function TagToggle({
       accessibilityRole="checkbox"
       accessibilityState={{ checked: selected }}
       className={cn(
-        "min-h-9 max-w-full flex-row items-center gap-1.5 rounded-full border px-3 py-1 active:opacity-60",
+        "min-h-9 max-w-full flex-row items-center gap-1.5 rounded-[18px] border px-3 py-1 active:opacity-60",
         selected ? cn("border-foreground", VALUE_FILL) : "border-border"
       )}
       hitSlop={4}
