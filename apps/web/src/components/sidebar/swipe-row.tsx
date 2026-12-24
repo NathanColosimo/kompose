@@ -61,16 +61,22 @@ export function SwipeRow({
 
   function swipeTo(toRight: boolean): Swipe | null {
     const isDone = task.status === "done";
-    const base = { isFull: false, toRight };
     if (toRight) {
       return isDone
         ? {
-            ...base,
             change: { status: "todo" },
             Icon: Undo2,
+            isFull: false,
             label: "Not done",
+            toRight,
           }
-        : { ...base, change: { status: "done" }, Icon: Check, label: "Done" };
+        : {
+            change: { status: "done" },
+            Icon: Check,
+            isFull: false,
+            label: "Done",
+            toRight,
+          };
     }
     // The menu doesn't move these either.
     if (isDone || task.seriesMasterId !== null) {
@@ -78,12 +84,19 @@ export function SwipeRow({
     }
     return task.startDate?.equals(today)
       ? {
-          ...base,
           change: { startDate: today.add({ days: 1 }) },
           Icon: Sunrise,
+          isFull: false,
           label: "Tomorrow",
+          toRight,
         }
-      : { ...base, change: { startDate: today }, Icon: Sun, label: "Today" };
+      : {
+          change: { startDate: today },
+          Icon: Sun,
+          isFull: false,
+          label: "Today",
+          toRight,
+        };
   }
 
   function handleDown(event: PointerEvent<HTMLDivElement>) {
