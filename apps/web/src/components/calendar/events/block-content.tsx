@@ -154,7 +154,7 @@ export function BlockContent({
           <span
             className={cn(
               titleClass,
-              "max-w-full truncate @max-[5.5rem]/task:pl-5"
+              "max-w-full truncate @min-[2.75rem]/task:@max-[5.5rem]/task:pl-5"
             )}
           >
             {title}

@@ -101,10 +101,11 @@ export function taskDetails(
  * The checkbox's place, beside the title. In a narrow block it lies over the
  * title's first line, which starts after it (`/task` in BlockContent). There
  * Safari on an iPhone can paint the title's background over it, unless it has a
- * layer of its own.
+ * layer of its own. With no room for a word beside it, the title has its place;
+ * the editor and the block's menu still mark the task done.
  */
 const CHECKBOX =
-  "relative z-10 flex shrink-0 @max-[5.5rem]/task:-mr-5 @max-[5.5rem]/task:supports-[-webkit-touch-callout:none]:will-change-transform";
+  "relative z-10 flex shrink-0 @max-[2.75rem]/task:hidden @max-[5.5rem]/task:-mr-5 @max-[5.5rem]/task:supports-[-webkit-touch-callout:none]:will-change-transform";
 
 export const TaskEvent = memo(function TaskEventInner({
   task,
@@ -231,9 +232,14 @@ export const TaskEvent = memo(function TaskEventInner({
             <Checkbox
               aria-label={`Done: ${task.title}`}
               checked={isDone}
-              // Easy to hit, but in a narrow block not over the edge that
-              // resizes it.
-              className="border-foreground/60 size-3.5 cursor-pointer pointer-fine:@max-[5.5rem]/task:after:inset-x-0"
+              // Easy to hit: 44px high for a finger, unless the title goes on
+              // under it. Not over a narrow block's edge, which resizes it.
+              className={cn(
+                "border-foreground/60 size-3.5 cursor-pointer pointer-fine:@max-[5.5rem]/task:after:inset-x-0",
+                isShort
+                  ? ""
+                  : "pointer-coarse:@min-[5.5rem]/task:after:inset-[-8px_-8px_-25px_-12px]"
+              )}
               onClick={handleStatusToggle}
             />
           </span>

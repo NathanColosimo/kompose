@@ -267,8 +267,8 @@
 
   /* A narrow task's checkbox stands in the first line. The first word goes
      beside it, or on the next line if it has no room there, so the title
-     gets a third line where one fits. */
-  @container task (width < 5.5rem) {
+     gets a third line where one fits. The narrowest have no checkbox. */
+  @container task (2.75rem <= width < 5.5rem) {
     -webkit-line-clamp: round(
       down,
       max(clamp(1, var(--lines), 3), var(--lines) - 0.94),
@@ -279,13 +279,6 @@
       display: inline-block;
       width: 1.25rem;
       content: "";
-    }
-    /* No room for any word: one line can't wrap. */
-    @container (width < 1.6rem) and (height >= 1.7rem) {
-      &::before {
-        display: block;
-        height: 1rem;
-      }
     }
   }
 }
