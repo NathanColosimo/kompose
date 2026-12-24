@@ -17,8 +17,8 @@ The iPhone app's colours and fonts, and what to change together.
   root layout at launch.
 - **Geist is the only typeface, on every surface, in three weights:** 400
   for text, 500 for tasks, events and buttons, 600 for headings, navigation
-  and emphasis (the homepage's headline is 630). iOS's own controls keep the
-  system font, and monospace is for code.
+  and emphasis (the homepage's headline is 630). iOS's own controls and the
+  desktop app's offline page keep the system font, and monospace is for code.
 - **Fonts** use static Geist faces from the `geist` package on native.
   The web serves a variable WOFF2. The widget extension has its own font
   registration and links to the same native files.

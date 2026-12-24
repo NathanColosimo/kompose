@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@better-auth/electron": "catalog:",
-    "@fontsource-variable/geist": "catalog:",
     "@kompose/desktop": "workspace:*",
     "better-auth": "catalog:",
     "conf": "^16.0.0",
