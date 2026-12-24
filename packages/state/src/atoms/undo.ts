@@ -83,6 +83,42 @@ export const changeUndoStepAtom = atom(
   }
 );
 
+/** For an add: undo deletes it, unless something changed in it since. */
+export const offerUndoOfAddAtom = atom(
+  null,
+  (
+    get,
+    set,
+    {
+      id,
+      isAsAdded,
+      remove,
+      title,
+    }: {
+      id: string;
+      isAsAdded: () => boolean;
+      remove: () => void;
+      title: string | null | undefined;
+    }
+  ) => {
+    const { notifyError, undoNotice } = getStateConfig(get);
+    const name = `“${title || "(No title)"}”`;
+    const message = `Added ${name}`;
+    const undo = () => {
+      set(withdrawUndoStepAtom, id);
+      if (isAsAdded()) {
+        undoNotice?.show({ message: `Undone: ${message}` });
+        remove();
+      } else {
+        notifyError?.(
+          new Error(`${name} has changed since, so it stays as it is.`)
+        );
+      }
+    };
+    set(offerUndoStepAtom, { id, isQuiet: true, message, undo });
+  }
+);
+
 /**
  * Takes the latest step back, or says that it stays and makes way for older
  * ones. With `only`, that step or none.

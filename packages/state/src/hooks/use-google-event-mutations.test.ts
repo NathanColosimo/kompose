@@ -349,6 +349,7 @@ async function create(params: {
   const observer = new MutationObserver(
     queryClient,
     createGoogleEventMutationOptions(queryClient, {
+      deleteEvent: () => undefined,
       notifyError: (error) => told.push(error),
       orpc: server.orpc,
       store,
@@ -419,7 +420,11 @@ test("a create leaves cached search hits alone and marks them stale", async () =
   });
   const observer = new MutationObserver(
     queryClient,
-    createGoogleEventMutationOptions(queryClient, { orpc: server.orpc, store })
+    createGoogleEventMutationOptions(queryClient, {
+      deleteEvent: () => undefined,
+      orpc: server.orpc,
+      store,
+    })
   );
   await observer.mutate(lunch);
 
@@ -445,6 +450,7 @@ test("every write marks the calendar's events and series stale, saved or failed"
     "series",
   ];
   const config = (orpc: StateConfig["orpc"]) => ({
+    deleteEvent: () => undefined,
     notifyError: () => undefined,
     orpc,
     store,
@@ -502,6 +508,7 @@ test("a write made offline fails at once instead of waiting for the connection",
     queryClient.setQueryData(november, [standup]);
     const offline = () => Promise.reject(new Error("Failed to fetch"));
     const config = (orpc: StateConfig["orpc"]) => ({
+      deleteEvent: () => undefined,
       notifyError: () => undefined,
       orpc,
       store,

@@ -19,7 +19,11 @@ import {
 import { useStore } from "jotai";
 import { uuidv7 } from "uuidv7";
 import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
-import { offerUndoStepAtom, withdrawUndoStepAtom } from "../atoms/undo";
+import {
+  offerUndoOfAddAtom,
+  offerUndoStepAtom,
+  withdrawUndoStepAtom,
+} from "../atoms/undo";
 import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
@@ -92,16 +96,21 @@ export function useGoogleEventMutations() {
   const store = useStore();
   const { orpc, notifyError, undoNotice } = useStateConfig();
 
+  const deleteEvent = useMutation(
+    deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc, store })
+  );
+
   const createEvent = useMutation(
-    createGoogleEventMutationOptions(queryClient, { notifyError, orpc, store })
+    createGoogleEventMutationOptions(queryClient, {
+      deleteEvent: deleteEvent.mutate,
+      notifyError,
+      orpc,
+      store,
+    })
   );
 
   const updateEvent = useMutation(
     updateGoogleEventMutationOptions(queryClient, { notifyError, orpc })
-  );
-
-  const deleteEvent = useMutation(
-    deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc, store })
   );
 
   const restoreEvent = useMutation(
@@ -382,7 +391,7 @@ function putBackOnLists(queryClient: QueryClient, copies: CachedCopy[]) {
  */
 function newestCachedEvent(
   queryClient: QueryClient,
-  { eventId, ...calendar }: UpdateGoogleEventInput
+  { eventId, ...calendar }: CalendarIdentifier & { eventId: string }
 ): Event | undefined {
   return queryClient
     .getQueryCache()
@@ -444,10 +453,12 @@ function replaceUnchanged(events: Event[], written: Event, next?: Event) {
 export function createGoogleEventMutationOptions(
   queryClient: QueryClient,
   {
+    deleteEvent,
     notifyError,
     orpc,
     store,
   }: Pick<StateConfig, "notifyError" | "orpc"> & {
+    deleteEvent: (variables: DeleteEventInput) => void;
     store: ReturnType<typeof useStore>;
   }
 ) {
@@ -463,13 +474,50 @@ export function createGoogleEventMutationOptions(
         event: eventWithRecurrenceEnd(variables.event),
       }),
     onMutate: async (variables: CreateGoogleEventVariables) => {
-      // Without it, ⌘Z would go on to a task that was added before.
-      store.set(
-        offerUndoStepAtom,
-        lastingStep(variables.event.id, variables.event.summary, "Adding")
-      );
-      if (variables.event.recurrence?.length) {
-        return;
+      const { attendees, id, recurrence, summary: title } = variables.event;
+      const add = { made: variables.event };
+      // Before the answer: ⌘Z would go on to a task that was added before.
+      if (attendees?.length || recurrence?.length) {
+        // The guests were mailed, and a day of a series can have been changed
+        // in a month that isn't loaded.
+        store.set(offerUndoStepAtom, lastingStep(id, title, "Adding"));
+      } else {
+        const { accountId, calendarId } = variables;
+        const event = { accountId, calendarId, eventId: id };
+        store.set(offerUndoOfAddAtom, {
+          id,
+          isAsAdded: () => {
+            const now = newestCachedEvent(queryClient, event);
+            if (!now) {
+              // No change of it shows in a month that isn't loaded.
+              return !queryClient
+                .getQueriesData({
+                  queryKey: getGoogleEventWindowsQueryKey(event),
+                })
+                .some(
+                  ([key, month]) => month && isMonthWithEvent(key, add.made)
+                );
+            }
+            return (
+              !now.attendees?.length &&
+              Boolean(now.conferenceData) ===
+                Boolean(add.made.conferenceData) &&
+              hasStill(now, add.made, {
+                colorId: null,
+                description: null,
+                end: add.made.end,
+                location: null,
+                start: add.made.start,
+                summary: null,
+              })
+            );
+          },
+          remove: () => deleteEvent({ ...event, scope: "this" }),
+          title,
+        });
+      }
+      if (recurrence?.length) {
+        return add;
       }
 
       await queryClient.cancelQueries({
@@ -480,8 +528,14 @@ export function createGoogleEventMutationOptions(
         getGoogleEventWindowsQueryKey(variables),
         (events) => [...events, variables.event]
       );
+      return add;
     },
-    onSuccess: (created: Event, variables: CreateGoogleEventVariables) => {
+    onSuccess: (
+      created: Event,
+      variables: CreateGoogleEventVariables,
+      add: { made: Event }
+    ) => {
+      add.made = created;
       editCachedEvents(
         queryClient,
         getGoogleEventWindowsQueryKey(variables),

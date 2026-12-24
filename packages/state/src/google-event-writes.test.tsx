@@ -117,9 +117,14 @@ async function render(prepare?: (client: QueryClient) => Promise<void>) {
           }
           return null;
         },
-        list: async ({ calendarId }: { calendarId: string }) => {
+        list: async (input: {
+          calendarId: string;
+          params: { timeMax: string };
+        }) => {
           const listed = [...stored.values()].filter(
-            (event) => event.calendarId === calendarId
+            ({ calendarId, start }) =>
+              calendarId === input.calendarId &&
+              String(start.dateTime) < input.params.timeMax
           );
           await wait(0);
           return listed;
@@ -482,15 +487,53 @@ test("an old copy in a closed search's list isn't what an undo goes by", async (
   expect(told).toEqual(["“Lunch” has changed since, so it stays as it is."]);
 });
 
-test("undo says that an added event stays", async () => {
-  const { answer, notice, undo } = await render();
+test("undo deletes an added event, before the server has it too", async () => {
+  const { answer, bin, notice, told, undo } = await render();
   await make();
   expect(notice()).toBeNull();
-  // Before Google has answered, too.
   await undo();
-  expect(notice()).toBe("Adding “Lunch” can't be undone");
+  expect(notice()).toBe("Undone: Added “Lunch”");
+  expect(events).toEqual([]);
   await answer("made");
-  expect(events).toMatchObject([lunch]);
+  expect(events).toEqual([]);
+  expect([...bin.keys()]).toEqual(["lunch"]);
+  expect(told).toEqual([]);
+});
+
+test("undo deletes an event added to a month that isn't loaded", async () => {
+  const { answer, bin, undo } = await render();
+  const later = {
+    end: { dateTime: "2027-05-12T12:30:00-04:00" },
+    start: { dateTime: "2027-05-12T12:00:00-04:00" },
+  };
+  await settle(() =>
+    mutations.createEvent.mutate({ ...calendar, event: { ...lunch, ...later } })
+  );
+  await answer("made");
+  await undo();
+  expect([...bin.keys()]).toEqual(["lunch"]);
+});
+
+test("undo leaves an added event that has changed since or has guests", async () => {
+  const { answer, client, notice, save, told, undo } = await render();
+  await make();
+  await answer("made");
+  save("lunch", { ...lunch, summary: "Brunch" });
+  await settle(() => client.invalidateQueries());
+  await undo();
+  expect(told).toEqual(["“Lunch” has changed since, so it stays as it is."]);
+
+  const more = { attendees: [{ email: "ana@example.com" }] };
+  await settle(() =>
+    mutations.createEvent.mutate({
+      ...calendar,
+      event: { ...lunch, ...more, id: "dinner", summary: "Dinner" },
+    })
+  );
+  await answer("made");
+  await undo();
+  expect(notice()).toBe("Adding “Dinner” can't be undone");
+  expect(titles).toEqual(["Brunch", "Dinner"]);
 });
 
 test("undo takes back a drag made while an event was being added, and one before an add that's refused", async () => {
@@ -516,9 +559,7 @@ test("undo takes back a drag made while an event was being added, and one before
 });
 
 test("neither a drag nor its undo saved leaves nothing to undo", async () => {
-  const { answer, notice, setDown, store, told, undo } = await render();
-  await make();
-  await answer("made");
+  const { notice, setDown, store, told, undo } = await renderLunch();
   setDown(true);
   await act(async () => {
     mutations.saveEventDrag({

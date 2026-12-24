@@ -173,10 +173,12 @@ took back.
 - Of "This and following" only a tick can be undone: the list doesn't show
   the rest until the server answers. With another repeat not even that, as the
   server makes the day again under a new ID.
-- An added task is a step too, without a notice. Undo deletes it with every
-  day of its series, unless the list shows that something in it has changed or
-  a subtask has come. What another device did in the last moments can be
-  missed, as with Delete.
+- An added task or event is a step too, without a notice. Undo deletes it, a
+  task with every day of its series, unless the list shows that something in it
+  has changed or a subtask has come. What another device did in the last moments
+  can be missed, as with Delete. An event with guests or a repeat stays, and
+  undo says so: guests would be mailed again, and a day of the series can have
+  been changed in a month that isn't loaded.
 - A save or a delete that can't be taken back is a step without an `undo`
   (`lastingStep`): the first ⌘Z only says so, and the next goes further back.
 - A deleted task comes back through `tasks.restore`, with its ID, times and

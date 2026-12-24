@@ -32,6 +32,7 @@ import {
 import type { ChangeUndoStep } from "../atoms/undo";
 import {
   changeUndoStepAtom,
+  offerUndoOfAddAtom,
   offerUndoStepAtom,
   withdrawUndoStepAtom,
 } from "../atoms/undo";
@@ -180,27 +181,6 @@ export function useTaskMutations() {
         .map((making) => making.continue())
     );
 
-  /** Has undo delete what an add made, unless something changed in it since. */
-  const offerUndoOfAdd = (
-    { id, recurrence, title }: CreateTaskVariables,
-    change: ListChange
-  ) => {
-    const name = `“${title || "(No title)"}”`;
-    const message = `Added ${name}`;
-    const undo = () => {
-      store.set(withdrawUndoStepAtom, id);
-      if (areAsAdded(change.added ?? [], listedTasks())) {
-        undoNotice?.show({ message: `Undone: ${message}` });
-        deleteTask.mutate({ id, scope: recurrence ? "following" : "this" });
-      } else {
-        notifyError?.(
-          new Error(`${name} has changed since, so it stays as it is.`)
-        );
-      }
-    };
-    store.set(offerUndoStepAtom, { id, isQuiet: true, message, undo });
-  };
-
   const createTask = useMutation({
     mutationKey: TASK_CREATE_KEY,
     mutationFn: async ({
@@ -259,7 +239,16 @@ export function useTaskMutations() {
           : [optimisticTask, ...tasks]
       );
       change.added = [optimisticTask];
-      offerUndoOfAdd(task, change);
+      store.set(offerUndoOfAddAtom, {
+        id: task.id,
+        isAsAdded: () => areAsAdded(change.added ?? [], listedTasks()),
+        remove: () =>
+          deleteTask.mutate({
+            id: task.id,
+            scope: task.recurrence ? "following" : "this",
+          }),
+        title: task.title,
+      });
       if (!change.before) {
         // A list of only this task would pass for all of them, so the row joins
         // the first load. The save ends that load, so it can't join too late.
