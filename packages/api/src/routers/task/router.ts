@@ -6,6 +6,7 @@ import { publishToUser } from "../../realtime/sync";
 import { LinkParserService } from "../../services/link-parser/service";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 import { TaskService } from "./client";
+import type { blockWrites } from "./contract";
 
 /** Deduplicate links by URL — later entries win when URLs collide */
 function dedupeLinks(links: LinkMeta[] | undefined): LinkMeta[] | undefined {
@@ -35,20 +36,25 @@ function publishTasksEvent(userId: string) {
   });
 }
 
-export const taskRouter = {
-  addBlock: os.addBlock.effect(function* ({ input, context, errors }) {
-    const task = yield* TaskService.use((service) =>
-      service.writeBlocks(context.user.id, input)
-    ).pipe(
-      Effect.catchTags({
-        InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
-        TaskNotFoundError: sendAs(errors.NOT_FOUND),
-      })
-    );
-    yield* publishTasksEvent(context.user.id);
-    return normalizeTaskTags(task);
-  }),
+type BlockHandler = Parameters<
+  (typeof os)[keyof typeof blockWrites]["effect"]
+>[0];
 
+function* writeBlocks({ input, context, errors }: Parameters<BlockHandler>[0]) {
+  const task = yield* TaskService.use((service) =>
+    service.writeBlocks(context.user.id, input)
+  ).pipe(
+    Effect.catchTags({
+      InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
+      TaskNotFoundError: sendAs(errors.NOT_FOUND),
+    })
+  );
+  yield* publishTasksEvent(context.user.id);
+  return normalizeTaskTags(task);
+}
+
+export const taskRouter = {
+  addBlock: os.addBlock.effect(writeBlocks),
   create: os.create.effect(function* ({ input, context, errors }) {
     const tasks = yield* TaskService.use((service) =>
       service.createTask(context.user.id, {
@@ -71,19 +77,7 @@ export const taskRouter = {
     return null;
   }),
 
-  deleteBlock: os.deleteBlock.effect(function* ({ input, context, errors }) {
-    const task = yield* TaskService.use((service) =>
-      service.writeBlocks(context.user.id, input)
-    ).pipe(
-      Effect.catchTags({
-        InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
-        TaskNotFoundError: sendAs(errors.NOT_FOUND),
-      })
-    );
-    yield* publishTasksEvent(context.user.id);
-    return normalizeTaskTags(task);
-  }),
-
+  deleteBlock: os.deleteBlock.effect(writeBlocks),
   get: os.get.effect(function* ({ input, context, errors }) {
     const task = yield* TaskService.use((service) =>
       service.getTask(context.user.id, input.id)
@@ -118,19 +112,7 @@ export const taskRouter = {
     return null;
   }),
 
-  split: os.split.effect(function* ({ input, context, errors }) {
-    const task = yield* TaskService.use((service) =>
-      service.writeBlocks(context.user.id, input)
-    ).pipe(
-      Effect.catchTags({
-        InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
-        TaskNotFoundError: sendAs(errors.NOT_FOUND),
-      })
-    );
-    yield* publishTasksEvent(context.user.id);
-    return normalizeTaskTags(task);
-  }),
-
+  split: os.split.effect(writeBlocks),
   update: os.update.effect(function* ({ input, context, errors }) {
     const task = input.task.links
       ? { ...input.task, links: dedupeLinks(input.task.links) }
@@ -150,16 +132,5 @@ export const taskRouter = {
     return tasks.map(normalizeTaskTags);
   }),
 
-  updateBlock: os.updateBlock.effect(function* ({ input, context, errors }) {
-    const task = yield* TaskService.use((service) =>
-      service.writeBlocks(context.user.id, input)
-    ).pipe(
-      Effect.catchTags({
-        InvalidTaskError: sendMessageAs(errors.BAD_REQUEST),
-        TaskNotFoundError: sendAs(errors.NOT_FOUND),
-      })
-    );
-    yield* publishTasksEvent(context.user.id);
-    return normalizeTaskTags(task);
-  }),
+  updateBlock: os.updateBlock.effect(writeBlocks),
 };

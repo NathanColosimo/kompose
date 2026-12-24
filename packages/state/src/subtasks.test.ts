@@ -103,7 +103,11 @@ test("a task with blocks is held by its open ones, and holds its subtasks by its
     )
   ).toBeNull();
 
-  const split = { ...project, blocks: [block("2026-12-15", false)] };
+  const split = {
+    ...project,
+    blocks: [block("2026-12-15", false)],
+    startDate: day("2026-12-15"),
+  };
   const late = { ...call, blocks: [worked, block("2026-12-21", false)] };
   expect(outsideParent(outline, split)).toBeNull();
   expect(outsideParent(late, split)).toBe(

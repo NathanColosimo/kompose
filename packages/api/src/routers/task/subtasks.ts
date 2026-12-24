@@ -1,6 +1,6 @@
 import { Temporal } from "temporal-polyfill";
 import { blockSchedule } from "./blocks";
-import type { Task, TaskBlock } from "./contract";
+import type { Task } from "./contract";
 
 /**
  * The date rule for subtasks, which the server enforces and the apps check
@@ -8,11 +8,8 @@ import type { Task, TaskBlock } from "./contract";
  * parent's, inclusive. An unset date always fits, and an end the parent
  * leaves unset doesn't bound.
  *
- * A task with blocks (documents/task-blocks.md) has no start of its own: its
- * `startDate` copies its next open block, and moves on as the user works. So
- * for a subtask each open block has to fall within the parent's dates
- * instead, while a done one is a record and stays, and a parent with
- * blocks bounds by its due date alone.
+ * A task with blocks has no start of its own, so the rule reads its blocks
+ * instead: documents/task-blocks.md.
  */
 
 interface Dates {
@@ -21,9 +18,7 @@ interface Dates {
 }
 
 /** What the rule reads of a task. */
-export interface TaskDates extends Dates {
-  blocks: readonly Pick<TaskBlock, "done" | "startDate">[];
-}
+export type TaskDates = Pick<Task, "blocks" | "dueDate" | "startDate">;
 
 /** The dates a task's subtasks must fall within. */
 export function subtaskBounds({
@@ -76,7 +71,7 @@ export function clampSubtaskDate<T extends Temporal.PlainDate | null>(
  * inside the parent's.
  */
 export function moveSubtaskInsideParent(
-  { blocks, dueDate, startDate }: Dates & { blocks: readonly TaskBlock[] },
+  { blocks, dueDate, startDate }: TaskDates,
   parent: TaskDates
 ) {
   const bounds = subtaskBounds(parent);

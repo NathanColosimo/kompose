@@ -1,51 +1,8 @@
-import { describe, expect, mock, test } from "bun:test";
-import type { InferContractRouterInputs } from "@orpc/contract";
+import { describe, expect, test } from "bun:test";
 import { ORPCError } from "@orpc/server";
 import { Temporal } from "temporal-polyfill";
-import { createTestUser } from "../user-fixture.test";
-import type { taskContract } from "./contract";
 import { moveSubtaskInsideParent } from "./subtasks";
-
-type Input = InferContractRouterInputs<typeof taskContract>;
-
-/** The task router against a real database, as a new user. Redis is faked. */
-async function newUser() {
-  mock.module("@kompose/redis", () => ({
-    createSubscriber: () => {
-      throw new Error("Unexpected subscription");
-    },
-    redis: {
-      eval: () => Promise.resolve([1, 60_000]),
-      publish: () => Promise.resolve(1),
-    },
-  }));
-  const { call } = await import("@orpc/server");
-  const { taskRouter } = await import("./router");
-  const { context, db } = await createTestUser();
-
-  return {
-    addBlock: (input: Input["addBlock"]) =>
-      call(taskRouter.addBlock, input, { context }),
-    create: async (input: Input["create"]) =>
-      (await call(taskRouter.create, input, { context }))[0] ??
-      expect.unreachable(),
-    db,
-    delete: (taskId: string) =>
-      call(taskRouter.delete, { id: taskId, scope: "this" }, { context }),
-    deleteBlock: (input: Input["deleteBlock"]) =>
-      call(taskRouter.deleteBlock, input, { context }),
-    list: (params: NonNullable<Input["list"]>["params"]) =>
-      call(taskRouter.list, { params }, { context }),
-    reorderSubtasks: (input: Input["reorderSubtasks"]) =>
-      call(taskRouter.reorderSubtasks, input, { context }),
-    split: (input: Input["split"]) =>
-      call(taskRouter.split, input, { context }),
-    update: (input: Input["update"]) =>
-      call(taskRouter.update, input, { context }),
-    updateBlock: (input: Input["updateBlock"]) =>
-      call(taskRouter.updateBlock, input, { context }),
-  };
-}
+import { newUser } from "./user-fixture.test";
 
 /** The error a call failed with, for a call expected to fail. */
 async function failure(promise: Promise<unknown>) {

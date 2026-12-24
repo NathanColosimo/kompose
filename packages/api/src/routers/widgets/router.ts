@@ -6,7 +6,7 @@ import { listCalendars, listColors, listEvents } from "../google-cal/service";
 import { TagService } from "../tag/client";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 import { TaskService } from "../task/client";
-import { taskSelectSchemaWithTags } from "../task/contract";
+import { taskSchema } from "../task/contract";
 import { buildWidgetSnapshot, snapshotWindow } from "./snapshot";
 
 const os = authed.widgets;
@@ -113,7 +113,7 @@ export const widgetsRouter = {
       calendars,
       now,
       tags: tagSelectSchemaWithIcon.array().parse(tags),
-      tasks: taskSelectSchemaWithTags.array().parse(tasks),
+      tasks: taskSchema.array().parse(tasks),
     });
   }),
 };

@@ -10,8 +10,7 @@ import type {
 import { taskTable } from "@kompose/db/schema/task";
 import { taskBlockTable } from "@kompose/db/schema/task-block";
 import { and, asc, EmptyFilter, eq, gte, inArray, sql } from "drizzle-orm";
-import { Cause, Context, Effect, Layer } from "effect";
-import { isSqlError } from "effect/sql/SqlError";
+import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
@@ -859,27 +858,6 @@ const mirrorSavedBlock = Effect.fn("mirrorSavedBlock")(function* (
   return { ...saved, ...updated };
 });
 
-/**
- * A task with blocks is scheduled by them (documents/task-blocks.md), so a
- * plain update can't set its start, length or repeat.
- */
-const refuseScheduleWithBlocks = (task: TaskDates, edit: TaskUpdate) => {
-  const setsSchedule = [
-    edit.durationMinutes,
-    edit.recurrence,
-    edit.startDate,
-    edit.startTime,
-  ].some((value) => value !== undefined);
-  return setsSchedule && task.blocks.length > 0
-    ? Effect.fail(
-        new InvalidTaskError({
-          message:
-            "This task is scheduled by its blocks, so its start, length and repeat can't be set here. Move or resize a block instead (tasks.updateBlock, or update_task_block over MCP).",
-        })
-      )
-    : Effect.void;
-};
-
 // ============================================================================
 // Subtasks (documents/state.md, "Subtasks")
 // ============================================================================
@@ -1111,7 +1089,23 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         ...rest,
         ...completedAtChange(task.status, rest.status, now),
       };
-      yield* refuseScheduleWithBlocks(task, rest);
+      // A task with blocks is scheduled by them (documents/task-blocks.md).
+      if (
+        task.blocks.length > 0 &&
+        [
+          rest.durationMinutes,
+          rest.recurrence,
+          rest.startDate,
+          rest.startTime,
+        ].some((value) => value !== undefined)
+      ) {
+        return yield* Effect.fail(
+          new InvalidTaskError({
+            message:
+              "This task is scheduled by its blocks, so its start, length and repeat can't be set here. Move or resize a block instead (tasks.updateBlock, or update_task_block over MCP).",
+          })
+        );
+      }
       const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const recurrenceChanged =
@@ -1237,48 +1231,23 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       if (typeof plan === "string") {
         return yield* Effect.fail(new InvalidTaskError({ message: plan }));
       }
-      const { insert, update, remove, schedule } = plan;
+      const { insert, blockId, patch, schedule } = plan;
       yield* applySubtaskRules(userId, { ...task, ...schedule }, false);
       const db = yield* Database;
       if (insert) {
         yield* db
           .insert(taskBlockTable)
           .values(insert.map((block) => ({ ...block, taskId })))
-          .pipe(
-            Effect.catch((error) => {
-              const cause =
-                Cause.isCause(error.cause) && Cause.squash(error.cause);
-              return isSqlError(cause) &&
-                cause.reason._tag === "UniqueViolation"
-                ? Effect.fail(
-                    new InvalidTaskError({
-                      message: "This block ID is already in use.",
-                    })
-                  )
-                : Effect.die(error);
-            })
-          );
-      } else if (update) {
-        yield* db
-          .update(taskBlockTable)
-          .set(update.block)
-          .where(
-            and(
-              eq(taskBlockTable.id, update.blockId),
-              eq(taskBlockTable.taskId, taskId)
-            )
-          )
           .pipe(Effect.orDie);
       } else {
-        yield* db
-          .delete(taskBlockTable)
-          .where(
-            and(
-              eq(taskBlockTable.id, remove),
-              eq(taskBlockTable.taskId, taskId)
-            )
-          )
-          .pipe(Effect.orDie);
+        const target = and(
+          eq(taskBlockTable.id, blockId),
+          eq(taskBlockTable.taskId, taskId)
+        );
+        const write = patch
+          ? db.update(taskBlockTable).set(patch)
+          : db.delete(taskBlockTable);
+        yield* write.where(target).pipe(Effect.orDie);
       }
       return yield* mirrorSavedBlock(userId, taskId);
     });

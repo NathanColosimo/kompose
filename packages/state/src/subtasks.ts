@@ -1,12 +1,8 @@
-import type {
-  Task,
-  TaskChanges,
-  UpdateScope,
-} from "@kompose/api/routers/task/contract";
+import type { Task, UpdateTaskInput } from "@kompose/api/routers/task/contract";
 import type { TaskDates } from "@kompose/api/routers/task/subtasks";
 import {
   isSubtaskInsideParent,
-  subtaskBounds,
+  parentRangeMessage,
 } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
 import { formatDuration, formatScheduledAt } from "./temporal-utils";
@@ -38,15 +34,9 @@ export function outsideParent(
   dates: TaskDates,
   parent: TaskDates & Pick<Task, "title">
 ): string | null {
-  if (isSubtaskInsideParent(dates, parent)) {
-    return null;
-  }
-  const { dueDate, startDate } = subtaskBounds(parent);
-  const ends = [
-    startDate && `start ${startDate.toLocaleString(undefined, SHORT_DATE)}`,
-    dueDate && `due ${dueDate.toLocaleString(undefined, SHORT_DATE)}`,
-  ].filter(Boolean);
-  return `Outside ${parent.title || "its parent"} range: ${ends.join(" - ")}`;
+  return isSubtaskInsideParent(dates, parent)
+    ? null
+    : parentRangeMessage(parent);
 }
 
 /**
@@ -88,16 +78,6 @@ export function subtaskWhen(
     : null;
 }
 
-export interface TaskUpdateVariables {
-  /** When the task ends up done, finish its open subtasks too. */
-  completeOpenSubtasks?: boolean;
-  id: string;
-  /** Move subtasks the task's new dates would leave outside them inside. */
-  moveSubtasksInside?: boolean;
-  scope: UpdateScope;
-  task: TaskChanges;
-}
-
 /**
  * What an update waits on. The app asks it, and sends `update` with `flag`
  * set to the answer, or nothing on Cancel.
@@ -106,7 +86,7 @@ export interface TaskQuestion {
   flag: "completeOpenSubtasks" | "moveSubtasksInside";
   message: string;
   title: string;
-  update: TaskUpdateVariables;
+  update: UpdateTaskInput;
 }
 
 /**
@@ -116,7 +96,7 @@ export interface TaskQuestion {
  */
 export function questionBeforeUpdate(
   tasks: readonly Task[],
-  update: TaskUpdateVariables
+  update: UpdateTaskInput
 ): TaskQuestion | null {
   const task = tasks.find((candidate) => candidate.id === update.id);
   const subtasks = tasks.filter(

@@ -1,5 +1,10 @@
 import { boolean, index, integer, pgTable, uuid } from "drizzle-orm/pg-core";
-import { createSelectSchema } from "drizzle-orm/zod";
+import {
+  createInsertSchema,
+  createSelectSchema,
+  createUpdateSchema,
+} from "drizzle-orm/zod";
+import type z from "zod";
 import { taskTable } from "./task";
 import {
   plainDate,
@@ -29,9 +34,24 @@ export const taskBlockTable = pgTable(
   (table) => [index("task_block_task_idx").on(table.taskId)]
 );
 
-export const taskBlockSelectSchema = createSelectSchema(taskBlockTable, {
+const columns = {
+  durationMinutes: (minutes: z.ZodInt) =>
+    minutes
+      .min(1, "Each block needs at least one minute.")
+      .max(1440, "Enter no more than 24 hours (1,440 minutes)."),
   startDate: () => plainDateSchema,
   startTime: () => plainTimeSchema,
-}).omit({
-  taskId: true,
-});
+};
+
+export const taskBlockSelectSchema = createSelectSchema(
+  taskBlockTable,
+  columns
+);
+export const taskBlockInsertSchema = createInsertSchema(
+  taskBlockTable,
+  columns
+);
+export const taskBlockUpdateSchema = createUpdateSchema(
+  taskBlockTable,
+  columns
+);
