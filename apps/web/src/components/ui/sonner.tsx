@@ -35,10 +35,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       // All as wide as the header has room beside its search field, so none
       // sticks out behind another.
-      // On a phone they stand on its bar or, if that's higher, its keyboard.
+      // On a phone they stand on its bar or, if that's higher, its keyboard, or
+      // on the buttons an open sheet has there.
       // Safari tells its height in one step, once it has moved, so they glide.
       // On its side a keyboard leaves no room for a notice.
-      className="md:desktop-app:ml-(--window-controls-width)! phone:mb-[max(--spacing(14),100dvh-var(--visible-height,100dvh))]! phone-sideways:mb-0! motion-safe:[transition:margin-bottom_300ms]! phone-sideways:ml-14! md:desktop-app:[--width:clamp(16rem,50vw-18rem-var(--window-controls-width),24rem)]! phone:[--width:24rem]! [--width:clamp(16rem,50vw-18rem,24rem)]!"
+      className="md:desktop-app:ml-(--window-controls-width)! phone:mb-[max(--spacing(14),100dvh-var(--visible-height,100dvh)+var(--sheet-buttons,0px))]! phone-sideways:mb-[var(--sheet-buttons,0px)]! motion-safe:[transition:margin-bottom_300ms]! phone-sideways:ml-14! md:desktop-app:[--width:clamp(16rem,50vw-18rem-var(--window-controls-width),24rem)]! phone:[--width:24rem]! [--width:clamp(16rem,50vw-18rem,24rem)]!"
       gap={6}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
