@@ -6,7 +6,7 @@ import { useCallback } from "react";
 import { useStateConfig } from "../config";
 import { getGoogleEventMastersByCalendarQueryKey } from "../google-calendar-query-keys";
 
-function recurringEventMasterQueryKey(params: {
+export function recurringEventMasterQueryKey(params: {
   accountId: string;
   calendarId: string;
   recurringEventId: string;

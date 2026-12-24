@@ -44,6 +44,69 @@ export function startingOn(
 const moment = ({ date, dateTime }: EventTime) =>
   date ?? Date.parse(dateTime ?? "");
 
+export function isSameTime(
+  a: Pick<Event, "end" | "start">,
+  b: Pick<Event, "end" | "start">
+) {
+  return moment(a.start) === moment(b.start) && moment(a.end) === moment(b.end);
+}
+
+/**
+ * The events among `events` that a save of `edited` changes, as they'll be. In
+ * a series each day keeps its date. "all" leaves a day that was changed on its
+ * own; "following" makes a new series from `master`, where it's like the rest.
+ * Only `edited` with a new repeat, or on another day: the rest is up to the rule.
+ */
+export function eventsWithChanges(
+  events: Event[],
+  edited: Event,
+  changes: EventChanges,
+  scope: RecurrenceScope,
+  master = edited
+): Event[] {
+  const saved = withChanges(edited, changes);
+  if (
+    scope === "this" ||
+    !edited.recurringEventId ||
+    changes.recurrence !== undefined ||
+    !isSameTime(startingOn(saved, edited.start), saved)
+  ) {
+    return [saved];
+  }
+  const planned = ({ originalStartTime, start }: Event) => {
+    const { date, dateTime } = originalStartTime ?? start;
+    return Date.parse(dateTime ?? date ?? "");
+  };
+  const days = events.filter(
+    (event) =>
+      event.recurringEventId === edited.recurringEventId &&
+      (scope === "all" || planned(event) >= planned(edited))
+  );
+  // From its first day on is the whole series.
+  if (scope === "following" && planned(edited) > planned(master)) {
+    const series = withChanges({ ...master, recurrence: undefined }, changes);
+    return days.map(({ id, originalStartTime, recurringEventId, start }) => ({
+      ...series,
+      ...startingOn(series, originalStartTime ?? start),
+      id,
+      originalStartTime,
+      recurringEventId,
+    }));
+  }
+  const texts = ["colorId", "description", "location", "summary"] as const;
+  const isLike = (event: Event, one: Event) =>
+    texts.every(
+      (text) => changes[text] === undefined || event[text] === one[text]
+    ) &&
+    (!changes.start || isSameTime(startingOn(one, event.start), event));
+  return days
+    .filter((event) => isLike(event, edited) || isLike(event, master))
+    .map((event) => ({
+      ...withChanges(event, changes),
+      ...(changes.start && startingOn(saved, event.start)),
+    }));
+}
+
 /**
  * The changes in a save from an app older than `EventChanges`. It sends one
  * event whole, without the fields that were cleared; and a series' changed
@@ -66,9 +129,8 @@ export function changesFromEvent(
     [undefined, "UTC"].includes(current.start.timeZone);
   const inZone = (time: EventTime, { timeZone }: EventTime) =>
     timeZone && time.dateTime && !isNewRepeat ? { ...time, timeZone } : time;
-  const isSameTime =
-    moment(start) === moment(current.start) &&
-    moment(end) === moment(current.end) &&
+  const isTimeKept =
+    isSameTime(event, current) &&
     !(isNewRepeat && start.timeZone !== current.start.timeZone);
   return {
     colorId: text(event.colorId),
@@ -77,7 +139,7 @@ export function changesFromEvent(
     location: text(event.location),
     recurrence,
     summary: text(event.summary),
-    ...(isSameTime
+    ...(isTimeKept
       ? {}
       : {
           end: inZone(end, current.end),

@@ -4,7 +4,7 @@ import type {
   CreateEventInput,
   DeleteEventInput,
 } from "@kompose/api/routers/google-cal/contract";
-import { withChanges } from "@kompose/google-cal/event-changes";
+import { eventsWithChanges } from "@kompose/google-cal/event-changes";
 import type { Event, EventChanges } from "@kompose/google-cal/schema";
 import type { QueryClient } from "@tanstack/react-query";
 import {
@@ -30,6 +30,7 @@ import {
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
 import { eventWithRecurrenceEnd } from "../series-edit";
+import { recurringEventMasterQueryKey } from "./use-recurring-event-master";
 
 export interface UpdateGoogleEventInput {
   accountId: string;
@@ -121,32 +122,69 @@ function cachedCopies(
     });
 }
 
+/** An event that a save shows in a cached list, with the copy it had there. */
+interface ShownCopy extends CachedCopy<Event | undefined> {
+  shown: Event;
+}
+
 /**
- * Shows the event as it is now, in each cached list that has it and each
- * cached month it's in, and gives what those had. A write's months are read
+ * Shows events as they are now, each in the cached lists that have it and the
+ * cached months it's in, and gives what those had. A write's months are read
  * again one by one: an event moved to another month would be gone while only
  * the one it left is in.
  */
-function showEvent(
+function showEvents(
   queryClient: QueryClient,
   queryKey: readonly unknown[],
-  event: Event
-): CachedCopy<Event | undefined>[] {
+  changed: Event[]
+): ShownCopy[] {
   return queryClient
     .getQueriesData<Event[]>({ queryKey })
     .flatMap(([key, events]) => {
-      const old = events?.find((cached) => cached.id === event.id);
-      if (!(events && (old || isMonthWithEvent(key, event)))) {
+      if (!events) {
         return [];
       }
-      queryClient.setQueryData<Event[]>(
-        key,
-        old
-          ? events.map((cached) => (cached === old ? event : cached))
-          : [...events, event]
-      );
-      return [{ event: old, key }];
+      const byId = new Map(events.map((event) => [event.id, event]));
+      const copies = changed
+        .filter((event) => byId.has(event.id) || isMonthWithEvent(key, event))
+        .map((shown) => ({ event: byId.get(shown.id), key, shown }));
+      if (copies.length > 0) {
+        for (const { shown } of copies) {
+          byId.set(shown.id, shown);
+        }
+        queryClient.setQueryData<Event[]>(key, [...byId.values()]);
+      }
+      return copies;
     });
+}
+
+/** Shows an update before the server's copies are in. */
+function showUpdate(
+  queryClient: QueryClient,
+  update: UpdateGoogleEventInput
+): ShownCopy[] {
+  const { changes, eventId, recurrenceScope = "this" } = update;
+  const queryKey = getGoogleEventsByCalendarQueryKey(update);
+  const events = queryClient
+    .getQueriesData<Event[]>({ queryKey })
+    .flatMap(([, list]) => list ?? []);
+  const edited = events.find(({ id }) => id === eventId);
+  if (!edited) {
+    return [];
+  }
+  // The question about its days has read the series.
+  const master = queryClient.getQueryData<Event>(
+    recurringEventMasterQueryKey({
+      accountId: update.accountId,
+      calendarId: update.calendarId,
+      recurringEventId: edited.recurringEventId ?? "",
+    })
+  );
+  return showEvents(
+    queryClient,
+    queryKey,
+    eventsWithChanges(events, edited, changes, recurrenceScope, master)
+  );
 }
 
 /**
@@ -223,10 +261,10 @@ export function createGoogleEventMutationOptions(
 }
 
 /**
- * An update: for one occurrence, unless the editor holds the save
- * (`optimistic: false`), the event changes in the cached lists at once,
- * and on failure each list's old copy comes back where the edit still
- * shows. Failures use the app's error toast.
+ * An update: unless the editor holds the save (`optimistic: false`), the
+ * event changes in the cached lists at once, with the days of its series the
+ * save is for. On failure each list's old copy comes back where the edit
+ * still shows. Failures use the app's error toast.
  */
 export function updateGoogleEventMutationOptions(
   queryClient: QueryClient,
@@ -246,31 +284,18 @@ export function updateGoogleEventMutationOptions(
       });
     },
     onMutate: async (variables: UpdateGoogleEventVariables) => {
-      // Only one occurrence, saved without holding, changes the cache
-      // first; anything else has nothing to put back on failure (putting a
-      // snapshot back would undo what a refetch brought meanwhile).
-      if (
-        variables.optimistic === false ||
-        (variables.recurrenceScope ?? "this") !== "this"
-      ) {
-        return { previous: [] };
+      if (variables.optimistic === false) {
+        return [];
       }
-      const queryKey = getGoogleEventsByCalendarQueryKey(variables);
-      await queryClient.cancelQueries({ queryKey });
-
-      const [cached] = cachedCopies(queryClient, queryKey, variables.eventId);
-      if (!cached) {
-        return { previous: [] };
-      }
-      const shown = withChanges(cached.event, variables.changes);
-      return { previous: showEvent(queryClient, queryKey, shown), shown };
+      await queryClient.cancelQueries({
+        queryKey: getGoogleEventsByCalendarQueryKey(variables),
+      });
+      return showUpdate(queryClient, variables);
     },
     onError: (
       err: Error,
       variables: UpdateGoogleEventVariables,
-      context:
-        | { previous: CachedCopy<Event | undefined>[]; shown?: Event }
-        | undefined
+      copies: ShownCopy[] | undefined
     ) => {
       if (err instanceof NeverCreatedError) {
         return;
@@ -278,25 +303,24 @@ export function updateGoogleEventMutationOptions(
       reportHeldSaveFailure(notifyError, err, variables);
       // Each list gets its own old copy back, and only where the edit
       // still shows: a newer copy a refetch brought stays.
-      const { previous = [], shown } = context ?? {};
-      for (const { event: old, key } of previous) {
+      for (const { event: old, key, shown } of copies ?? []) {
         queryClient.setQueryData<Event[]>(
           key,
-          (events) => events && shown && replaceUnchanged(events, shown, old)
+          (events) => events && replaceUnchanged(events, shown, old)
         );
       }
     },
     onSuccess: (saved: Event, variables: UpdateGoogleEventVariables) => {
-      // A held save shows the server's copy as soon as it's in; other
-      // scopes change more events, so the refetch below brings them.
-      if (
-        variables.optimistic !== false ||
-        (variables.recurrenceScope ?? "this") !== "this"
-      ) {
+      if (variables.optimistic !== false) {
         return;
       }
-      const queryKey = getGoogleEventsByCalendarQueryKey(variables);
-      showEvent(queryClient, queryKey, saved);
+      // Of a series the server gives only its first day.
+      if (variables.recurrenceScope && variables.recurrenceScope !== "this") {
+        showUpdate(queryClient, variables);
+      } else {
+        const queryKey = getGoogleEventsByCalendarQueryKey(variables);
+        showEvents(queryClient, queryKey, [saved]);
+      }
     },
     onSettled: (
       _data: unknown,
