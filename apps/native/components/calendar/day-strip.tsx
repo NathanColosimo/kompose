@@ -284,6 +284,8 @@ export function StripRow({
   // A page's own change of height, as with its first tasks, is in `base`:
   // React draws it at once, with the hours under it. An animated style comes
   // some frames after a drawing, so only the turns between pages are in one.
+  // A jump back from a taller page can take `base` below zero, as a margin
+  // may be and a height not.
   const [drawn, setDrawn] = useState({ base: height, height, slot });
   if (drawn.height !== height || drawn.slot !== slot) {
     const grown = drawn.slot === slot ? height - drawn.height : 0;
@@ -295,7 +297,7 @@ export function StripRow({
   }));
   return (
     <View className={className}>
-      <Animated.View style={[{ height: base }, turn]} />
+      <Animated.View style={[{ marginTop: base }, turn]} />
       <View className={cn("border-border absolute inset-0 flex-row", borders)}>
         {children}
       </View>
