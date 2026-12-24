@@ -87,7 +87,7 @@ kbd,
   font-size: clamp(1.375rem, 2vw, 1.625rem);
 }
 
-#nd-page .prose strong {
+.prose strong {
   font-weight: 600;
 }
 
