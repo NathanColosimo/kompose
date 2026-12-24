@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useLayoutEffect, useState } from "react";
+import { createContext, useLayoutEffect, useMemo, useRef } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -49,7 +49,7 @@ interface Zoom {
 export function TimeGrid({
   children,
   hourHeight,
-  initialScrollTop,
+  offset,
   onScroll,
   onZoom,
   refreshControl,
@@ -62,8 +62,8 @@ export function TimeGrid({
   children: ReactNode;
   /** The height the grid is laid out at. */
   hourHeight: number;
-  /** How far the grid starts scrolled; read once, as it is laid out. */
-  initialScrollTop: () => number;
+  /** Where the grid starts scrolled to. A new one scrolls it in the frame drawn with it. */
+  offset: number;
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   onZoom: (hourHeight: number, scrollTop: number) => void;
   refreshControl: ReactElement<RefreshControlProps>;
@@ -77,15 +77,19 @@ export function TimeGrid({
   // The grid runs under the tab bar, which the bottom inset is as tall as;
   // the day's last hour scrolls clear of it.
   const { bottom: tabBarHeight } = useSafeAreaInsets();
-  // Kept as it was first given: a new `contentOffset` would scroll the grid.
-  const [contentOffset] = useState(() => ({ x: 0, y: initialScrollTop() }));
+  const contentOffset = useMemo(() => ({ x: 0, y: offset }), [offset]);
+  const firstOffset = useRef(offset);
   useScrollOffset(scrollRef, scrollTop);
   // `scrollTop` follows scroll events only. Set here, once this grid has
   // replaced the last one: set sooner, the outgoing grid read the new
   // offset against its own scroll and drew other hours until this one came.
   useLayoutEffect(() => {
-    scrollTop.set(contentOffset.y);
-  }, [contentOffset, scrollTop]);
+    scrollTop.set(offset);
+    if (offset !== firstOffset.current) {
+      // Stops a fling, which a new `contentOffset` doesn't.
+      scrollRef.current?.scrollTo({ animated: false, y: offset });
+    }
+  }, [offset, scrollRef, scrollTop]);
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
   const pinchStartHeight = useSharedValue(hourHeight);

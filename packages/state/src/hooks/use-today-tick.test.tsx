@@ -12,6 +12,7 @@ import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
 import {
   currentDateAtom,
+  nowRequestedAtom,
   timezoneAtom,
   todayPlainDateAtom,
 } from "../atoms/current-date";
@@ -100,4 +101,12 @@ test("a hidden web tab moves by itself, so it's right before it is seen", async 
   isHidden = true;
   await minutes(15);
   expect(shown()).toBe("2026-12-23");
+});
+
+test("the hours go to now with the day, and stay where they were on the same day", async () => {
+  await open();
+  await sleepUntil("2026-12-22T23:58:00-05:00");
+  expect(store.get(nowRequestedAtom)).toBe(false);
+  await sleepUntil("2026-12-23T07:00:00-05:00");
+  expect(store.get(nowRequestedAtom)).toBe(true);
 });
