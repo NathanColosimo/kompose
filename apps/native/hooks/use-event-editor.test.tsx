@@ -1,6 +1,7 @@
 import { expect, mock, test } from "bun:test";
 import { setTimeout } from "node:timers/promises";
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import { NO_GUEST_EDIT } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { monthWindows, timezoneAtom } from "@kompose/state/atoms/current-date";
 import { stateConfigAtom } from "@kompose/state/config";
@@ -15,7 +16,10 @@ import type { ReactElement } from "react";
 import { act, useState } from "react";
 import type { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
-import type { EventEdits } from "@/components/calendar/calendar-editor-types";
+import type {
+  EventDraft,
+  EventEdits,
+} from "@/components/calendar/calendar-editor-types";
 
 // The native workspace ships React DOM without its optional type package.
 const render: (tree: ReactElement) => string =
@@ -23,9 +27,8 @@ const render: (tree: ReactElement) => string =
 
 const alert = mock<typeof Alert.alert>();
 mock.module("react-native", () => ({ Alert: { alert } }));
-const { draftFromEvent, useEventEditor, useLatestDraft } = await import(
-  "./use-event-editor"
-);
+const { draftFromEvent, newEventDraft, useEventEditor, useLatestDraft } =
+  await import("./use-event-editor");
 
 const source = { accountId: "account", calendarId: "source" };
 const calendar = { ...source, calendarId: "target" };
@@ -40,14 +43,14 @@ const event = {
 };
 const initialDraft = draftFromEvent({ ...source, event }, "UTC");
 
-let save: () => void;
-function Editor({ edits }: { edits: EventEdits }) {
-  ({ save } = useEventEditor({
-    editsState: useState<EventEdits>({ calendar, ...edits }),
-    initialDraft,
+let page: ReturnType<typeof useEventEditor>;
+function Editor({ draft, edits }: { draft: EventDraft; edits: EventEdits }) {
+  page = useEventEditor({
+    editsState: useState(edits),
+    initialDraft: draft,
     onClose: () => undefined,
     reading: null,
-  }));
+  });
   return null;
 }
 
@@ -77,11 +80,11 @@ async function failedMove(edits: EventEdits) {
   render(
     <Provider store={store}>
       <QueryClientProvider client={client}>
-        <Editor edits={edits} />
+        <Editor draft={initialDraft} edits={{ calendar, ...edits }} />
       </QueryClientProvider>
     </Provider>
   );
-  save();
+  page.save();
   const buttons = alert.mock.lastCall?.[2];
   const confirm = buttons?.find((button) => button.text === "Entire series");
   expect(confirm?.onPress).toBeDefined();
@@ -209,4 +212,141 @@ test("an open event takes what changes elsewhere, and keeps what was edited", as
   await act(() => root.unmount());
   Reflect.deleteProperty(globalThis, "window");
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+});
+
+const review = {
+  attendees: [
+    { email: "me@example.com", self: true },
+    { email: "dana@example.com" },
+  ],
+  end: { dateTime: "2026-11-09T12:00:00Z" },
+  id: "review",
+  organizer: { email: "me@example.com", self: true },
+  start: { dateTime: "2026-11-09T11:00:00Z" },
+  summary: "Review",
+};
+const weekly = { ...review, recurringEventId: "series" };
+
+/** Its page with `edits`, and what it writes to Google. */
+function meeting(draft: EventDraft, edits: EventEdits) {
+  const client = new QueryClient();
+  client.setQueryData(
+    [...getGoogleEventMastersByCalendarQueryKey(source), "series"],
+    { recurrence }
+  );
+  const writes: unknown[] = [];
+  const store = createStore();
+  store.set(timezoneAtom, "UTC");
+  store.set(stateConfigAtom, {
+    notifyError: mock(),
+    orpc: createORPCClient<AppRouterClient>({
+      call(path, input) {
+        writes.push([path.at(-1), input]);
+        return Promise.resolve({ id: "saved" });
+      },
+    }),
+  });
+  alert.mockClear();
+  render(
+    <Provider store={store}>
+      <QueryClientProvider client={client}>
+        <Editor draft={draft} edits={edits} />
+      </QueryClientProvider>
+    </Provider>
+  );
+  return { ...page, writes };
+}
+const opens = (from: GoogleEvent) =>
+  draftFromEvent({ ...source, event: from }, "UTC");
+const asked = () => alert.mock.calls.map(([title]) => title);
+/** Presses it in the question on top, and lets the writes go out. */
+async function answer(text: string) {
+  const button = alert.mock.lastCall?.[2]?.find((each) => each.text === text);
+  expect(button).toBeDefined();
+  button?.onPress?.();
+  await setTimeout(1);
+}
+
+test("a typed address is saved without being entered, and half of one holds the save", async () => {
+  const typed = (text: string) => ({ guests: { ...NO_GUEST_EDIT, text } });
+  const full = meeting(opens(review), typed("Sam@example.com "));
+  expect(full.hasChanges).toBe(true);
+  full.save();
+  expect(full.writes).toEqual([]);
+  await answer("Don't send");
+  expect(full.writes).toMatchObject([
+    [
+      "update",
+      {
+        guests: {
+          add: ["sam@example.com"],
+          remove: [],
+          sendUpdates: "externalOnly",
+        },
+      },
+    ],
+  ]);
+
+  const half = meeting(opens(review), typed("sam@"));
+  half.save();
+  expect(asked()).toEqual(["Not an email address: sam@"]);
+  expect(half.hasChanges).toBe(true);
+});
+
+test("a new meeting invites its guests once the question is answered", async () => {
+  const draft = newEventDraft(source, opened.startDate, 600);
+  const kickoff = meeting(draft, {
+    guests: { ...NO_GUEST_EDIT, add: ["sam@example.com"] },
+    summary: "Kickoff",
+  });
+  kickoff.save();
+  expect(kickoff.writes).toEqual([]);
+  await answer("Send");
+  expect(kickoff.writes).toMatchObject([
+    [
+      "create",
+      {
+        event: { attendees: [{ email: "sam@example.com" }] },
+        sendUpdates: "all",
+      },
+    ],
+  ]);
+});
+
+test("a repeating meeting asks for the scope, then about emails unless only its color changed", async () => {
+  const color = meeting(opens(weekly), { colorId: "7" });
+  color.save();
+  await answer("Only this occurrence");
+  expect(asked()).toEqual(["Save recurring event"]);
+  expect(color.writes).toMatchObject([
+    ["update", { guests: { sendUpdates: "none" } }],
+  ]);
+
+  const moved = meeting(opens(weekly), { calendar, summary: "Changed" });
+  moved.save();
+  await answer("Entire series");
+  expect(moved.writes).toEqual([]);
+  await answer("Send");
+  expect(moved.writes).toMatchObject([
+    ["update", { guests: { sendUpdates: "all" }, scope: "all" }],
+    ["move", { sendUpdates: "all" }],
+  ]);
+});
+
+test("deleting a meeting says whether to email its guests", async () => {
+  const one = meeting(opens(review), {});
+  one.requestDelete();
+  await answer("Delete without emailing");
+  expect(one.writes).toMatchObject([
+    ["delete", { scope: "this", sendUpdates: "externalOnly" }],
+  ]);
+
+  const series = meeting(opens(weekly), {});
+  series.requestDelete();
+  await answer("Entire series");
+  expect(series.writes).toEqual([]);
+  await answer("Send");
+  expect(series.writes).toMatchObject([
+    ["delete", { scope: "all", sendUpdates: "all" }],
+  ]);
 });

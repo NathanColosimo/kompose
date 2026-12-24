@@ -5,14 +5,21 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { EventAnswer } from "@kompose/google-cal/event-guests";
-import type { RecurrenceScope } from "@kompose/google-cal/schema";
+import { hasGuestsToEmail } from "@kompose/google-cal/event-guests";
+import type {
+  Event as GoogleEvent,
+  RecurrenceScope,
+  SendUpdates,
+} from "@kompose/google-cal/schema";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import type {
   EventSaveChanges,
   RecurrenceScopeOption,
 } from "@kompose/state/recurrence-scope-options";
 import {
+  ALWAYS_EMAILED,
   ANSWER_SCOPE_OPTIONS,
+  EMAIL_GUESTS_COPY,
   eventSaveDescription,
   eventSaveDisabledScopes,
   RECURRENCE_SCOPE_OPTIONS,
@@ -76,6 +83,18 @@ export function askEventSaveScope(
         ]
       : undefined
   );
+}
+
+/**
+ * An alert has no room for the web's box, so for a repeating event this is a
+ * second question, after the scope.
+ */
+export function askToEmailGuests(onAnswer: (sendUpdates: SendUpdates) => void) {
+  Alert.alert(EMAIL_GUESTS_COPY.title, EMAIL_GUESTS_COPY.description, [
+    { onPress: () => onAnswer("all"), text: "Send" },
+    { onPress: () => onAnswer("externalOnly"), text: "Don't send" },
+    { style: "cancel", text: "Cancel" },
+  ]);
 }
 
 export function askAnswerScope(
@@ -142,20 +161,42 @@ function askDeleteTask(
 
 /**
  * Asks before an event is deleted, because there is no undo: which
- * occurrences for a repeating one, a plain confirmation otherwise.
+ * occurrences for a repeating one, a plain confirmation otherwise. Each also
+ * asks whether to email the guests.
  */
 export function askDeleteEvent(
+  event: GoogleEvent,
   repeats: boolean,
-  onDelete: (scope: RecurrenceScope) => void
+  onDelete: (scope: RecurrenceScope, sendUpdates?: SendUpdates) => void
 ) {
+  const hasGuests = hasGuestsToEmail(event);
   if (repeats) {
     askScope({
       destructive: true,
       message: SCOPE_DIALOG_COPY.deleteEvent.description,
-      onPick: onDelete,
+      onPick: hasGuests
+        ? (scope) =>
+            askToEmailGuests((sendUpdates) => onDelete(scope, sendUpdates))
+        : onDelete,
       options: RECURRENCE_SCOPE_OPTIONS,
       title: SCOPE_DIALOG_COPY.deleteEvent.title,
     });
+    return;
+  }
+  if (hasGuests) {
+    Alert.alert("Delete event?", `This can't be undone. ${ALWAYS_EMAILED}`, [
+      {
+        onPress: () => onDelete("this", "all"),
+        style: "destructive",
+        text: "Delete and email guests",
+      },
+      {
+        onPress: () => onDelete("this", "externalOnly"),
+        style: "destructive",
+        text: "Delete without emailing",
+      },
+      { style: "cancel", text: "Cancel" },
+    ]);
     return;
   }
   Alert.alert("Delete event?", "This can't be undone.", [

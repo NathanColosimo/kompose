@@ -41,6 +41,10 @@ three scopes. The web asks from the same shared functions.
   entire series: Google moves a series to another calendar only as a whole.
 - When no scope can take the save (the series hasn't loaded, or the edit
   moves both the day and the calendar), the alert says which.
+- An alert can't hold the web's box for emailing the guests either
+  ([event-popover.md](./event-popover.md#guests)), and every scope with each
+  answer would be seven buttons. So that's a second question, asked only when
+  the picked scope needs it. Its Cancel goes back to the page.
 - A series save sends only what changed. An occurrence's unchanged title,
   guests and other details stay out of the series payload.
 - The repeat is sent only when the user changed it. The rows parse and

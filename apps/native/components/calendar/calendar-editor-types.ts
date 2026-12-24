@@ -1,3 +1,4 @@
+import type { GuestEdit } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import type { Temporal } from "temporal-polyfill";
@@ -17,6 +18,7 @@ interface EventDraftBase {
   description: string;
   endDate: Temporal.PlainDate;
   endTime: Temporal.PlainTime | null;
+  guests: GuestEdit;
   location: string;
   recurrence: string[];
   /**
