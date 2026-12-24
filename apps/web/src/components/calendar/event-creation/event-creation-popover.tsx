@@ -1,5 +1,6 @@
 "use client";
 
+import type { SendUpdates } from "@kompose/google-cal/schema";
 import { EVENT_CREATE_FAILURE_MESSAGE } from "@kompose/state/held-save";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import type { TaskFormValues } from "@kompose/state/task-reading";
@@ -22,6 +23,7 @@ import { isNarrowViewportAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
+import { useSendInvitations } from "../events/use-send-invitations";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
 import { SlotTaskPicker } from "./slot-task-picker";
 import { useEventCreation } from "./use-event-creation";
@@ -155,6 +157,7 @@ function CreationChooser({
   // failed one keeps the draft. Escape and outside clicks wait too.
   const contentRef = useRef<HTMLDivElement>(null);
   const [isSaving, startSaving] = useTransition();
+  const { ask: askToSend, question } = useSendInvitations(contentRef);
   const eventBlocked = shownMode === "event" && eventUnavailableReason !== null;
 
   const handleCancel = useCallback(() => {
@@ -191,9 +194,17 @@ function CreationChooser({
         actions.closePopover();
         return;
       }
+      let sendUpdates: SendUpdates | undefined;
+      if (request.payload.event.attendees) {
+        sendUpdates = await askToSend();
+        if (!sendUpdates) {
+          return;
+        }
+      }
       const saved = await createEvent
         .mutateAsync({
           ...request.payload,
+          sendUpdates,
           failureMessage: EVENT_CREATE_FAILURE_MESSAGE,
         })
         .then(
@@ -204,7 +215,15 @@ function CreationChooser({
         actions.closePopover();
       }
     });
-  }, [actions, createEvent, eventBlocked, isPicking, isSaving, shownMode]);
+  }, [
+    actions,
+    askToSend,
+    createEvent,
+    eventBlocked,
+    isPicking,
+    isSaving,
+    shownMode,
+  ]);
 
   // Typing goes to the title, or the search, the first thing to fill in.
   const focusFirstField = () =>
@@ -349,6 +368,7 @@ function CreationChooser({
             </TabsContent>
           </Tabs>
         </fieldset>
+        {question}
       </PopoverContent>
     </Popover>
   );

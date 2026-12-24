@@ -5,7 +5,9 @@ import {
   CreateCalendarInputSchema,
   CreateEventInputSchema,
   EventSchema,
+  GuestChangesSchema,
   RecurrenceScopeSchema,
+  SendUpdatesSchema,
 } from "@kompose/google-cal/schema";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -104,6 +106,7 @@ export const CreateEventInputSchemaFull = z.object({
   accountId: z.string(),
   calendarId: z.string(),
   event: CreateEventInputSchema,
+  sendUpdates: SendUpdatesSchema.optional(),
 });
 
 export const createEvent = google
@@ -115,6 +118,8 @@ export const UpdateEventInputSchema = z.object({
   calendarId: z.string(),
   event: CreateEventInputSchema,
   eventId: z.string(),
+  /** Applied to the guests Google has, so an old list here can't drop one. */
+  guests: GuestChangesSchema.optional(),
   scope: RecurrenceScopeSchema,
 });
 
@@ -128,6 +133,8 @@ export const MoveEventInputSchema = z.object({
   destinationCalendarId: z.string(),
   eventId: z.string(),
   scope: RecurrenceScopeSchema,
+  /** Google emails the guests about the new calendar unless told not to. */
+  sendUpdates: SendUpdatesSchema.optional(),
 });
 
 export const moveEvent = googleEventEdit

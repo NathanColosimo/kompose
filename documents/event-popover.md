@@ -35,6 +35,23 @@ command bar.
 - **`sendUpdates: "all"`, always,** so Google tells the organizer, as its own
   apps do. Its default emails only guests who don't use Google Calendar.
 
+## Guests
+
+- **Only the organizer changes them.** A change to a guest's own copy of an
+  invitation stays on that copy.
+- **A save changes guests only by those added and removed (`guests`).** Google
+  replaces the whole list, so every save sends back the one Google has, with
+  those changes: a guest invited elsewhere since, an answer or a "+1" stays.
+- **It asks whether to email the guests when they can see the change,** and each
+  write of the save carries the answer, a move to another calendar too. A
+  repeating event asks with a box in the scope question, so there's one
+  question. A color is only the user's own and sends "none", but not for "This
+  and following": that makes a new series, which guests get as a new invitation.
+- **"Don't send" is `externalOnly`,** as in Google Calendar. Its guests see a
+  change without an email; for all others the email is the only way to hear of
+  it. With "none" they'd come at the old time. It's Google's default too, so
+  drags and the phone, which don't ask, leave it out.
+
 ## Repeating events
 
 Save on a repeating event asks for the scope in a dialog over the editor:
