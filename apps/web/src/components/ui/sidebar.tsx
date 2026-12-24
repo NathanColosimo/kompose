@@ -50,7 +50,7 @@ function Sidebar({
   return (
     <div
       className={cn(
-        "group text-sidebar-foreground",
+        "group text-sidebar-foreground relative",
         isNarrow ? "block" : "hidden md:block"
       )}
       data-collapsible={open ? "" : collapsible}
@@ -76,7 +76,7 @@ function Sidebar({
           // The 1px border stays outside the lists so text doesn't rewrap
           // during a fold. Clipping keeps scrollIntoView from moving the rail.
           className={cn(
-            "bg-sidebar flex size-full",
+            "bg-sidebar flex size-full select-none",
             side === "left"
               ? "min-w-[calc(var(--sidebar-width)-1px)] flex-row"
               : "flex-col"
@@ -85,23 +85,23 @@ function Sidebar({
           data-slot="sidebar-inner"
         >
           {children}
-          <button
-            aria-label="Toggle Sidebar"
-            className={cn(
-              "hover:after:bg-sidebar-border absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex",
-              side === "left"
-                ? "-right-4 cursor-w-resize group-data-[state=collapsed]:cursor-e-resize"
-                : "hover:group-data-[collapsible=offcanvas]:bg-sidebar left-0 cursor-e-resize group-data-[collapsible=offcanvas]:-left-2 group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:cursor-w-resize group-data-[collapsible=offcanvas]:after:left-full"
-            )}
-            data-sidebar="rail"
-            data-slot="sidebar-rail"
-            onClick={onToggle}
-            tabIndex={-1}
-            title="Toggle Sidebar"
-            type="button"
-          />
         </div>
       </div>
+      {/* Beside the panel, not over it, where it would cover the list's
+          scrollbar. The right panel has only its button in the header: here
+          one would cover the calendar's scrollbar. */}
+      {side === "left" ? (
+        <button
+          aria-label="Toggle Sidebar"
+          className="hover:after:bg-sidebar-border absolute inset-y-0 left-full z-20 hidden w-2 cursor-w-resize group-data-[state=collapsed]:cursor-e-resize after:absolute after:inset-y-0 after:-left-px after:w-[2px] sm:flex"
+          data-sidebar="rail"
+          data-slot="sidebar-rail"
+          onClick={onToggle}
+          tabIndex={-1}
+          title="Toggle Sidebar"
+          type="button"
+        />
+      ) : null}
     </div>
   );
 }

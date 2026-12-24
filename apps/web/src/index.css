@@ -198,6 +198,15 @@
     @apply border-border outline-ring/50;
   }
 
+  /* Windows and Linux draw a wide grey bar with arrows otherwise. */
+  @supports (scrollbar-color: auto) and (scrollbar-width: thin) {
+    * {
+      scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent)
+        transparent;
+      scrollbar-width: thin;
+    }
+  }
+
   body {
     letter-spacing: var(--tracking-normal);
     @apply bg-background text-foreground font-sans;
