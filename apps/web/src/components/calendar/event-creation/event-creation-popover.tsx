@@ -312,7 +312,7 @@ function CreationChooser({
         {...content}
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
-        className="max-h-(--radix-popover-content-available-height) w-100 max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-100 max-w-(--radix-popover-content-available-width) scroll-pb-16 overflow-y-auto p-4"
         data-editor="new-event"
         onEscapeKeyDown={onLeave}
         onInteractOutside={onLeave}
