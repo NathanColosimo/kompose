@@ -66,10 +66,18 @@ export function useDayPager(days: Temporal.PlainDate[]) {
       // Not clientWidth: rounded, it's off by a page after some hundred.
       const { width } = strip.getBoundingClientRect();
       // On a new height it would stop a finger's scroll.
-      if (width !== placedWidth.current) {
-        placedWidth.current = width;
-        placeStrip(strip, width);
+      if (width === placedWidth.current) {
+        return;
       }
+      if (placedWidth.current) {
+        // In Chromium a swipe that still glides goes on to its place in pixels,
+        // now another page's. It ends with the strip's box: this makes a new one.
+        strip.style.display = "none";
+        strip.getBoundingClientRect();
+        strip.style.display = "";
+      }
+      placedWidth.current = width;
+      placeStrip(strip, width);
     };
     place();
     const observer = new ResizeObserver(place);
