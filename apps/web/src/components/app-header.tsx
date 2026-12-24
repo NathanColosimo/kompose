@@ -297,7 +297,8 @@ function TagRow({
 }) {
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState(tag.name);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // False only after "No" (or a failed delete), which focuses the bin again.
+  const [confirmDelete, setConfirmDelete] = useState<boolean>();
   const [isDeletePending, setIsDeletePending] = useState(false);
 
   const inputCallbackRef = useCallback((el: HTMLInputElement | null) => {
@@ -355,6 +356,7 @@ function TagRow({
         </Button>
         {/* Last, where the bin was: a double tap on it deletes nothing. */}
         <Button
+          autoFocus
           onClick={() => setConfirmDelete(false)}
           size="xs"
           type="button"
@@ -373,6 +375,7 @@ function TagRow({
         value={tag}
       >
         <Button
+          aria-label={`Pick icon and color for tag ${tag.name}`}
           className="text-muted-foreground"
           size="icon-sm"
           type="button"
@@ -384,6 +387,7 @@ function TagRow({
 
       {editingName ? (
         <Input
+          aria-label="Tag name"
           className="h-6 flex-1 bg-transparent"
           onBlur={saveName}
           onChange={(e) => setName(e.target.value)}
@@ -405,7 +409,12 @@ function TagRow({
       )}
 
       <Button
-        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+        aria-label={`Delete tag ${tag.name}`}
+        autoFocus={confirmDelete === false}
+        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+        // Without a key React keeps this element as "No": the focus wouldn't
+        // move, and a screen reader might not say where it is.
+        key="delete"
         onClick={() => setConfirmDelete(true)}
         size="icon-sm"
         type="button"
@@ -490,6 +499,7 @@ function CreateTagRow({
         value={style}
       >
         <Button
+          aria-label="Pick icon and color for the new tag"
           className="text-muted-foreground"
           size="icon-sm"
           type="button"
