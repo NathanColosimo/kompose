@@ -111,6 +111,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
                 actions={actions}
                 completing={completing.has(task.id)}
                 hiddenTagId={tag.id}
+                isOverdue={tone === "overdue"}
                 onShowButtons={showRowButtons}
                 search=""
                 selected={null}

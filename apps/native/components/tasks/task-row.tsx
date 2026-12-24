@@ -220,7 +220,8 @@ export const tagDetails = (
   ));
 
 function TaskDetails({
-  isPastDue,
+  isDone,
+  isOverdue,
   scheduled,
   search,
   subtasks,
@@ -228,7 +229,8 @@ function TaskDetails({
   task,
   today,
 }: {
-  isPastDue: boolean;
+  isDone: boolean;
+  isOverdue: boolean;
   scheduled: Temporal.ZonedDateTime | null;
   search: string;
   subtasks: SubtaskFacts | undefined;
@@ -238,6 +240,16 @@ function TaskDetails({
 }) {
   const checklist = checklistProgress(task.description);
   const size = useRowSize();
+  const isPastDue =
+    !isDone &&
+    task.dueDate !== null &&
+    Temporal.PlainDate.compare(task.dueDate, today) < 0;
+  // A plan for today is late only if the due date isn't what makes it overdue.
+  const isPlanPast =
+    isOverdue &&
+    !isDone &&
+    task.startDate !== null &&
+    (!isPastDue || Temporal.PlainDate.compare(task.startDate, today) < 0);
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
       {subtasks?.parentTitle === undefined ? null : (
@@ -252,7 +264,7 @@ function TaskDetails({
         {formatDuration(task.durationMinutes)}
       </TaskDetail>
       {scheduled ? (
-        <TaskDetail icon={CalendarClock}>
+        <TaskDetail danger={isPlanPast} icon={CalendarClock}>
           {formatScheduledAt(scheduled, today)}
         </TaskDetail>
       ) : null}
@@ -323,6 +335,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   actions,
   completing,
   hiddenTagId,
+  isOverdue,
   onShowButtons,
   search,
   selected,
@@ -335,6 +348,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   completing: boolean;
   /** In a tag's own list, rows don't repeat that tag. */
   hiddenTagId: string | null;
+  /** Whether the list has it under Overdue, for its due date or its plan. */
+  isOverdue: boolean;
   onShowButtons: (row: SwipeableMethods) => void;
   search: string;
   /** While tasks are being selected, whether this is one. Otherwise null. */
@@ -361,10 +376,6 @@ export const TaskRow = React.memo(function TaskRowInner({
   const surface = useSurfaceClass();
   const size = useRowSize();
   const held = useHeldPress();
-  const isPastDue =
-    !isDone &&
-    task.dueDate !== null &&
-    Temporal.PlainDate.compare(task.dueDate, today) < 0;
 
   // A repeating task's day belongs to its series, so it moves from the
   // editor, where the change can be scoped.
@@ -494,7 +505,8 @@ export const TaskRow = React.memo(function TaskRowInner({
               </Text>
               <MatchedNotes search={search} task={task} />
               <TaskDetails
-                isPastDue={isPastDue}
+                isDone={isDone}
+                isOverdue={isOverdue}
                 scheduled={scheduled}
                 search={search}
                 subtasks={subtasks}
