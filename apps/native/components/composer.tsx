@@ -131,8 +131,12 @@ export function useComposer() {
   function open() {
     setIsHandedOff(false);
     drag.set(0);
-    lift.set(lastKeyboardHeight);
-    rides.set(lastKeyboardHeight === 0);
+    // Pressed again while open, + gets no focus and so no keyboard: Android's
+    // Back may have put it away, and the card on the tab bar.
+    if (!field.current?.isFocused()) {
+      lift.set(lastKeyboardHeight);
+      rides.set(lastKeyboardHeight === 0);
+    }
     shown.set(withTiming(1, { duration: 200, easing: EASE_OUT }));
     isFocusDue.set(true);
     setIsOpen(true);
