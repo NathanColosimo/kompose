@@ -71,7 +71,7 @@ test("lists a day's tasks with no time first, those due after those that start, 
   ).toEqual([["Some time that day", "Book flights", "Run", "Dinner"]]);
 });
 
-test("lists a day's subtasks under their parent, and those with a time by time", () => {
+test("lists a day's subtasks under their parent, done or not, and those with a time by time", () => {
   expect(
     titles([
       task("Light candles", "2026-12-04", { parent: "Party" }),
@@ -82,6 +82,10 @@ test("lists a day's subtasks under their parent, and those with a time by time",
       task("Party", "2026-12-04", { status: "done" }),
       task("Pay rent", "2026-12-04"),
       task("Lunch", "2026-12-04", { time: "12:00" }),
+      task("Buy wine", "2026-12-04", { parent: "Dinner" }),
+      task("Draw the flow", "2026-12-04", { parent: "Slides" }),
+      task("Dinner", "2026-12-04", { status: "done", time: "18:00" }),
+      task("Slides", "2026-12-04", { time: "09:45" }),
     ])
   ).toEqual([
     [
@@ -90,7 +94,10 @@ test("lists a day's subtasks under their parent, and those with a time by time",
       "Buy firewood",
       "Light candles",
       "Pay rent",
+      "Slides",
+      "Draw the flow",
       "Lunch",
+      "Buy wine",
       "Pack the car",
     ],
   ]);
