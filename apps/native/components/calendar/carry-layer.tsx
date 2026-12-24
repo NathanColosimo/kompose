@@ -199,7 +199,7 @@ export function CarryLayer({
   const isDrawn = carried !== null && !carried.change.tray;
   return (
     <Animated.View
-      className="absolute top-0 right-0 bottom-0 overflow-hidden"
+      className="absolute top-0 right-0 bottom-0 z-10 overflow-hidden"
       pointerEvents="none"
       ref={layerRef}
       style={{ left: TIME_GUTTER_WIDTH_PT }}
