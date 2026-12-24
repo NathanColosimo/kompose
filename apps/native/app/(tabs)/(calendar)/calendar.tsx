@@ -14,10 +14,7 @@ import {
   sleepsAtom,
   workoutsAtom,
 } from "@kompose/state/atoms/day-data";
-import {
-  googleCalendarsDataAtom,
-  resolvedVisibleCalendarIdsAtom,
-} from "@kompose/state/atoms/google-data";
+import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
 import type {
   AllDayItem,
@@ -641,12 +638,10 @@ export default function CalendarTab() {
     updateTaskOrAsk,
   } = useTaskMutations();
 
-  const googleCalendars = useAtomValue(googleCalendarsDataAtom);
-
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   // Deferred: switched with the view, the new months brought a second render
   // straight after the first.
-  const { events: googleEvents } = useGoogleEvents({
+  const { calendars: googleCalendars, events: googleEvents } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
     windows: useDeferredValue(
       {

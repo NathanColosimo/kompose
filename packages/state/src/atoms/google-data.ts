@@ -2,11 +2,16 @@ import type {
   Calendar,
   Event as GoogleEvent,
 } from "@kompose/google-cal/schema";
-import { keepPreviousData, replaceEqualDeep } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  replaceEqualDeep,
+} from "@tanstack/react-query";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
 import { atomWithQuery } from "jotai-tanstack-query";
+import type { StateConfig } from "../config";
 import { getStateConfig } from "../config";
 import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
 import { pluginConnectionsQueryAtom } from "./plugin-connections";
@@ -83,26 +88,34 @@ export interface CalendarWithSource {
   calendar: Calendar;
 }
 
+export function googleCalendarsQuery(
+  orpc: StateConfig["orpc"],
+  accountId: string
+) {
+  return queryOptions<CalendarWithSource[]>({
+    // Events wait for this list, so it can't leave memory before them. Theirs
+    // outlast the usual five minutes while a refetch waits for the network.
+    gcTime: Number.POSITIVE_INFINITY,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const calendars = await orpc.googleCal.calendars.list({
+        accountId,
+      });
+
+      return calendars.map((calendar) => ({
+        accountId,
+        calendar,
+      }));
+    },
+    queryKey: getGoogleCalendarsQueryKey(accountId),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 const googleCalendarsAtomFamily = atomFamily((accountId: string) =>
-  atomWithQuery<CalendarWithSource[]>((get) => {
-    const { orpc } = getStateConfig(get);
-
-    return {
-      placeholderData: keepPreviousData,
-      queryFn: async () => {
-        const calendars = await orpc.googleCal.calendars.list({
-          accountId,
-        });
-
-        return calendars.map((calendar) => ({
-          accountId,
-          calendar,
-        }));
-      },
-      queryKey: getGoogleCalendarsQueryKey(accountId),
-      staleTime: 5 * 60 * 1000,
-    };
-  })
+  atomWithQuery((get) =>
+    googleCalendarsQuery(getStateConfig(get).orpc, accountId)
+  )
 );
 
 export const googleCalendarsDataAtom = atom<CalendarWithSource[]>((get) =>

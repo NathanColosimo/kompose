@@ -1,10 +1,7 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { workoutsAtom } from "@kompose/state/atoms/day-data";
-import {
-  googleCalendarsDataAtom,
-  resolvedVisibleCalendarIdsAtom,
-} from "@kompose/state/atoms/google-data";
+import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import {
   googleEventsByDay,
@@ -51,11 +48,13 @@ export function useDayItems(
   items: ItemsByDay;
 } {
   const timeZone = useAtomValue(timezoneAtom);
-  const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const workouts = useAtomValue(workoutsAtom);
   const tasksQuery = useTasksQuery();
-  const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
+  const { calendars, events, isLoading } = useGoogleEvents({
+    visibleCalendars,
+    windows,
+  });
   const tasks = useMemo(() => {
     const first = visibleDays?.[0];
     const last = visibleDays?.at(-1);

@@ -9,7 +9,10 @@ import { act, create } from "react-test-renderer";
 import type { GoogleEventWithSource } from "../atoms/google-data";
 import { stateConfigAtom } from "../config";
 import type { GoogleEventsWindow } from "../google-calendar-query-keys";
-import { getGoogleEventsQueryKey } from "../google-calendar-query-keys";
+import {
+  getGoogleCalendarsQueryKey,
+  getGoogleEventsQueryKey,
+} from "../google-calendar-query-keys";
 import { useGoogleEvents } from "./use-google-events";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -81,4 +84,59 @@ test("a month loaded in front keeps the events already loaded", async () => {
     expect(events[index + 1]?.event).toBe(event);
   }
   await act(() => renderer?.unmount());
+});
+
+test("events wait for their calendar list only until its first answer or failure", async () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: 1, retryDelay: 0 } },
+  });
+  queryClient.setQueryData(getGoogleEventsQueryKey(CALENDAR, DECEMBER), [
+    allDay("dec", "2026-12-02"),
+  ]);
+  const store = createStore();
+  let failList: () => void = () => undefined;
+  store.set(stateConfigAtom, {
+    orpc: createORPCClient<AppRouterClient>({
+      call: (path) =>
+        new Promise((_, reject) => {
+          if (path.join(".") === "googleCal.calendars.list") {
+            failList = () => reject(new Error("no list"));
+          }
+        }),
+    }),
+  });
+  /** Does it, and waits for TanStack Query's timers and the drawing. */
+  const settle = (action: () => unknown) =>
+    act(async () => {
+      action();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+    });
+  let renderer: ReactTestRenderer | undefined;
+
+  await settle(() => {
+    renderer = create(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <Harness windows={[DECEMBER]} />
+        </QueryClientProvider>
+      </Provider>
+    );
+  });
+  expect(events).toEqual([]);
+
+  // It fails, and is tried again.
+  await settle(() => failList());
+  expect(events.map(({ event }) => event.id)).toEqual(["dec"]);
+
+  // It has failed for good, and is asked for afresh.
+  await settle(() => failList());
+  await settle(() => {
+    queryClient.refetchQueries({ queryKey: getGoogleCalendarsQueryKey("a") });
+  });
+  expect(events.map(({ event }) => event.id)).toEqual(["dec"]);
+
+  await act(() => renderer?.unmount());
+  queryClient.clear();
 });

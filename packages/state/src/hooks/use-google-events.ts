@@ -4,7 +4,11 @@ import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import type { GoogleEventWithSource } from "../atoms/google-data";
+import type {
+  CalendarWithSource,
+  GoogleEventWithSource,
+} from "../atoms/google-data";
+import { googleCalendarsQuery } from "../atoms/google-data";
 import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import { useStateConfig } from "../config";
 import type { GoogleEventsWindow } from "../google-calendar-query-keys";
@@ -13,6 +17,7 @@ import { getGoogleEventsQueryKey } from "../google-calendar-query-keys";
 /**
  * Fetch Google events for each selected calendar in each of `windows`
  * (month windows, from `monthWindows`), one query per calendar and month.
+ * With the calendars of their accounts, which have the events' colors.
  */
 export function useGoogleEvents({
   visibleCalendars,
@@ -22,6 +27,30 @@ export function useGoogleEvents({
   windows: GoogleEventsWindow[];
 }) {
   const { orpc } = useStateConfig();
+
+  // Read here with the events. `googleCalendarsDataAtom` hears of an answer a
+  // moment after the cache has it, and a calendar drawn in between had its
+  // events in gray.
+  const accountIds = useMemo(
+    () => [...new Set(visibleCalendars.map(({ accountId }) => accountId))],
+    [visibleCalendars]
+  );
+  const { calendars, unlistedAccountIds } = useQueries({
+    combine: useCallback(
+      (lists: UseQueryResult<CalendarWithSource[]>[]) => ({
+        calendars: lists.flatMap(({ data }) => data ?? []),
+        // Not `isPending`, which is true again when a list that failed is
+        // asked for afresh: events on the screen would go away.
+        unlistedAccountIds: accountIds.filter(
+          (_, index) => !(lists[index]?.isFetched || lists[index]?.failureCount)
+        ),
+      }),
+      [accountIds]
+    ),
+    queries: accountIds.map((accountId) =>
+      googleCalendarsQuery(orpc, accountId)
+    ),
+  });
 
   const sources = useMemo(
     () =>
@@ -76,6 +105,9 @@ export function useGoogleEvents({
     for (const { accountId, calendarId, events: listed } of Object.values(
       byQuery
     )) {
+      if (unlistedAccountIds.includes(accountId)) {
+        continue;
+      }
       for (const event of listed ?? []) {
         byId.set(`${accountId}:${calendarId}:${event.id}`, {
           accountId,
@@ -85,6 +117,10 @@ export function useGoogleEvents({
       }
     }
     return [...byId.values()];
-  }, [byQuery]);
-  return { events, isLoading };
+  }, [byQuery, unlistedAccountIds]);
+  return {
+    calendars,
+    events,
+    isLoading: isLoading || unlistedAccountIds.length > 0,
+  };
 }
