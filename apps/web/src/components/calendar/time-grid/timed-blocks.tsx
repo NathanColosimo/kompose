@@ -16,6 +16,7 @@ import { blockStyle, layoutBlocks } from "../event-position";
 import { GoogleCalendarEvent } from "../events/google-event";
 import { TaskEvent } from "../events/task-event";
 import { WorkoutEvent } from "../events/workout-event";
+import { COLUMN_FREE_STRIP } from "./day-column";
 
 export const TimedBlocks = memo(function TimedBlocksInner({
   day,
@@ -145,9 +146,6 @@ function MoreBlocks({
   rows: TimedRow[];
   requestedTask?: string;
 }) {
-  const height = ((end - start) * PIXELS_PER_HOUR) / 60;
-  // Leave the title line clear whenever the hidden interval has room.
-  const offset = height >= 40 ? 20 : 0;
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const requested = rows.some(
@@ -161,17 +159,21 @@ function MoreBlocks({
       open={open || requested}
     >
       <div
-        className="pointer-events-none absolute -right-2"
+        className="pointer-events-none absolute"
+        // In the free strip beside the blocks, off the next day's line and the
+        // window's edge. What doesn't fit there covers their padding, not their
+        // text.
         style={{
           zIndex,
-          top: (start * PIXELS_PER_HOUR) / 60 + offset,
-          height: Math.max(20, height - offset),
+          right: 1 - COLUMN_FREE_STRIP,
+          top: (start * PIXELS_PER_HOUR) / 60,
+          height: Math.max(20, ((end - start) * PIXELS_PER_HOUR) / 60),
         }}
       >
         <PopoverTrigger asChild>
           <button
             aria-label={`Show ${rows.length} more overlapping ${rows.length === 1 ? "item" : "items"}`}
-            className="focus-visible:outline-ring pointer-events-auto sticky top-1 block h-5 min-w-6 cursor-pointer rounded-full bg-red-700 px-1 text-xs font-bold text-white tabular-nums shadow-sm ring-1 ring-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="focus-visible:outline-ring bg-foreground text-background ring-background hover:bg-foreground/85 pointer-events-auto sticky top-1 block h-5 min-w-[15px] cursor-pointer rounded-full px-[0.5px] text-[0.625rem] font-bold tracking-tight tabular-nums shadow-sm ring-1 focus-visible:outline-2 focus-visible:outline-offset-2 pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:-left-2"
             ref={trigger}
             type="button"
           >
