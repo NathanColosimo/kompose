@@ -201,8 +201,10 @@ function groupBeside(sorted: DrawnItem[], maxBeside: number): Group[] {
     }
   }
   return runs.flatMap((run) => {
-    const options = { maxColumns: maxBeside + 1, resumes: false };
-    const { lanes } = lanesOf(run.members, options);
+    const { lanes } = lanesOf(run.members, {
+      maxColumns: maxBeside + 1,
+      resumes: false,
+    });
     return lanes.length > maxBeside ? groupItems(run.members) : run;
   });
 }
