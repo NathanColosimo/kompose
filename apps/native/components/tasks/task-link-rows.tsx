@@ -161,11 +161,15 @@ export function TaskLinkRows({
           accessibilityLabel="Add link"
           autoCapitalize="none"
           autoCorrect={false}
+          autoFocus={caret.props.autoFocus}
           className="flex-1 py-3 font-sans text-base"
           keyboardType="url"
+          onBlur={caret.props.onBlur}
           onChangeText={(text) =>
             updateDraft((current) => ({ ...current, typedLink: text }))
           }
+          onFocus={caret.props.onFocus}
+          onSelectionChange={caret.props.onSelectionChange}
           onSubmitEditing={addLink}
           placeholder="Add a link"
           placeholderTextColor={placeholderColor}
@@ -173,7 +177,6 @@ export function TaskLinkRows({
           returnKeyType="done"
           style={{ color: textColor }}
           value={typedLink}
-          {...caret.props}
         />
       </FormItem>
     </FormSection>
