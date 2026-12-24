@@ -88,8 +88,8 @@ export function readNewSubtask({
       parsed &&
       taskReadingAfterEdits(
         // A tag guessed for a line that names none can't be seen there. Any
-        // tag words ("#errand") leave the title, so what they were read as
-        // stays.
+        // tag words ("for errands") leave the title, so what they were read
+        // as stays.
         {
           ...parsed,
           tags: parsed.spans.some(({ label }) => label === "G")
