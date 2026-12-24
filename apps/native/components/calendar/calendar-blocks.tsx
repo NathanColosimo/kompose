@@ -1445,6 +1445,8 @@ export function taskCardStyle(
 interface TaskCardProps extends CardProps, Pick<BlockTextProps, "description"> {
   done: boolean;
   onToggleDone: () => void;
+  /** A split task's block that ended without being marked worked: drawn as a draft of the work. */
+  unmarked?: boolean;
 }
 
 export function TaskCard({
@@ -1462,6 +1464,7 @@ export function TaskCard({
   start,
   title,
   top,
+  unmarked,
   width,
   ...fit
 }: TaskCardProps) {
@@ -1476,7 +1479,17 @@ export function TaskCard({
     <LiftedCard lifted={lifted}>
       <View
         className={`h-full flex-row gap-1 overflow-hidden rounded-[5px] border ${cutTop ? "rounded-t-none border-t-0" : ""} ${sidePadding(widths, "px-1")} ${color ? "" : "border-foreground/20 bg-card"} ${compact && !isCovered ? "items-center" : ""} ${compact && isCovered && !tight ? "pt-0.5" : ""} ${blockPadding(compact, narrow)}`}
-        style={taskCardStyle(color, surface)}
+        style={[
+          taskCardStyle(color, surface),
+          // iOS draws a dashed border only where its sides are alike, so
+          // the colour bar gives way to it.
+          unmarked && {
+            borderColor: surface.border,
+            borderLeftColor: surface.border,
+            borderLeftWidth: 1,
+            borderStyle: "dashed",
+          },
+        ]}
       >
         <PinnedText
           className="h-full min-w-0 flex-1 flex-row gap-1"
@@ -1557,7 +1570,7 @@ export function TaskBlock({
     <GestureDetector gesture={dragged.pan}>
       <AnimatedPressable
         accessible={false}
-        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done ? "opacity-75" : ""}`}
+        className={`bg-background absolute rounded-md p-px active:opacity-80 ${rest.cutTop ? "rounded-t-none" : ""} ${done || rest.unmarked ? "opacity-75" : ""}`}
         hitSlop={rest.hitSlop}
         onPress={(event) => {
           event.stopPropagation();

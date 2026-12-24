@@ -5,12 +5,16 @@ import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
-import { QueryCache, QueryClient } from "@tanstack/react-query";
+import { notifyManager, QueryCache, QueryClient } from "@tanstack/react-query";
 import type { FetchRequestInit as ExpoFetchInit } from "expo/fetch";
 import { fetch as expoFetch } from "expo/fetch";
 import { uuidv7 } from "uuidv7";
 import { authClient } from "@/lib/auth-client";
 import { env } from "@/lib/env";
+
+// The default timer can draw a closed form a frame before its optimistic
+// rows appear. Notify subscribers before the next paint, as on the web.
+notifyManager.setScheduler(queueMicrotask);
 
 /** Correlate server traces without a native OTel SDK; see documents/otel.md. */
 function generateTraceparent(): string {

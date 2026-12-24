@@ -1,3 +1,4 @@
+import { formatDuration } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 
 /** "Nov 8": the short date the task rows and the editor's chips show. */
@@ -48,4 +49,21 @@ export function dateToPlainTime(date: Date): Temporal.PlainTime {
 
 export function formatPlainTime(time: Temporal.PlainTime): string {
   return time.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * A length wheel's choices: 15-minute steps up to a day, plus `current`
+ * when it is off-step (a 20-minute task from the web), so the wheel can
+ * show it.
+ */
+export function durationOptionsFor(current: number) {
+  const minutes = Array.from({ length: 96 }, (_, index) => (index + 1) * 15);
+  if (!minutes.includes(current)) {
+    minutes.push(current);
+    minutes.sort((a, b) => a - b);
+  }
+  return minutes.map((total) => ({
+    label: formatDuration(total),
+    value: String(total),
+  }));
 }

@@ -3,6 +3,7 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
+import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import type {
   DayMetrics,
   WorkoutActivity,
@@ -30,6 +31,7 @@ import {
   segmentEndMinutes,
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { blockDetail, blockState } from "@kompose/state/task-blocks";
 import {
   formatClockTime,
   formatDuration,
@@ -43,6 +45,8 @@ import {
   Activity,
   CalendarDays,
   ChevronLeft,
+  CircleCheck,
+  CircleDashed,
   CornerDownRight,
   Flame,
   Heart,
@@ -351,6 +355,24 @@ export function MoreEventRow({
   return <MoreRow color={background} {...row} />;
 }
 
+/** A task's block on the grid; a split task's says whether it was worked. */
+function TaskSegmentBlock({
+  block,
+  ...rest
+}: ComponentProps<typeof TaskBlock> & { block: TaskSegment["block"] }) {
+  const now = useAtomValue(nowZonedDateTimeAtom);
+  return (
+    <TaskBlock
+      {...rest}
+      details={[
+        ...blockDetail(block, now, BLOCK_STATE_ICONS),
+        ...(rest.details ?? []),
+      ]}
+      unmarked={block !== null && blockState(block, now) === "unmarked"}
+    />
+  );
+}
+
 type DayBlock =
   | { id: string; segment: PositionedGoogleEvent; type: "google-event" }
   | { id: string; segment: TaskSegment; type: "task" }
@@ -444,6 +466,11 @@ function SleepBand({
     </View>
   );
 }
+
+export const BLOCK_STATE_ICONS = {
+  unmarked: CircleDashed,
+  worked: CircleCheck,
+};
 
 /**
  * A subtask's parent, the task's first tag, its due date, checklist and
@@ -905,7 +932,7 @@ export const DayColumn = memo(function DayColumnInner({
   // Its border and the create strip aren't for blocks.
   const areaWidth = dayWidth - 1 - createGutter;
   const taskBlocks = tasks.map((segment) => ({
-    id: segment.task.id,
+    id: segment.block?.id ?? segment.task.id,
     segment,
     type: "task" as const,
   }));
@@ -1207,24 +1234,25 @@ export const DayColumn = memo(function DayColumnInner({
           const segment = shownPart(block.id, block.segment);
           const { end, start, task } = segment;
           return (
-            <TaskBlock
+            <TaskSegmentBlock
+              block={segment.block}
               color={taskTagSwatch(task.tags)}
               description={task.description}
               details={taskDetails(task, subtaskFacts.get(task.id))}
               done={task.status === "done"}
               drag={dragOf(
-                task.id,
+                block.id,
                 segment,
                 (change, putBack) => onDragTask(segment, change, putBack),
-                { task }
+                { isBlock: segment.block !== null, task }
               )}
-              key={`${task.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
+              key={`${block.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
               onPress={() => onOpenTask(task)}
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
               onPressOut={endPagePress}
               onToggleDone={() => onToggleTask(task)}
               title={task.title}
-              {...placeOf(task.id, segment)}
+              {...placeOf(block.id, segment)}
             />
           );
         })}

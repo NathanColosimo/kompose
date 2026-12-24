@@ -14,6 +14,7 @@ import {
   menuOrder,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
+import type { Task } from "@kompose/api/routers/task/contract";
 import { Stack } from "expo-router/stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
@@ -55,10 +56,13 @@ export function SelectionBar({
   /** `isOnAll`: every selected task has the tag, so picking it takes it off. */
   onTag: (tagId: string, isOnAll: boolean) => void;
   tags: readonly { id: string; name: string }[];
-  tasks: readonly { tags: readonly { id: string }[] }[];
+  tasks: readonly Task[];
   today: Temporal.PlainDate;
 }) {
   const hasTasks = tasks.length > 0;
+  // A task with blocks is moved by them, on the calendar.
+  const canSchedule =
+    hasTasks && tasks.every((task) => task.blocks.length === 0);
   const { width } = usePaneSize();
   const foreground = useColor("foreground");
   const destructive = useColor("destructive");
@@ -83,7 +87,7 @@ export function SelectionBar({
               <Menu
                 label={<Text modifiers={label(SHARES.schedule)}>Schedule</Text>}
                 // Today first from the top, not first from the bar.
-                modifiers={[menuOrder("fixed"), disabled(!hasTasks)]}
+                modifiers={[menuOrder("fixed"), disabled(!canSchedule)]}
               >
                 {scheduleDays(today).map((day) => (
                   <Button

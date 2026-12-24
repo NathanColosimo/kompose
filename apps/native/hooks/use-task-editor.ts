@@ -156,16 +156,19 @@ export function useTaskEditor({
   const draft = { ...untouched, ...edits };
 
   const tasks = tasksQuery.data ?? [];
-  const parent = tasks.find((other) => other.id === parentTaskId) ?? null;
+  const parent = tasks.find((other) => other.id === parentTaskId);
   const scheduleError = parent
     ? outsideParent({ ...draft, blocks: task?.blocks ?? [] }, parent)
     : null;
-  // Subtasks are one level deep, and neither they nor their parent repeats.
+  // Subtasks are one level deep, and neither they, their parent nor a task
+  // with blocks repeats.
   const canNest =
     task !== null &&
     !(task.parentTaskId || task.seriesMasterId || draft.recurrence);
   const canRepeat = !(
-    parent || tasks.some((other) => other.parentTaskId === task?.id)
+    parent ||
+    task?.blocks.length ||
+    tasks.some((other) => other.parentTaskId === task?.id)
   );
 
   function updateDraft(updater: (previous: TaskDraft) => TaskDraft) {
@@ -211,13 +214,23 @@ export function useTaskEditor({
     // The status goes on this occurrence alone; the server keeps it when a
     // "following" save also changes the series.
     const statusChanged = nextDraft.status !== target.status;
+    const { durationMinutes, recurrence, startDate, startTime, ...fields } =
+      writtenFields(nextDraft, null);
     // A question it has to ask first (`TaskQuestionAlerts`) outlives the page.
     updateTaskOrAsk({
       id: target.id,
       scope,
       task: {
         ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...writtenFields(nextDraft, null),
+        ...fields,
+        // A task with blocks is scheduled by them; the server refuses
+        // these for it.
+        ...(target.blocks.length === 0 && {
+          durationMinutes,
+          recurrence,
+          startDate,
+          startTime,
+        }),
       },
     });
     onClose();
