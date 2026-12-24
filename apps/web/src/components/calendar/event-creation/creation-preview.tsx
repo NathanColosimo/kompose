@@ -7,6 +7,7 @@ import { Temporal } from "temporal-polyfill";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
+import { MINUTES_STEP } from "../dnd/helpers";
 import {
   DEFAULT_EVENT_DURATION_MINUTES,
   useEventCreation,
@@ -111,23 +112,28 @@ export const CreationPreview = memo(function CreationPreviewComponent({
   // With the form open it takes the right half beside what's already there,
   // whose name and time it would cover. Not while it's still dragged.
   const day = columnDate.toString();
-  const isBeside =
-    isPopoverPreview &&
+  const isTaken = (until: Temporal.ZonedDateTime) =>
     [there.timed, there.tasks, there.workouts].some((byDay) =>
       byDay
         .get(day)
         ?.some(
           ({ segmentEnd, segmentStart }) =>
-            Temporal.ZonedDateTime.compare(segmentStart, end) < 0 &&
+            Temporal.ZonedDateTime.compare(segmentStart, until) < 0 &&
             Temporal.ZonedDateTime.compare(segmentEnd, start) > 0
         )
     );
+  const isBeside = isPopoverPreview && isTaken(end);
 
   return (
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute right-0 z-10 mx-0.5 overflow-hidden rounded-md transition-all",
+        "pointer-events-none absolute right-0 mx-0.5 overflow-hidden rounded-md transition-all",
+        // From a free slot it goes on under the next block's title. In a taken
+        // one all of it would be under a block.
+        type === "hover" && !isTaken(start.add({ minutes: MINUTES_STEP }))
+          ? "-z-10"
+          : "z-10",
         type === "hover"
           ? "border-primary/30 bg-primary/5 border"
           : "border-primary/50 bg-primary/15 border-2",

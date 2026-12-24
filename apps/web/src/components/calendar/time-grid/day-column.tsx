@@ -48,7 +48,7 @@ export const DayColumn = memo(function DayColumnInner({
 
   return (
     <div
-      className="border-border relative flex shrink-0 flex-col border-r last:border-r-0"
+      className="border-border relative isolate flex shrink-0 flex-col border-r last:border-r-0"
       data-day-column
       style={{ scrollSnapAlign: "start", width }}
     >
