@@ -64,10 +64,12 @@ function Sidebar({
         data-slot="sidebar-gap"
       />
       <div
+        // Not `overflow-clip`: past the edge Safari hides what's in here but
+        // still gives it a finger's scroll, and it lies over the hours.
         className={cn(
           "fixed top-(--header-height,0) bottom-0 z-10 flex h-[calc(100svh-var(--header-height,0))] w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear",
           side === "left"
-            ? "left-0 overflow-clip border-r group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
+            ? "left-0 border-r contain-paint group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
             : "right-0 border-l group-data-[collapsible=offcanvas]:-right-(--sidebar-width)"
         )}
         data-slot="sidebar-container"
