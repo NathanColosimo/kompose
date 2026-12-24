@@ -3,7 +3,7 @@
 import type { DeleteScope } from "@kompose/api/routers/task/contract";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { SCOPE_DIALOG_COPY } from "@kompose/state/recurrence-scope-options";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import type { ComponentProps } from "react";
 import {
   AlertDialogAction,
@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { dropRowsAtom } from "@/hooks/use-toggle-done";
 
 /**
  * "Delete task?", in an `AlertDialog`: for a repeating task, this occurrence
@@ -33,6 +34,11 @@ export function TaskDeleteQuestion({
   onDelete: (scope: DeleteScope) => void;
 }) {
   const hasSubtasks = useAtomValue(subtaskFactsAtomFamily(taskId))?.total;
+  const dropRows = useSetAtom(dropRowsAtom);
+  const confirm = (scope: DeleteScope) => {
+    dropRows(taskId);
+    onDelete(scope);
+  };
   return (
     <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <AlertDialogHeader>
@@ -50,18 +56,18 @@ export function TaskDeleteQuestion({
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         {isRecurring ? (
           <>
-            <AlertDialogAction onClick={() => onDelete("this")}>
+            <AlertDialogAction onClick={() => confirm("this")}>
               Only this occurrence
             </AlertDialogAction>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => onDelete("following")}
+              onClick={() => confirm("following")}
             >
               This and following
             </AlertDialogAction>
           </>
         ) : (
-          <AlertDialogAction onClick={() => onDelete("this")}>
+          <AlertDialogAction onClick={() => confirm("this")}>
             Delete
           </AlertDialogAction>
         )}

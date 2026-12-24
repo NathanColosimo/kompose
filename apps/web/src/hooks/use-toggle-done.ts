@@ -1,7 +1,7 @@
 "use client";
 
 import type { Task } from "@kompose/api/routers/task/contract";
-import { keptRowsAtom, taskAtomFamily } from "@kompose/state/atoms/kept-rows";
+import { keptRowsAtom, tasksByIdAtom } from "@kompose/state/atoms/kept-rows";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { atom, useSetAtom } from "jotai";
@@ -161,7 +161,7 @@ export const restartWaitAtom = atom(
       const leaving = new Set(
         [...get(keptRowsAtom).values()]
           .filter(
-            ({ id, status }) => get(taskAtomFamily(id))?.status !== status
+            ({ id, status }) => get(tasksByIdAtom).get(id)?.status !== status
           )
           .map(({ id }) => id)
       );
@@ -204,6 +204,19 @@ export const keepRowsAtom = atom(null, (get, set, taskId: string) => {
   set(restartWaitAtom);
   return kept.get(taskId);
 });
+
+/** Lets the rows of a task deleted here, and of its subtasks, go at once. */
+export const dropRowsAtom = atom(null, (_get, set, taskId: string) =>
+  set(
+    keptRowsAtom,
+    (kept) =>
+      new Map(
+        [...kept].filter(
+          ([id, { parentTaskId }]) => id !== taskId && parentTaskId !== taskId
+        )
+      )
+  )
+);
 
 /**
  * Ticks a task, or takes its tick back. It's saved on the press: the phone
