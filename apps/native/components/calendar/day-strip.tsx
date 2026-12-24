@@ -7,7 +7,7 @@ import { weekOf } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useDeferredValue, useMemo, useState } from "react";
-import { PixelRatio, View } from "react-native";
+import { PixelRatio, Platform, View } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -44,6 +44,23 @@ export const SETTLE_SPRING = {
  * page in its first frame, so the page seemed to wait before it went.
  */
 const TURN_TIMING = { duration: 300, easing: EASE_OUT };
+
+/**
+ * The slots a strip reaches either side of slot 0. Android cuts what a screen
+ * reader finds to the bounds of every view around it: on a strip as wide as
+ * one slot, only slot 0 had a place on the screen.
+ */
+const STRIP_REACH = Platform.OS === "android" ? 500 : 0;
+const STRIP_SLOTS = 2 * STRIP_REACH + 1;
+
+/** Where a slot is on its strip. */
+export const slotLeft = (slot: number, slotWidth: number) =>
+  (STRIP_REACH + slot) * slotWidth;
+
+export const stripPlace = (slotWidth: number) => ({
+  left: -slotLeft(0, slotWidth),
+  width: STRIP_SLOTS * slotWidth,
+});
 
 interface StripDay {
   date: Temporal.PlainDate;
@@ -207,10 +224,10 @@ export function useDayPager({
     },
   });
 
-  // A percentage is of the strip's own width, one day, so the strip stays
-  // on its slot when the day count changes that width.
+  // A percentage is of the strip's own width, so the strip stays on its slot
+  // when the day count changes that width.
   const stripStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: `${-position.get() * 100}%` }],
+    transform: [{ translateX: `${(-position.get() * 100) / STRIP_SLOTS}%` }],
   }));
 
   return {
@@ -265,7 +282,7 @@ export function DayStripRow({
   raisedDay,
 }: {
   children: (day: StripDay) => ReactNode;
-  /** Drawn over the days. It places itself: a slot's day is `slot * dayWidth` from the left. */
+  /** Drawn over the days. It places itself, from its slot's `slotLeft`. */
   over?: ReactNode;
   pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
   /** A day drawn over its neighbours, while a task is dragged out of it. */
@@ -283,12 +300,12 @@ export function DayStripRow({
     >
       <Animated.View
         className="h-full"
-        style={[{ width: dayWidth }, stripStyle]}
+        style={[stripPlace(dayWidth), stripStyle]}
       >
         <View
           className="h-full flex-row"
           style={{
-            left: first * dayWidth,
+            left: slotLeft(first, dayWidth),
             width: (last - first + 1) * dayWidth,
           }}
         >

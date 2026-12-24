@@ -69,6 +69,8 @@ import {
   PAGE_ACTIVATION_PT,
   PAGE_VERTICAL_TOLERANCE_PT,
   SETTLE_SPRING,
+  slotLeft,
+  stripPlace,
 } from "./day-strip";
 import { MonthDayList } from "./month-day-list";
 import type { MonthStrip } from "./month-grid";
@@ -798,7 +800,10 @@ export function MonthView({
       <View className="flex-1">
         <GestureDetector gesture={gesture}>
           <View className="flex-1 overflow-hidden">
-            <Animated.View className="flex-1" style={stripStyle}>
+            <Animated.View
+              className="flex-1"
+              style={[stripPlace(width), stripStyle]}
+            >
               {monthStripSlots(strip, settled).map((slot) => {
                 const page = strip.origin.add({ months: slot }).toString();
                 return (
@@ -807,7 +812,7 @@ export function MonthView({
                     className="absolute top-0 bottom-0"
                     key={page}
                     style={{
-                      left: slot * width,
+                      left: slotLeft(slot, width),
                       paddingBottom: tabBarHeight,
                       width,
                     }}
