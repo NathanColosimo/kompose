@@ -853,13 +853,11 @@ export default function TasksScreen() {
 
   function deleteSelected() {
     const count = selectedTasks.length;
-    const repeating = selectedTasks.filter((task) => task.seriesMasterId);
     let message = "You can undo this right after.";
-    if (repeating.length > 0) {
-      message =
-        repeating.length === count
-          ? "This can't be undone. A repeating task loses this occurrence only."
-          : "You can undo this right after, except for repeating tasks, which lose this occurrence only.";
+    if (selectedTasks.some((task) => task.seriesMasterId)) {
+      message = selectedTasks.every((task) => task.seriesMasterId)
+        ? "This can't be undone. A repeating task loses this occurrence only."
+        : "You can undo this right after, except for repeating tasks, which lose this occurrence only.";
     }
     Alert.alert(
       count === 1 ? "Delete 1 task?" : `Delete ${count} tasks?`,
