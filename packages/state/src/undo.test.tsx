@@ -281,7 +281,7 @@ test("undo says once that a save with a repeat or for the days after stays, then
   await settle(() => saveEdits({ title: "Rome" }, "following"));
   await settle(() => saveEdits({ recurrence, title: "Voyage" }));
   // Neither leaves anything to undo: nothing new, and one that failed.
-  await settle(() => saveEdits({ title: "Voyage" }));
+  await settle(() => saveEdits({ title: list()?.[0]?.title }));
   answer = () => Promise.reject(new Error("offline"));
   await settle(() => saveEdits({ title: "Milan" }));
   await settle(() => saveEdits({ recurrence, title: "Milan" }));
