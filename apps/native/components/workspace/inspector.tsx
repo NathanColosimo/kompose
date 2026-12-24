@@ -19,9 +19,12 @@ import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { useAtomValue } from "jotai";
 import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
-import { StyleSheet, useWindowDimensions } from "react-native";
+import { StyleSheet } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import {
   calendarBarHeightAtom,
@@ -65,7 +68,7 @@ function InspectorContent(
   >
 ) {
   const { actions, state } = props;
-  const window = useWindowDimensions();
+  const window = useSafeAreaFrame();
   const barHeight = useAtomValue(calendarBarHeightAtom);
   const { isDarkColorScheme } = useColorScheme();
   const { base, inspected } = splitRoutes(state);

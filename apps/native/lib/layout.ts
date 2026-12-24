@@ -1,6 +1,5 @@
 import { atom } from "jotai";
 import { createContext, use } from "react";
-import { useWindowDimensions } from "react-native";
 import {
   useSafeAreaFrame,
   useSafeAreaInsets,
@@ -12,8 +11,11 @@ import {
  */
 export const WORKSPACE_MIN_WIDTH = 700;
 
+// The safe area's frame, not `useWindowDimensions`, for the window's size: that
+// one is told an open alert's window, and kept the old size when the iPad
+// turned under the alert.
 export function useIsWorkspace() {
-  return useWindowDimensions().width >= WORKSPACE_MIN_WIDTH;
+  return useSafeAreaFrame().width >= WORKSPACE_MIN_WIDTH;
 }
 
 interface PaneSize {

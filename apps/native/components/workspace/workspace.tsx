@@ -24,7 +24,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -34,6 +33,7 @@ import Animated, {
 } from "react-native-reanimated";
 import {
   SafeAreaInsetsContext,
+  useSafeAreaFrame,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
@@ -477,7 +477,7 @@ function WorkspaceContent({
   // list comes the drawing after the rest, so iOS's resize fades into the
   // workspace, not the phone's layout held at the new size.
   const listDrawn = useDeferredValue(true, false);
-  const window = useWindowDimensions();
+  const window = useSafeAreaFrame();
   const keyOf = (name: string) =>
     state.routes.find((route) => route.name === name)?.key;
   // Each column's screen, drawn again only when the navigator's are.
