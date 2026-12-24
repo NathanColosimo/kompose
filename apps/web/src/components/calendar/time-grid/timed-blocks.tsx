@@ -22,7 +22,7 @@ function timedRows(day: string, items: ItemsByDay) {
   );
 }
 
-// A task editor is portaled from its row. Keep a departed trigger at its
+// An editor is portaled from its row. Keep a departed trigger at its
 // old coordinates, outside the layout of the blocks that are still here.
 function keepTriggers(
   live: ReturnType<typeof layoutBlocks>,
@@ -35,7 +35,7 @@ function keepTriggers(
   ) {
     const ids = new Set(current.map(({ id }) => id));
     for (const block of original) {
-      if (block.row.type === "task" && !ids.has(block.id)) {
+      if (!ids.has(block.id)) {
         hidden.add(block.row);
         current.push(block);
       }
@@ -76,7 +76,10 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     );
     const hiddenRows =
       pinned &&
-      keepTriggers(live, layoutBlocks(timedRows(day, pinned), maxColumns));
+      keepTriggers(
+        live,
+        layoutBlocks(timedRows(day, pinned), maxColumns, items.timed)
+      );
     // Tab through the day's appointments and counts in time order.
     return {
       hidden: hiddenRows,
@@ -117,7 +120,6 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     return (
       <div
         className="pointer-events-auto absolute z-(--block-z) rounded-md has-[:focus-visible]:z-(--front-z) has-[[aria-expanded=true]]:z-(--front-z) has-[[data-state=open]]:z-(--front-z)"
-        inert={hidden?.has(row)}
         key={id}
         style={{
           ...blockStyle(layout, row.item, front),
@@ -215,7 +217,6 @@ function MoreBlocks({
     >
       <div
         className="pointer-events-none absolute -right-2"
-        inert={!current.length}
         style={{
           visibility: current.length ? undefined : "hidden",
           zIndex,
@@ -236,7 +237,6 @@ function MoreBlocks({
       </div>
       <PopoverContent
         className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-16px)] gap-0 overflow-y-auto p-1"
-        inert={!current.length}
         onOpenAutoFocus={() => {
           if (requested) {
             // The task editor scrolls its portaled row, outside the hours grid.
@@ -252,7 +252,6 @@ function MoreBlocks({
         {rows.map(({ id, row }) => (
           <div
             className={hidden?.has(row) ? "invisible absolute" : "contents"}
-            inert={hidden?.has(row)}
             key={id}
           >
             <DayItemRow row={row} timeZone={row.item.start.timeZoneId} />

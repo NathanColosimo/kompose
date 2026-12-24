@@ -111,7 +111,6 @@ import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
 import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
 import { TaskTimeSection } from "./task-time-section";
-import { useBlockFeedback } from "./use-block-feedback";
 
 interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
@@ -448,7 +447,6 @@ function TaskEditForm({
   const subtasks = subtasksOf(tasksQuery.data ?? [], task.id);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
-  const feedback = useBlockFeedback(task.blocks);
   const adding = useAddTime(task.id, parent);
   const shortcutsEnabled =
     open && !showTagScopeDialog && !showDeleteConfirm && !adding.block;
@@ -731,12 +729,7 @@ function TaskEditForm({
             ) : null
           }
           timeSection={
-            <TaskTimeSection
-              adding={adding}
-              events={feedback}
-              parent={parent}
-              task={task}
-            />
+            <TaskTimeSection adding={adding} parent={parent} task={task} />
           }
           values={form.watch()}
         />

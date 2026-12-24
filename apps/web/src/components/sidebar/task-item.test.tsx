@@ -58,9 +58,9 @@ test("Today keeps a task rescheduled for tomorrow through editor dismissal", () 
   };
   const editing = { id: task.id, index: 0, label: "Overdue", section: 0 };
   const sections = [{ label: "To do", tasks: [{ ...task, id: "other" }] }];
-  expect(sectionsWithEditor(sections, [tomorrow], editing)).toEqual([
+  expect(sectionsWithEditor(sections, editing, tomorrow)).toEqual([
     { label: "Overdue", tasks: [tomorrow] },
     ...sections,
   ]);
-  expect(sectionsWithEditor(sections, [tomorrow])).toEqual(sections);
+  expect(sectionsWithEditor(sections)).toEqual(sections);
 });

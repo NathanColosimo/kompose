@@ -269,9 +269,11 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     }
   }, [setDropSlot, setMovingItemKey]);
 
-  const handleTaskMoveDrop = useCallback(
-    (task: Task, startTime: Temporal.ZonedDateTime, blockId?: string) => {
-      const update = buildTaskMoveUpdate(task, startTime);
+  const saveTaskDrop = useCallback(
+    (
+      { blockId, task }: Extract<DragData, { type: "task" | "task-resize" }>,
+      update: TaskDropUpdate | null
+    ) => {
       if (!update) {
         return;
       }
@@ -314,47 +316,6 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       }
     },
     [updateTaskOrAsk, timeZone]
-  );
-
-  const handleTaskResizeDrop = useCallback(
-    ({
-      blockId,
-      ...payload
-    }: {
-      blockId?: string;
-      task: Task;
-      targetDateTime: Temporal.ZonedDateTime;
-      direction: "start" | "end";
-    }) => {
-      const update = buildTaskResizeUpdate({
-        ...payload,
-        timeZone,
-      });
-      if (!update) {
-        return;
-      }
-      if (blockId) {
-        updateBlock.mutate({
-          block: update.task,
-          blockId,
-          taskId: payload.task.id,
-        });
-        return;
-      }
-
-      if (payload.task.seriesMasterId && payload.task.startDate) {
-        setPendingUpdate({
-          subject: taskDropSubject(payload.task, update, timeZone),
-          update,
-        });
-        setTaskScope("this");
-        setScopeDialog("task");
-        return;
-      }
-
-      updateTaskOrAsk(update);
-    },
-    [updateBlock, updateTaskOrAsk, timeZone]
   );
 
   const saveGoogleDrop = useCallback(
@@ -438,19 +399,24 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
       switch (data.type) {
         case "task":
-          handleTaskMoveDrop(
-            data.task,
-            targetDateTime.subtract({ minutes: data.grabOffsetMinutes ?? 0 }),
-            data.blockId
+          saveTaskDrop(
+            data,
+            buildTaskMoveUpdate(
+              data.task,
+              targetDateTime.subtract({ minutes: data.grabOffsetMinutes ?? 0 })
+            )
           );
           return;
         case "task-resize":
-          handleTaskResizeDrop({
-            blockId: data.blockId,
-            direction: data.direction,
-            targetDateTime: targetDateTimeAdjusted,
-            task: data.task,
-          });
+          saveTaskDrop(
+            data,
+            buildTaskResizeUpdate({
+              direction: data.direction,
+              targetDateTime: targetDateTimeAdjusted,
+              task: data.task,
+              timeZone,
+            })
+          );
           return;
         case "google-event":
           saveGoogleDrop(
@@ -474,7 +440,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
           return;
       }
     },
-    [saveGoogleDrop, handleTaskMoveDrop, handleTaskResizeDrop]
+    [saveGoogleDrop, saveTaskDrop, timeZone]
   );
 
   const handleDragEnd = useCallback(

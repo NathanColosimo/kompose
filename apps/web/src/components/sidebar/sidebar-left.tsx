@@ -9,6 +9,7 @@ import {
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useAtom, useAtomValue } from "jotai";
 import {
@@ -210,18 +211,14 @@ interface EditingRow {
 // view entirely, keep its live row in the old position until dismissal.
 export function sectionsWithEditor(
   sections: TaskSection[],
-  allTasks: Task[],
-  editing?: EditingRow
+  editing?: EditingRow,
+  task?: Task
 ) {
   const visible = sections.filter(({ tasks }) => tasks.length > 0);
   if (
-    !editing ||
-    visible.some(({ tasks }) => tasks.some(({ id }) => id === editing.id))
+    !(editing && task) ||
+    visible.some(({ tasks }) => tasks.some(({ id }) => id === task.id))
   ) {
-    return visible;
-  }
-  const task = allTasks.find((item) => item.id === editing.id);
-  if (!task) {
     return visible;
   }
   const { label, tone, index, section } = editing;
@@ -236,13 +233,11 @@ export function sectionsWithEditor(
 }
 
 function TaskSections({
-  allTasks,
   emptyHint,
   emptyMessage,
   hiddenTagId,
   sections,
 }: {
-  allTasks: Task[];
   emptyHint?: string;
   emptyMessage: string;
   /** In a tag's own list, rows don't repeat that tag. */
@@ -250,7 +245,10 @@ function TaskSections({
   sections: TaskSection[];
 }) {
   const [pins, setPins] = useState<EditingRow[]>([]);
-  const visibleSections = sectionsWithEditor(sections, allTasks, pins[0]);
+  const { data: edited } = useTasksQuery({
+    select: (tasks) => tasks.find(({ id }) => id === pins[0]?.id),
+  });
+  const visibleSections = sectionsWithEditor(sections, pins[0], edited);
 
   function pinRow(row: EditingRow) {
     setPins((current) => [...current, row]);
@@ -305,7 +303,7 @@ function getSidebarContent({
   tagTodoTasks,
   today,
   unplannedTasks,
-  allTasks,
+  upcomingTasks,
 }: {
   activeItem: SidebarNavItem | null;
   dateTitle: string;
@@ -320,7 +318,7 @@ function getSidebarContent({
   tagTodoTasks: Task[];
   today: Temporal.PlainDate;
   unplannedTasks: Task[];
-  allTasks: Task[];
+  upcomingTasks: Task[];
 }) {
   if (isLoading) {
     return renderSidebarLoadingContent();
@@ -341,7 +339,6 @@ function getSidebarContent({
   if (activeItem.type === "tag") {
     return (
       <TaskSections
-        allTasks={allTasks}
         emptyHint="Use + above to add a task with this tag."
         emptyMessage="No tasks with this tag yet."
         hiddenTagId={activeItem.tagId}
@@ -358,7 +355,6 @@ function getSidebarContent({
     case "inbox":
       return (
         <TaskSections
-          allTasks={allTasks}
           emptyMessage="Your inbox is empty."
           sections={[{ label: "", tasks: inboxTasks }]}
         />
@@ -366,7 +362,6 @@ function getSidebarContent({
     case "today":
       return (
         <TaskSections
-          allTasks={allTasks}
           emptyMessage={formatDateSidebarEmptyMessage(dateTitle)}
           sections={[
             { label: "Overdue", tasks: overdueTasks, tone: "overdue" },
@@ -379,13 +374,14 @@ function getSidebarContent({
     case "upcoming":
       return (
         <TaskSections
-          allTasks={allTasks}
           emptyHint="Use + above to add a task for tomorrow."
           emptyMessage="Nothing planned or due after today."
-          sections={upcomingDays(allTasks, today).map(({ date, tasks }) => ({
-            label: formatDateSidebarTitle(date, today),
-            tasks,
-          }))}
+          sections={upcomingDays(upcomingTasks, today).map(
+            ({ date, tasks }) => ({
+              label: formatDateSidebarTitle(date, today),
+              tasks,
+            })
+          )}
         />
       );
     default:
@@ -525,7 +521,7 @@ export function SidebarLeft() {
         tagTodoTasks,
         today,
         unplannedTasks,
-        allTasks: tasksQuery.data ?? [],
+        upcomingTasks: tasksQuery.data ?? [],
       }),
     [
       activeItem,

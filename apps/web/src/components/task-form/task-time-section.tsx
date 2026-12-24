@@ -58,19 +58,17 @@ import {
 } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { isNarrowViewportAtom } from "@/state/sidebar";
-import type { useBlockFeedback } from "./use-block-feedback";
+import { useBlockFeedback } from "./use-block-feedback";
 
 const LABEL = "text-muted-foreground text-xs font-medium";
 const DAY = { day: "numeric", month: "short", weekday: "short" } as const;
 
 /** Each change acts on the task as saved. See documents/task-blocks.md. */
 export function TaskTimeSection({
-  events,
   task,
   parent,
   adding,
 }: {
-  events: ReturnType<typeof useBlockFeedback>;
   adding: ReturnType<typeof useAddTime>;
   task: Task;
   parent?: Task;
@@ -78,6 +76,7 @@ export function TaskTimeSection({
   const now = useAtomValue(nowZonedDateTimeAtom);
   const isNarrow = useAtomValue(isNarrowViewportAtom);
   const { splitTask } = useTaskBlocks();
+  const feedback = useBlockFeedback(task.blocks);
   const { blocks, durationMinutes, startDate, startTime } = task;
   if (!(startDate && startTime) || task.recurrence || task.seriesMasterId) {
     return null;
@@ -88,7 +87,7 @@ export function TaskTimeSection({
   const splits = [2, 3, 4].filter((count) => durationMinutes >= count * 15);
 
   return (
-    <section aria-label="Time" className="space-y-1" {...events}>
+    <section aria-label="Time" className="space-y-1" {...feedback}>
       <div className="relative flex items-center gap-1">
         <h3 className={cn(LABEL, "mr-auto flex items-center gap-1.5")}>
           Time

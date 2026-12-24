@@ -5,7 +5,6 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { mirroredBlock } from "@kompose/api/routers/task/contract";
 import {
   nowZonedDateTimeAtom,
-  timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
@@ -13,7 +12,7 @@ import { checklistProgress } from "@kompose/state/checklist";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
 import { formatScheduledAt } from "@kompose/state/temporal-utils";
-import { atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import {
   CalendarClock,
   CalendarDays,
@@ -23,7 +22,7 @@ import {
   ListChecks,
   ListTree,
 } from "lucide-react";
-import { memo, useMemo, useRef } from "react";
+import { memo, useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
 import { formatPlainDate } from "@/lib/temporal-utils";
@@ -189,26 +188,16 @@ export const TaskItem = memo(function TaskItemInner({
   );
 });
 
+/** Its own component, so the clock redraws this and not the whole row. */
 function TaskSchedule({ task }: { task: Task }) {
+  const now = useAtomValue(nowZonedDateTimeAtom);
   const { startDate, startTime } = task;
-  const today = useAtomValue(todayPlainDateAtom);
-  const timeZone = useAtomValue(timezoneAtom);
-  const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
-  const needsConfirmation = useAtomValue(
-    useMemo(
-      () =>
-        atom(
-          (get) =>
-            block?.done === false &&
-            blockState(block, get(nowZonedDateTimeAtom)) === "needsConfirming"
-        ),
-      [block]
-    )
-  );
   if (!(startDate && startTime)) {
     return null;
   }
-  if (needsConfirmation) {
+  const today = now.toPlainDate();
+  const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
+  if (block && blockState(block, now) === "needsConfirming") {
     const day = startDate.equals(today)
       ? "today"
       : formatPlainDate(startDate, { day: "numeric", month: "short" });
@@ -221,7 +210,7 @@ function TaskSchedule({ task }: { task: Task }) {
   }
   const scheduled = startDate.toZonedDateTime({
     plainTime: startTime,
-    timeZone,
+    timeZone: now.timeZoneId,
   });
   return (
     <span className="flex items-center gap-1">

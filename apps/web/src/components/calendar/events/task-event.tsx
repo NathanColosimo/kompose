@@ -137,6 +137,12 @@ function BlockStatus({
   taskId: string;
 }) {
   const { updateBlock } = useTaskBlocks();
+  const label = block.done
+    ? blockStateLabel(block, "worked")
+    : `Confirm ${formatDuration(block.durationMinutes)}`;
+  const text = short ? null : (
+    <span className="truncate @max-[5rem]:hidden">{label}</span>
+  );
   if (block.done) {
     return (
       <span className="text-muted-foreground flex min-w-0 items-center gap-1">
@@ -145,15 +151,10 @@ function BlockStatus({
           className="size-3 shrink-0"
           data-worked-icon=""
         />
-        {short ? null : (
-          <span className="truncate @max-[5rem]:hidden">
-            {blockStateLabel(block, "worked")}
-          </span>
-        )}
+        {text}
       </span>
     );
   }
-  const label = `Confirm ${formatDuration(block.durationMinutes)}`;
   const button = (
     <Button
       aria-label={`${label} worked`}
@@ -173,9 +174,7 @@ function BlockStatus({
       variant="outline"
     >
       <CircleDashed aria-hidden className="size-3 shrink-0" />
-      {short ? null : (
-        <span className="truncate @max-[5rem]:hidden">{label}</span>
-      )}
+      {text}
     </Button>
   );
   return short ? (
