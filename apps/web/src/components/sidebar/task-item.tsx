@@ -30,8 +30,8 @@ import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
-import { TaskEditPopover } from "../task-form/task-edit-popover";
 import { Checkbox } from "../ui/checkbox";
+import { PopoverTrigger } from "../ui/popover";
 
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
@@ -123,7 +123,7 @@ export const TaskItem = memo(function TaskItemInner({
           onClick={handleStatusToggle}
         />
 
-        <TaskEditPopover surface="sidebar" task={task}>
+        <PopoverTrigger asChild>
           <button
             // dnd-kit's drag instructions (set on DndContext).
             aria-describedby={attributes["aria-describedby"]}
@@ -208,7 +208,7 @@ export const TaskItem = memo(function TaskItemInner({
                 ))}
             </span>
           </button>
-        </TaskEditPopover>
+        </PopoverTrigger>
       </div>
     </TaskActionMenu>
   );

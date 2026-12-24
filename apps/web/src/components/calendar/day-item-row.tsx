@@ -18,8 +18,8 @@ import type { KeyboardEvent } from "react";
 import { useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
-import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PopoverTrigger } from "@/components/ui/popover";
 import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import type { BlockDetail } from "./events/block-content";
@@ -177,12 +177,7 @@ function TaskItem({
       task={task}
     >
       <div className="relative">
-        <TaskEditPopover
-          align="start"
-          side="right"
-          surface="calendar"
-          task={task}
-        >
+        <PopoverTrigger asChild>
           <button
             aria-keyshortcuts="Space"
             className={ROW_CLASS}
@@ -210,7 +205,7 @@ function TaskItem({
               title={task.title}
             />
           </button>
-        </TaskEditPopover>
+        </PopoverTrigger>
         {/* The row takes Space, so the checkbox is one more Tab stop for nothing. */}
         <Checkbox
           aria-label={`Done: ${task.title}`}

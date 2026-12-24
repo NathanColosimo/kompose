@@ -23,8 +23,8 @@ import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { tagIconMap } from "../../tags/tag-icon-map";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
-import { TaskEditPopover } from "../../task-form/task-edit-popover";
 import { Checkbox } from "../../ui/checkbox";
+import { PopoverTrigger } from "../../ui/popover";
 import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
 import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
@@ -222,12 +222,7 @@ export const TaskEvent = memo(function TaskEventInner({
               onClick={handleStatusToggle}
             />
           </span>
-          <TaskEditPopover
-            align="start"
-            side="right"
-            surface="calendar"
-            task={task}
-          >
+          <PopoverTrigger asChild>
             <button
               // A column, so its text starts at the top as in any block (a
               // button centers its content); a short block centers its own.
@@ -249,7 +244,7 @@ export const TaskEvent = memo(function TaskEventInner({
                 uncoveredMinutes={uncoveredMinutes}
               />
             </button>
-          </TaskEditPopover>
+          </PopoverTrigger>
         </div>
         {isFirstSegment ? (
           <div
