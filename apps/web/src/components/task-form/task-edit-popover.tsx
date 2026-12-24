@@ -69,6 +69,7 @@ import type {
 import { useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
@@ -684,6 +685,7 @@ function TaskEditForm({
           canHaveSubtasks
             ? (item) =>
                 createTask.mutate({
+                  id: uuidv7(),
                   parentTaskId: task.id,
                   status: item.done ? "done" : "todo",
                   title: item.text,
@@ -860,6 +862,7 @@ export function TaskCreateForm({
       createTask.mutate({
         ...final.values,
         description: final.values.description.trim() || null,
+        id: uuidv7(),
         parentTaskId: parent?.id,
         title: final.title,
       });

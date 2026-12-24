@@ -21,6 +21,7 @@ import {
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { useAskFailedAdd } from "@/lib/failed-add";
 import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 
@@ -236,7 +237,7 @@ export function useTaskEditor({
   }
 
   // React Compiler skips the hook if this is a `function`, as it names itself.
-  const create = (finalRead: ParsedTask | null) => {
+  const create = (finalRead: ParsedTask | null, id: string) => {
     const final = {
       ...withReading(initialDraft, finalRead, linkMeta),
       ...edits,
@@ -245,6 +246,7 @@ export function useTaskEditor({
     const created = createTask.mutateAsync({
       ...fields,
       failureMessage: null,
+      id,
       isException: false,
       parentTaskId,
       seriesMasterId: null,
@@ -257,7 +259,7 @@ export function useTaskEditor({
       }
       askFailedAdd({
         error,
-        onRetry: () => create(finalRead),
+        onRetry: () => create(finalRead, id),
         title: fields.title,
         typed: {
           edits,
@@ -283,11 +285,11 @@ export function useTaskEditor({
     }
     onClose();
     if (!reading || reading.parse.status === "done") {
-      create(read);
+      create(read, uuidv7());
       return;
     }
     // ✓ can beat the model's first load; wait for its reading of the title.
-    reading.resolve().then(create);
+    reading.resolve().then((finalRead) => create(finalRead, uuidv7()));
   }
 
   function toggleDone() {
@@ -335,6 +337,7 @@ export function useTaskEditor({
     makeSubtask: canNest
       ? (item: ChecklistItem) =>
           createTask.mutate({
+            id: uuidv7(),
             parentTaskId: task.id,
             status: item.done ? "done" : "todo",
             title: item.text,

@@ -134,6 +134,10 @@ again. A new mutation that edits the cached task list has to do both, and to
 edit it through `changeList`: when a write fails, the list goes back to what
 it was before, and every later write in it is made again.
 
+A new task shows, and can be changed, before the server has it, so a change
+by ID waits for that task's create (`tasksMade`). A new mutation that
+changes a task has to do that too.
+
 ## Subtasks
 
 A subtask is an ordinary task whose `parentTaskId` points at another task.
