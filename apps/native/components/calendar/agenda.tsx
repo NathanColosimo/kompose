@@ -480,6 +480,8 @@ function StickyHeading({
 }
 
 interface AgendaProps {
+  /** The first tasks aren't in yet: a day without rows may have some. */
+  areTasksLoading: boolean;
   /** How many days before `start` are listed. */
   earlier: number;
   items: ItemsByDay;
@@ -502,6 +504,7 @@ interface AgendaProps {
  * firing on a list that takes another's place (React Native 0.88).
  */
 export function Agenda({
+  areTasksLoading,
   earlier,
   items,
   later,
@@ -588,6 +591,7 @@ export function Agenda({
         </TabTitle>
       ) : null}
       <FlatList
+        className={areTasksLoading ? "opacity-0" : undefined}
         contentContainerStyle={{ paddingBottom: 24 }}
         contentInsetAdjustmentBehavior="automatic"
         data={rows}

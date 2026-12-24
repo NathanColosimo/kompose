@@ -155,6 +155,8 @@ import {
   eventEditorDraftAtom,
   useNewEventCalendar,
 } from "@/hooks/use-event-editor";
+import type { CalendarView } from "@/lib/calendar-view";
+import { useCalendarView } from "@/lib/calendar-view";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import {
@@ -349,8 +351,6 @@ type TabsNavigation = NavigationProp<
   object,
   { tabPress: { data: unknown } }
 >;
-
-type CalendarView = "days" | "agenda" | "month";
 
 /**
  * The view shown, by name ("Week", "3 days"), and what ‹ and › turn it by
@@ -595,11 +595,10 @@ export default function CalendarTab() {
     const { first, last } = eventDays(currentDate);
     return monthWindows(first, last, timeZone);
   }, [currentDate, timeZone]);
-  const [view, setView] = useState<CalendarView>("days");
-  const isAgenda = view === "agenda";
   const isWorkspaceMain = useWorkspaceRole() === "main";
-  // The workspace's calendar, which has the room, opens on the week.
-  const [isWeek, setWeek] = useState(isWorkspaceMain);
+  const { isFromWeek, isWeek, saveView, setFromWeek, view } =
+    useCalendarView(isWorkspaceMain);
+  const isAgenda = view === "agenda";
   const headerHeight = useHeaderHeight();
   const setBarHeight = useSetAtom(calendarBarHeightAtom);
   useEffect(() => {
@@ -607,9 +606,6 @@ export default function CalendarTab() {
       setBarHeight(headerHeight);
     }
   }, [headerHeight, isWorkspaceMain, setBarHeight]);
-  // A day opened from the week offers the way back to it, until another
-  // day count is chosen.
-  const [isFromWeek, setFromWeek] = useState(false);
   const agendaDays = useAgendaDays(currentDate, timeZone);
   const monthViewWindows = useMonthWindows(currentDate, timeZone);
   const agendaRef = useAnimatedRef<FlatList>();
@@ -1036,24 +1032,22 @@ export default function CalendarTab() {
   );
   const openWeekDay = useCallback(
     (day: Temporal.PlainDate) => {
-      setWeek(false);
       setFromWeek(true);
       setVisibleDaysCount(1);
       setCurrentDate(day);
     },
-    [setCurrentDate, setVisibleDaysCount]
+    [setCurrentDate, setFromWeek, setVisibleDaysCount]
   );
   const backToWeek = useCallback(() => {
     setChosenSlot(null);
     setFromWeek(false);
-    setWeek(true);
-  }, []);
+  }, [setFromWeek]);
   const openDay = useCallback(
     (day: Temporal.PlainDate) => {
       setCurrentDate(day);
-      setView("days");
+      saveView({ view: "days" });
     },
-    [setCurrentDate]
+    [saveView, setCurrentDate]
   );
   const textScale = useCalendarTextScale();
   const today = useAtomValue(todayPlainDateAtom);
@@ -1160,13 +1154,12 @@ export default function CalendarTab() {
 
   const shows = {
     agenda: () => {
-      setView("agenda");
+      saveView({ view: "agenda" });
       setCurrentDate(today);
     },
     days: (days: number) => {
       setChosenSlot(null);
-      setView("days");
-      setWeek(false);
+      saveView({ isWeek: false, view: "days" });
       setFromWeek(false);
       setVisibleDaysCount(days);
     },
@@ -1176,12 +1169,11 @@ export default function CalendarTab() {
       if (pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())) {
         setCurrentDate(today);
       }
-      setView("month");
+      saveView({ view: "month" });
     },
     week: () => {
       setChosenSlot(null);
-      setView("days");
-      setWeek(true);
+      saveView({ isWeek: true, view: "days" });
       setFromWeek(false);
     },
   };
@@ -1266,6 +1258,7 @@ export default function CalendarTab() {
 
       {isAgenda ? (
         <Agenda
+          areTasksLoading={tasksQuery.isPending}
           earlier={agendaDays.earlier}
           items={itemsByDay}
           later={agendaDays.later}
@@ -1481,6 +1474,7 @@ export default function CalendarTab() {
       </GestureDetector>
       {isMonth ? (
         <MonthView
+          areTasksLoading={tasksQuery.isPending}
           items={itemsByDay}
           // Today at the next half hour, other days at 9 AM.
           onCreate={(day) =>

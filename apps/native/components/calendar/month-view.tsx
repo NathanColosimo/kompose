@@ -281,7 +281,7 @@ const WeekRow = memo(function WeekRowInner({
   open,
   scale,
   selectedKey,
-  shrink,
+  smallHeight,
   todayKey,
   weekKey,
 }: {
@@ -296,8 +296,8 @@ const WeekRow = memo(function WeekRowInner({
   scale: number;
   /** The day whose list is open, if it is in this week (YYYY-MM-DD). */
   selectedKey: string | null;
-  /** How much shorter a week is drawn while the list is open. */
-  shrink: number;
+  /** A week's height while the list is open. */
+  smallHeight: number;
   /** YYYY-MM-DD. */
   todayKey: string;
   /** The week's first day (YYYY-MM-DD). */
@@ -311,8 +311,13 @@ const WeekRow = memo(function WeekRowInner({
   const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>
     underNumber + BAR_GAP_PT + line * (barHeight + BAR_GAP_PT);
+  // Up by its own height, whatever that is, not by one worked out from the
+  // bars' heights: at a start those are first guesses, and the weeks jumped.
   const rowStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -index * shrink * open.get() }],
+    transform: [
+      { translateY: `${-100 * index * open.get()}%` },
+      { translateY: index * smallHeight * open.get() },
+    ],
   }));
   const barsStyle = useAnimatedStyle(() => ({ opacity: 1 - open.get() }));
   const dotsStyle = useAnimatedStyle(() => ({ opacity: open.get() }));
@@ -449,6 +454,7 @@ const MonthPage = memo(function MonthPageInner({
 });
 
 export function MonthView({
+  areTasksLoading,
   items,
   onCreate,
   onOpenDay,
@@ -459,6 +465,7 @@ export function MonthView({
   tasks,
   today,
 }: {
+  areTasksLoading: boolean;
   items: ItemsByDay;
   onCreate: (day: Temporal.PlainDate) => void;
   onOpenDay: (day: Temporal.PlainDate) => void;
@@ -819,7 +826,7 @@ export function MonthView({
                       open={open}
                       scale={scale}
                       selectedKey={slot === inView && isOpen ? dateKey : null}
-                      shrink={shrink}
+                      smallHeight={smallRowHeight}
                       todayKey={todayKey}
                     />
                   </View>
@@ -849,6 +856,7 @@ export function MonthView({
           ]}
         >
           <MonthDayList
+            areTasksLoading={areTasksLoading}
             bottomInset={tabBarHeight}
             day={date}
             dragDown={dragDown}

@@ -229,9 +229,13 @@ closes the field without telling the app.
   header button it was the fourth, and iOS folded the + into a menu on a
   402pt phone. As a pill over the calendar, it sat on the titles of the
   blocks under it.
-- **The week is the screen's own `isWeek`,** not the day count atom: that
-  atom is shared with the web, whose default is 7. The view, the week and
-  the hour height last until the app is closed, and aren't saved.
+- **The week is the phone's own `isWeek`,** not the day count atom: that
+  atom is shared with the web, whose default is 7. The hour height lasts
+  until the app is closed, and isn't saved.
+- **The view is saved on the device** (`lib/calendar-view.ts`), one for the
+  tabs and one for the workspace, which starts on the week. It is read as
+  the calendar is first drawn, so the day grid doesn't show before a saved
+  Month. A day opened from the week isn't saved as a view.
 - **The day grid stays mounted under the Agenda and the Month view,**
   see-through, with only its page in view drawn. Taking it down held the
   app 45 to 60 ms, and coming back drew the grid 35 to 41 ms after the
