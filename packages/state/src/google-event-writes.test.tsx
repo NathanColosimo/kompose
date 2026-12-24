@@ -360,6 +360,20 @@ test("an old copy in a closed search's list isn't what an undo goes by", async (
   expect(told).toEqual(["“Lunch” has changed since, so it stays as it is."]);
 });
 
+test("an undo that was saved, but whose answer was lost, isn't a change since", async () => {
+  const { answer, client, notice, save, setDown, told, undo } = await render();
+  await make();
+  await answer("made");
+  await drag(at("08:00", "08:30"));
+  setDown(true);
+  await undo();
+  save("lunch", lunch);
+  await settle(() => client.invalidateQueries());
+  await undo();
+  expect(notice()).toBe("Undone: Moved “Lunch” to Mon, Nov 9 at 8:00 AM");
+  expect(told).toEqual([]);
+});
+
 test("neither a drag nor its undo saved leaves nothing to undo", async () => {
   const { answer, notice, setDown, store, told, undo } = await render();
   await make();

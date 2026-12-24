@@ -113,7 +113,10 @@ export function useGoogleEventMutations() {
         id,
         undo: () => {
           const event = cached();
-          if (event && isEventAt(event, update.event)) {
+          if (event && isEventAt(event, before)) {
+            // An undo whose answer was lost has already moved it back.
+            undoNotice?.show({ message: `Undone: ${step.message}` });
+          } else if (event && isEventAt(event, update.event)) {
             const { end, start } = before;
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent

@@ -257,18 +257,22 @@ export function useTaskMutations() {
   const undo = (step: UndoNotice & UndoStep) => {
     const updates = undoUpdates(step, listedTasks());
     const deleted = undoDeletes(step, listedTasks());
-    if (updates.length + deleted.length > 0) {
-      undoNotice?.show({ message: `Undone: ${step.message}` });
-    }
-    changeUndoStep(step.id, () => []);
     // By ID: a step can have two changes of one task.
     const kept = new Map(
       step.changed
         .filter(
-          ({ after }) => after && !updates.some(({ id }) => id === after.id)
+          ({ after, before }) =>
+            after &&
+            !updates.some(({ id }) => id === after.id) &&
+            // An undo whose answer was lost has already taken it back.
+            changedTasks([before], listedTasks()).length > 0
         )
         .map(({ before }) => [before.id, before.title])
     );
+    if (updates.length + deleted.length > 0 || kept.size === 0) {
+      undoNotice?.show({ message: `Undone: ${step.message}` });
+    }
+    changeUndoStep(step.id, () => []);
     if (kept.size > 0) {
       const [title] = kept.values();
       notifyError?.(

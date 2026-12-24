@@ -286,6 +286,17 @@ test("an undo that wasn't saved can be pressed again", async () => {
   expect(list()).toEqual([trip, pack, packed]);
 });
 
+test("an undo that was saved, but whose answer was lost, isn't a change since", async () => {
+  await settle(finishAll);
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(undoLast);
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [trip, pack, packed]);
+  await settle(undoLast);
+  expect(errors).toEqual([]);
+  expect(notice?.message).toStartWith("Undone: ");
+  expect(notice?.undo).toBeUndefined();
+});
+
 test("when an undo isn't saved for one of the tasks, that one can be undone again", async () => {
   await settle(finishAll);
   answer = () =>
