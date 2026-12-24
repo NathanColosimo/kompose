@@ -1,6 +1,6 @@
 "use client";
 
-import { allDayRowLabel } from "@kompose/state/all-day-bars";
+import { allDayRowHides, allDayRowLabel } from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
   eventWindowsAtom,
@@ -15,6 +15,7 @@ import {
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { atomWithStorage } from "jotai/utils";
+import { ChevronDown } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -61,6 +62,10 @@ const DEFAULT_SCROLL_HOUR = 7;
 const DEFAULT_SCROLL_CLEARANCE = 12;
 /** Whether the dates had the row of day data, for the next time it opens. */
 const keptStatsRowAtom = atomWithStorage("day-stats-row", false, undefined, {
+  getOnInit: true,
+});
+/** Whether the all-day row shows every item, until the person changes it. */
+const isRowOpenAtom = atomWithStorage("all-day-row-open", false, undefined, {
   getOnInit: true,
 });
 /** The all-day row's key among the pinned days. */
@@ -240,6 +245,13 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     return () => setPins((current) => current.filter((pin) => pin !== layout));
   }
   const pinnedRow = pins.find((pin) => pin.day === ALL_DAY_ROW)?.items;
+  const [isRowOpen, setIsRowOpen] = useAtom(isRowOpenAtom);
+  const rowButtonRef = useRef<HTMLButtonElement>(null);
+  const openRow = () => {
+    setIsRowOpen(true);
+    // The "+N more" that was pressed goes away, and with it the focus.
+    rowButtonRef.current?.focus();
+  };
   const firstDay = visibleDays[0];
   const zoneLabel = useMemo(
     () => (firstDay ? timeZoneLabel(timeZone, firstDay) : ""),
@@ -263,6 +275,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       ? () => chooseDayCount(WEEK_DAYS)
       : undefined;
 
+  const rowLabel = (
+    <span className="flex h-7 items-center text-right leading-3 whitespace-pre-line">
+      {allDayRowLabel(visibleDays.map(String), pinnedRow ?? items)}
+    </span>
+  );
+
   return (
     <div className="flex h-full flex-col">
       {/* Header row */}
@@ -280,11 +298,32 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
             {zoneLabel}
           </span>
           {/* The all-day row always shows, so paging doesn't move the grid. */}
-          <span className="flex h-7 items-center justify-end border-t pr-2 text-right leading-3 whitespace-pre-line">
-            <span className={cn(isOpening && WAITS_FOR_EVENTS)}>
-              {allDayRowLabel(visibleDays.map(String), pinnedRow ?? items)}
-            </span>
-          </span>
+          <div className="flex flex-1 flex-col border-t">
+            {allDayRowHides(visibleDays.map(String), pinnedRow ?? items) ? (
+              <button
+                aria-expanded={isRowOpen}
+                className={cn(
+                  "hover:bg-muted hover:text-foreground flex flex-1 cursor-pointer flex-col items-end pr-2",
+                  isOpening && WAITS_FOR_EVENTS
+                )}
+                onClick={() => setIsRowOpen(!isRowOpen)}
+                ref={rowButtonRef}
+                type="button"
+              >
+                {rowLabel}
+                <ChevronDown
+                  aria-hidden
+                  className={cn("mt-1 size-3.5", isRowOpen && "rotate-180")}
+                />
+              </button>
+            ) : (
+              <div
+                className={cn("self-end pr-2", isOpening && WAITS_FOR_EVENTS)}
+              >
+                {rowLabel}
+              </div>
+            )}
+          </div>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden" ref={headerRef}>
           <div className="flex">
@@ -309,8 +348,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           >
             <AllDayRow
               days={visibleDays}
+              isOpen={isRowOpen}
               isOpening={isOpening}
               items={items}
+              onOpen={openRow}
               pinned={pinnedRow}
               timeZone={timeZone}
             />

@@ -3,7 +3,6 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
-import { itemKey } from "@kompose/state/agenda-rows";
 import {
   allDayLayout,
   allDayRowItems,
@@ -17,19 +16,13 @@ import { calendarEventEditBlockReason } from "@kompose/state/google-event-editab
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtom, useAtomValue } from "jotai";
 import { atomWithStorage } from "jotai/utils";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import { DayItemRow } from "./day-item-row";
 import { ownPresses } from "./dnd/helpers";
 import { googleItemKey, useIsItemMoving } from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
@@ -44,7 +37,7 @@ import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
  * The row's height with today in it, for the next time it opens: the hours
  * then start where they stay. At first that of three lanes.
  */
-const keptHeightAtom = atomWithStorage("all-day-row-height", 85, undefined, {
+const keptHeightAtom = atomWithStorage("all-day-row-height", 83, undefined, {
   getOnInit: true,
 });
 
@@ -57,20 +50,26 @@ export const WAITS_FOR_EVENTS = "animate-[appears_200ms_3s_backwards]";
 /**
  * The all-day events of the days shown, and the tasks with no time: one bar
  * per item across its days, in two lanes, and per day a third or "+N more".
+ * Open, it has a lane for each, and scrolls from a third of the window's
+ * height, with half a bar at its end to show that it does.
  * Every loaded day goes into the layout, not only those shown, so a bar
  * knows when its event goes on past the first or last day.
  */
 export function AllDayRow({
   days,
+  isOpen,
   isOpening,
   items,
+  onOpen,
   pinned,
   timeZone,
 }: {
   days: Temporal.PlainDate[];
+  isOpen: boolean;
   /** Its first events haven't all come in yet. */
   isOpening: boolean;
   items: ItemsByDay;
+  onOpen: () => void;
   /** What the row was drawn from when an editor in it opened. */
   pinned?: ItemsByDay;
   timeZone: string;
@@ -84,9 +83,10 @@ export function AllDayRow({
         count: days.length,
         days: days.map((date, slot) => ({ date, key: date.toString(), slot })),
         firstSlot: 0,
+        isOpen,
         today: today.toString(),
       }),
-    [byDay, days, today]
+    [byDay, days, isOpen, today]
   );
   const rowRef = useRef<HTMLDivElement>(null);
   const [keptHeight, keepHeight] = useAtom(keptHeightAtom);
@@ -104,8 +104,6 @@ export function AllDayRow({
     "task" in item
       ? { item, type: "allDayTask" }
       : (live?.get(eventKey(item.source)) ?? { item, type: "allDay" });
-  /** The day whose "+N more" is open: an edit in it can leave none to count. */
-  const [openDay, setOpenDay] = useState<string | null>(null);
 
   return (
     <div
@@ -121,7 +119,7 @@ export function AllDayRow({
       </div>
       <div
         className={cn(
-          "relative grid min-h-7 gap-y-1 py-1",
+          "relative grid max-h-[calc(round(down,34dvh,1.5rem+2px)+1rem)] min-h-7 scrollbar-none gap-y-1 overflow-y-auto py-1",
           isOpening && WAITS_FOR_EVENTS
         )}
         style={{
@@ -157,25 +155,19 @@ export function AllDayRow({
             </div>
           );
         })}
-        {days.map((day, slot) => {
-          const count = hidden[slot] ?? 0;
-          const key = day.toString();
-          return count > 0 || openDay === key ? (
-            <div
-              className={cn("min-w-0 pl-px", count === 0 && "invisible")}
-              key={`${key}-more`}
+        {days.map((day, slot) =>
+          hidden[slot] ? (
+            <button
+              className="text-muted-foreground hover:bg-muted hover:text-foreground mr-1 ml-px h-5.5 cursor-pointer rounded-sm px-1 text-left text-[11px]"
+              key={day.toString()}
+              onClick={onOpen}
               style={{ gridColumn: slot + 1, gridRow: MAX_ALL_DAY_LANES + 1 }}
+              type="button"
             >
-              <AllDayOverflow
-                count={count}
-                day={day}
-                onOpenChange={(open) => setOpenDay(open ? key : null)}
-                rows={(byDay.get(key) ?? []).map(rowOf)}
-                timeZone={timeZone}
-              />
-            </div>
-          ) : null;
-        })}
+              +{hidden[slot]} more
+            </button>
+          ) : null
+        )}
       </div>
     </div>
   );
@@ -204,51 +196,6 @@ function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
   );
 }
 
-/** "+N more" for a day's all-day row: opens the day's full list. */
-function AllDayOverflow({
-  count,
-  day,
-  onOpenChange,
-  rows,
-  timeZone,
-}: {
-  /** How many of the day's items have no bar. */
-  count: number;
-  day: Temporal.PlainDate;
-  onOpenChange: (open: boolean) => void;
-  rows: DayItem[];
-  timeZone: string;
-}) {
-  return (
-    <Popover onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <button
-          className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-sm px-1 text-[11px]"
-          type="button"
-        >
-          +{count} more
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        // Nothing in it has a time, so its rows give that column to the title.
-        className="max-h-(--radix-popover-content-available-height) w-72 gap-1.5 overflow-y-auto p-2 [&_[data-slot=row-time]]:hidden"
-      >
-        <p className="text-muted-foreground px-1 text-xs font-medium">
-          {day.toLocaleString(undefined, {
-            day: "numeric",
-            month: "long",
-            weekday: "long",
-          })}
-        </p>
-        {rows.map((row) => (
-          <DayItemRow key={itemKey(row)} row={row} timeZone={timeZone} />
-        ))}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 /** One line of a timed task's block (`TaskEvent`). It can't be dragged. */
 function AllDayTaskChip({ task }: { task: Task }) {
   const { updateTaskOrAsk } = useTaskMutations();
@@ -273,7 +220,8 @@ function AllDayTaskChip({ task }: { task: Task }) {
         <Checkbox
           aria-label={`Done: ${task.title}`}
           checked={isDone}
-          className="border-foreground/60 z-10 size-3.5 cursor-pointer"
+          // Its area is as high as a lane, so it doesn't lie on the next one.
+          className="border-foreground/60 z-10 size-3.5 cursor-pointer after:-inset-y-1.75"
           onCheckedChange={() =>
             updateTaskOrAsk({
               id: task.id,

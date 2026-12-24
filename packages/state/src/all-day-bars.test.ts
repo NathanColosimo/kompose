@@ -2,7 +2,7 @@
 
 import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
-import { allDayLayout, allDayRowLabel } from "./all-day-bars";
+import { allDayLayout, allDayRowHides, allDayRowLabel } from "./all-day-bars";
 import type {
   AllDayGoogleEvent,
   AllDayItem,
@@ -66,7 +66,8 @@ function layoutWithTasks(
   count: number,
   list: [string, number, number][],
   tasks: Record<string, "done" | "todo">,
-  isToday = true
+  isToday = true,
+  isOpen = false
 ) {
   const date = FIRST.add({ days: count });
   const byDay: ByDay<AllDayItem> = new Map(events(...list));
@@ -81,6 +82,7 @@ function layoutWithTasks(
     count,
     days: stripDays(3 * count),
     firstSlot: 0,
+    isOpen,
     today: (isToday ? date : FIRST).toString(),
   });
 }
@@ -194,6 +196,11 @@ test.each([1, 2, 3, 7])(
     expect(summary(another)).toContain(`holiday@${count}+1 lane 1`);
     expect(another.hidden).toEqual(today.hidden);
     expect(another.rows).toEqual(today.rows);
+
+    // Opening the row moves none of them.
+    const open = summary(layoutWithTasks(count, list, tasks, true, true));
+    expect(open).toEqual(expect.arrayContaining(shown));
+    expect(open).toContain(`holiday@${count}+1 lane 2`);
   }
 );
 
@@ -217,6 +224,32 @@ test("today's second event keeps its row if it has other days or no task is open
     { errand: "done", report: "done" }
   );
   expect(summary(allDone)).toContain("holiday@3+1 lane 1");
+});
+
+test("an open row shows every item, which a closed one counts", () => {
+  const byDay = events(
+    ["trip", 0, 3],
+    ["holiday", 1, 1],
+    ["birthday", 1, 1],
+    ["fair", 1, 1],
+    ["concert", 2, 1]
+  );
+  const days = stripDays(3);
+  const strip = { byDay, count: 3, days, firstSlot: 0, today: "" };
+  expect(allDayLayout(strip).hidden).toEqual({ 0: 0, 1: 2, 2: 0 });
+  const open = allDayLayout({ ...strip, isOpen: true });
+  expect(open.hidden).toEqual({ 0: 0, 1: 0, 2: 0 });
+  expect(summary(open)).toEqual([
+    "trip@0+3 lane 0",
+    "holiday@1+1 lane 1",
+    "birthday@1+1 lane 2",
+    "fair@1+1 lane 3",
+    "concert@2+1 lane 1",
+  ]);
+  const items = { allDay: byDay, allDayTasks: new Map() };
+  const keys = days.map(({ key }) => key);
+  expect(allDayRowHides(keys, items)).toBe(true);
+  expect(allDayRowHides(keys.slice(2), items)).toBe(false);
 });
 
 test("the row's label names tasks only on days that show them", () => {

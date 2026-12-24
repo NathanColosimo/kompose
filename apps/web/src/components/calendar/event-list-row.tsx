@@ -50,10 +50,7 @@ export function ListRowBody({
           <span className="w-1 rounded-full bg-(--event)" style={bar} />
         ) : null}
       </span>
-      <span
-        className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums"
-        data-slot="row-time"
-      >
+      <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
         {time}
       </span>
       <span className="min-w-0 flex-1">

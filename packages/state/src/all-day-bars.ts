@@ -17,6 +17,18 @@ export function allDayRowItems({
   return byDay;
 }
 
+/** Whether a closed row counts some items of `days` (YYYY-MM-DD) as "+N more". */
+export function allDayRowHides(
+  days: string[],
+  { allDay, allDayTasks }: Pick<ItemsByDay, "allDay" | "allDayTasks">
+) {
+  return days.some(
+    (day) =>
+      (allDay.get(day)?.length ?? 0) + (allDayTasks.get(day)?.length ?? 0) >
+      MAX_ALL_DAY_LANES + 1
+  );
+}
+
 /** The row's label for what it shows on `days` (YYYY-MM-DD). */
 export function allDayRowLabel(
   days: string[],
@@ -70,6 +82,8 @@ interface Strip<T extends AllDayItem> {
   days: StripDay[];
   /** The slot of a page's first day. */
   firstSlot: number;
+  /** Every item has a row. */
+  isOpen?: boolean;
   /** YYYY-MM-DD. */
   today: string;
 }
@@ -158,12 +172,13 @@ const reach = (bar: AllDayBar) =>
   bar.days + Number(bar.continuesBefore) + Number(bar.continuesAfter);
 
 /**
- * With more items than rows, today's second row shows its first open task
- * instead of another event of that day alone. Events come first, so two of
- * them would leave none of today's tasks in sight.
+ * With more items than a closed row shows, today's second row has its first
+ * open task instead of another event of that day alone. Events come first, so
+ * two of them would leave none of today's tasks in sight. An open row has it
+ * there too, so opening it moves nothing.
  */
 function showOpenTask<T extends AllDayItem>(
-  { bars, hidden }: AllDayLayout<T>,
+  bars: AllDayBar<T>[],
   { byDay, days, today }: Strip<T>
 ) {
   const slot = days.find(({ key }) => key === today)?.slot;
@@ -174,10 +189,15 @@ function showOpenTask<T extends AllDayItem>(
       reach(bar) === 1 &&
       !("task" in bar.item)
   );
-  const openTask = byDay
-    .get(today)
-    ?.find((item) => "task" in item && item.task.status !== "done");
-  if (event && openTask && hidden[event.slot]) {
+  const items = byDay.get(today) ?? [];
+  const openTask = items.find(
+    (item) => "task" in item && item.task.status !== "done"
+  );
+  if (event && openTask && items.length > MAX_ALL_DAY_LANES + 1) {
+    const taskBar = bars.find(({ item }) => item === openTask);
+    if (taskBar) {
+      taskBar.item = event.item;
+    }
     event.item = openTask;
   }
 }
@@ -194,14 +214,18 @@ export function allDayLayout<T extends AllDayItem>(
   const free: FreeRows = new Map();
   const hidden: Record<number, number> = {};
   const rows: Record<number, number> = {};
+  const itemsOn = (key: string) => strip.byDay.get(key)?.length ?? 0;
+  const lanes = strip.isOpen
+    ? Math.max(...strip.days.map(({ key }) => itemsOn(key)))
+    : MAX_ALL_DAY_LANES + 1;
   for (const { key, slot } of strip.days) {
-    const items = strip.byDay.get(key)?.length ?? 0;
-    // The last row is a third item's, or "+N more".
-    const hasMore = items > MAX_ALL_DAY_LANES + 1;
-    const lanes = hasMore ? MAX_ALL_DAY_LANES : MAX_ALL_DAY_LANES + 1;
-    free.set(slot, new Set(Array.from({ length: lanes }, (_, lane) => lane)));
+    const items = itemsOn(key);
+    // The last row is an item's, or "+N more".
+    const hasMore = items > lanes;
+    const length = hasMore ? lanes - 1 : lanes;
+    free.set(slot, new Set(Array.from({ length }, (_, lane) => lane)));
     hidden[slot] = items;
-    rows[slot] = hasMore ? MAX_ALL_DAY_LANES + 1 : 0;
+    rows[slot] = hasMore ? lanes : 0;
   }
   const bars: AllDayBar<T>[] = [];
   const place = (bar: AllDayBar<T>) => {
@@ -231,7 +255,6 @@ export function allDayLayout<T extends AllDayItem>(
       place(part);
     }
   }
-  const layout = { bars: bars.sort((a, b) => a.slot - b.slot), hidden, rows };
-  showOpenTask(layout, strip);
-  return layout;
+  showOpenTask(bars, strip);
+  return { bars: bars.sort((a, b) => a.slot - b.slot), hidden, rows };
 }

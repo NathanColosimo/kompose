@@ -52,8 +52,8 @@ The phone's event search (`packages/state/src/event-search.ts` and
 - A calendar whose search fails is reported above the results; the other
   calendars' events still show.
 - **The editor opens beside the selected row, over the results**, not on
-  the grid: the event may be outside the days shown, in an all-day
-  overflow, or a repeating occurrence elsewhere. The editor is rendered
+  the grid: the event may be outside the days shown, hidden by the closed
+  all-day row, or a repeating occurrence elsewhere. The editor is rendered
   from the row, so its keys are stopped before the list's (which would
   move the selection or pick a row). Closing it gives the search field
   its focus back.
