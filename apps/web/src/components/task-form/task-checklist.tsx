@@ -206,7 +206,10 @@ export function TaskChecklist({
             }
             // Enter adds the item and leaves the field ready for the next.
             event.preventDefault();
-            add();
+            flushSync(add);
+            // The new row pushes the field down, in a long form under its last
+            // row.
+            addRef.current?.scrollIntoView({ block: "nearest" });
           }}
           onPaste={pasteOneLine}
           placeholder={rows.length > 0 ? "Add item" : "Add checklist item"}
