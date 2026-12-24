@@ -10,6 +10,12 @@ const FULL_INDENT_LEVELS = 4;
 /** Just the colour bar of the block under it, or that one goes out of view. */
 const DEEP_STACK_INDENT_PT = 4;
 
+/**
+ * Where each can have a lane this wide, none lies over another. Two don't fit
+ * in a usual phone's day (367pt at most): there a long block keeps its width.
+ */
+const SIDE_BY_SIDE_LANE_PT = 185;
+
 /** Beside a narrow block's title: its ring, border, colour bar and padding. */
 const NARROW_CHROME_PT = 11;
 /**
@@ -111,9 +117,9 @@ function runsOf(hidden: PositionedItem[], isNarrow: boolean): HiddenRun[] {
 /**
  * Where a day's items go across it. A block that starts 30 minutes or more
  * into another lies over it; those that start closer together are side by
- * side. A narrow day has one lane, and nothing lies over anything. An item
- * with no room for a block is a thin bar at the day's right, over all its
- * time.
+ * side, and so are all of them where the day is wide enough. A narrow day has
+ * one lane, and nothing lies over anything. An item with no room for a block
+ * is a thin bar at the day's right, over all its time.
  */
 export function dayLayout(
   timed: PositionedItem[],
@@ -139,10 +145,12 @@ export function dayLayout(
         b.endMinutes - a.endMinutes ||
         (a.id < b.id ? -1 : 1)
     );
+  const maxBeside = Math.floor(areaWidth / SIDE_BY_SIDE_LANE_PT);
   const stacked =
     areaWidth >= STACKED_AREA_PT
       ? calculateCollisionLayout(items, {
-          maxColumns: laneCount(areaWidth, textScale),
+          maxBeside,
+          maxColumns: Math.max(maxBeside, laneCount(areaWidth, textScale)),
           resumes: false,
         })
       : null;
