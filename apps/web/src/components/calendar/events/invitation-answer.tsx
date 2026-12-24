@@ -30,12 +30,8 @@ export function InvitationAnswer({
   }
   const reply = eventReply(event);
   const organizer = event.organizer?.displayName ?? event.organizer?.email;
-  // Google saves a guest's changes on their own copy of the event. The words
-  // fit on one line, so the rows below don't move.
-  const note =
-    isChanged && !event.guestsCanModify
-      ? "Only you see your changes"
-      : organizer && `Invited by ${organizer}`;
+  // Google saves a guest's changes on their own copy of the event.
+  const isOwnCopy = isChanged && !event.guestsCanModify;
   return (
     <EditorRow icon={<Mail />}>
       {/* At large text the answers go under it: beside them it would be one
@@ -43,9 +39,20 @@ export function InvitationAnswer({
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className={cn(TEXT, "w-auto grow basis-20")}>
           Going?
-          {note ? (
-            <span className="text-muted-foreground block text-xs">{note}</span>
-          ) : null}
+          {/* One over the other, with room for the longer: an address can take
+              two lines, and the first change would move the form. */}
+          <span className="text-muted-foreground grid text-xs *:col-start-1 *:row-start-1">
+            {organizer ? (
+              <span className={cn(isOwnCopy && "invisible")}>
+                Invited by {organizer}
+              </span>
+            ) : null}
+            {event.guestsCanModify ? null : (
+              <span className={cn(isOwnCopy || "invisible")}>
+                Only you see your changes
+              </span>
+            )}
+          </span>
         </p>
         <fieldset aria-label="Your answer" className="flex flex-wrap gap-1">
           {EVENT_ANSWERS.map((answer) => (
