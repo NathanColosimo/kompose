@@ -575,23 +575,29 @@ function deadlineSlot(
     // "By 3pm, no" before "5pm" has the time it takes back.
     cue: day || time ? "by" : cue.trim().toLowerCase(),
     field,
+    // "Trip dec 28 - 3 jan 10am" is no deadline.
     isRange: RANGE_GAP_PATTERN.test(gap),
   } as const;
 }
 
 function withDeadlineClock(
-  words: string,
-  { at, cue }: ReturnType<typeof deadlineSlot>,
-  pieces: SchedulePiece[]
+  prose: Record<"D" | "M" | "R" | "T", string>,
+  { at, cue, field, isRange }: ReturnType<typeof deadlineSlot>,
+  pieces: SchedulePiece[],
+  hasStart: boolean
 ) {
+  const words = prose[field];
+  // Beside a start, a clock of another day would pass for the start's.
+  const isStartDay =
+    !hasStart || pieces.every(({ phrase }) => isClockOnly(phrase));
   const clock = pieces.map((piece) => deadlineClock(piece, cue)).find(Boolean);
-  if (!clock) {
-    return words;
+  if (!clock || isRange || (field === "T" && !(words && isStartDay))) {
+    return prose;
   }
   // Typed before the title, it goes last.
   const end = at || words.length;
   const start = [words.slice(0, end), cue, clock].filter(Boolean).join(" ");
-  return start + words.slice(end);
+  return { ...prose, [field]: start + words.slice(end) };
 }
 
 const NOTE_LABEL = /^\.\s+(?!notes?\b|description\b)(?<heading>\p{L}+:\s+)$/iu;
@@ -684,24 +690,11 @@ function collectFields(
     previous = span;
     index = offset?.lastIndex ?? index;
   }
-  // Beside a start, a clock of another day would pass for the start's. And
-  // "trip dec 28 - 3 jan 10am" is a range, not a deadline.
-  const isStartDay =
-    !hasStart || schedule.U.pieces.every(({ phrase }) => isClockOnly(phrase));
-  if (
-    slot &&
-    !slot.isRange &&
-    (slot.field === "D" || (prose.T && isStartDay))
-  ) {
-    prose[slot.field] = withDeadlineClock(
-      prose[slot.field],
-      slot,
-      schedule.U.pieces
-    );
-  }
   return {
     hasStart,
-    prose,
+    prose: slot
+      ? withDeadlineClock(prose, slot, schedule.U.pieces, hasStart)
+      : prose,
     links: spans
       .filter(({ label }) => label === "L")
       .map(({ text: link }) => toLink(link)),
