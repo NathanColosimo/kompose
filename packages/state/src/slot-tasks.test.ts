@@ -108,6 +108,21 @@ test("a slot offers its day's tasks, the overdue ones, then the newest, and one 
   ]);
 });
 
+test("a slot's day has what is due on it, and today what was planned before", () => {
+  const tasks = [
+    task("due today", { due: "2026-12-06", start: "2026-12-04" }),
+    task("planned before", { start: "2026-12-05" }),
+    task("missed repeat", { series: "water", start: "2026-12-05" }),
+    task("due Tuesday", { due: "2026-12-08", start: "2026-12-07" }),
+  ];
+  const first = (day: string) =>
+    slotSections(tasks, TODAY, Temporal.PlainDate.from(day)).map((section) =>
+      titles(section.tasks)
+    )[0];
+  expect(first("2026-12-06")).toEqual(["due today", "planned before"]);
+  expect(first("2026-12-08")).toEqual(["due Tuesday"]);
+});
+
 test("the tray takes one task of each repeat, and a week past the last day shown", () => {
   const listed = trayTasks(
     [

@@ -56,7 +56,10 @@ export function slotTasks<T extends SlotTask>(
       continue;
     }
     const day = wantedBy(task);
-    if (slotDay && (day?.equals(slotDay) || task.startDate?.equals(slotDay))) {
+    if (
+      slotDay &&
+      (task.startDate?.equals(slotDay) || task.dueDate?.equals(slotDay))
+    ) {
       offered.day.push(task);
     } else if (day && Temporal.PlainDate.compare(day, today) <= 0) {
       dated.push({ day, task });
@@ -102,13 +105,21 @@ export function slotSections<T extends SlotTask>(
   // As Today says it: a day that has only been planned isn't a deadline.
   const isOverdue = ({ dueDate }: T) =>
     dueDate !== null && Temporal.PlainDate.compare(dueDate, today) < 0;
+  const waiting = offered.due.filter((task) => !isOverdue(task));
+  // As Today lists it: what was planned before is today's work, but not a
+  // missed day of a repeat.
+  const isTodays = ({ seriesMasterId }: T) =>
+    seriesMasterId === null && day.equals(today);
   const others = [
-    ...offered.due.filter((task) => !isOverdue(task)),
+    ...waiting.filter((task) => !isTodays(task)),
     ...offered.inbox,
     ...offered.later,
   ];
   return [
-    { tasks: offered.day, title: formatDayLabel(day, today) },
+    {
+      tasks: [...offered.day, ...waiting.filter(isTodays)],
+      title: formatDayLabel(day, today),
+    },
     { tasks: offered.due.filter(isOverdue), title: "Overdue" },
     { tasks: others.sort(newestFirst), title: "Other tasks" },
   ].filter((section) => section.tasks.length > 0);
