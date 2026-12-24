@@ -970,11 +970,10 @@ export function EventEditPopover({
     scope: RespondToEventInput["scope"]
   ) => {
     if (event) {
-      const eventId = event.id;
       respondToEvent.mutate({
         accountId,
         calendarId,
-        eventId,
+        eventId: event.id,
         response,
         scope,
       });
