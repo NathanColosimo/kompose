@@ -536,7 +536,7 @@ export function SidebarLeft() {
           slides only under a finger or mouse (a tap counts as hover): opened
           from elsewhere, it is in place at once. */}
       <SidebarPanel className="phone:h-auto phone:w-auto! phone:shrink-0 phone:flex-row phone:items-center phone:border-r-0 phone:border-b [&_button]:tap-row w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
-        <SidebarContent className="phone:scrollbar-none phone:overflow-x-auto! phone:overflow-y-hidden phone:overscroll-x-contain phone:mask-r-from-[calc(100%-1rem)] motion-safe:phone:[&:hover]:scroll-smooth">
+        <SidebarContent className="phone:scrollbar-none phone:overflow-x-auto! phone:overflow-y-hidden phone:mask-r-from-[calc(100%-1rem)] motion-safe:phone:[&:hover]:scroll-smooth">
           {/* 48px with the border, like the calendar's row. */}
           <SidebarGroup className="phone:w-max phone:px-4 phone:pt-1.5 phone:pb-1.25">
             <SidebarGroupContent>

@@ -76,5 +76,8 @@ and the task side of the calendar's create popover. It is
   scroll place and an open editor keeps its anchor. The calendar comes back when
   the command bar or the **c** key creates an event, and when search or the
   desktop app opens a task on it. Back from Settings shows the page you left.
+- Back closes what's on top, as Escape does, then the list, and only then leaves
+  (`apps/web/src/hooks/use-back-closes.ts`). It finds open things by the role and
+  `data-state` Radix gives them; a popup from another library has to have both.
 - Which page shows doesn't change the panel choice saved for wide windows
   (`apps/web/src/state/sidebar.ts`).

@@ -22,6 +22,10 @@
 :root {
   @variant phone {
     --phone: upright;
+    /* A swipe across a phone's page must not go back in Chrome: here that
+       closes what's open. (An iPhone's edge swipe still does.) A scroller with
+       an `overscroll-x` of its own hides this from Chrome, even `none`. */
+    @apply overscroll-x-none;
   }
   @variant phone-sideways {
     --phone: sideways;
@@ -268,7 +272,7 @@
     --covered: clamp(0px, var(--room), 8rem + var(--slid));
     --sheet-end: max(1rem, env(safe-area-inset-bottom) - var(--keyboard));
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
-    @apply overscroll-contain;
+    @apply overscroll-y-contain;
     position: fixed;
     /* Never above the screen: turned with the keyboard up, Safari reports
        less room than the 3rem a sheet keeps. */
@@ -372,6 +376,11 @@
   to {
     visibility: visible;
   }
+}
+/* An iPhone slides the page as you swipe back from its edge, so what that
+   closes is just gone (use-back-closes.ts). */
+body[data-swiped-back] [data-state="closed"] {
+  animation: none;
 }
 
 /* A sheet's buttons stay in sight as the form scrolls: at the top when they
