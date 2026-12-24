@@ -1,7 +1,7 @@
 "use client";
 
 import { pastelizeColor } from "@kompose/google-cal/colors";
-import { movedSeries, withChanges } from "@kompose/google-cal/event-changes";
+import { withChanges } from "@kompose/google-cal/event-changes";
 import {
   eventPeople,
   guestAnswer,
@@ -35,6 +35,7 @@ import {
   recurrenceEndDay,
   recurrenceUntilValue,
   repeatChanged,
+  seriesOnMove,
   setPrimaryRecurrenceRule,
   untilDefaultDay,
   weekdayCodeOf,
@@ -824,7 +825,7 @@ export function EventEditPopover({
 
   // The scope the save dialog shows and saves with, worked out each time
   // from the pending edit and the series as loaded now.
-  const { moved, dateMoved } = pendingMove(
+  const { moved, ...seriesMove } = pendingMove(
     pendingSave,
     event,
     seriesMaster.data,
@@ -834,9 +835,9 @@ export function EventEditPopover({
   const saveSubject = savedSubject(pendingSave, event, moved, timeZone);
   const saveScopeChanges: EventSaveChanges = {
     calendarMoved: Boolean(pendingSave?.calendarChanged),
-    dateMoved,
     patternChanged: pendingSave?.patternChanged ?? false,
     repeatRemoved: pendingSave?.variables.changes.recurrence === null,
+    ...seriesMove,
     ...seriesStatus,
   };
   const saveDialog = {
@@ -1831,7 +1832,7 @@ function resolveWatchedDefaults(watched: Partial<EventFormValues>) {
   };
 }
 
-/** Whether a save moves the event to another day, and its series can't follow. */
+/** Whether a save moves the event to another day, and what its series does. */
 function pendingMove(
   pendingSave: PendingSave | null,
   event: GoogleEvent | undefined,
@@ -1839,14 +1840,14 @@ function pendingMove(
   timeZone: string
 ) {
   if (!(pendingSave && event)) {
-    return { dateMoved: false, moved: false };
+    return { moved: false };
   }
   const { changes } = pendingSave.variables;
   const edited = withChanges(event, changes);
   const { dateMoved: moved } = saveFacts({ edited, event, timeZone });
   return {
-    dateMoved: moved && !movedSeries(master ?? event, event, changes),
     moved,
+    ...(moved && seriesOnMove(master ?? event, event, changes, timeZone)),
   };
 }
 

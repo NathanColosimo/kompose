@@ -37,9 +37,10 @@ three scopes. The web asks from the same shared functions.
   can use, and its message says why any are missing
   (`eventSaveDisabledScopes`, `eventSaveDescription`). A changed repeat
   leaves out Only this occurrence. A move to another day leaves out Entire
-  series, which keeps the series' date, unless the series goes along. A new
-  calendar applies to the entire series: Google moves a series to another
-  calendar only as a whole.
+  series, which keeps the series' date, and, when the repeat doesn't fall on
+  that day, This and following too, unless the series goes along
+  (`seriesOnMove`). A new calendar applies to the entire series: Google moves
+  a series to another calendar only as a whole.
 - When no scope can take the save (the series hasn't loaded, or the edit
   moves both the day and the calendar), the alert says which.
 - A save sends only what the user changed (`eventChanges`), so an

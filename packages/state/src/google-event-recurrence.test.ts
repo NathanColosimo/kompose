@@ -12,6 +12,7 @@ import {
   recurrenceEndDay,
   recurrenceUntilValue,
   repeatChanged,
+  seriesOnMove,
   setPrimaryRecurrenceRule,
   untilDefaultDay,
 } from "./google-event-recurrence";
@@ -309,6 +310,30 @@ test("a repeat's days are in the event's own zone, or the app's", () => {
   expect(zoneOf(inZone())).toBe("America/New_York");
   expect(zoneOf(inZone("UTC"))).toBe("America/New_York");
   expect(zoneOf({ ...inZone("UTC"), recurringEventId: "standup" })).toBe("UTC");
+});
+
+test("a series on several days can't start on a day it doesn't name", () => {
+  // Monday, December 21.
+  const gym = {
+    end: { dateTime: "2026-12-21T08:00:00-05:00" },
+    id: "gym",
+    recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR"],
+    start: { dateTime: "2026-12-21T07:00:00-05:00" },
+  };
+  const movedTo = (date: number, recurrence?: string[]) =>
+    seriesOnMove(
+      gym,
+      gym,
+      { recurrence, start: { dateTime: `2026-12-${date}T07:00:00-05:00` } },
+      "America/New_York"
+    );
+  expect(movedTo(22)).toEqual({ dateMoved: true, patternLost: true });
+  expect(movedTo(23)).toEqual({ dateMoved: true, patternLost: false });
+  // The repeat was changed with it.
+  expect(movedTo(22, ["RRULE:FREQ=WEEKLY;BYDAY=TU,TH"])).toEqual({
+    dateMoved: true,
+    patternLost: false,
+  });
 });
 
 describe("repeat end date picker", () => {

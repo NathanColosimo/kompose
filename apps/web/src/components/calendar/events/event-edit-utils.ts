@@ -1,5 +1,4 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   formatAllDayWhen,
   formatEventWhen,
@@ -219,7 +218,7 @@ export function saveFacts({
   edited: Pick<GoogleEvent, "start">;
   event: GoogleEvent;
   timeZone: string;
-}): Pick<EventSaveChanges, "dateMoved"> {
+}) {
   return {
     dateMoved:
       eventStartDay(edited.start, timeZone)?.toString() !==

@@ -48,8 +48,10 @@ export const TASK_DELETE_SCOPE_OPTIONS: readonly RecurrenceScopeOption<DeleteSco
 
 export interface EventSaveChanges {
   calendarMoved: boolean;
-  dateMoved: boolean;
+  dateMoved?: boolean;
   patternChanged: boolean;
+  /** The repeat doesn't fall on the day it moved to. */
+  patternLost?: boolean;
   /** The changed repeat is none. */
   repeatRemoved?: boolean;
   seriesRuleFailed?: boolean;
@@ -69,6 +71,7 @@ export function eventSaveDisabledScopes(
   return {
     ...(changes.patternChanged ? { this: true } : {}),
     ...(changes.dateMoved ? { all: true } : {}),
+    ...(changes.patternLost ? { following: true } : {}),
     // What's left of a series that ends is one event, which moves alone.
     ...(changes.calendarMoved && !changes.repeatRemoved
       ? { following: true, this: true }
@@ -93,6 +96,9 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
     return changes.dateMoved
       ? "A new calendar applies to the entire series, which keeps its date. Save the new day and the new calendar separately."
       : "A new calendar applies to the entire series.";
+  }
+  if (changes.patternLost) {
+    return "This and following can’t preserve this repeat pattern at the new start.";
   }
   if (changes.dateMoved) {
     return "Entire series keeps the series' date, so it can't apply a move to another day.";

@@ -185,8 +185,7 @@ export function googleDropScopes(
       disabled: changesDayOrKind
         ? { all: true, following: true }
         : { following: true },
-      description:
-        "This and following can’t preserve this repeat pattern at the new start.",
+      description: eventSaveDescription({ ...changes, patternLost: true }),
     };
   }
   if (!changesDayOrKind) {
