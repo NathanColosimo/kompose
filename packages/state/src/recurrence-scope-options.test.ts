@@ -36,7 +36,7 @@ describe("event save scopes", () => {
       all: true,
       following: true,
     });
-    expect(eventSaveDescription(moved)).toContain("this repeat pattern");
+    expect(eventSaveDescription(moved)).toContain("only this occurrence");
   });
   test("a calendar move applies to the entire series", () => {
     expect(

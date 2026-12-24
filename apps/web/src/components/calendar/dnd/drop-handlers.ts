@@ -185,7 +185,9 @@ export function googleDropScopes(
       disabled: changesDayOrKind
         ? { all: true, following: true }
         : { following: true },
-      description: eventSaveDescription({ ...changes, patternLost: true }),
+      description: changes.dateMoved
+        ? eventSaveDescription({ ...changes, patternLost: true })
+        : "This repeat can't be split in two, so This and following is off.",
     };
   }
   if (!changesDayOrKind) {

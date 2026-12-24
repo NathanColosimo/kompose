@@ -98,7 +98,7 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
       : "A new calendar applies to the entire series.";
   }
   if (changes.patternLost) {
-    return "This and following can’t preserve this repeat pattern at the new start.";
+    return "The repeat doesn't fit the new day, so only this occurrence can move there.";
   }
   if (changes.dateMoved) {
     return "Entire series keeps the series' date, so it can't apply a move to another day.";
