@@ -8,6 +8,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import { useSafeAreaFrame } from "react-native-safe-area-context";
 import { VALUE_FILL } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import { TextInput } from "@/components/ui/text-input";
@@ -191,6 +192,7 @@ function QuestionCard({
 }
 
 export function AlertHost() {
+  const { height } = useSafeAreaFrame();
   const question = useSyncExternalStore(subscribe, () => questions.at(-1));
   if (!question) {
     return null;
@@ -219,7 +221,10 @@ export function AlertHost() {
     >
       <KeyboardAvoidingView
         behavior="padding"
-        className="flex-1 items-center justify-center p-8"
+        className="items-center justify-center p-8"
+        // Not `flex-1`: for its first frames a modal is short of the window by
+        // both bars' height, and the question jumped.
+        style={{ height }}
       >
         <Pressable
           className="absolute inset-0 bg-black/40"
