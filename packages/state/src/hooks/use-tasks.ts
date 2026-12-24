@@ -315,6 +315,10 @@ export function useTaskMutations() {
   };
 }
 
+/** Block writes undone per task. A write shown on top of one that later
+ * failed holds a snapshot of what that failure took back. */
+const undone = new Map<string, number>();
+
 /** One block write: shown at once, then sent after the edits before it. */
 function useBlockWrite<Input extends BlockWrite>(
   schema: BlockSchema<Input>,
@@ -326,11 +330,16 @@ function useBlockWrite<Input extends BlockWrite>(
     ...taskWriteOptions(queryClient),
     scope: IN_ORDER,
     mutationFn: (input: Input) => save(input),
-    onError: (err, _input, previous) => {
+    onError: (err, { taskId }, shown) => {
       notifyError?.(err);
+      const count = undone.get(taskId) ?? 0;
+      if (shown?.undone !== count) {
+        return;
+      }
+      undone.set(taskId, count + 1);
       // Only this task's row: other rows can hold edits still to be sent.
       queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
-        old?.map((task) => (task.id === previous?.id ? previous : task))
+        old?.map((task) => (task.id === taskId ? shown.previous : task))
       );
     },
     onMutate: (input: Input) => {
@@ -370,7 +379,7 @@ function useBlockWrite<Input extends BlockWrite>(
         TASKS_QUERY_KEY,
         tasks.map((task) => (task === previous ? next : task))
       );
-      return previous;
+      return { previous, undone: undone.get(input.taskId) ?? 0 };
     },
   });
 }
@@ -378,7 +387,6 @@ function useBlockWrite<Input extends BlockWrite>(
 export function useTaskBlocks() {
   const { orpc } = useStateConfig();
   return {
-    addBlock: useBlockWrite(blockWrites.addBlock, orpc.tasks.addBlock),
     deleteBlock: useBlockWrite(blockWrites.deleteBlock, orpc.tasks.deleteBlock),
     splitTask: useBlockWrite(blockWrites.split, orpc.tasks.split),
     updateBlock: useBlockWrite(blockWrites.updateBlock, orpc.tasks.updateBlock),
@@ -401,14 +409,7 @@ export function useAddTime(taskId: string, parent?: Task) {
       invalid?.message ??
       (block &&
         parent &&
-        outsideParent(
-          {
-            blocks: [{ ...block, done: false, id: "" }],
-            dueDate: null,
-            startDate: null,
-          },
-          parent
-        )),
+        outsideParent({ ...block, blocks: [], dueDate: null }, parent)),
     setBlock,
     /** Closes the form. A save the server refuses opens it again with the
      * same entry, unless a new one has started. */

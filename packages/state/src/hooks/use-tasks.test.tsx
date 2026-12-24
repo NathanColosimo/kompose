@@ -15,6 +15,7 @@ import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
+import { equalSplit } from "../task-blocks";
 import { useAddTime, useTaskBlocks, useTaskMutations } from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -93,15 +94,8 @@ test("a new block can be confirmed before the split saves, without a list refres
   const client = await setup(call);
   client.setQueryData(TASKS_QUERY_KEY, [task]);
   const current = () => client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0];
-  const first = { ...slot, id: uuidv7(), durationMinutes: 60 };
   await act(() => {
-    writes.splitTask.mutate({
-      taskId,
-      blocks: [
-        first,
-        { ...first, id: uuidv7(), startDate: day.add({ days: 1 }) },
-      ],
-    });
+    writes.splitTask.mutate({ taskId, blocks: equalSplit(slot, 2) });
   });
   const block = current()?.blocks[0];
   if (!block) {
@@ -257,10 +251,12 @@ test("a block outside its parent's dates leaves the cache and server alone", asy
   expect(call).not.toHaveBeenCalled();
 });
 
-test("Add time keeps the original slot open and returns the draft on failure", async () => {
+test("a failed Add time returns the draft, and the confirmation that fails behind it brings nothing back", async () => {
   const request = Promise.withResolvers<void>();
   const call = mock((path: string[], _input: unknown) =>
-    path.at(-1) === "addBlock" ? request.promise : Promise.resolve()
+    path.at(-1) === "addBlock"
+      ? request.promise
+      : Promise.reject(new Error("No such block"))
   );
   const notify = mock();
   const client = await setup(call, notify);
@@ -292,7 +288,10 @@ test("Add time keeps the original slot open and returns the draft on failure", a
   ).toBe(45);
   await act(() => request.reject(new Error("Unable to save")));
   expect(adding.block).toEqual(draft);
-  expect(notify.mock.calls[0]?.[0]?.message).toBe("Unable to save");
+  expect(notify.mock.calls.map(([err]) => err.message)).toEqual([
+    "Unable to save",
+    "No such block",
+  ]);
   expect(client.getQueryData(TASKS_QUERY_KEY)).toEqual([task]);
 });
 
@@ -328,13 +327,7 @@ test("a second split is refused while the first is still saving", async () => {
   const notify = mock();
   const client = await setup(call, notify);
   client.setQueryData(TASKS_QUERY_KEY, [task]);
-  const split = {
-    taskId,
-    blocks: [
-      { ...slot, id: uuidv7() },
-      { ...slot, id: uuidv7(), startDate: day.add({ days: 1 }) },
-    ],
-  };
+  const split = { taskId, blocks: equalSplit(slot, 2) };
   await act(() => {
     writes.splitTask.mutate(split);
     writes.splitTask.mutate(split);
