@@ -308,7 +308,7 @@ function TrayChip({
           </Text>
           {date ? (
             <Text
-              className={`shrink text-[11px] leading-[14px] ${date.isLate ? "text-destructive" : "text-muted-foreground"}`}
+              className={`shrink text-[11px] leading-[14px] ${date.isLate ? "text-destructive dark:text-red-400" : "text-muted-foreground"}`}
               maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
               numberOfLines={1}
             >

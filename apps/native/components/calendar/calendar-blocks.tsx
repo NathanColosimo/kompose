@@ -28,7 +28,7 @@ import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
-import { mixColor } from "@/lib/color-mix";
+import { darkColor, mixColor } from "@/lib/color-mix";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT_CSS } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
@@ -924,18 +924,20 @@ export function useEventSurface(
   const { isDarkColorScheme } = useColorScheme();
   const theme = isDarkColorScheme ? THEME.dark : THEME.light;
   const base = color ?? theme.foreground;
+  const tint = (dark: number, light: number) =>
+    isDarkColorScheme
+      ? darkColor(base, dark)
+      : mixColor(base, theme.background, light);
   const hollow = reply != null && reply !== "accepted";
   const declined = reply === "declined";
   return {
     bar: isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.55),
     border: hollow
       ? mixColor(base, theme.background, declined ? 0.45 : 0.9)
-      : mixColor(base, theme.background, isDarkColorScheme ? 0.32 : 0.55),
+      : tint(0.45, 0.55),
     dashed: reply === "tentative",
     declined,
-    fill: hollow
-      ? theme.background
-      : mixColor(base, theme.background, isDarkColorScheme ? 0.24 : 0.4),
+    fill: hollow ? theme.background : tint(0.34, 0.4),
   };
 }
 
@@ -1883,7 +1885,9 @@ export function AllDayTaskBlock({
         >
           {title}
           {note && !widths.slim ? (
-            <Text className="text-muted-foreground">{` · ${note}`}</Text>
+            <Text className="text-muted-foreground dark:text-foreground/70">
+              {` · ${note}`}
+            </Text>
           ) : null}
         </Text>
       </Pressable>

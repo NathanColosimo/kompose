@@ -92,6 +92,13 @@ export function inkColor(hex: string): string {
   return fromOklab([0.5, 0.11 * Math.cos(hue), 0.11 * Math.sin(hue)]);
 }
 
+/** The color made dark, as the web's `event-surface` does. */
+export function darkColor(color: string, lightness: number): string {
+  const [l, a, b] = toOklab(parseColor(color) ?? [0, 0, 0]);
+  const strength = Math.min(1.3, 0.055 / Math.hypot(a, b));
+  return fromOklab([l * lightness, a * strength, b * strength]);
+}
+
 /**
  * `amount` of `color` over `base`, as an rgb() string. Falls back to `base`
  * when either color can't be parsed.
