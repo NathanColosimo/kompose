@@ -168,7 +168,10 @@ export function BlockContent({
   }
 
   const isTall = minutes >= 60;
-  const timeRange = formatTimeRange(shownStart ?? start, shownEnd ?? end);
+  const [rangeStart, rangeEnd] = formatTimeRange(
+    shownStart ?? start,
+    shownEnd ?? end
+  ).split(" – ");
   const detailRows = details.map(({ icon: Icon, label }) => (
     <span
       className="flex min-w-0 items-center gap-1"
@@ -202,8 +205,8 @@ export function BlockContent({
           {title}
         </span>
         {/* The time comes first: details that don't fit beside it wrap
-            onto a hidden second line. A tall block has room to wrap the range
-            at its dash ("11:00 AM –" / "12:15 PM") instead of cutting it. */}
+            onto a hidden second line, and so does the end. A tall block may
+            have room for that line ("11:00 AM" / "– 12:15 PM"). */}
         <span
           className={cn(
             "flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 tabular-nums @max-[5.5rem]:hidden",
@@ -211,14 +214,16 @@ export function BlockContent({
             META
           )}
         >
-          {isTall ? (
-            <TimeRangeWrapping range={timeRange} />
-          ) : (
-            // Tighter, a dragged task's "11:45 AM – 12:15 PM" fits a full week.
-            <span className="max-w-full truncate in-data-dragged:@max-[6.7rem]:tracking-tighter">
-              {timeRange}
-            </span>
-          )}
+          <span
+            className={cn(
+              "max-w-full",
+              // Tighter, a dragged task's "11:45 AM – 12:15 PM" fits a full week.
+              !isTall && "in-data-dragged:@max-[6.7rem]:tracking-tighter"
+            )}
+          >
+            <span className="whitespace-nowrap">{rangeStart}</span>{" "}
+            <span className="whitespace-nowrap">– {rangeEnd}</span>
+          </span>
           {isTall ? null : detailsInline}
         </span>
         {/* A narrow block's start time ("10:25"; the hour labels give AM or
@@ -259,19 +264,5 @@ export function BlockContent({
         ) : null}
       </div>
     </div>
-  );
-}
-
-/** A time range that wraps whole at its dash, each end kept on one line. */
-function TimeRangeWrapping({ range }: { range: string }) {
-  const [from, to] = range.split(" – ");
-  if (!to) {
-    return <span className="max-w-full truncate">{range}</span>;
-  }
-  return (
-    <span className="flex min-w-0 flex-wrap gap-x-1">
-      <span className="whitespace-nowrap">{from} –</span>
-      <span className="whitespace-nowrap">{to}</span>
-    </span>
   );
 }
