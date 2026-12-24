@@ -7,6 +7,8 @@ import {
   useGoogleEventMutations,
 } from "@kompose/state/hooks/use-google-event-mutations";
 import type { useTaskMutations } from "@kompose/state/hooks/use-tasks";
+import { router, useNavigationContainerRef } from "expo-router";
+import { findFocusedRoute } from "expo-router/react-navigation";
 import { useCallback } from "react";
 import type { MenuAction } from "@/components/tasks/task-row";
 import { doneAction } from "@/components/tasks/task-row";
@@ -70,9 +72,17 @@ export function useBlockMenus({
     deleteEventWithUndo,
   } = useGoogleEventMutations();
   const askDeleteTask = useAskDeleteTask();
+  const navigation = useNavigationContainerRef();
   const menuOf = useCallback<BlockMenuOf>(
     (what, resize) => {
       const putDown = () => setLifted(null);
+      // Left open, the inspector's page could save what was just deleted.
+      const closePageOf = (id: string) => {
+        const params = findFocusedRoute(navigation.getRootState())?.params;
+        if (params && "id" in params && params.id === id) {
+          router.back();
+        }
+      };
       const resizes: MenuAction[] = resize
         ? [
             {
@@ -97,9 +107,10 @@ export function useBlockMenus({
             {
               ...DELETE,
               run: () =>
-                askDeleteTask(task, (scope) =>
-                  removeTask({ id: task.id, offersUndo: true, scope })
-                ),
+                askDeleteTask(task, (scope) => {
+                  removeTask({ id: task.id, offersUndo: true, scope });
+                  closePageOf(task.id);
+                }),
             },
           ],
           putDown,
@@ -144,15 +155,16 @@ export function useBlockMenus({
           {
             ...DELETE,
             run: () =>
-              askDeleteEvent(isRecurringGoogleEvent({ event }), (scope) =>
+              askDeleteEvent(isRecurringGoogleEvent({ event }), (scope) => {
                 deleteEventWithUndo(event, {
                   accountId,
                   calendarId,
                   eventId: event.id,
                   failureMessage: DELETE_FAILED,
                   scope,
-                })
-              ),
+                });
+                closePageOf(event.id);
+              }),
           },
         ],
         putDown,
@@ -163,6 +175,7 @@ export function useBlockMenus({
       addEvent,
       askDeleteTask,
       deleteEventWithUndo,
+      navigation,
       onOpenEvent,
       onOpenTask,
       onToggleTask,
