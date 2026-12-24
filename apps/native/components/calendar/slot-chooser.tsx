@@ -29,7 +29,7 @@ const BAR_WIDTH_PT = 296;
 const EXISTING_WIDTH_PT = 128;
 const BAR_HEIGHT_PT = 44;
 /** At a larger text size than this the bar is too narrow for its words. */
-const MAX_BAR_TEXT_SCALE = 1.2;
+const MAX_ROW_TEXT_SCALE = 1.2;
 /**
  * A row of the column the three take, one under another, in one day's width.
  * The column's sizes are at the default text size: it grows with its words.
@@ -106,7 +106,7 @@ function BarPart({
       <Text
         className={`font-sans-medium ${inColumn ? "text-[13px]" : "text-[15px]"}`}
         maxFontSizeMultiplier={
-          inColumn ? MAX_CALENDAR_TEXT_SCALE : MAX_BAR_TEXT_SCALE
+          inColumn ? MAX_CALENDAR_TEXT_SCALE : MAX_ROW_TEXT_SCALE
         }
         numberOfLines={1}
       >
@@ -211,14 +211,18 @@ export function SlotChooser({
         bottom: (segmentEndMinutes(segment) / 60) * hourHeight,
         top: (minutesFromMidnight(segment.segmentStart) / 60) * hourHeight,
       }));
-  const row = { blocks: blocksUnder(wide), height: BAR_HEIGHT_PT + BAR_GAP_PT };
   const stacked = {
     blocks: blocksUnder(narrow),
     height: columnHeight + BAR_GAP_PT,
   };
-  const rowFits = columnScale <= MAX_BAR_TEXT_SCALE;
+  const rowFits = columnScale <= MAX_ROW_TEXT_SCALE;
   const place = chooserBarPlace({
-    forms: rowFits ? [row, stacked] : [stacked],
+    forms: rowFits
+      ? [
+          { blocks: blocksUnder(wide), height: BAR_HEIGHT_PT + BAR_GAP_PT },
+          stacked,
+        ]
+      : [stacked],
     slot: { bottom: top + height, top },
     visible: {
       bottom: scrollTop + viewportHeight - tabBarHeight,
