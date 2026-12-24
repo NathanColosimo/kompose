@@ -26,7 +26,10 @@ const render: (tree: ReactElement) => string =
   require("react-dom/server").renderToStaticMarkup;
 
 const alert = mock<typeof Alert.alert>();
-mock.module("react-native", () => ({ Alert: { alert } }));
+mock.module("react-native", () => ({
+  Alert: { alert },
+  Keyboard: { dismiss: () => undefined },
+}));
 const { draftFromEvent, newEventDraft, useEventEditor, useLatestDraft } =
   await import("./use-event-editor");
 

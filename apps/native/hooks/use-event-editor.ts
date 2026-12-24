@@ -55,7 +55,7 @@ import type { ParsedTask } from "@kompose/task-parser/parser";
 import { queryOptions, useQueries } from "@tanstack/react-query";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
-import { Alert } from "react-native";
+import { Alert, Keyboard } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
   CalendarOption,
@@ -588,6 +588,8 @@ export function useEventEditor({
       Alert.alert(guestProblem(guests.text));
       return;
     }
+    // Android brings it back between two questions, and the second one jumped.
+    Keyboard.dismiss();
     if (draft.mode === "create") {
       if (guests.add.length > 0) {
         askToEmailGuests(create);
