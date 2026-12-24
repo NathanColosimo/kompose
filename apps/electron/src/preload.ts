@@ -24,6 +24,7 @@ function subscribe<T>(
 
 const desktop: DesktopBridge = {
   dismissCommandBar: () => invoke("dismissCommandBar"),
+  getKeepRunning: () => invoke("getKeepRunning"),
   getReadyUpdate: () => invoke("getReadyUpdate"),
   getShortcut: () => invoke("getShortcut"),
   installUpdate: () => invoke("installUpdate"),
@@ -32,6 +33,7 @@ const desktop: DesktopBridge = {
   onUpdateReady: (callback) => subscribe("onUpdateReady", callback),
   openTask: (selection) => invoke("openTask", selection),
   resizeCommandBar: (height) => invoke("resizeCommandBar", height),
+  setKeepRunning: (keep) => invoke("setKeepRunning", keep),
   setShortcut: (id) => invoke("setShortcut", id),
   setTaskListenerReady: (ready) => invoke("setTaskListenerReady", ready),
   showAlert: (alert) => invoke("showAlert", alert),

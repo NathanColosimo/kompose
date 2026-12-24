@@ -15,12 +15,6 @@ const details = {
   granted: "Only while Kompose is open in a tab.",
 };
 
-/** A Mac hides a closed window; elsewhere closing it quits. */
-const desktopDetail = () =>
-  navigator.userAgent.includes("Macintosh")
-    ? "Also with the window closed, until you quit Kompose."
-    : "Only while Kompose is open. Closing its window quits it.";
-
 export function AlertSettings() {
   const [isOn, setIsOn] = useAtom(areAlertsOnAtom);
   const [permission, setPermission] = useState<keyof typeof details>(
@@ -53,7 +47,9 @@ export function AlertSettings() {
               : "Alerts in this browser"}
           </span>
           <span className="text-muted-foreground text-xs">
-            {isDesktopRuntime() ? desktopDetail() : details[permission]}
+            {isDesktopRuntime()
+              ? "While Kompose is running."
+              : details[permission]}
           </span>
         </span>
         <Switch
