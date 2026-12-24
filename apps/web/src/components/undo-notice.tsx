@@ -50,7 +50,7 @@ export const undoNotice = {
           Undo
         </Button>
       ) : null,
-      classNames: { title: "line-clamp-2 font-medium" },
+      classNames: { title: "line-clamp-2 font-medium text-balance" },
       description: notice.detail,
       // Sonner gives a notice its full time again only when that changes.
       duration:
