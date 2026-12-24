@@ -145,6 +145,9 @@ function ScheduleTask({
     <>
       <Stack.SearchBar
         autoCapitalize="none"
+        // A result closes the page mid-search, and a bar the search had hidden
+        // then stayed over the tabs, empty.
+        hideNavigationBar={false}
         hideWhenScrolling={false}
         onCancelButtonPress={() => setText("")}
         onChangeText={(event) => setText(event.nativeEvent.text)}
