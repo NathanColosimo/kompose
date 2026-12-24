@@ -54,10 +54,11 @@ three scopes. The web asks from the same shared functions.
   date, a later day could cut off the last meeting.
 - Entire series applies edited times to the series' first event, keeping
   its date unless the series goes along. This and following ends the old
-  series and starts a new one, at the series' own time unless the time was
-  edited: an occurrence that was moved before goes back to it, and to its own
-  day (`seriesChanges`). On the first event no series is left to end, so the
-  whole one starts on the new day.
+  series and starts a new one, at the series' own day and time unless the
+  time was edited: an occurrence that was moved before goes back to them. With
+  an edited time it stays on its day, if the repeat has that day
+  (`seriesChanges`). On the first event no series is left to end, so the whole
+  one starts on the new day.
 - With the repeat set to none, This and following leaves that event alone
   and as it is, after the old series. Entire series leaves only its first
   event.

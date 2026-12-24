@@ -111,9 +111,9 @@ function hasDay(rule: string, day: Temporal.PlainDate) {
 
 /**
  * What a series, or the rest of one, gets from a save of one of its meetings.
- * From a meeting on, it starts on the day that one was moved to. But not on a
- * day its rule doesn't have, which an older app can send: Google counts a
- * start as a meeting, whatever the rule says. "Entire series" keeps its day.
+ * From a meeting on, it starts on the day that one was put on, if its rule has
+ * that day or the save sets a new rule. Otherwise it starts on the meeting's
+ * own day in the series. "Entire series" keeps its day.
  */
 export function seriesChanges(
   master: Pick<Event, "recurrence" | "start">,
@@ -133,7 +133,6 @@ export function seriesChanges(
   const moved = movedSeries(master, meeting, changes);
   const follows =
     scope === "following" &&
-    !day.equals(dayIn(meeting.start, zone)) &&
     (changes.recurrence || master.recurrence?.every((r) => hasDay(r, day)));
   const days = moved?.days ?? (follows ? dayIn(own, zone).until(day).days : 0);
   return {

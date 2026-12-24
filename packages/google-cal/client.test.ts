@@ -274,18 +274,32 @@ describe("a weekly series from October, at eight in the evening", () => {
     });
   });
 
-  test("with a new time from a moved meeting on, goes on at it on its own day", async () => {
-    const { created } = await save("following", {
-      end: at("2026-12-22T18:00:00-05:00"),
-      start: at("2026-12-22T17:00:00-05:00"),
-    });
-    expect(created).toMatchObject([
-      {
-        end: at("2026-12-21T18:00:00-05:00"),
-        start: at("2026-12-21T17:00:00-05:00"),
-      },
-    ]);
-  });
+  // Only a rule that names Monday can't go on from the moved meeting's Tuesday.
+  test.each([
+    { day: "21", rule: "RRULE:FREQ=WEEKLY;BYDAY=MO" },
+    { day: "22", rule: "RRULE:FREQ=WEEKLY" },
+    { day: "22", rule: "RRULE:FREQ=WEEKLY;BYDAY=MO", to: "BYDAY=TU" },
+  ])(
+    "with a new time from a moved meeting on, goes on from the $day: $rule $to",
+    async ({ day, rule, to }) => {
+      const { created } = await save(
+        "following",
+        {
+          end: at("2026-12-22T18:00:00-05:00"),
+          recurrence: to && [`RRULE:FREQ=WEEKLY;${to}`],
+          start: at("2026-12-22T17:00:00-05:00"),
+        },
+        moved,
+        [rule]
+      );
+      expect(created).toMatchObject([
+        {
+          end: at(`2026-12-${day}T18:00:00-05:00`),
+          start: at(`2026-12-${day}T17:00:00-05:00`),
+        },
+      ]);
+    }
+  );
 
   test("set to never repeat, is its first meeting alone", async () => {
     expect(await save("all", { recurrence: null })).toEqual({
