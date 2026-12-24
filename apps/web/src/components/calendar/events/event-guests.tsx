@@ -7,7 +7,8 @@ import {
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Users, XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { EditorRow, FIELD, TEXT } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -40,6 +41,7 @@ export function EventGuests({
   ownCalendar: boolean;
 }) {
   const problemId = useId();
+  const fieldRef = useRef<HTMLInputElement>(null);
   // Not while an address is still being typed.
   const [checked, setChecked] = useState(false);
   const change = event && !event.organizer?.self ? undefined : onEdit;
@@ -52,8 +54,12 @@ export function EventGuests({
   }
   const problem = checked ? problemWith(edit.text) : "";
   const enter = (text: string) => {
-    change?.(enterGuests(edit, text, event?.attendees));
-    setChecked(true);
+    flushSync(() => {
+      change?.(enterGuests(edit, text, event?.attendees));
+      setChecked(true);
+    });
+    // The new row pushes the field down, in a long form under its last row.
+    fieldRef.current?.scrollIntoView({ block: "nearest" });
   };
   return (
     <EditorRow icon={<Users />}>
@@ -132,6 +138,7 @@ export function EventGuests({
                 }
               }}
               placeholder={count ? "Add guests" : "Add guests by email"}
+              ref={fieldRef}
               spellCheck={false}
               value={edit.text}
             />

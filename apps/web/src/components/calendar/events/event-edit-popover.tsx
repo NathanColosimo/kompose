@@ -1331,7 +1331,9 @@ function EventColorButton({
       <PopoverTrigger asChild>
         <button
           aria-label="Pick color"
-          className="focus-visible:ring-ring/50 phone:-mx-3.5 phone:p-3.5 relative shrink-0 rounded-full outline-none after:absolute after:-inset-1.5 focus-visible:ring-2"
+          // A finger's 44px end before the title, or a tap on its first letter
+          // would land here.
+          className="focus-visible:ring-ring/50 phone:-mr-2 phone:-ml-5 phone:py-3.5 phone:pr-2 phone:pl-5 phone:after:inset-0 relative shrink-0 rounded-full outline-none after:absolute after:-inset-1.5 focus-visible:ring-2"
           type="button"
         >
           <span className="block size-4 rounded-full" style={{ background }} />
