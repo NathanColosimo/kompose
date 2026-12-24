@@ -153,9 +153,10 @@ jobs:
         if: steps.turn.outputs.ship == 'true'
         working-directory: packages/db
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          # drizzle-kit connects without TLS unless told to.
-          PGSSLMODE: require
+          # verify-full encrypts and checks the server's certificate, which
+          # Supabase signs with its own CA. It goes at the end of the URL because
+          # the last sslmode there wins, also over PGSSLMODE.
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}${{ contains(secrets.DATABASE_URL, '?') && '&' || '?' }}sslmode=verify-full&sslrootcert=supabase-ca.crt
         run: bunx drizzle-kit migrate
       - name: Promote to production
         if: steps.turn.outputs.ship == 'true'
