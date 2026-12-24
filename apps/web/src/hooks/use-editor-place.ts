@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 interface Place {
   /** The room above or below the block, for an editor to scroll in. */
@@ -104,4 +104,54 @@ export function useEditorPlace(open: boolean, getBlock: () => Element | null) {
       },
     } as const,
   };
+}
+
+/**
+ * Where a picker goes when there's no room for it below its button or field:
+ * beside the editor, if it can on the side away from the editor's block. Above
+ * it would cover the title. In a window without that room it goes where it did.
+ */
+function besideEditor(picker: HTMLElement) {
+  // A list's field has the focus.
+  const button =
+    document.querySelector(`[aria-controls="${picker.id}"]`) ??
+    document.activeElement;
+  const editor = button?.closest<HTMLElement>("[data-editor]");
+  if (!(button && editor)) {
+    return {};
+  }
+  const { bottom, left, right, top } = button.getBoundingClientRect();
+  const edges = editor.getBoundingClientRect();
+  const { offsetHeight: height, offsetWidth: width } = picker;
+  const fitsLeft = edges.left - MARGINS >= width;
+  const fitsRight = window.innerWidth - edges.right - MARGINS >= width;
+  if (
+    window.innerHeight - bottom - MARGINS >= height ||
+    !(fitsLeft || fitsRight)
+  ) {
+    return {};
+  }
+  const goesLeft = fitsLeft && (editor.dataset.side === "left" || !fitsRight);
+  return {
+    align: "start",
+    // Level with its button, or as much higher as it needs.
+    alignOffset: Math.min(0, window.innerHeight - EDGE - height - top),
+    side: goesLeft ? "left" : "right",
+    sideOffset: 4 + (goesLeft ? left - edges.left : edges.right - right),
+  } as const;
+}
+
+/**
+ * A picker's `besideEditor`, found by an element in it as it opens, before
+ * it's drawn. Kept until it's gone: it mustn't change sides as it grows.
+ */
+export function usePickerPlace() {
+  const [place, setPlace] = useState<ReturnType<typeof besideEditor>>();
+  const findPlace = useCallback((inside: HTMLElement | null) => {
+    if (inside?.parentElement) {
+      setPlace(besideEditor(inside.parentElement));
+    }
+    return () => setPlace(undefined);
+  }, []);
+  return { findPlace, place };
 }

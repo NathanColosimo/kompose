@@ -9,6 +9,7 @@ import * as React from "react";
 import { FIELD } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
 import { InputGroupButton } from "@/components/ui/input-group";
+import { usePickerPlace } from "@/hooks/use-editor-place";
 import { cn } from "@/lib/utils";
 
 const Autocomplete = AutocompletePrimitive.Root;
@@ -58,6 +59,7 @@ function ComboboxInput({
 }
 
 function ComboboxContent({
+  children,
   className,
   side = "bottom",
   sideOffset = 6,
@@ -70,6 +72,7 @@ function ComboboxContent({
     ComboboxPrimitive.Positioner.Props,
     "side" | "align" | "sideOffset" | "alignOffset" | "anchor"
   >) {
+  const { findPlace, place } = usePickerPlace();
   return (
     <ComboboxPrimitive.Portal>
       <ComboboxPrimitive.Positioner
@@ -79,16 +82,24 @@ function ComboboxContent({
         className="isolate z-50"
         side={side}
         sideOffset={sideOffset}
+        sticky={Boolean(place?.side)}
+        {...place}
       >
         <ComboboxPrimitive.Popup
           className={cn(
+            // Its width isn't known yet as it looks for its place.
+            "data-measuring:w-91",
             "data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 group/combobox-content relative max-h-(--available-height) w-(--anchor-width) min-w-[calc(var(--anchor-width)+--spacing(7))] max-w-(--available-width) origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[chips=true]:min-w-(--anchor-width) data-closed:animate-out data-open:animate-in *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-7 *:data-[slot=input-group]:border-none *:data-[slot=input-group]:bg-input/20 *:data-[slot=input-group]:shadow-none dark:bg-popover",
             className
           )}
           data-chips={!!anchor}
+          data-measuring={place ? undefined : ""}
           data-slot="combobox-content"
           {...props}
-        />
+        >
+          <span hidden ref={findPlace} />
+          {children}
+        </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
     </ComboboxPrimitive.Portal>
   );
