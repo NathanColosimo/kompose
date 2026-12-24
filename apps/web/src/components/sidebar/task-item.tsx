@@ -18,6 +18,7 @@ import {
   CornerDownRight,
   ListChecks,
   ListTree,
+  Repeat,
 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { memo, useLayoutEffect, useRef } from "react";
@@ -38,6 +39,35 @@ interface TaskItemProps {
   /** Whether the list has it under Overdue, for its due date or its plan. */
   isOverdue?: boolean;
   task: Task;
+}
+
+/** When it's planned for, and whether it repeats. */
+function Planned({
+  isPast,
+  planned,
+  task,
+}: {
+  isPast: boolean;
+  planned: string | null;
+  task: Task;
+}) {
+  const repeats = task.seriesMasterId !== null && task.startDate !== null;
+  if (!(planned || repeats)) {
+    return null;
+  }
+  const Icon = repeats ? Repeat : CalendarClock;
+  return (
+    <span
+      className={cn(
+        "flex items-center gap-1",
+        isPast ? "text-destructive" : ""
+      )}
+    >
+      <Icon className="size-3" />
+      {repeats ? <span className="sr-only">Repeats</span> : null}
+      {planned}
+    </span>
+  );
 }
 
 export const TaskItem = memo(function TaskItemInner({
@@ -163,17 +193,7 @@ export const TaskItem = memo(function TaskItemInner({
                 {formatDuration(task.durationMinutes)}
               </span>
 
-              {planned ? (
-                <span
-                  className={cn(
-                    "flex items-center gap-1",
-                    isPlanPast ? "text-destructive" : ""
-                  )}
-                >
-                  <CalendarClock className="size-3" />
-                  {planned}
-                </span>
-              ) : null}
+              <Planned isPast={isPlanPast} planned={planned} task={task} />
 
               {task.dueDate ? (
                 <span
