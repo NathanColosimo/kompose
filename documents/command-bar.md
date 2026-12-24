@@ -7,7 +7,7 @@ Unified command palette (`Cmd+K`) for quick actions in Kompose.
 | Action | Description |
 | ------ | ----------- |
 | Search tasks | Search titles, notes, checklist items and tags. Select one to go to it and open its editor. |
-| Search events | Search the visible calendars' events. Select one to open its editor. In the in-page bar only. |
+| Search events | Search the visible calendars' events. Select one to open its editor. |
 | Create task | Quick task creation from free text, read by an on-device model |
 | Create event | Opens the calendar's create popover, like the **c** key (shown as its shortcut); see [hotkeys.md](./hotkeys.md) for where it starts. In the in-page bar only: the desktop popup is a separate window from the calendar. |
 
@@ -34,7 +34,6 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
   either.
 - A repeating event is listed once, at its next time. Search events lists
   every time.
-- The desktop popup finds no events, for the reason under Search Events.
 
 ## Search Tasks Behavior
 
@@ -54,14 +53,14 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
 
 Below 768px an open task list fills the view and the calendar behind it is
 inert (see [task-popover.md](./task-popover.md#phone-widths)). "Create
-event", the **c** key, and opening a task on the calendar (from search or
-the desktop popup) fold the list first, so their popovers anchor on screen.
-Opening an Inbox or Today task opens that list.
+event", the **c** key, and opening a task or an event on the calendar (from
+search or the desktop popup) fold the list first, so their popovers anchor
+on screen. Opening an Inbox or Today task opens that list.
 
 ## Search Events Behavior
 
 The phone's event search (`packages/state/src/event-search.ts` and
-`hooks/use-event-search.ts`), in the in-page bar:
+`hooks/use-event-search.ts`):
 
 - With nothing typed it lists the next 14 days from real today, whatever
   the calendar shows, including what is under way. Those months are the
@@ -73,14 +72,21 @@ The phone's event search (`packages/state/src/event-search.ts` and
   under Earlier, latest first.
 - A calendar whose search fails is reported above the results; the other
   calendars' events still show.
-- **The editor opens beside the selected row, over the results**, not on
-  the grid: the event may be outside the days shown, in an all-day
-  overflow, or a repeating occurrence elsewhere. The editor is rendered
-  from the row, so its keys are stopped before the list's (which would
-  move the selection or pick a row). Closing it gives the search field
-  its focus back.
-- The desktop popup has no Search events: it has no editor to open, and
-  sends only tasks to the main window.
+- **In the in-page bar the editor opens beside the selected row, over the
+  results**, not on the grid: the event may be outside the days shown, in
+  an all-day overflow, or a repeating occurrence elsewhere. The editor is
+  rendered from the row, so its keys are stopped before the list's (which
+  would move the selection or pick a row). Closing it gives the search
+  field its focus back.
+- **The desktop popup has no editor to open,** so it asks the main window
+  for the event as it does for a task: the calendar goes to the day it
+  starts and opens its editor there. The bridge calls the event's key
+  `taskId`, so installed apps pass it on. The request waits until the day's
+  events have loaded.
+- The popup keeps the coming two weeks loaded while it's hidden, and asks for
+  them again as it opens if they're over a minute old. It takes over the main
+  window's choice of calendars when that changes: an event of a hidden
+  calendar has no block there to open.
 
 ## Create Task
 
@@ -152,10 +158,10 @@ The model returns the input's URLs as `links: string[]`. On task creation, `task
 - The desktop app has a dedicated `command-bar` popup window, separate from
   the dashboard window. It renders the same `CommandBarContent` as the web
   dialog.
-- **Selecting a task in the popup doesn't open it there.** The popup emits
-  the same typed open request as the in-page bar and focuses the dashboard
-  window, which routes to the calendar or the sidebar and opens the
-  matching popover.
+- **Selecting a task or an event in the popup doesn't open it there.** The
+  popup emits the same typed open request as the in-page bar does for a task
+  and focuses the dashboard window, which routes to the calendar or the
+  sidebar and opens the matching popover.
 - Electron creates the popup hidden at startup and keeps it loaded. A global
   shortcut toggles it, and a click outside hides it.
 - Esc from Search or Create returns to the root list; Esc from the root

@@ -2,13 +2,16 @@
 
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { visibleCalendarsAtom } from "@kompose/state/atoms/visible-calendars";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { focusManager } from "@tanstack/react-query";
-import { useAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect, useState } from "react";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
+import { useComingRows } from "@/components/command-bar/command-bar-search-events";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
@@ -19,11 +22,14 @@ import { usePreloadTaskParser } from "@/lib/use-magic-task";
 export default function DesktopCommandBarClient() {
   useHydrateAtoms([[commandBarOpenAtom, true]]);
   usePreloadTaskParser();
-  // The window stays loaded while hidden; keeping the tasks loaded with it
-  // lets Search show results as it opens, instead of a short loading line
-  // that shrinks the window before the results grow it. Unlike the main
-  // window's they aren't kept live, so each opening reads them again.
+  // The window stays loaded while hidden; keeping the tasks and the coming
+  // events loaded with it lets Search show results as it opens, instead of a
+  // short loading line that shrinks the window before the results grow it.
+  // Unlike the main window's, the tasks aren't kept live, so each opening
+  // reads them again.
   useTasksQuery({ refetchOnWindowFocus: "always" });
+  useComingRows(useAtomValue(todayPlainDateAtom));
+  const setVisibleCalendars = useSetAtom(visibleCalendarsAtom);
   // Read after mount: rendering the surface during hydration would mismatch
   // the server HTML, and React's client re-render drops the preload's
   // data-desktop-runtime attribute that enables the drag styles.
@@ -60,14 +66,22 @@ export default function DesktopCommandBarClient() {
       setOpen(true);
     };
     const handleBlur = () => focusManager.setFocused(false);
+    // The main window's choice of calendars, which is read only once.
+    const handleStorage = ({ key, newValue }: StorageEvent) => {
+      if (key === "visible-calendars" && newValue) {
+        setVisibleCalendars(JSON.parse(newValue));
+      }
+    };
     // Counted as focused while it loads hidden, the window would read nothing
     // again the first time it opens.
     focusManager.setFocused(document.hasFocus());
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
+    window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("storage", handleStorage);
       focusManager.setFocused(undefined);
     };
   });

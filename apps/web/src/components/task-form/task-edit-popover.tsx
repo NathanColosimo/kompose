@@ -9,7 +9,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { moveSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { commandBarItemOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { ChecklistItem } from "@kompose/state/checklist";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
@@ -78,6 +78,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { DurationPicker } from "@/components/ui/duration-picker";
 import { Input } from "@/components/ui/input";
 import {
+  leaveFocusInPopover,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -114,7 +115,8 @@ interface TaskEditPopoverProps {
   align?: "start" | "center" | "end";
   children: ReactElement;
   side?: "top" | "right" | "bottom" | "left";
-  surface: "calendar" | "sidebar";
+  /** Where a pick in the command bar opens this one. */
+  surface?: "calendar" | "sidebar";
   task: Task;
 }
 
@@ -190,9 +192,9 @@ export function TaskEditPopover({
 }: TaskEditPopoverProps) {
   const [open, setOpen] = useState(false);
   const isNarrow = useAtomValue(isNarrowViewportAtom);
-  const [openRequest, setOpenRequest] = useAtom(commandBarTaskOpenRequestAtom);
+  const [openRequest, setOpenRequest] = useAtom(commandBarItemOpenRequestAtom);
   const matchesOpenRequest =
-    openRequest?.taskId === task.id && openRequest.target === surface;
+    openRequest?.itemKey === task.id && openRequest.target === surface;
 
   // The task's parent or one of its subtasks, opened from this editor and
   // shown over the task's own form, which keeps its unsaved edits underneath.
@@ -211,7 +213,11 @@ export function TaskEditPopover({
     setOpen(false);
     setOverId(null);
     setIsAddingSubtask(false);
-  }, []);
+    // Picked again while open, it would otherwise stay open.
+    if (matchesOpenRequest) {
+      setOpenRequest(null);
+    }
+  }, [matchesOpenRequest, setOpenRequest]);
   const contentRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   // Radix types the trigger as a button; the child here can be any element.
@@ -261,6 +267,7 @@ export function TaskEditPopover({
         className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
         collisionPadding={8}
         data-editor=""
+        onCloseAutoFocus={leaveFocusInPopover}
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
         onContextMenu={(e) => e.stopPropagation()}

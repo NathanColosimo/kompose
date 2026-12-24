@@ -9,9 +9,9 @@ import { Temporal } from "temporal-polyfill";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
 import {
-  createCommandBarTaskOpenRequest,
-  deserializeCommandBarTaskOpenRequest,
-  serializeCommandBarTaskOpenRequest,
+  createCommandBarItemOpenRequest,
+  deserializeCommandBarItemOpenRequest,
+  serializeCommandBarItemOpenRequest,
 } from "./task-search-routing";
 
 const today = Temporal.PlainDate.from("2026-11-06");
@@ -611,16 +611,16 @@ test("overdue search navigation carries today's date through desktop serializati
   if (destination.kind === "unmapped") {
     throw new Error("Expected a mapped overdue task");
   }
-  const request = createCommandBarTaskOpenRequest({
+  const request = createCommandBarItemOpenRequest({
     destination,
-    taskId: task.id,
+    itemKey: task.id,
   });
-  const serialized = serializeCommandBarTaskOpenRequest(request);
+  const serialized = serializeCommandBarItemOpenRequest(request);
   expect(serialized.date).toBe("2026-11-06");
   expect(serialized.sidebarView).toBe("today");
   expect(serialized.target).toBe("sidebar");
   expect(serialized.taskId).toBe(task.id);
-  const restored = deserializeCommandBarTaskOpenRequest(serialized);
+  const restored = deserializeCommandBarItemOpenRequest(serialized);
   expect(restored.date?.equals(today)).toBe(true);
   expect(
     getTaskSections([task], { ...context, targetDate: restored.date })

@@ -31,11 +31,12 @@ The desktop and web apps are updated together; bridge methods are required.
 Shortcut presses toggle the popup's requested visibility, even before its first
 paint. Dismissal clears that request.
 
-Task selections wait for the dashboard to install its listener and call
-`setTaskListenerReady(true)`. Cleanup and main-frame navigation reset readiness.
-Only the latest pending selection is kept. Downloaded updates stay in the main
-process; the header subscribes to updates, then reads `getReadyUpdate()` so it
-also sees an update downloaded before it mounted.
+Selections (`openTask`, for a task or an event) wait for the dashboard to
+install its listener and call `setTaskListenerReady(true)`. Cleanup and
+main-frame navigation reset readiness. Only the latest pending selection is
+kept. Downloaded updates stay in the main process; the header subscribes to
+updates, then reads `getReadyUpdate()` so it also sees an update downloaded
+before it mounted.
 
 ## Releases
 
@@ -79,7 +80,7 @@ page asks the user to close the tab instead.
 
 Calendar links (`kompose:///calendar?date=YYYY-MM-DD` or
 `kompose://calendar?date=YYYY-MM-DD`) use a separate scheme from sign-in.
-The latest task or day waits in main until the signed-in dashboard is
+The latest task, event or day waits in main until the signed-in dashboard is
 listening, including on cold launch.
 
 Account linking opens the normal settings page in the browser and uses Better

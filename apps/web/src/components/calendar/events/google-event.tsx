@@ -7,6 +7,7 @@ import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import type { PositionedGoogleEvent } from "@kompose/state/day-items";
+import { eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin, Video } from "lucide-react";
@@ -212,6 +213,12 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
       event={event}
       readOnly={!isEditable}
       readOnlyReason={editBlockedReason}
+      // An overnight event's second day has an editor too.
+      requestKey={
+        start.toPlainDate().equals(shownStart.toPlainDate())
+          ? eventKey({ accountId, calendarId, event })
+          : undefined
+      }
       start={zonedDateTimeToDate(shownStart)}
     >
       {eventCard}

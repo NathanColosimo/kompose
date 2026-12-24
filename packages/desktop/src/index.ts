@@ -18,6 +18,7 @@ export interface DesktopTaskSelection {
   requestId: string;
   sidebarView?: "inbox" | "today";
   target: "calendar" | "sidebar";
+  /** Or an event's key: the desktop app passes on either as it is. */
   taskId: string;
 }
 

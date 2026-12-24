@@ -9,6 +9,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
+import { eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
@@ -59,15 +60,22 @@ function Details({ details }: { details: BlockDetail[] }) {
  * or a click opens its editor or, for a workout, its numbers.
  */
 export function DayItemRow({
+  opensPick = true,
   row,
   timeZone,
 }: {
+  /**
+   * False where a bar or block opens the pick instead, and until the list
+   * around it is open: an editor opened with it would lie under it.
+   */
+  opensPick?: boolean;
   row: DayItem;
   timeZone: string;
 }) {
   if (row.type === "task" || row.type === "allDayTask") {
     return (
       <TaskItem
+        opensPick={opensPick}
         segment={row.type === "task" ? row.item : null}
         task={row.item.task}
       />
@@ -76,7 +84,7 @@ export function DayItemRow({
   if (row.type === "workout") {
     return <WorkoutItem workout={row.item} />;
   }
-  return <EventItem row={row} timeZone={timeZone} />;
+  return <EventItem opensPick={opensPick} row={row} timeZone={timeZone} />;
 }
 
 function WorkoutItem({ workout }: { workout: PositionedWorkout }) {
@@ -110,9 +118,11 @@ function WorkoutItem({ workout }: { workout: PositionedWorkout }) {
 }
 
 function EventItem({
+  opensPick,
   row,
   timeZone,
 }: {
+  opensPick: boolean;
   row: EventListItem;
   timeZone: string;
 }) {
@@ -128,6 +138,7 @@ function EventItem({
       event={source.event}
       readOnly={readOnlyReason !== null}
       readOnlyReason={readOnlyReason}
+      requestKey={opensPick ? eventKey(source) : undefined}
       {...editorTimes(row, timeZone)}
     >
       <button className={ROW_CLASS} type="button">
@@ -142,9 +153,11 @@ function EventItem({
  * or its checkbox, which is laid over the row's mark column.
  */
 function TaskItem({
+  opensPick,
   segment,
   task,
 }: {
+  opensPick: boolean;
   /** Its time that day; none for a task with a day and no time. */
   segment: TaskSegment | null;
   task: Task;
@@ -180,7 +193,7 @@ function TaskItem({
         <TaskEditPopover
           align="start"
           side="right"
-          surface="calendar"
+          surface={opensPick ? "calendar" : undefined}
           task={task}
         >
           <button
