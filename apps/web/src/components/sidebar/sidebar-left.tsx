@@ -2,6 +2,7 @@
 
 import { useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
+import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import {
   currentDateAtom,
   todayPlainDateAtom,
@@ -195,7 +196,8 @@ function renderSidebarLoadingContent() {
 }
 
 interface TaskSection {
-  label: string;
+  /** The Inbox is one section without a heading. */
+  label?: string;
   tasks: Task[];
   tone?: "overdue";
 }
@@ -204,41 +206,65 @@ function renderTaskSections({
   emptyHint,
   emptyMessage,
   hiddenTagId,
-  rowLimit,
   sections,
 }: {
   emptyHint?: string;
   emptyMessage: string;
   /** In a tag's own list, rows don't repeat that tag. */
   hiddenTagId?: string;
-  rowLimit: number;
   sections: TaskSection[];
 }) {
+  const visibleSections = sections.filter(({ tasks }) => tasks.length > 0);
+  return visibleSections.length === 0 ? (
+    renderEmptyMessage(emptyMessage, emptyHint)
+  ) : (
+    <TaskSections hiddenTagId={hiddenTagId} sections={visibleSections} />
+  );
+}
+
+function TaskSections({
+  hiddenTagId,
+  sections,
+}: {
+  hiddenTagId?: string;
+  sections: TaskSection[];
+}) {
+  // A list opens with two windows full of rows, and the rest follow at once
+  // after: nobody waits for rows out of sight. Their room is there from the
+  // start, or the scrollbar's thumb would shrink as they come. A task opened
+  // from search can be far down, and the list opens there.
+  const opensTask = useAtomValue(commandBarTaskOpenRequestAtom) !== null;
+  const rowLimit = useDeferredValue(
+    Number.POSITIVE_INFINITY,
+    opensTask
+      ? Number.POSITIVE_INFINITY
+      : Math.ceil((2 * window.innerHeight) / ROW_PX)
+  );
   let rowsLeft = rowLimit;
-  const visibleSections = sections
-    .filter(({ tasks }) => tasks.length > 0)
-    .map((section) => {
-      const rows = section.tasks.slice(0, rowsLeft);
-      rowsLeft -= rows.length;
-      return { ...section, rows };
-    });
-  if (visibleSections.length === 0) {
-    return renderEmptyMessage(emptyMessage, emptyHint);
+  const drawn: (TaskSection & { rows: Task[] })[] = [];
+  for (const section of sections) {
+    const rows = section.tasks.slice(0, rowsLeft);
+    rowsLeft -= rows.length;
+    drawn.push({ ...section, rows });
   }
 
   return (
     <div className="flex flex-col gap-3 px-2 pt-2 pb-4">
-      {visibleSections.map(({ label, rows, tasks, tone }) => (
-        <section aria-label={label} key={label}>
-          <h3
-            className={cn(
-              "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
-              tone === "overdue" ? "text-destructive" : "text-muted-foreground"
-            )}
-          >
-            {label}
-            <span className="font-normal tabular-nums">{tasks.length}</span>
-          </h3>
+      {drawn.map(({ label, rows, tasks, tone }) => (
+        <section aria-label={label} key={label ?? "inbox"}>
+          {label === undefined ? null : (
+            <h3
+              className={cn(
+                "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
+                tone === "overdue"
+                  ? "text-destructive"
+                  : "text-muted-foreground"
+              )}
+            >
+              {label}
+              <span className="font-normal tabular-nums">{tasks.length}</span>
+            </h3>
+          )}
           {rows.map((task) => (
             <TaskItem hiddenTagId={hiddenTagId} key={task.id} task={task} />
           ))}
@@ -249,32 +275,15 @@ function renderTaskSections({
   );
 }
 
-function renderInboxContent(inboxTasks: Task[], rowLimit: number) {
-  if (inboxTasks.length === 0) {
-    return renderEmptyMessage("Your inbox is empty.");
-  }
-  const rows = inboxTasks.slice(0, rowLimit);
-  return (
-    <div className="flex flex-col px-2 pt-2 pb-4">
-      {rows.map((task) => (
-        <TaskItem key={task.id} task={task} />
-      ))}
-      <div style={{ height: (inboxTasks.length - rows.length) * ROW_PX }} />
-    </div>
-  );
-}
-
 /** By real today, whatever day the calendar shows. */
 function renderUpcomingContent(
   days: { date: Temporal.PlainDate; tasks: Task[] }[],
-  today: Temporal.PlainDate,
-  rowLimit: number
+  today: Temporal.PlainDate
 ) {
   return renderTaskSections({
     // A drop here unschedules, as on every list but Today.
     emptyHint: "Use + above to add a task for tomorrow.",
     emptyMessage: "Nothing planned or due after today.",
-    rowLimit,
     sections: days.map(({ date, tasks }) => ({
       label: formatDateSidebarTitle(date, today),
       tasks,
@@ -287,19 +296,16 @@ function renderTodayContent({
   overdueTasks,
   plannedTasks,
   doneTasks,
-  rowLimit,
   unplannedTasks,
 }: {
   dateTitle: string;
   overdueTasks: Task[];
   plannedTasks: Task[];
   doneTasks: Task[];
-  rowLimit: number;
   unplannedTasks: Task[];
 }) {
   return renderTaskSections({
     emptyMessage: formatDateSidebarEmptyMessage(dateTitle),
-    rowLimit,
     sections: [
       { label: "Overdue", tasks: overdueTasks, tone: "overdue" },
       { label: "Unplanned", tasks: unplannedTasks },
@@ -311,13 +317,11 @@ function renderTodayContent({
 
 function renderTagContent({
   overdueTasks,
-  rowLimit,
   tagId,
   todoTasks,
   doneTasks,
 }: {
   overdueTasks: Task[];
-  rowLimit: number;
   tagId?: string;
   todoTasks: Task[];
   doneTasks: Task[];
@@ -327,7 +331,6 @@ function renderTagContent({
     emptyHint: "Use + above to add a task with this tag.",
     emptyMessage: "No tasks with this tag yet.",
     hiddenTagId: tagId,
-    rowLimit,
     sections: [
       { label: "Overdue", tasks: overdueTasks, tone: "overdue" },
       { label: "To do", tasks: todoTasks },
@@ -345,7 +348,6 @@ function getSidebarContent({
   isLoading,
   overdueTasks,
   plannedTasks,
-  rowLimit,
   tagDoneTasks,
   tagOverdueTasks,
   tagTodoTasks,
@@ -361,7 +363,6 @@ function getSidebarContent({
   isLoading: boolean;
   overdueTasks: Task[];
   plannedTasks: Task[];
-  rowLimit: number;
   tagDoneTasks: Task[];
   tagOverdueTasks: Task[];
   tagTodoTasks: Task[];
@@ -389,7 +390,6 @@ function getSidebarContent({
     return renderTagContent({
       doneTasks: tagDoneTasks,
       overdueTasks: tagOverdueTasks,
-      rowLimit,
       tagId: activeItem.tagId,
       todoTasks: tagTodoTasks,
     });
@@ -397,22 +397,20 @@ function getSidebarContent({
 
   switch (activeItem.id) {
     case "inbox":
-      return renderInboxContent(inboxTasks, rowLimit);
+      return renderTaskSections({
+        emptyMessage: "Your inbox is empty.",
+        sections: [{ tasks: inboxTasks }],
+      });
     case "today":
       return renderTodayContent({
         dateTitle,
         doneTasks,
         overdueTasks,
         plannedTasks,
-        rowLimit,
         unplannedTasks,
       });
     case "upcoming":
-      return renderUpcomingContent(
-        upcomingDays(upcomingTasks, today),
-        today,
-        rowLimit
-      );
+      return renderUpcomingContent(upcomingDays(upcomingTasks, today), today);
     default:
       return null;
   }
@@ -531,15 +529,6 @@ export function SidebarLeft() {
     id: SIDEBAR_TASK_LIST_DROPPABLE_ID,
   });
 
-  // Another list opens with two windows full of rows, and the rest follow at
-  // once after: nobody waits for rows out of sight. Their room is there from
-  // the start, or the scrollbar's thumb would shrink as they come.
-  const activeId = activeItem?.id;
-  const rowLimit =
-    useDeferredValue(activeId) === activeId
-      ? Number.POSITIVE_INFINITY
-      : Math.ceil((2 * window.innerHeight) / ROW_PX);
-
   const content = useMemo(
     () =>
       getSidebarContent({
@@ -554,7 +543,6 @@ export function SidebarLeft() {
         isLoading: isSidebarLoading,
         overdueTasks,
         plannedTasks,
-        rowLimit,
         tagDoneTasks,
         tagOverdueTasks,
         tagTodoTasks,
@@ -570,7 +558,6 @@ export function SidebarLeft() {
       isSidebarLoading,
       overdueTasks,
       plannedTasks,
-      rowLimit,
       tasksQuery.data,
       tasksQuery.error,
       tagDoneTasks,
