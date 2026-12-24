@@ -251,6 +251,8 @@ function TaskSections({
   });
   const visibleSections = sectionsWithEditor(sections, editingRow, editedTask);
 
+  /** A row's editor calls this when it opens, through `GridEditContext`, and
+   * calls what it returns when it closes. */
   function pinRow(row: EditingRow) {
     setPins((current) => [...current, row]);
     return () => setPins((current) => current.filter((pin) => pin !== row));

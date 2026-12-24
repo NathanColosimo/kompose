@@ -255,7 +255,8 @@ export function useTaskMutations() {
   /** Puts a parent's subtasks in the order of `subtaskIds`. */
   const reorderSubtasks = useMutation({
     mutationKey: TASK_WRITE_KEY,
-    // Sent one at a time, in order: each sends a whole description.
+    // Sent one at a time, in order: each sends the whole order, so the last
+    // one has to land last.
     scope: { id: "task-edit" },
     onError: undo,
     onSettled,

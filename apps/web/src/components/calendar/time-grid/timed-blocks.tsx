@@ -22,8 +22,9 @@ function timedRows(day: string, items: ItemsByDay) {
   );
 }
 
-// An editor is portaled from its row. Keep a departed trigger at its
-// old coordinates, outside the layout of the blocks that are still here.
+// An editor is portaled from its row. Adds each departed trigger back to
+// `live` at its old coordinates, outside the layout of the blocks that are
+// still here, and returns those rows, to be drawn hidden.
 function keepTriggers(
   live: ReturnType<typeof layoutBlocks>,
   pinned: ReturnType<typeof layoutBlocks>
@@ -190,6 +191,7 @@ function MoreBlocks({
   requestedTask,
 }: {
   zIndex: number;
+  /** Rows kept only for their open editor. Set, even if empty, while one is open. */
   hidden?: Set<TimedRow>;
   start: number;
   end: number;
