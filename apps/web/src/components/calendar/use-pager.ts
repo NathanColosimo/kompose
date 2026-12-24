@@ -15,9 +15,9 @@ const PAGES_AROUND = 2;
 /** The first page's place in the strip: further back than anyone swipes. */
 const FIRST_SLOT = 500;
 
-/** Safari would select its text under a held finger; a mouse still can. */
+/** Its text would be selected by a drag that misses a block, and in Safari by a held finger. */
 export const STRIP_CLASS =
-  "phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none pointer-coarse:select-none";
+  "phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none select-none";
 export const PAGE_CLASS = "phone:w-full phone:snap-start phone:snap-always";
 
 /**
