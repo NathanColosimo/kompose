@@ -14,7 +14,7 @@ import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
-import { mirroredSlot, planBlockWrite } from "./blocks";
+import { blockSchedule, planBlockWrite } from "./blocks";
 import type {
   BlockWrite,
   DeleteScope,
@@ -847,15 +847,12 @@ const getTask = Effect.fn("TaskService.getTask")(function* (
 const mirrorSavedBlock = Effect.fn("mirrorSavedBlock")(function* (
   userId: string,
   taskId: string,
-  edit?: TaskUpdate
+  edit: TaskUpdate
 ) {
   const saved = yield* getTask(userId, taskId);
-  const slot = mirroredSlot(saved.blocks);
-  if (!(slot || edit)) {
-    return saved;
-  }
+  const { blocks, ...slot } = blockSchedule(saved.blocks);
   const [updated] = yield* dbUpdate(userId, taskId, { ...edit, ...slot });
-  return { ...saved, ...updated };
+  return { ...saved, ...updated, blocks };
 });
 
 // ============================================================================
@@ -1249,7 +1246,9 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           : db.delete(taskBlockTable);
         yield* write.where(target).pipe(Effect.orDie);
       }
-      return yield* mirrorSavedBlock(userId, taskId);
+      return yield* mirrorSavedBlock(userId, taskId, {
+        updatedAt: Temporal.Now.instant(),
+      });
     });
 
     return {

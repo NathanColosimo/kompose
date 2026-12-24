@@ -12,7 +12,7 @@ work done stays on the calendar when more time is added later. Rows live in
   its latest block once every block is done (`mirroredBlock`). Today,
   overdue, search, the widgets and MCP read the task row and need no block
   code. The server rewrites the copy after every block write
-  (`mirroredSlot`). Nothing else may write those columns, so `tasks.update`
+  (`mirrorSavedBlock`). Nothing else may write those columns, so `tasks.update`
   refuses them, and a recurrence, on a task with blocks.
 - **A task with no rows is an ordinary task.** Nothing was backfilled. A task
   keeps its blocks down to one; deleting the last leaves it an ordinary task

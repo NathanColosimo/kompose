@@ -53,9 +53,8 @@ const newBlock = taskBlockInsertSchema
   .extend({ id: newBlockId });
 
 /**
- * The inputs of the four block writes. The apps parse a write with these
- * before saving it, to refuse it in the server's words and to name its new
- * blocks, so the next edit can target one that hasn't been saved yet.
+ * The inputs of the four block writes. The apps check a write with these
+ * before saving it, to refuse it in the server's words.
  */
 export const blockWrites = {
   split: z.object({
@@ -270,13 +269,4 @@ export function completedAtChange(
     return {};
   }
   return { completedAt: nextStatus === "done" ? now : null };
-}
-
-/**
- * The block a task's own startDate, startTime and durationMinutes copy: its
- * earliest open block, or its latest once every block is done.
- * `blocks` are earliest first, as the API lists them.
- */
-export function mirroredBlock(blocks: readonly TaskBlock[]) {
-  return blocks.find((block) => !block.done) ?? blocks.at(-1);
 }

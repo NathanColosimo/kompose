@@ -1,7 +1,15 @@
 import * as Order from "effect/Order";
 import { Temporal } from "temporal-polyfill";
 import type { BlockWrite, Task, TaskBlock } from "./contract";
-import { mirroredBlock } from "./contract";
+
+/**
+ * The block a task's own startDate, startTime and durationMinutes copy: its
+ * earliest open block, or its latest once every block is done.
+ * `blocks` are earliest first, as the API lists them.
+ */
+function mirroredBlock(blocks: readonly TaskBlock[]) {
+  return blocks.find((block) => !block.done) ?? blocks.at(-1);
+}
 
 /** Match tasks.list, including when two sessions move to the same minute.
  * Deleting the last block leaves the task's slot alone. */
@@ -12,16 +20,12 @@ export function blockSchedule(unsorted: readonly TaskBlock[]) {
       Temporal.PlainTime.compare(a.startTime, b.startTime) ||
       Order.String(a.id, b.id)
   );
-  return { blocks, ...mirroredSlot(blocks) };
-}
-
-export function mirroredSlot(blocks: readonly TaskBlock[]) {
   const shown = mirroredBlock(blocks);
   if (!shown) {
-    return;
+    return { blocks };
   }
   const { durationMinutes, startDate, startTime } = shown;
-  return { durationMinutes, startDate, startTime };
+  return { blocks, durationMinutes, startDate, startTime };
 }
 
 /** The rows to write and the schedule they leave, for both the cache and the server. */
