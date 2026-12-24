@@ -98,9 +98,10 @@ export default function AppProviders({
                 />
               ),
               {
-                // Not even a swipe drops it: it holds what was typed.
-                dismissible: false,
-                duration: Number.POSITIVE_INFINITY,
+                // Not even a swipe drops what was typed. A tick, a move or a
+                // delete is soon done another way, and its notice goes.
+                dismissible: !failed.holdsWords,
+                duration: failed.holdsWords ? Number.POSITIVE_INFINITY : 10_000,
                 id: shownId,
               }
             );

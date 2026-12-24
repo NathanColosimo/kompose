@@ -176,6 +176,7 @@ export function useTaskMutations() {
       const { description, failureMessage, title } = variables;
       if (failureMessage !== null) {
         notifyError?.(err, {
+          holdsWords: true,
           notes: description,
           title: failureMessage ?? `Couldn't add “${title}”`,
           tryAgain: () => createTask.mutate(variables),
@@ -314,9 +315,19 @@ export function useTaskMutations() {
       const taskBefore = tasksBefore?.find((other) => other.id === id);
       notifyError?.(err, {
         hasChanged: (tasks) => keepUnchanged(before, written(tasks)) !== before,
+        // Only an editor's save has a message of its own.
+        holdsWords: Boolean(failureMessage),
         notes: task.description,
         title: failureMessage ?? failureTitle("save", taskBefore),
-        tryAgain: () => updateTask.mutate(variables),
+        tryAgain: () => {
+          if (undoes) {
+            // Or Undo would still offer it, and say that the task has changed.
+            changeUndoStep(undoes.id, (left) =>
+              left.filter((each) => !undoes.changed.includes(each))
+            );
+          }
+          updateTask.mutate(variables);
+        },
       });
     },
     onMutate: ({
@@ -442,6 +453,7 @@ export function useTaskMutations() {
     onError: (err, variables, context) => {
       const { id } = variables;
       notifyError?.(err, {
+        holdsWords: false,
         title: failureTitle(
           "delete",
           context?.before?.find((task) => task.id === id)
