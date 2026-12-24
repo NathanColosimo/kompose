@@ -375,7 +375,10 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   its room, and fades a disabled header button. expo-router has a prop for
   each of the menu's other colours, but takes the chosen row's from the
   phone's wallpaper and Delete's from Material, and it draws a disabled button
-  as an enabled one. Make the patch again when you update the router:
+  as an enabled one. The patch also lays out each side of a header at its size
+  from the first frame: expo-router puts it in a Compose host, which has none
+  until it was on screen once, so an opening search first showed half under
+  the bar's edge. Make the patch again when you update the router:
   `lib/patches.test.ts` fails until you do. 59.0.6 fades a disabled button by
   itself.
 - **A patch only Android needs goes in `apps/native/android-patches/`:**
