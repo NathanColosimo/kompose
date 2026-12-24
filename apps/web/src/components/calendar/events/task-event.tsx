@@ -30,7 +30,7 @@ import { ownPresses } from "../dnd/helpers";
 import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
 import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
-import { BlockContent, eventColor } from "./block-content";
+import { BEGAN_ABOVE, BlockContent, eventColor } from "./block-content";
 
 export function taskMarkSwatch(task: Task) {
   return taskTagSwatch(task.tags) ?? tagColors.sky.swatch;
@@ -203,7 +203,8 @@ export const TaskEvent = memo(function TaskEventInner({
           className={cn(
             "@container relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5",
             surface.className,
-            isShort ? "items-center py-0" : "items-start py-1"
+            isShort ? "items-center py-0" : "items-start py-1",
+            isFirstSegment ? "" : BEGAN_ABOVE
           )}
           style={surface.style}
         >

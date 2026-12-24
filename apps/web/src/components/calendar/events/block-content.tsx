@@ -21,6 +21,14 @@ export function eventColor(color: string | null | undefined) {
  */
 const META = "text-[11px]/[14px] text-foreground/80 dark:text-foreground/70";
 
+/**
+ * For a block drawn from later than its start, since midnight or from where
+ * a column was free: it comes up from under what's above it. The mask would
+ * also hide a workout's focus ring, which its own box draws.
+ */
+export const BEGAN_ABOVE =
+  "rounded-t-none [mask-image:linear-gradient(transparent,black_6px)] focus-visible:[mask-image:none]";
+
 export interface BlockDetail {
   icon: LucideIcon;
   label: string;
@@ -142,6 +150,7 @@ export function BlockContent({
   const drawnMinutes = Math.round(end.since(start).total({ unit: "minutes" }));
   const minutes = Math.min(drawnMinutes, uncoveredMinutes ?? drawnMinutes);
   const isCovered = minutes < drawnMinutes;
+  const from = shownStart ?? start;
   const titleClass = cn(
     "min-w-0 text-xs leading-4 font-medium",
     struck ? "text-muted-foreground line-through" : ""
@@ -163,7 +172,7 @@ export function BlockContent({
         >
           <span className={cn(titleClass, "max-w-full truncate")}>{title}</span>
           <span className={cn("shrink-0 tabular-nums", META)}>
-            {formatTime(shownStart ?? start)}
+            {formatTime(from)}
           </span>
           <span className={cn("contents", META)}>{detailsInline}</span>
         </div>
@@ -172,7 +181,7 @@ export function BlockContent({
   }
 
   const isTall = minutes >= 60;
-  const timeRange = formatTimeRange(shownStart ?? start, shownEnd ?? end);
+  const timeRange = formatTimeRange(from, shownEnd ?? end);
   // From 45 minutes (60px) a two-line title still leaves room for the time.
   const hasTwoTitleLines = minutes >= 45;
   const detailRows = details.map(({ icon: Icon, label }) => (
@@ -239,7 +248,11 @@ export function BlockContent({
               META
             )}
           >
-            {formatClockTime(shownStart ?? start)}
+            {/* The start alone would read as the hour the block stands at. */}
+            {from.equals(start) ? null : (
+              <span className="@max-[4rem]:hidden">From </span>
+            )}
+            {formatClockTime(from)}
           </span>
         ) : null}
         {/* The rest of the block: a tall block's detail rows, then the
