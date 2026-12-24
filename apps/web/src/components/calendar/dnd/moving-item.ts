@@ -1,12 +1,12 @@
 import { atom, useAtomValue } from "jotai";
 import { useMemo } from "react";
-import type { DragData, TimeRange } from "./types";
+import type { DayRange, DragData, TimeRange } from "./types";
 
 /** Where the dragged item goes if it's let go now. */
 export type Landing =
   | ({ type: "hours" } & TimeRange)
-  /** The all-day row, this many days from the item's own. */
-  | { type: "all-day"; days: number };
+  /** The all-day row, from its first day to its last. */
+  | ({ type: "all-day" } & DayRange);
 
 interface Drag {
   data: DragData;

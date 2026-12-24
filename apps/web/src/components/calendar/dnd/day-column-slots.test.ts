@@ -58,7 +58,8 @@ function drop(
 }
 
 const block = { grabOffsetMinutes: 0, type: "task" };
-const row = { type: "task" };
+const row = { isRow: true, type: "task" };
+const dayTask = { type: "task" };
 
 test("a block in a day's right-hand lane stays in that day", () => {
   // Monday 11 AM, taken by its middle and moved 40px down.
@@ -96,10 +97,12 @@ test("a dragged edge goes to the nearest slot line, up or down", () => {
   ]);
 });
 
-test("a task from the list lands on the slot under the pointer", () => {
-  expect(drop(row, rect(300, 570, 192, 26), { x: 540, y: 585 })).toBe(
-    "2026-11-10T11:00"
-  );
+test("a task with no place in the hours lands on the slot under the pointer", () => {
+  for (const task of [row, dayTask]) {
+    expect(drop(task, rect(300, 570, 192, 26), { x: 540, y: 585 })).toBe(
+      "2026-11-10T11:00"
+    );
+  }
 });
 
 test("only what the pointer is over, or a column beside it, is a target", () => {
@@ -110,13 +113,15 @@ test("only what the pointer is over, or a column beside it, is a target", () => 
   expect(drop(block, card, { x: 20, y: 600 })).toBeUndefined();
 });
 
-test("the list takes a task's block, and the all-day row an event", () => {
+test("the list takes a task from the calendar, and the all-day row anything", () => {
   const card = rect(100, 580, 192, 42);
   const event = { grabOffsetMinutes: 0, type: "google-event" };
+  expect(drop(dayTask, card, { x: 200, y: 600 })).toBe("list");
   expect(drop(row, card, { x: 200, y: 600 })).toBeUndefined();
   expect(drop(event, card, { x: 200, y: 600 })).toBeUndefined();
-  expect(drop(event, card, { x: 500, y: 70 })).toBe("all-day");
-  // Over a day's name, not a time hidden behind it.
-  expect(drop(event, card, { x: 500, y: 40 })).toBeUndefined();
-  expect(drop(block, card, { x: 500, y: 70 })).toBeUndefined();
+  for (const item of [block, dayTask, row, event]) {
+    expect(drop(item, card, { x: 500, y: 70 })).toBe("all-day");
+    // Over a day's name, not a time hidden behind it.
+    expect(drop(item, card, { x: 500, y: 40 })).toBeUndefined();
+  }
 });

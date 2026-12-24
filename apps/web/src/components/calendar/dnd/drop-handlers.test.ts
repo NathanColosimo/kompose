@@ -5,6 +5,7 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import {
+  allDayDates,
   buildAllDayUpdate,
   buildGoogleTimedUpdate,
   buildTaskMoveUpdate,
@@ -164,6 +165,13 @@ describe("calendar drops", () => {
     expect(buildTaskResizeUpdate(resize, times)).toBeNull();
   });
 
+  test("on a day, a task loses its time, even on its own day", () => {
+    const day = start.toPlainDate();
+    const update = buildTaskMoveUpdate(task, day);
+    expect(update?.task).toEqual({ startDate: day, startTime: null });
+    expect(buildTaskMoveUpdate({ ...task, startTime: null }, day)).toBeNull();
+  });
+
   test("on the sidebar list the task is already in, build no update", () => {
     // A save would still bump the task to the top of the Inbox.
     const inboxTask = { ...task, startDate: null, startTime: null };
@@ -191,11 +199,11 @@ describe("all-day drops", () => {
     },
   };
   test("a shift across the clock change keeps the whole bar and exclusive end", () => {
-    expect(buildAllDayUpdate(bar, 1)?.event).toMatchObject({
+    expect(buildAllDayUpdate(bar, allDayDates(bar, 1))?.event).toMatchObject({
       start: { date: "2026-03-08" },
       end: { date: "2026-03-11" },
     });
-    expect(buildAllDayUpdate(bar, 0)).toBeNull();
+    expect(buildAllDayUpdate(bar, allDayDates(bar, 0))).toBeNull();
   });
   test("dropping into hours gives a bar one hour, even at its original midnight", () => {
     const timed = dropEvent(bar, start)?.event;
@@ -217,15 +225,15 @@ describe("all-day drops", () => {
         end: { dateTime: "2026-03-08T00:00:00-05:00" },
       },
     };
-    const same = buildAllDayUpdate(timed, 0);
+    const same = buildAllDayUpdate(timed, allDayDates(timed, 0));
     expect(same?.event.start).toEqual({
       date: "2026-03-07",
       timeZone: "America/New_York",
     });
     expect(same?.event.end).toEqual({ date: "2026-03-08" });
+    const longer = { ...timed, end: timed.end.add({ minutes: 1 }) };
     expect(
-      buildAllDayUpdate({ ...timed, end: timed.end.add({ minutes: 1 }) }, 1)
-        ?.event.end
+      buildAllDayUpdate(longer, allDayDates(longer, 1))?.event.end
     ).toEqual({ date: "2026-03-10" });
   });
 });

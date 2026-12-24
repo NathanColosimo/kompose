@@ -25,11 +25,13 @@ navigation and re-renders on every hovered-slot change.
   as wide as the task list, so its own middle can be a day away.
 - **The nearest slot line to a moved block's top, or to a dragged edge, picks
   the time,** so a slip of a few pixels changes nothing, whichever way it
-  goes. A task from the list and an all-day bar have no place in the hours
-  yet: they land on the slot under the pointer.
-- Only an event move can land on the all-day row.
-- Only a task's block can land on the task list, where it loses its time. A
-  row dropped back on its own list, often a click that slipped, keeps it.
+  goes. A task from the list and an item in the all-day row have no place in
+  the hours yet: they land on the slot under the pointer.
+- The all-day row takes any move. A task gets the day under the pointer and
+  loses its time; an event shifts by the days the pointer crossed.
+- Only a task on the calendar can land on the task list, where it loses its
+  time. A row dropped back on its own list, often a click that slipped, keeps
+  it.
 
 ## Moving and resizing
 
@@ -53,8 +55,9 @@ navigation and re-renders on every hovered-slot change.
   swallow scrolls, and taps on its neighbours. Focus can't stand in for the
   atom: a block that was only tapped has it too, once its editor closes.
 - A move within a row or within the hours keeps the duration. As on iPad,
-  dropping into the hours makes a one-hour event. Dropping into the row
-  keeps every date the event touches, with an exclusive end.
+  dropping an event into the hours makes it an hour long. Dropping it into the
+  row keeps every date it touches, with an exclusive end. A task keeps its
+  length either way.
 - A resize is at least 15 minutes and stays on the edge's own day
   (`resizedRange`): an end at midnight belongs to the day before, so an
   overnight item's end can be dragged on its second day. A target on

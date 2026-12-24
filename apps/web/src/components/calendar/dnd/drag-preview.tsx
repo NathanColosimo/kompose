@@ -1,6 +1,7 @@
 import { daySegment, segmentEndMinutes } from "@kompose/state/day-items";
 import {
   formatAllDayWhen,
+  formatNoTimeWhen,
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -10,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
 import { GoogleCalendarEventPreview } from "../events/google-event";
 import { TaskEventPreview } from "../events/task-event";
-import { allDayDates } from "./drop-handlers";
 import { dragAtom } from "./moving-item";
 
 /** A day's part of the dragged item, drawn as it would be if let go now. */
@@ -96,9 +96,11 @@ export function DragChip() {
   let when: string | undefined;
   if (landing?.type === "hours") {
     when = formatTimeRange(landing.start, landing.end);
-  } else if (landing && data.type === "google-event") {
-    const { first, last } = allDayDates(data, landing.days);
-    when = formatAllDayWhen(first, last);
+  } else if (landing) {
+    when =
+      "task" in data
+        ? formatNoTimeWhen(landing.first)
+        : formatAllDayWhen(landing.first, landing.last);
   }
   return (
     <div

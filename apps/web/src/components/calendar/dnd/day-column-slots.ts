@@ -40,8 +40,8 @@ function aim(
 }
 
 /**
- * What's under the pointer: the task list for a task's block (a row is in it
- * already), the all-day row for an event. Else the nearest day column and the
+ * What's under the pointer: the all-day row, or the task list for a task on
+ * the calendar (a row is in it already). Else the nearest day column and the
  * slot aimed at (`DropSlot`); none further off than the hour labels, nor in
  * the agenda and the month.
  */
@@ -53,20 +53,18 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
   }
   const ofType = (type: string | undefined) =>
     args.droppableContainers.filter((c) => c.data.current?.type === type);
-  const allDay = ofType("all-day");
-  const list =
-    data.type === "task" && data.grabOffsetMinutes !== undefined
-      ? ofType(undefined)
-      : [];
-  const over = pointerWithin({
-    ...args,
-    droppableContainers: data.type === "google-event" ? allDay : list,
-  });
-  // Above the hours, a miss must not snap to a slot behind the header.
-  const header = allDay[0] && args.droppableRects.get(allDay[0].id);
-  const isAbove = header && pointer.y < header.bottom;
-  if (over.length > 0 || (isAbove && !("direction" in data))) {
-    return over;
+  if (!("direction" in data)) {
+    const allDay = ofType("all-day");
+    const list = data.type === "task" && !data.isRow ? ofType(undefined) : [];
+    const over = pointerWithin({
+      ...args,
+      droppableContainers: [...allDay, ...list],
+    });
+    // Above the hours, a miss must not snap to a slot behind the header.
+    const header = allDay[0] && args.droppableRects.get(allDay[0].id);
+    if (over.length > 0 || (header && pointer.y < header.bottom)) {
+      return over;
+    }
   }
 
   const { x, y } = aim(data, args.collisionRect, pointer);

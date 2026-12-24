@@ -31,7 +31,10 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { formatEventWhen } from "@kompose/state/temporal-utils";
+import {
+  formatEventWhen,
+  formatNoTimeWhen,
+} from "@kompose/state/temporal-utils";
 import { useAtomValue, useStore } from "jotai";
 import { useCallback, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -49,6 +52,7 @@ import {
 import { DragChip } from "./dnd/drag-preview";
 import type { TaskDropUpdate } from "./dnd/drop-handlers";
 import {
+  allDayDates,
   buildAllDayUpdate,
   buildGoogleTimedUpdate,
   buildTaskMoveUpdate,
@@ -76,18 +80,22 @@ interface PendingTaskUpdate {
   update: TaskDropUpdate;
 }
 
-/** "Standup → Mon, Nov 9 · 9 – 9:15 AM": a dropped task and its new time. */
+/** "Standup → Mon, Nov 9 · 9 – 9:15 AM": a dropped task and its new day or time. */
 function taskDropSubject(
   task: Task,
   update: TaskDropUpdate,
   timeZone: string
 ): ScopeDialogSubject {
   const { durationMinutes, startDate, startTime } = update.task;
+  const name = task.title || "(No title)";
+  if (!startTime) {
+    return { moved: true, name, when: formatNoTimeWhen(startDate) };
+  }
   const start = startDate.toZonedDateTime({ plainTime: startTime, timeZone });
   const end = start.add({ minutes: durationMinutes ?? task.durationMinutes });
   return {
     moved: durationMinutes === undefined,
-    name: task.title || "(No title)",
+    name,
     when: formatEventWhen(start, end),
   };
 }
@@ -128,15 +136,21 @@ function landingOn(
   }
   const target: DroppableContainer | undefined =
     collisions?.[0]?.data?.droppableContainer;
-  const rect = target?.rect.current;
-  if (target?.data.current?.type === "all-day" && rect) {
-    // Whole columns between the press and the pointer, even on a clipped bar.
-    return {
-      type: "all-day",
-      days: -Math.floor((pressPoint(press).clientX - rect.left) / rect.width),
-    };
+  if (target?.data.current?.type !== "all-day") {
+    return null;
   }
-  return null;
+  if (data.type === "task") {
+    const { date } = target.data.current;
+    return { type: "all-day", first: date, last: date };
+  }
+  const rect = target.rect.current;
+  if (!rect) {
+    return null;
+  }
+  // Whole columns between the press and the pointer, even on a clipped bar.
+  const from = pressPoint(press);
+  const days = -Math.floor((from.clientX - rect.left) / rect.width);
+  return { type: "all-day", ...allDayDates(data, days) };
 }
 
 /** A finger that has moved less than this is still holding, not dragging. */
@@ -227,8 +241,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
   }, [store]);
 
   const handleTaskMoveDrop = useCallback(
-    (task: Task, startTime: Temporal.ZonedDateTime) => {
-      const update = buildTaskMoveUpdate(task, startTime);
+    (task: Task, to: Temporal.ZonedDateTime | Temporal.PlainDate) => {
+      const update = buildTaskMoveUpdate(task, to);
       if (!update) {
         return;
       }
@@ -368,7 +382,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       if (!stopEdgeScrollRef.current) {
         stopEdgeScrollRef.current = startEdgeScroll(
           pressPoint(activatorEvent).clientY,
-          data.type === "google-event"
+          !("direction" in data)
         );
       }
     },
@@ -394,8 +408,10 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       const data = active.data.current as DragData;
       if (landing?.type === "hours") {
         handleSlotDrop(data, landing);
+      } else if (landing && data.type === "task") {
+        handleTaskMoveDrop(data.task, landing.first);
       } else if (landing && data.type === "google-event") {
-        saveGoogleDrop(data, buildAllDayUpdate(data, landing.days));
+        saveGoogleDrop(data, buildAllDayUpdate(data, landing));
       } else if (
         over?.id === SIDEBAR_TASK_LIST_DROPPABLE_ID &&
         data.type === "task"
@@ -403,7 +419,14 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         handleTaskUnschedule(data.task, over.data.current as SidebarDropData);
       }
     },
-    [endDrag, handleSlotDrop, handleTaskUnschedule, saveGoogleDrop, store]
+    [
+      endDrag,
+      handleSlotDrop,
+      handleTaskMoveDrop,
+      handleTaskUnschedule,
+      saveGoogleDrop,
+      store,
+    ]
   );
 
   const confirmTaskScope = useCallback(() => {

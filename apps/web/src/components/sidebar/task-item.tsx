@@ -31,6 +31,7 @@ import {
   taskItemKey,
   useIsItemMoving,
 } from "@/components/calendar/dnd/moving-item";
+import type { DragData } from "@/components/calendar/dnd/types";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
@@ -53,9 +54,10 @@ export const TaskItem = memo(function TaskItemInner({
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     data: {
+      isRow: true,
       task,
       type: "task",
-    },
+    } satisfies DragData,
     id: `task-${task.id}`,
   });
   const isMoving = useIsItemMoving(taskItemKey(task.id));
