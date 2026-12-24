@@ -330,31 +330,6 @@ function isSameRecurrence(
   return text(a) === text(b);
 }
 
-/**
- * Occurrence rows in a recurring series may store recurrence as null while the
- * master stores the actual pattern. When an occurrence edit submits null
- * recurrence unchanged, treat it as "no recurrence update" instead of a
- * destructive recurrence-change request.
- */
-function shouldCompareFollowingRecurrenceChange(
-  task: TaskSelect,
-  input: TaskUpdateInput
-): boolean {
-  if (input.recurrence === undefined) {
-    return false;
-  }
-
-  if (
-    task.seriesMasterId &&
-    task.recurrence === null &&
-    input.recurrence === null
-  ) {
-    return false;
-  }
-
-  return true;
-}
-
 /** Resolve recurrence for comparison (occurrences may store null while master stores pattern). */
 const resolveComparableRecurrence = Effect.fn("resolveComparableRecurrence")(
   function* (userId: string, task: TaskSelect) {
@@ -374,7 +349,7 @@ const changesSeriesRecurrence = (
   input: TaskUpdateInput
 ) =>
   Effect.gen(function* () {
-    if (!shouldCompareFollowingRecurrenceChange(task, input)) {
+    if (input.recurrence === undefined) {
       return false;
     }
     const comparableRecurrence = yield* resolveComparableRecurrence(
@@ -602,8 +577,8 @@ function buildRecurringTaskRows(
 
 /**
  * Insert rows for occurrences of a series built from an edited task. Each
- * field takes the edit's value, else the task's, and due dates keep the
- * series' start-to-due offset.
+ * field takes the edit's value, else the task's. Due dates keep the edit's
+ * start-to-due offset, or the task's when the edit leaves its due date alone.
  */
 function buildOccurrenceRowsFromTask(params: {
   input: TaskUpdateInput;
@@ -614,25 +589,35 @@ function buildOccurrenceRowsFromTask(params: {
   userId: string;
 }): TaskInsertRow[] {
   const { input, task } = params;
-  const baseDueDate = input.dueDate ?? task.dueDate;
+  // `??` would bring back what the edit cleared.
+  const {
+    description = task.description,
+    dueDate = task.dueDate,
+    durationMinutes = task.durationMinutes,
+    links = task.links,
+    startTime = task.startTime,
+    title = task.title,
+  } = input;
 
   return params.occurrenceDates.map((date) => ({
-    description: input.description ?? task.description,
+    description,
     dueDate: getDueDateForOccurrence({
-      baseDueDate,
-      baseStartDate: params.seriesStartDate,
+      baseDueDate: dueDate,
+      baseStartDate:
+        (isSame(dueDate, task.dueDate) && task.startDate) ||
+        params.seriesStartDate,
       occurrenceDate: date,
     }),
-    durationMinutes: input.durationMinutes ?? task.durationMinutes,
+    durationMinutes,
     id: uuidv7(),
     isException: false,
-    links: input.links ?? task.links,
+    links,
     recurrence: null,
     seriesMasterId: params.seriesMasterId,
     startDate: date,
-    startTime: input.startTime ?? task.startTime,
+    startTime,
     status: "todo",
-    title: input.title ?? task.title,
+    title,
     userId: params.userId,
   }));
 }
@@ -651,34 +636,51 @@ function isDatedSeriesTask(task: TaskSelect): task is DatedSeriesTask {
 const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
   userId: string,
   task: DatedSeriesTask,
-  input: TaskUpdateInput
+  input: TaskUpdateInput,
+  recurrence: TaskRecurrence
 ) {
+  // The first new occurrence is the new series master.
+  const seriesMasterId = uuidv7();
+  const seriesStartDate = input.startDate ?? task.startDate;
+  const dates = generateOccurrences(recurrence, seriesStartDate);
+  const taskRows = buildOccurrenceRowsFromTask({
+    input,
+    // A pattern can end before its first day. Then the task is all that's left.
+    occurrenceDates: dates.length > 0 ? dates : [seriesStartDate],
+    seriesMasterId,
+    seriesStartDate,
+    task,
+    userId,
+  }).map((row, index) =>
+    index === 0 ? { ...row, id: seriesMasterId, recurrence } : row
+  );
+
   yield* dbDeleteNonExceptionsBySeriesFrom(
     userId,
     task.seriesMasterId,
     task.startDate
   );
-
-  // If recurrence is being removed, we're done
-  if (!input.recurrence) {
-    return [] as TaskSelect[];
-  }
-
-  // The first new occurrence is the new series master.
-  const seriesMasterId = uuidv7();
-  const taskRows = buildOccurrenceRowsFromTask({
-    input,
-    occurrenceDates: generateOccurrences(input.recurrence, task.startDate),
-    seriesMasterId,
-    seriesStartDate: task.startDate,
-    task,
-    userId,
-  }).map((row, index) =>
-    index === 0
-      ? { ...row, id: seriesMasterId, recurrence: input.recurrence }
-      : row
-  );
   return yield* dbInsert(taskRows);
+});
+
+/** Make this occurrence a single task, and delete later non-exception ones. */
+const endSeries = Effect.fn("endSeries")(function* (
+  userId: string,
+  task: DatedSeriesTask,
+  input: TaskUpdateInput
+) {
+  // First out of its series, so that it isn't deleted with the later ones.
+  const updated = yield* dbUpdate(userId, task.id, {
+    ...input,
+    recurrence: null,
+    seriesMasterId: null,
+  });
+  yield* dbDeleteNonExceptionsBySeriesFrom(
+    userId,
+    task.seriesMasterId,
+    task.startDate
+  );
+  return updated;
 });
 
 /** Update a recurring series by scaling date/time offsets across occurrences. */
@@ -789,10 +791,24 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
 
   // Completion belongs to the selected occurrence, even when its edits
   // apply to the series. A regenerated first row replaces that occurrence.
-  const { completedAt, status, ...seriesInput } = input;
-  const updatedTasks = recurrenceChanged
-    ? yield* regenerateOccurrences(userId, task, seriesInput)
-    : yield* updateSeriesWithScaledDates(userId, task, seriesInput);
+  const { completedAt, recurrence, status, ...seriesInput } = input;
+  let updatedTasks: TaskSelect[];
+  if (!recurrenceChanged) {
+    updatedTasks = yield* updateSeriesWithScaledDates(
+      userId,
+      task,
+      seriesInput
+    );
+  } else if (recurrence) {
+    updatedTasks = yield* regenerateOccurrences(
+      userId,
+      task,
+      seriesInput,
+      recurrence
+    );
+  } else {
+    updatedTasks = yield* endSeries(userId, task, seriesInput);
+  }
   const selected =
     updatedTasks.find((row) => row.id === task.id) ??
     (task.isException ? task : updatedTasks[0]);
