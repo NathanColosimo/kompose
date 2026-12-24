@@ -1019,7 +1019,7 @@ export function TaskCreateForm({
         }
         setField={(name, value) => {
           setEdits((current) => ({ ...current, [name]: value }));
-          if (isOneLine && name === "title" && !value) {
+          if (isOneLine && name === "title" && text && !value) {
             // Emptied for another task, to read anew.
             setWithout(new Set());
           }
