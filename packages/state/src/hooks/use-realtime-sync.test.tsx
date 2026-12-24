@@ -12,6 +12,7 @@ import {
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
+import { lostConnectionAtom } from "../atoms/connection";
 import { DAY_DATA_QUERY_KEY } from "../atoms/day-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../atoms/plugin-connections";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
@@ -63,7 +64,7 @@ function Harness(options: RealtimeSyncOptions) {
   return null;
 }
 
-async function setup() {
+async function setup(listTasks?: () => Promise<unknown>) {
   vi.useFakeTimers();
   vi.spyOn(Math, "random").mockReturnValue(0.5);
   queryClient = new QueryClient();
@@ -71,11 +72,14 @@ async function setup() {
   const closed = mock();
   const call = mock(
     (
-      _path: string[],
+      [router]: string[],
       _input: unknown,
       { signal }: ClientOptions<Record<never, never>>
-    ) =>
-      Promise.resolve(
+    ): Promise<unknown> => {
+      if (router === "tasks" && listTasks) {
+        return listTasks();
+      }
+      return Promise.resolve(
         new ReadableStream<SyncEvent>({
           start(controller) {
             streams.push(controller);
@@ -90,7 +94,8 @@ async function setup() {
           },
           cancel: closed,
         }).values()
-      )
+      );
+    }
   );
   const store = createStore();
   store.set(stateConfigAtom, {
@@ -121,7 +126,8 @@ async function setup() {
       vi.advanceTimersByTime(ms);
     });
   };
-  return { advance, call, closed, render, send, streams };
+  const lost = () => store.get(lostConnectionAtom);
+  return { advance, call, closed, lost, render, send, streams };
 }
 
 const work = { accountId: "a", calendarId: "work" };
@@ -439,7 +445,8 @@ test("keeps trying every 30 seconds for as long as the app is on screen", async 
     return Promise.reject(new Error("offline"));
   });
   await act(() => streams[0]?.close());
-  for (let i = 0; i < 12; i += 1) {
+  // One of the timers is the wait before saying the connection is lost.
+  for (let i = 0; i < 13; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: each retry schedules the next timer after it fails.
     await act(() => {
       vi.advanceTimersToNextTimer();
@@ -453,4 +460,96 @@ test("keeps trying every 30 seconds for as long as the app is on screen", async 
   await act(() => checkConnection());
   await advance(0);
   expect(delays.at(-1)).toBeLessThan(1000);
+});
+
+test("says the connection is lost after 5 seconds, until everything has reloaded", async () => {
+  const { advance, lost, send, streams } = await setup();
+  const tasks = hold(TASKS_QUERY_KEY);
+  await act(() => tasks.requests[0]?.("tasks"));
+  await send();
+  await advance(8000);
+
+  await act(() => streams.at(-1)?.close());
+  await advance(1000);
+  await send();
+  await act(() => tasks.requests[1]?.("tasks"));
+  await send();
+  const upToDateAt = Date.now();
+  await advance(5000);
+  expect(lost()).toBeNull();
+
+  await act(() => streams.at(-1)?.close());
+  await advance(1000);
+  await act(() => streams.at(-1)?.close());
+  await advance(4000);
+  expect(lost()?.upToDateAt?.epochMilliseconds).toBe(upToDateAt);
+
+  await send();
+  expect(lost()).not.toBeNull();
+  await act(() => tasks.requests[2]?.("new"));
+  expect(lost()).toBeNull();
+});
+
+test("an app that was away says nothing before it has tried again", async () => {
+  const { advance, lost, render, send, streams } = await setup();
+  await render({ foreground: true });
+  await send();
+  await act(() => streams.at(-1)?.close());
+  await render({ foreground: false });
+  await advance(40_000);
+  expect(lost()).toBeNull();
+  await render({ foreground: true });
+  // On a slow line its first try takes longer than the 5 seconds.
+  await advance(6000);
+  expect(lost()).toBeNull();
+  await send();
+  expect(lost()).toBeNull();
+});
+
+test("keeps saying so while the tasks fail, and asks for them once at each sign of life", async () => {
+  let fails = false;
+  const list = () =>
+    fails ? Promise.reject(new Error("down")) : Promise.resolve([]);
+  const { advance, call, lost, send, streams } = await setup(list);
+  new QueryObserver(queryClient, {
+    queryFn: list,
+    queryKey: TASKS_QUERY_KEY,
+    retry: false,
+  }).subscribe(() => undefined);
+  await send();
+
+  fails = true;
+  await act(() => streams.at(-1)?.close());
+  await advance(1000);
+  await act(() => streams.at(-1)?.close());
+  await advance(5000);
+  await send();
+  expect(lost()).not.toBeNull();
+  call.mockClear();
+  const failures = () =>
+    queryClient.getQueryState(TASKS_QUERY_KEY)?.errorUpdateCount;
+  const before = failures();
+  await send();
+  await send();
+  expect(lost()).not.toBeNull();
+  // Each failure of the query is a toast on the web.
+  expect(failures()).toBe(before);
+  expect(call.mock.calls.map(([path]) => path)).toEqual([
+    ["tasks", "list"],
+    ["tasks", "list"],
+  ]);
+
+  fails = false;
+  await send();
+  expect(lost()).toBeNull();
+  await send();
+  expect(call).toHaveBeenCalledTimes(3);
+
+  // The same when they fail though the stream never broke.
+  fails = true;
+  await send(tasksChange);
+  fails = false;
+  await send();
+  await send();
+  expect(call).toHaveBeenCalledTimes(4);
 });
