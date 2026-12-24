@@ -69,7 +69,8 @@
         }
       ],
       "expo-image",
-      "@bacons/apple-targets"
+      "@bacons/apple-targets",
+      "./plugins/keep-text-size-changes"
     ],
     "experiments": {
       "typedRoutes": true,
