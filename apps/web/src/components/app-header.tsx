@@ -23,6 +23,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
+import { uuidv7 } from "uuidv7";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -271,8 +272,9 @@ function TagsMenu() {
 
         <div className="border-t px-1.5 py-1">
           <CreateTagRow
-            isPending={createTag.isPending}
-            onCreate={(input) => createTag.mutateAsync(input)}
+            onCreate={(input) =>
+              createTag.mutateAsync({ ...input, id: uuidv7() })
+            }
           />
         </div>
       </PopoverContent>
@@ -414,10 +416,8 @@ const NEW_TAG_STYLE = { color: null, icon: "Tag" } as const;
 
 function CreateTagRow({
   onCreate,
-  isPending,
 }: {
   onCreate: (input: CreateTagInput) => Promise<unknown>;
-  isPending: boolean;
 }) {
   const [active, setActive] = useState(false);
   const [name, setName] = useState("");
@@ -432,15 +432,20 @@ function CreateTagRow({
     }
   }, []);
 
-  const handleCreate = async () => {
+  const handleCreate = () => {
     const trimmed = name.trim();
-    if (!trimmed || isPending) {
+    if (!trimmed) {
       return;
     }
-    await onCreate({ ...style, name: trimmed });
+    onCreate({ ...style, name: trimmed }).catch(() => {
+      // Back for another try, unless the next one is being typed.
+      if (!inputRef.current?.value) {
+        setName(trimmed);
+        setStyle(style);
+      }
+    });
     setName("");
     setStyle(NEW_TAG_STYLE);
-    inputRef.current?.focus();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

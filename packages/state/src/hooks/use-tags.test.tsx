@@ -178,6 +178,48 @@ test("a tag made during the first load doesn't stand in for the list", async () 
   expect(client.getQueryData(TAGS_QUERY_KEY)).toEqual([home, work]);
 });
 
+test.each(["update", "delete"])(
+  "a tag %s made while the tag is being made is sent after it, and stays",
+  async (operation) => {
+    const made = Promise.withResolvers<TagSelect>();
+    const changed = Promise.withResolvers<unknown>();
+    const call = mock()
+      .mockReturnValueOnce(made.promise)
+      .mockReturnValueOnce(changed.promise)
+      .mockResolvedValue([work]);
+    const client = new QueryClient();
+    client.setQueryData(TAGS_QUERY_KEY, [work]);
+    await render(client, call);
+    const calls = () => call.mock.calls.map(([path]) => path.join("."));
+    const rose = { ...home, color: "rose" };
+    const shown = () =>
+      expect(client.getQueryData(TAGS_QUERY_KEY)).toMatchObject(
+        operation === "update"
+          ? [{ color: "rose", name: "Home" }, { name: "Work" }]
+          : [{ name: "Work" }]
+      );
+
+    await act(async () => {
+      tags.createTag.mutate({ icon: "Tag", id: home.id, name: home.name });
+      await new Promise((resolve) => setTimeout(resolve));
+      const saved =
+        operation === "update"
+          ? tags.updateTag.mutateAsync({ color: "rose", id: home.id })
+          : tags.deleteTag.mutateAsync(home.id);
+      await new Promise((resolve) => setTimeout(resolve));
+      shown();
+      expect(calls()).toEqual(["tags.create"]);
+      made.resolve(home);
+      await new Promise((resolve) => setTimeout(resolve));
+      shown();
+      expect(calls()).toEqual(["tags.create", `tags.${operation}`]);
+      changed.resolve(operation === "update" ? rose : null);
+      await saved;
+    });
+    expect(calls()).toEqual(["tags.create", `tags.${operation}`, "tags.list"]);
+  }
+);
+
 test("a tag that fails leaves the one still being made with it", async () => {
   const fails = Promise.withResolvers<never>();
   const made = Promise.withResolvers<TagSelect>();

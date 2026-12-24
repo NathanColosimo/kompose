@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  CreateTagInput,
-  TagSelect,
-} from "@kompose/api/routers/tag/contract";
+import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type {
   CreateTaskInput,
   DeleteScope,
@@ -24,7 +21,7 @@ import { atom, useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { TAG_CREATE_KEY, TAGS_QUERY_KEY } from "../atoms/tags";
+import { TAGS_QUERY_KEY, tagsMade } from "../atoms/tags";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
@@ -71,23 +68,9 @@ export function useTaskMutations() {
   const { orpc, notifyError } = useStateConfig();
   const setQuestion = useSetAtom(taskQuestionAtom);
 
-  /** The server leaves a tag it doesn't have yet off the task. */
-  const tagsMade = (tagIds: string[] = []) =>
-    Promise.allSettled(
-      queryClient
-        .getMutationCache()
-        .findAll({
-          mutationKey: TAG_CREATE_KEY,
-          predicate: ({ state }) =>
-            tagIds.some((id) => id === (state.variables as CreateTagInput).id),
-          status: "pending",
-        })
-        .map((making) => making.continue())
-    );
-
   const createTask = useMutation({
     mutationFn: async (task: CreateTaskInput) => {
-      await tagsMade(task.tagIds);
+      await tagsMade(queryClient, task.tagIds);
       return await orpc.tasks.create(task);
     },
     onError: (err, _variables, context) => {
@@ -166,7 +149,7 @@ export function useTaskMutations() {
     mutationKey: TASK_UPDATE_KEY,
     scope: { id: "task-update" },
     mutationFn: async (input: TaskUpdateVariables) => {
-      await tagsMade(input.task.tagIds);
+      await tagsMade(queryClient, input.task.tagIds);
       return await orpc.tasks.update(input);
     },
     onError: (err, _variables, context) => {

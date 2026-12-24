@@ -12,7 +12,9 @@ import {
 import { Temporal } from "temporal-polyfill";
 import {
   TAG_CREATE_KEY,
+  TAG_WRITE_KEY,
   TAGS_QUERY_KEY,
+  tagsMade,
   tagsQueryOptions,
 } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
@@ -60,6 +62,13 @@ export function useTags() {
     );
   }
 
+  // A list read during a save would lack it.
+  function reloadAfterLastSave() {
+    if (queryClient.isMutating({ mutationKey: TAG_WRITE_KEY }) === 1) {
+      refreshQueries(queryClient, TAGS_QUERY_KEY);
+    }
+  }
+
   const createTag = useMutation({
     mutationKey: TAG_CREATE_KEY,
     mutationFn: (input: CreateTagInput) => orpc.tags.create(input),
@@ -88,17 +97,21 @@ export function useTags() {
       );
       removeTag(id);
     },
-    onSuccess: addTag,
-    onSettled: () => {
-      // A list read now would lack a second tag still being made.
-      if (queryClient.isMutating({ mutationKey: TAG_CREATE_KEY }) === 1) {
-        refreshQueries(queryClient, TAGS_QUERY_KEY);
+    onSuccess: (tag, { id }) => {
+      // One with its ID shows already, and may have been changed since.
+      if (!id) {
+        addTag(tag);
       }
     },
+    onSettled: reloadAfterLastSave,
   });
 
   const deleteTag = useMutation({
-    mutationFn: (id: string) => orpc.tags.delete({ id }),
+    mutationFn: async (id: string) => {
+      await tagsMade(queryClient, [id]);
+      return await orpc.tags.delete({ id });
+    },
+    mutationKey: TAG_WRITE_KEY,
     onMutate: async (id) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       const previous = cachedTag(id);
@@ -111,13 +124,18 @@ export function useTags() {
         addTag(previous);
       }
     },
+    onSettled: reloadAfterLastSave,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
     },
   });
 
   const updateTag = useMutation({
-    mutationFn: (input: UpdateTagInput) => orpc.tags.update(input),
+    mutationFn: async (input: UpdateTagInput) => {
+      await tagsMade(queryClient, [input.id]);
+      return await orpc.tags.update(input);
+    },
+    mutationKey: TAG_WRITE_KEY,
     onMutate: async (input) => {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       const previous = cachedTag(input.id);
@@ -132,6 +150,7 @@ export function useTags() {
         replaceTag(previous);
       }
     },
+    onSettled: reloadAfterLastSave,
     onSuccess: (updated) => {
       replaceTag(updated);
       queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
