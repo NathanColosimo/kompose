@@ -322,13 +322,22 @@ test("a repeating meeting asks for the scope, then about emails unless only its 
     ["update", { guests: { sendUpdates: "none" } }],
   ]);
 
-  const moved = meeting(opens(weekly), { calendar, summary: "Changed" });
+  const moved = meeting(opens(weekly), {
+    calendar,
+    guests: { ...NO_GUEST_EDIT, add: ["sam@example.com"] },
+  });
   moved.save();
   await answer("Entire series");
   expect(moved.writes).toEqual([]);
   await answer("Send");
   expect(moved.writes).toMatchObject([
-    ["update", { guests: { sendUpdates: "all" }, scope: "all" }],
+    [
+      "update",
+      {
+        guests: { add: ["sam@example.com"], sendUpdates: "all" },
+        scope: "all",
+      },
+    ],
     ["move", { sendUpdates: "all" }],
   ]);
 });

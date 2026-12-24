@@ -162,11 +162,14 @@ function AddGuestRow({
             name="guest"
             onBlur={() => enter(text)}
             onChangeText={(next) => {
+              // Text typed before a paste isn't part of its first address.
+              const before = next.startsWith(text) ? text : "";
+              const added = next.slice(before.length);
               const isPasted =
                 next.length > text.length + 1 &&
-                SEVERAL_WORDS.test(next.trim());
+                SEVERAL_WORDS.test(added.trim());
               if (isPasted || ENDS_ADDRESS.test(next)) {
-                enter(next);
+                enter(`${before}\n${added}`);
               } else {
                 onType(next);
                 setIsChecked(false);
