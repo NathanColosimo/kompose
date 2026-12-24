@@ -114,7 +114,7 @@ function StartScreenEnd() {
   React.useLayoutEffect(() => {
     if (!isPending) {
       // Not at once: the page isn't on screen yet. And not in `onLayout`: it
-      // waits for the rest of the start's work, on an iPad for 0.4 s.
+      // waits for the rest of the start's work.
       unstable_scheduleCallback(unstable_ImmediatePriority, SplashScreen.hide);
     }
   }, [isPending]);
