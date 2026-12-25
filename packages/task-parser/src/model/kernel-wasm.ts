@@ -1,5 +1,5 @@
 /** Generated from kernel.c by scripts/build-kernel.ts; do not edit. */
-/** kernel.c's SHA-256: kernel.test.ts fails when the C changes without a rebuild. */
+/** kernel.c's SHA-256 when this file was built. */
 export const KERNEL_SOURCE_SHA256 =
   "40e70fef2839c94eecd4325f558b9f3188240c2de4f3fa204893ef010419d2ac";
 export const ROW_TILE = 32;

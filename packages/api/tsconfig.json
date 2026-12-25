@@ -3,6 +3,5 @@
   "compilerOptions": {
     "noEmit": true,
     "types": ["node"]
-  },
-  "exclude": ["src/**/*.test.ts"]
+  }
 }

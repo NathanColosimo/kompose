@@ -65,7 +65,7 @@ const compareNullablePlainDate = (
   return Temporal.PlainDate.compare(a, b);
 };
 
-export function getTagTaskSections(
+function getTagTaskSections(
   tasks: readonly Task[],
   tagId: string | null,
   context: TaskPresentationContext

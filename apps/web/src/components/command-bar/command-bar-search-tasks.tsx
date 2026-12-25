@@ -191,7 +191,7 @@ function formatSidebarDateLabel(
   });
 }
 
-export function selectLocalTask(
+function selectLocalTask(
   store: ReturnType<typeof useStore>,
   request: CommandBarTaskOpenRequest,
   pathname: string,
