@@ -10,16 +10,14 @@ import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import { createCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
-import {
-  formatDayLabel,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CalendarClockIcon, CalendarIcon, InboxIcon } from "lucide-react";
 import type { Temporal } from "temporal-polyfill";
 import { newEventWords } from "@/components/calendar/events/event-edit-utils";
 import { Button } from "@/components/ui/button";
 import type { Added } from "@/hooks/use-last-add";
+import { formatTime } from "@/lib/temporal-utils";
 
 function addedTask(
   { dueDate, recurrence, startDate, startTime, title }: CreateTaskInput,
@@ -30,10 +28,7 @@ function addedTask(
   let where = "Inbox";
   if (startDate && startTime) {
     Icon = CalendarIcon;
-    where = formatScheduledAt(
-      startDate.toZonedDateTime({ plainTime: startTime, timeZone }),
-      today
-    );
+    where = `${formatDayLabel(startDate, today)}, ${formatTime(startDate.toZonedDateTime({ plainTime: startTime, timeZone }))}`;
   } else if (startDate) {
     Icon = CalendarClockIcon;
     where = formatDayLabel(startDate, today);
