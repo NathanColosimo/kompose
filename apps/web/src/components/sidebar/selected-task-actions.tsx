@@ -394,6 +394,17 @@ function ScheduleContent({
             className="justify-between font-normal"
             key={label}
             onClick={() => onPick(date)}
+            onKeyDown={(event) => {
+              // As in a menu. Tab goes on to the calendar.
+              const next = {
+                ArrowDown: event.currentTarget.nextElementSibling,
+                ArrowUp: event.currentTarget.previousElementSibling,
+              }[event.key];
+              if (next instanceof HTMLElement) {
+                event.preventDefault();
+                next.focus();
+              }
+            }}
             variant="ghost"
           >
             {label}
