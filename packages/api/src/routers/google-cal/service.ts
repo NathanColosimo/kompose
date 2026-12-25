@@ -311,5 +311,13 @@ export const updateEvent = Effect.fnUntraced(function* (
       )
     );
 
+  // Google takes changes to a deleted event, and it stays deleted.
+  if (event.status === "cancelled") {
+    return yield* new NonEditableGoogleEventError({
+      eventId: event.id,
+      message: "This event was deleted.",
+    });
+  }
+
   return event;
 });
