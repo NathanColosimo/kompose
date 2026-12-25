@@ -19,7 +19,10 @@ export const RECURRENCE_SCOPE_OPTIONS: readonly RecurrenceScopeOption<Recurrence
 
 export const SCOPE_DIALOG_COPY = {
   deleteEvent: { description: "Delete:", title: "Delete recurring event" },
-  deleteTask: { description: "Delete:", title: "Delete recurring task" },
+  deleteTask: {
+    description: "“This and following” can't be undone.",
+    title: "Delete recurring task",
+  },
   deleteTaskAlone: {
     description: "This can't be undone.",
     title: "Delete task?",
