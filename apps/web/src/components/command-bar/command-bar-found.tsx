@@ -3,7 +3,7 @@
 import { fold } from "@kompose/api/lib/text-search";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { EventRow } from "@kompose/state/event-search";
-import { eventsFound } from "@kompose/state/event-search";
+import { eventsFound, recentRows } from "@kompose/state/event-search";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { useAtomValue } from "jotai";
 import { SearchIcon } from "lucide-react";
@@ -16,7 +16,7 @@ import { useTaskSearch } from "./command-bar-search-tasks";
 /** How many a group lists. One more row opens the page with all. */
 const SHOWN = 5;
 
-/** Shorter text finds only the coming events. See documents/command-bar.md. */
+/** Shorter text finds only the near events. See documents/command-bar.md. */
 const LETTERS_ASKED = 3;
 
 interface FoundRow {
@@ -164,20 +164,22 @@ function FoundEvents({
   query: string;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
-  const { rows: coming } = useComingRows(today);
+  const { byDay, rows: coming } = useComingRows(today);
+  const near = [...coming, ...recentRows(byDay, today)];
   const [there] = useState(
-    () => new Map(eventsFound(coming, "").map((row) => [row.key, titleOf(row)]))
+    () => new Map(eventsFound(near, "").map((row) => [row.key, titleOf(row)]))
   );
   const { error, rows: searched } = useEventSearch(
     query.length < LETTERS_ASKED ? "" : query.slice(0, LETTERS_ASKED),
     today,
+    byDay,
     { retry: false }
   );
   const events = foundGroups({
     heading: "Events",
     onShowAll,
     query,
-    rows: eventsFound([...coming, ...searched], query).map((row) => ({
+    rows: eventsFound([...near, ...searched], query).map((row) => ({
       key: row.key,
       render: () => (
         <EventResult

@@ -56,6 +56,22 @@ export function eventsFound(rows: SearchRow[], query: string): EventRow[] {
   });
 }
 
+/** The events with `query` among a search's and those in `rows`, each once. */
+export function matchesOf(
+  events: GoogleEventWithSource[],
+  rows: SearchRow[],
+  query: string
+): GoogleEventWithSource[] {
+  const loaded = rows.flatMap((row) =>
+    "item" in row ? [row.item.source] : []
+  );
+  return [
+    ...new Map(
+      [...events, ...loaded].map((source) => [eventKey(source), source])
+    ).values(),
+  ].filter(({ event }) => !missingWords(searchedTexts(event), query));
+}
+
 function startsOn({ item, type }: FoundEvent, day: Temporal.PlainDate) {
   return (type === "allDay" ? item.date : item.start.toPlainDate()).equals(day);
 }
@@ -134,6 +150,34 @@ export function searchRows({
         ...earlier.reverse().flat(),
       ]
     : coming;
+}
+
+export const RECENT_DAYS = 7;
+
+/**
+ * What was on today or in the seven days before, the latest day first. An
+ * event over several days comes with each of them: `eventsFound` keeps one.
+ */
+export function recentRows(
+  byDay: Pick<ItemsByDay, "allDay" | "timed">,
+  today: Temporal.PlainDate
+): EventRow[] {
+  const items = {
+    ...byDay,
+    allDayTasks: NO_ITEMS,
+    tasks: NO_ITEMS,
+    workouts: NO_ITEMS,
+  };
+  const rows: EventRow[] = [];
+  for (let ago = 0; ago <= RECENT_DAYS; ago += 1) {
+    const day = today.subtract({ days: ago });
+    for (const row of dayItemsInOrder(day.toString(), items)) {
+      if (row.type === "allDay" || row.type === "event") {
+        rows.push({ ...row, key: eventKey(row.item.source) });
+      }
+    }
+  }
+  return rows;
 }
 
 const COMING_DAYS = 14;

@@ -4,7 +4,13 @@ import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import { googleEventsByDay } from "./day-items";
 import type { SearchRow } from "./event-search";
-import { comingRows, eventsFound, foundBy, searchRows } from "./event-search";
+import {
+  comingRows,
+  eventsFound,
+  foundBy,
+  matchesOf,
+  searchRows,
+} from "./event-search";
 
 const TIME_ZONE = "America/New_York";
 const today = Temporal.PlainDate.from("2026-12-02");
@@ -241,4 +247,20 @@ test("events are found by the rule for tasks: every word, the best match first",
     "inside",
     "notes",
   ]);
+});
+
+test("until the server answers, what is loaded is searched, each event once", () => {
+  const event = (id: string, summary: string) => ({
+    ...allDay(id, "2026-12-04", "2026-12-05"),
+    summary,
+  });
+  const lastAnswer = sources([
+    event("both", "Gym with Sam"),
+    event("answered", "Gym"),
+    event("other", "Garden"),
+  ]);
+  const loaded = rowsOf([event("both", "Gym with Sam"), event("late", "Gym")]);
+  expect(
+    matchesOf(lastAnswer, loaded, "gym").map(({ event: { id } }) => id)
+  ).toEqual(["both", "answered", "late"]);
 });

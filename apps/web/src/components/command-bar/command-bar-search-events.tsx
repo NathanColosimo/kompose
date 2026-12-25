@@ -13,7 +13,7 @@ import {
 import { googleEventsByDay } from "@kompose/state/day-items";
 import { errorMessage } from "@kompose/state/errors";
 import type { EventRow, SearchRow } from "@kompose/state/event-search";
-import { comingRows } from "@kompose/state/event-search";
+import { comingRows, RECENT_DAYS } from "@kompose/state/event-search";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
@@ -40,6 +40,7 @@ const COMING_DAYS = 14;
 /**
  * With nothing typed, what is coming in the next two weeks from real today,
  * whatever the calendar shows; their months are the grid's own queries.
+ * `byDay` has the last week's events, too.
  */
 export function useComingRows(today: Temporal.PlainDate) {
   const timeZone = useAtomValue(timezoneAtom);
@@ -47,15 +48,24 @@ export function useComingRows(today: Temporal.PlainDate) {
   const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const windows = useMemo(
-    () => monthWindows(today, today.add({ days: COMING_DAYS - 1 }), timeZone),
+    () =>
+      monthWindows(
+        today.subtract({ days: RECENT_DAYS }),
+        today.add({ days: COMING_DAYS - 1 }),
+        timeZone
+      ),
     [timeZone, today]
   );
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
-  const rows = useMemo(() => {
-    const { allDay, timed } = googleEventsByDay(events, calendars, timeZone);
-    return comingRows({ allDay, now, timed, today });
-  }, [calendars, events, now, timeZone, today]);
-  return { isLoading, rows };
+  const byDay = useMemo(
+    () => googleEventsByDay(events, calendars, timeZone),
+    [calendars, events, timeZone]
+  );
+  const rows = useMemo(
+    () => comingRows({ ...byDay, now, today }),
+    [byDay, now, today]
+  );
+  return { byDay, isLoading, rows };
 }
 
 /** The rows of each day under its heading, and "Earlier" above the past days. */
@@ -166,9 +176,10 @@ export function CommandBarSearchEvents({
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const query = search.trim();
-  const found = useEventSearch(query, today);
   const coming = useComingRows(today);
+  const found = useEventSearch(query, today, coming.byDay);
 
+  const error = query && found.error;
   const rows = query ? found.rows : coming.rows;
   const groups = useMemo(() => dayGroups(rows), [rows]);
 
@@ -183,12 +194,14 @@ export function CommandBarSearchEvents({
 
   return (
     <>
-      {query && found.error ? (
+      {error ? (
         <p className="text-destructive px-3.5 pt-2 text-xs">
-          Some calendars couldn’t be searched: {errorMessage(found.error)}
+          Some calendars couldn’t be searched: {errorMessage(error)}
         </p>
       ) : null}
-      {groups.length === 0 ? <CommandEmpty>{empty}</CommandEmpty> : null}
+      {groups.length === 0 && !error ? (
+        <CommandEmpty>{empty}</CommandEmpty>
+      ) : null}
       {groups.map((group) => (
         <CommandGroup
           heading={
@@ -213,6 +226,9 @@ export function CommandBarSearchEvents({
           ))}
         </CommandGroup>
       ))}
+      {groups.length > 0 && found.isSearching ? (
+        <p className="text-muted-foreground px-5.5 pb-3 text-xs">Searching…</p>
+      ) : null}
     </>
   );
 }

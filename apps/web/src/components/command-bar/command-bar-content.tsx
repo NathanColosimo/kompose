@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
+import { cn } from "@/lib/utils";
 import { CommandBarCreateTask } from "./command-bar-create-task";
 import { CommandBarRoot } from "./command-bar-root";
 import { CommandBarSearchEvents } from "./command-bar-search-events";
@@ -26,6 +27,7 @@ export function CommandBarContent({
   const [search, setSearch] = useState("");
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // The event whose editor has just closed, until the next key.
   const editedRef = useRef<string | null>(null);
   const navigateToView = useCallback(
@@ -105,14 +107,25 @@ export function CommandBarContent({
     >
       <CommandInput
         autoFocus
-        onValueChange={setSearch}
+        onValueChange={(typed) => {
+          setSearch(typed);
+          // cmdk scrolls to the row that had the highlight, then gives it to
+          // the first one, which can be out of view.
+          requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0 }));
+        }}
         placeholder={placeholder}
         ref={inputRef}
         value={search}
       />
       <CommandList
-        // Rows above the pinned one that creates a task stop clear of it.
-        className="[&_[cmdk-group]:has(~.sticky)_[cmdk-item]]:scroll-mb-36"
+        className={cn(
+          // Rows above the pinned one that creates a task stop clear of it.
+          "[&_[cmdk-group]:has(~.sticky)_[cmdk-item]]:scroll-mb-36",
+          // One height, whatever each letter finds, and the server's events
+          // after the device's.
+          (search || view === "search-events") && "h-80"
+        )}
+        ref={listRef}
       >
         {view === "root" && (
           <CommandBarRoot
