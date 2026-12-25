@@ -6,7 +6,9 @@ import {
   onlineManager,
   QueryClient,
 } from "@tanstack/react-query";
+import { createStore } from "jotai";
 import type { StateConfig } from "../config";
+import { stateConfigAtom } from "../config";
 import {
   getGoogleEventMastersByCalendarQueryKey,
   getGoogleEventsByCalendarQueryKey,
@@ -38,6 +40,9 @@ const standup: Event = {
   start: { dateTime: "2026-11-09T09:00:00-05:00" },
   summary: "Standup",
 };
+
+const store = createStore();
+store.set(stateConfigAtom, { orpc: {} as StateConfig["orpc"] });
 
 type Route = "create" | "delete" | "update";
 
@@ -97,6 +102,7 @@ async function failedDelete(
     deleteGoogleEventMutationOptions(queryClient, {
       notifyError: (error) => told.push(error),
       orpc: server.orpc,
+      store,
     })
   );
   await observer.mutate({ ...removal, ...held }).catch(() => undefined);
@@ -343,8 +349,10 @@ async function create(params: {
   const observer = new MutationObserver(
     queryClient,
     createGoogleEventMutationOptions(queryClient, {
+      deleteEvent: () => undefined,
       notifyError: (error) => told.push(error),
       orpc: server.orpc,
+      store,
     })
   );
   await observer
@@ -412,7 +420,11 @@ test("a create leaves cached search hits alone and marks them stale", async () =
   });
   const observer = new MutationObserver(
     queryClient,
-    createGoogleEventMutationOptions(queryClient, server)
+    createGoogleEventMutationOptions(queryClient, {
+      deleteEvent: () => undefined,
+      orpc: server.orpc,
+      store,
+    })
   );
   await observer.mutate(lunch);
 
@@ -438,8 +450,10 @@ test("every write marks the calendar's events and series stale, saved or failed"
     "series",
   ];
   const config = (orpc: StateConfig["orpc"]) => ({
+    deleteEvent: () => undefined,
     notifyError: () => undefined,
     orpc,
+    store,
   });
   /** Each write, run once on `queryClient` against `orpc`. */
   const writes: Record<
@@ -494,8 +508,10 @@ test("a write made offline fails at once instead of waiting for the connection",
     queryClient.setQueryData(november, [standup]);
     const offline = () => Promise.reject(new Error("Failed to fetch"));
     const config = (orpc: StateConfig["orpc"]) => ({
+      deleteEvent: () => undefined,
       notifyError: () => undefined,
       orpc,
+      store,
     });
     const settled = (write: Promise<unknown>) =>
       Promise.race([

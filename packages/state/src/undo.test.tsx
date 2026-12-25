@@ -69,6 +69,7 @@ const taxes: Task = {
 let renderer: ReactTestRenderer | undefined;
 let client: QueryClient;
 let store: ReturnType<typeof createStore>;
+let add: ReturnType<typeof useTaskMutations>["createTask"]["mutate"];
 let update: ReturnType<typeof useTaskMutations>["updateTask"]["mutate"];
 let remove: ReturnType<typeof useTaskMutations>["deleteTask"]["mutate"];
 let notice: UndoNotice | null;
@@ -76,9 +77,12 @@ let errors: string[];
 let sent: { id: string; scope: string; task: TaskChanges }[];
 /** Answers the server's saves from now on; by default at once. */
 let answer: () => Promise<unknown>;
+/** The task as an undo finds it on the server. */
+let onServer: Task;
 
 function Row() {
-  const { deleteTask, updateTask } = useTaskMutations();
+  const { createTask, deleteTask, updateTask } = useTaskMutations();
+  add = createTask.mutate;
   remove = deleteTask.mutate;
   update = updateTask.mutate;
   return null;
@@ -96,7 +100,10 @@ beforeEach(async () => {
   store.set(stateConfigAtom, {
     notifyError: ({ message }) => errors.push(message),
     orpc: createORPCClient<AppRouterClient>({
-      call(_path, input) {
+      call(path, input) {
+        if (path[1] === "get") {
+          return Promise.resolve(onServer);
+        }
         sent.push(input as (typeof sent)[number]);
         return answer();
       },
@@ -204,6 +211,100 @@ test("undoing a Done leaves what was edited in the same save", async () => {
   expect(errors).toEqual([]);
 });
 
+/** As an editor saves it. */
+const saveEdits = (task: TaskChanges, scope: "following" | "this" = "this") =>
+  update({
+    failureMessage: "Couldn't save “Trip”",
+    id: "trip",
+    offersUndo: true,
+    scope,
+    task,
+  });
+test("what an editor saved is said, and undone", async () => {
+  const edits = {
+    description: "Two seats",
+    links: [
+      {
+        fetchedAt: "2026-12-01T09:00:00Z",
+        provider: "unknown" as const,
+        url: "https://maps.example/trip",
+      },
+    ],
+    tagIds: ["home"],
+    title: "Voyage",
+  };
+  await settle(() => saveEdits(edits));
+  expect(notice?.message).toBe("Edited “Voyage”");
+  const [saved = expect.unreachable()] = list() ?? [];
+  // The server sends a link's fields in its own order.
+  const links = saved.links.map(({ url, ...link }) => ({ ...link, url }));
+  onServer = { ...saved, links };
+  await settle(undoLast);
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(notice?.message).toBe("Undone: Edited “Voyage”");
+  // Nothing else: another device can have changed the rest.
+  expect(Object.keys(sent[1]?.task ?? {}).sort()).toEqual([
+    ...Object.keys(edits),
+    "updatedAt",
+  ]);
+
+  await settle(() => saveEdits({ title: "Voyage" }));
+  onServer = { ...trip, title: "Voyage" };
+  await settle(undoLast);
+  expect(notice?.message).toBe("Undone: Renamed “Trip” to “Voyage”");
+
+  await settle(() => saveEdits({ startDate: null, title: "Voyage" }));
+  expect(notice?.message).toBe("Saved “Voyage” to the Inbox");
+  onServer = { ...trip, startDate: null, title: "Voyage" };
+  await settle(() => notice?.undo?.());
+  expect(list()).toEqual([trip, pack, packed]);
+});
+
+test("an undo that waited for a connection leaves what another device wrote since", async () => {
+  await settle(() => saveEdits({ description: "Two seats" }));
+  onServer = { ...trip, description: "Two seats, by the window" };
+  await settle(undoLast);
+  expect(sent).toHaveLength(1);
+  expect(list()?.[0]?.description).toBe("Two seats");
+  expect(notice).toEqual({
+    detail: "It has changed since, so it stays as it is.",
+    message: "Couldn't undo: Edited “Trip”",
+  });
+});
+
+test("a Done saved with edits is undone first, then the edits", async () => {
+  await settle(() => saveEdits({ status: "done", title: "Voyage" }));
+  expect(notice?.message).toBe("Completed “Voyage”");
+  await settle(undoLast);
+  expect(list()?.[0]).toMatchObject({ status: "todo", title: "Voyage" });
+  onServer = { ...trip, title: "Voyage" };
+  await settle(undoLast);
+  expect(list()).toEqual([trip, pack, packed]);
+});
+
+test("undo says once that a save with a repeat or for the days after stays, then takes back the one before", async () => {
+  const recurrence = { freq: "DAILY", interval: 1 } as const;
+  await settle(() => move(day("2026-12-20")));
+  await settle(() => saveEdits({ title: "Rome" }, "following"));
+  await settle(() => saveEdits({ recurrence, title: "Voyage" }));
+  // Neither leaves anything to undo: nothing new, and one that failed.
+  await settle(() => saveEdits({ title: list()?.[0]?.title }));
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(() => saveEdits({ title: "Milan" }));
+  await settle(() => saveEdits({ recurrence, title: "Milan" }));
+  answer = () => Promise.resolve([]);
+  sent = [];
+
+  await settle(undoLast);
+  expect(notice?.message).toBe("Saving “Voyage” can't be undone");
+  expect(notice?.undo).toBeUndefined();
+  await settle(undoLast);
+  expect(notice?.message).toBe("Saving “Rome” can't be undone");
+  expect(sent).toEqual([]);
+  await settle(undoLast);
+  expect(list()?.[0]?.startDate).toEqual(trip.startDate);
+});
+
 test("a Done saved for this and following days is undone for this one", async () => {
   await settle(() =>
     update({
@@ -221,6 +322,8 @@ test("a Done saved for this and following days is undone for this one", async ()
     task: { completedAt: null, status: "todo" },
   });
   expect(list()?.[0]).toEqual(trip);
+  await settle(undoLast);
+  expect(notice?.message).toBe("Saving “Trip” can't be undone");
 });
 
 test("a Done saved with another repeat offers no Undo", async () => {
@@ -442,12 +545,115 @@ test("a deleted subtask comes back inside its parent's new dates", async () => {
   expect(list()).toContainEqual(back);
 });
 
-test("a day of a series is deleted without an undo", async () => {
-  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [
-    { ...trip, seriesMasterId: "trip" },
-  ]);
-  await settle(() => remove({ id: "trip", offersUndo: true, scope: "this" }));
+test("a deleted day of a series comes back, unless the series is another since", async () => {
+  const days = ["2026-12-20", "2026-12-21", "2026-12-22"].map((date) => ({
+    ...trip,
+    id: date,
+    seriesMasterId: "2026-12-20",
+    startDate: day(date),
+  }));
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, days);
+  const removeSecond = () =>
+    remove({ id: "2026-12-21", offersUndo: true, scope: "this" });
+  await settle(removeSecond);
+  expect(notice).toMatchObject({
+    detail: "Only this occurrence",
+    message: "Deleted “Trip”",
+  });
+  // Another day is ticked meanwhile.
+  await settle(() =>
+    update({ id: "2026-12-22", scope: "this", task: { status: "done" } })
+  );
+  await settle(undoLast);
+  expect(sent.at(-1)).toMatchObject({ tasks: [days[1]] });
+  expect(list()).toHaveLength(3);
+
+  await settle(removeSecond);
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
+    tasks?.map((task) => ({ ...task, title: "Tour" }))
+  );
+  await settle(undoLast);
+  expect(list()).toHaveLength(2);
+  expect(errors).toEqual(["“Trip” has changed since, so it stays as it is."]);
+
+  await settle(() =>
+    remove({ id: "2026-12-20", offersUndo: true, scope: "following" })
+  );
+  expect(list()).toEqual([]);
+  sent = [];
+  await settle(undoLast);
+  expect(notice?.message).toBe("Deleting “Tour” can't be undone");
+  expect(sent).toEqual([]);
+});
+
+test("undo deletes a task just added, once the server has it", async () => {
+  const made = Promise.withResolvers<Task[]>();
+  answer = () => made.promise;
+  await settle(() => add({ id: "taxes", title: "Taxes" }));
   expect(notice).toBeNull();
+  expect(list()?.[0]?.title).toBe("Taxes");
+  // Only if that's the latest, as the command bar asks for.
+  await settle(() => store.set(undoLastAtom, "trip"));
+  expect(list()).toHaveLength(4);
+  await settle(() => store.set(undoLastAtom, "taxes"));
+  expect(notice).toEqual({ message: "Undone: Added “Taxes”" });
+  expect(list()).toEqual([trip, pack, packed]);
+  expect(sent).toHaveLength(1);
+  await settle(() => made.resolve([taxes]));
+  expect(sent[1]).toEqual({ id: "taxes", scope: "this" } as never);
+  expect(list()).toEqual([trip, pack, packed]);
+});
+
+test.each([
+  ["changed on another device", [{ ...taxes, title: "Taxes 2026" }]],
+  ["given a subtask", [taxes, { ...pack, id: "form", parentTaskId: "taxes" }]],
+])("undo leaves an added task that was %s", async (_, since) => {
+  answer = () => Promise.resolve([taxes]);
+  await settle(() => add({ id: "taxes", title: "Taxes" }));
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, [...since, trip]);
+  await settle(undoLast);
+  expect(errors).toEqual(["“Taxes” has changed since, so it stays as it is."]);
+  expect(list()).toHaveLength(since.length + 1);
+  expect(sent).toHaveLength(1);
+});
+
+test("undo deletes every day of an added series, unless one has changed", async () => {
+  const recurrence = { freq: "DAILY", interval: 1 } as const;
+  const days = ["2026-12-20", "2026-12-21"].map((date) => ({
+    ...taxes,
+    id: date,
+    seriesMasterId: "2026-12-20",
+    startDate: day(date),
+  }));
+  answer = () => Promise.resolve(days);
+  const addDays = () =>
+    settle(() => add({ id: "2026-12-20", recurrence, title: "Taxes" }));
+  await addDays();
+  expect(list()).toHaveLength(5);
+  await settle(undoLast);
+  expect(sent[1]).toEqual({ id: "2026-12-20", scope: "following" } as never);
+  expect(list()).toEqual([trip, pack, packed]);
+
+  await addDays();
+  client.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
+    tasks?.map((task) =>
+      task.id === "2026-12-21" ? { ...task, title: "Tax return" } : task
+    )
+  );
+  await settle(undoLast);
+  expect(errors).toHaveLength(1);
+  expect(list()).toHaveLength(5);
+});
+
+test("an add that failed, or was deleted since, leaves the step before it", async () => {
+  await settle(() => move(day("2026-12-20")));
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(() => add({ id: "rent", title: "Rent" }));
+  answer = () => Promise.resolve([taxes]);
+  await settle(() => add({ id: "taxes", title: "Taxes" }));
+  await settle(() => remove({ id: "taxes", scope: "this" }));
+  await settle(undoLast);
+  expect(list()?.[0]?.startDate).toEqual(trip.startDate);
 });
 
 test("a task moved again elsewhere stays there", async () => {
@@ -487,6 +693,9 @@ test("the notice says where a task went, and why an overdue one is still in Toda
   ).toBe("Moved “Trip” to tomorrow / Still in Today: it was due Sun, Dec 20");
   expect(say({ startDate: null })).toBe("Moved “Trip” to the Inbox");
   expect(
+    say({ startDate: null }, { title: "Pack for the long trip to Denver" })
+  ).toBe("Moved “Pack for the long trip to Den…” to the Inbox");
+  expect(
     say({
       startDate: day("2026-12-26"),
       startTime: Temporal.PlainTime.from("15:00"),
@@ -500,6 +709,13 @@ test("the notice says where a task went, and why an overdue one is still in Toda
     )
   ).toBe("Moved “Trip” to tomorrow");
   expect(say({ durationMinutes: 90 })).toBe("Made “Trip” 1h 30m long");
+  // By its top edge.
+  expect(
+    say(
+      { durationMinutes: 90, startTime: Temporal.PlainTime.from("14:00") },
+      { durationMinutes: 30, startTime: Temporal.PlainTime.from("15:00") }
+    )
+  ).toBe("Made “Trip” 1h 30m long");
   expect(say({ status: "todo" }, { status: "done" })).toBe(
     "Marked “Trip” as not done"
   );

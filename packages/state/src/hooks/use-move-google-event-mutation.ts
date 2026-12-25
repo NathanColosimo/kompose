@@ -3,6 +3,9 @@
 import type { MoveEventInput } from "@kompose/api/routers/google-cal/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "jotai";
+import { uuidv7 } from "uuidv7";
+import { offerUndoStepAtom } from "../atoms/undo";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import { invalidateGoogleEventQueries } from "../google-calendar-query-keys";
@@ -13,11 +16,16 @@ import {
 } from "../google-event-writes";
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
+import { lastingStep } from "../undo";
 
 export function useMoveGoogleEventMutation() {
-  return useMutation(
-    moveGoogleEventMutationOptions(useQueryClient(), useStateConfig())
-  );
+  const store = useStore();
+  return useMutation({
+    ...moveGoogleEventMutationOptions(useQueryClient(), useStateConfig()),
+    onSuccess: ({ summary }) => {
+      store.set(offerUndoStepAtom, lastingStep(uuidv7(), summary));
+    },
+  });
 }
 
 /**

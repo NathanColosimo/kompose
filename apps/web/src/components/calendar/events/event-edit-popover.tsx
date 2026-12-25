@@ -728,7 +728,7 @@ export function EventEditPopover({
     [isControlled, controlledOnOpenChange]
   );
 
-  const { createEvent, deleteEventWithUndo, updateEvent } =
+  const { createEvent, deleteEventWithUndo, saveEventEdits, updateEvent } =
     useGoogleEventMutations();
   const setRecurringDelete = useSetAtom(recurringDeleteAtom);
   const moveEvent = useMoveGoogleEventMutation();
@@ -797,13 +797,16 @@ export function EventEditPopover({
       >,
       scope: RecurrenceScope
     ) => {
-      if (edits.hasDataEdits) {
-        await updateEvent.mutateAsync({
+      if (edits.hasDataEdits && event) {
+        const update = {
           ...edits.variables,
           failureMessage: SAVE_FAILURE_MESSAGE,
           optimistic: false,
           recurrenceScope: scope,
-        });
+        };
+        await (edits.calendarChanged
+          ? updateEvent.mutateAsync(update)
+          : saveEventEdits(update));
       }
       if (edits.calendarChanged && event) {
         await moveEvent.mutateAsync({
@@ -818,7 +821,7 @@ export function EventEditPopover({
         });
       }
     },
-    [accountId, calendarId, event, moveEvent, updateEvent]
+    [accountId, calendarId, event, moveEvent, saveEventEdits, updateEvent]
   );
 
   // The scope the save dialog shows and saves with, worked out each time

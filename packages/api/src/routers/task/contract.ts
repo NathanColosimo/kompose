@@ -215,21 +215,11 @@ export const deleteTask = oc
   )
   .output(z.null());
 
-/**
- * A deleted task as the client last read it. Not for one of a series, whose
- * others can have changed since.
- */
-const restoredTaskSchema = taskSelectSchema
-  .omit({
-    isException: true,
-    recurrence: true,
-    seriesMasterId: true,
-    userId: true,
-  })
-  .extend({
-    id: z.uuidv7(),
-    tags: z.array(z.object({ id: z.uuidv7() })),
-  });
+/** A deleted task as the client last read it. */
+const restoredTaskSchema = taskSelectSchema.omit({ userId: true }).extend({
+  id: z.uuidv7(),
+  tags: z.array(z.object({ id: z.uuidv7() })),
+});
 
 export type RestoredTask = z.output<typeof restoredTaskSchema>;
 

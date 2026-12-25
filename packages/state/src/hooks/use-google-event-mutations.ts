@@ -19,7 +19,11 @@ import {
 import { useStore } from "jotai";
 import { uuidv7 } from "uuidv7";
 import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
-import { offerUndoStepAtom, withdrawUndoStepAtom } from "../atoms/undo";
+import {
+  offerUndoOfAddAtom,
+  offerUndoStepAtom,
+  withdrawUndoStepAtom,
+} from "../atoms/undo";
 import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
@@ -39,7 +43,14 @@ import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
 import { RECURRENCE_SCOPE_OPTIONS } from "../recurrence-scope-options";
 import { eventWithRecurrenceEnd } from "../series-edit";
-import { describeEventDrag, isEventAt, undoFailure } from "../undo";
+import {
+  canPutBack,
+  changesBack,
+  describeEventChange,
+  hasStill,
+  lastingStep,
+  undoFailure,
+} from "../undo";
 
 export interface UpdateGoogleEventInput {
   accountId: string;
@@ -85,53 +96,94 @@ export function useGoogleEventMutations() {
   const store = useStore();
   const { orpc, notifyError, undoNotice } = useStateConfig();
 
+  const deleteEvent = useMutation(
+    deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc, store })
+  );
+
   const createEvent = useMutation(
-    createGoogleEventMutationOptions(queryClient, { notifyError, orpc })
+    createGoogleEventMutationOptions(queryClient, {
+      deleteEvent: deleteEvent.mutate,
+      notifyError,
+      orpc,
+      store,
+    })
   );
 
   const updateEvent = useMutation(
     updateGoogleEventMutationOptions(queryClient, { notifyError, orpc })
   );
 
-  const deleteEvent = useMutation(
-    deleteGoogleEventMutationOptions(queryClient, { notifyError, orpc })
-  );
-
   const restoreEvent = useMutation(
     restoreGoogleEventMutationOptions(queryClient, { orpc })
   );
 
-  /** Saves a move or a new length from a drag, and offers Undo for one event. */
-  const saveEventDrag = (update: UpdateGoogleEventInput) => {
+  /** Saves changes, and offers to take them back, or says that they stay. */
+  const saveWithUndo = (
+    input: UpdateGoogleEventVariables,
+    isFromEditor?: boolean
+  ) => {
+    const { recurrenceScope = "this" } = input;
+    const update = { ...input, recurrenceScope };
     const cached = () => newestCachedEvent(queryClient, update);
     const before = cached();
     const id = uuidv7();
     let isSaved = true;
-    const save = updateEvent.mutateAsync(update);
-    save.catch(() => {
-      isSaved = false;
-      store.set(withdrawUndoStepAtom, id);
+    const save = updateEvent.mutateAsync(
+      isFromEditor ? update : { ...update, failureMessage: null }
+    );
+    save.catch((error) => {
+      if (!(isFromEditor || error instanceof NeverCreatedError)) {
+        const name = `“${eventTitle(before ?? {})}”`;
+        notifyError?.(error, {
+          title: `Couldn't save ${name}`,
+          tryAgain: () => {
+            const event = cached();
+            if (before && event && !hasStill(event, before, update.changes)) {
+              notifyError(
+                new Error(`${name} has changed since, so it stays as it is.`)
+              );
+            } else {
+              saveWithUndo(input);
+            }
+          },
+        });
+      }
     });
-    if (before && (update.recurrenceScope ?? "this") === "this") {
-      const after = withChanges(before, update.changes);
+    const offer = (after: Event) => {
+      if (
+        !before ||
+        recurrenceScope !== "this" ||
+        !canPutBack(update.changes) ||
+        // Taking back what an editor saved could mail the guests a second time.
+        // A drag can slip, and a wrong time for everyone would be worse.
+        (isFromEditor && before.attendees?.length)
+      ) {
+        store.set(offerUndoStepAtom, lastingStep(id, after.summary));
+        return;
+      }
       const step = {
-        ...describeEventDrag(
-          before,
-          after,
+        ...describeEventChange(
+          { after, before, changes: update.changes },
           store.get(todayPlainDateAtom),
           store.get(timezoneAtom)
         ),
         id,
         undo: () => {
           const event = cached();
-          if (event && isEventAt(event, after)) {
-            const { end, start } = before;
+          if (event?.attendees?.length && !before.attendees?.length) {
+            notifyError?.(
+              new Error(
+                `“${eventTitle(event)}” has guests now, so it stays as it is.`
+              )
+            );
+          } else if (event && hasStill(event, after, update.changes)) {
             undoNotice?.show({ message: `Undone: ${step.message}` });
             updateEvent
               .mutateAsync({
                 ...update,
-                changes: { end, start },
+                changes: changesBack(before, update.changes),
                 failureMessage: null,
+                optimistic: true,
               })
               .catch((error) => {
                 if (isSaved) {
@@ -144,7 +196,7 @@ export function useGoogleEventMutations() {
           } else {
             notifyError?.(
               new Error(
-                `“${before.summary || "(No title)"}” has changed since, so it stays as it is.`
+                `“${after.summary || "(No title)"}” has changed since, so it stays as it is.`
               )
             );
           }
@@ -152,19 +204,35 @@ export function useGoogleEventMutations() {
         },
       };
       store.set(offerUndoStepAtom, step);
+    };
+    if (update.optimistic === false) {
+      save.then(offer, () => undefined);
+    } else {
+      if (before) {
+        offer(withChanges(before, update.changes));
+      }
+      save.catch(() => {
+        isSaved = false;
+        store.set(withdrawUndoStepAtom, id);
+      });
     }
     return save;
   };
 
+  /** Saves a move or a new length from a drag, and offers Undo for one event. */
+  const saveEventDrag = (update: UpdateGoogleEventInput) =>
+    saveWithUndo(update);
+
+  /** Saves an editor's changes. */
+  const saveEventEdits = (update: UpdateGoogleEventVariables) =>
+    saveWithUndo(update, true);
+
   /**
-   * Deletes an event, and offers Undo. Not for "This and following": it gives
+   * Deletes an event, and offers Undo. "This and following" stays: it gives
    * the series an end, and Google doesn't say whether days after it that were
    * changed on their own come back with the rest.
    */
-  const deleteEventWithUndo = (
-    event: Event,
-    input: DeleteEventInput & HeldSave
-  ) => {
+  const deleteEventWithUndo = (event: Event, input: DeleteEventInput) => {
     const { accountId, calendarId, scope } = input;
     const id = uuidv7();
     const removed = copiesToDelete(queryClient, input);
@@ -173,10 +241,15 @@ export function useGoogleEventMutations() {
     deleted.catch((error) => {
       store.set(withdrawUndoStepAtom, id);
       if (!(isUndone || error instanceof NeverCreatedError)) {
-        reportHeldSaveFailure(notifyError, error, input);
+        notifyError?.(error, {
+          title: `Couldn't delete “${eventTitle(event)}”`,
+          tryAgain: () => deleteEventWithUndo(event, input),
+        });
       }
     });
-    if (scope !== "following") {
+    if (scope === "following") {
+      store.set(offerUndoStepAtom, lastingStep(id, event.summary, "Deleting"));
+    } else {
       const step = {
         detail:
           event.recurringEventId &&
@@ -218,6 +291,7 @@ export function useGoogleEventMutations() {
     deleteEvent,
     deleteEventWithUndo,
     saveEventDrag,
+    saveEventEdits,
     updateEvent,
   };
 }
@@ -317,7 +391,7 @@ function putBackOnLists(queryClient: QueryClient, copies: CachedCopy[]) {
  */
 function newestCachedEvent(
   queryClient: QueryClient,
-  { eventId, ...calendar }: UpdateGoogleEventInput
+  { eventId, ...calendar }: CalendarIdentifier & { eventId: string }
 ): Event | undefined {
   return queryClient
     .getQueryCache()
@@ -378,7 +452,15 @@ function replaceUnchanged(events: Event[], written: Event, next?: Event) {
  */
 export function createGoogleEventMutationOptions(
   queryClient: QueryClient,
-  { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
+  {
+    deleteEvent,
+    notifyError,
+    orpc,
+    store,
+  }: Pick<StateConfig, "notifyError" | "orpc"> & {
+    deleteEvent: (variables: DeleteEventInput) => void;
+    store: ReturnType<typeof useStore>;
+  }
 ) {
   return {
     mutationKey: GOOGLE_EVENT_CREATE_KEY,
@@ -392,8 +474,50 @@ export function createGoogleEventMutationOptions(
         event: eventWithRecurrenceEnd(variables.event),
       }),
     onMutate: async (variables: CreateGoogleEventVariables) => {
-      if (variables.event.recurrence?.length) {
-        return;
+      const { attendees, id, recurrence, summary: title } = variables.event;
+      const add = { made: variables.event };
+      // Before the answer: ⌘Z would go on to a task that was added before.
+      if (attendees?.length || recurrence?.length) {
+        // The guests were mailed, and a day of a series can have been changed
+        // in a month that isn't loaded.
+        store.set(offerUndoStepAtom, lastingStep(id, title, "Adding"));
+      } else {
+        const { accountId, calendarId } = variables;
+        const event = { accountId, calendarId, eventId: id };
+        store.set(offerUndoOfAddAtom, {
+          id,
+          isAsAdded: () => {
+            const now = newestCachedEvent(queryClient, event);
+            if (!now) {
+              // No change of it shows in a month that isn't loaded.
+              return !queryClient
+                .getQueriesData({
+                  queryKey: getGoogleEventWindowsQueryKey(event),
+                })
+                .some(
+                  ([key, month]) => month && isMonthWithEvent(key, add.made)
+                );
+            }
+            return (
+              !now.attendees?.length &&
+              Boolean(now.conferenceData) ===
+                Boolean(add.made.conferenceData) &&
+              hasStill(now, add.made, {
+                colorId: null,
+                description: null,
+                end: add.made.end,
+                location: null,
+                start: add.made.start,
+                summary: null,
+              })
+            );
+          },
+          remove: () => deleteEvent({ ...event, scope: "this" }),
+          title,
+        });
+      }
+      if (recurrence?.length) {
+        return add;
       }
 
       await queryClient.cancelQueries({
@@ -404,8 +528,14 @@ export function createGoogleEventMutationOptions(
         getGoogleEventWindowsQueryKey(variables),
         (events) => [...events, variables.event]
       );
+      return add;
     },
-    onSuccess: (created: Event, variables: CreateGoogleEventVariables) => {
+    onSuccess: (
+      created: Event,
+      variables: CreateGoogleEventVariables,
+      add: { made: Event }
+    ) => {
+      add.made = created;
       editCachedEvents(
         queryClient,
         getGoogleEventWindowsQueryKey(variables),
@@ -413,6 +543,7 @@ export function createGoogleEventMutationOptions(
       );
     },
     onError: (err: Error, variables: CreateGoogleEventVariables) => {
+      store.set(withdrawUndoStepAtom, variables.event.id);
       reportHeldSaveFailure(notifyError, err, variables);
       editCachedEvents(
         queryClient,
@@ -531,7 +662,13 @@ export function updateGoogleEventMutationOptions(
  */
 export function deleteGoogleEventMutationOptions(
   queryClient: QueryClient,
-  { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
+  {
+    notifyError,
+    orpc,
+    store,
+  }: Pick<StateConfig, "notifyError" | "orpc"> & {
+    store: ReturnType<typeof useStore>;
+  }
 ) {
   return {
     mutationKey: GOOGLE_EVENT_WRITE_KEY,
@@ -542,6 +679,7 @@ export function deleteGoogleEventMutationOptions(
       return await orpc.googleCal.events.delete(input);
     },
     onMutate: async (variables: DeleteEventInput & HeldSave) => {
+      store.set(withdrawUndoStepAtom, variables.eventId);
       await queryClient.cancelQueries({
         queryKey: getGoogleEventsByCalendarQueryKey(variables),
       });
