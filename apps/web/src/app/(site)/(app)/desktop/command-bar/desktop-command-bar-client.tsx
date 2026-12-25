@@ -161,11 +161,10 @@ export default function DesktopCommandBarClient() {
       onInput={() => setSeenAt(Date.now())}
       ref={surfaceRef}
       style={{
-        // The field and a full list, whatever is typed, so that no letter moves
-        // the window. A notice takes its room from the list, down to the field
-        // and the four actions (basis-75). Only what's then still missing makes
-        // the window taller.
-        minHeight: view === "content" ? "24.5rem" : undefined,
+        // The field, the four actions (basis-75) and one notice. "Added …" goes
+        // with the next letter, which must not move the window. Only two failed
+        // adds are taller, and an offline one with every detail there is.
+        minHeight: view === "content" ? "26rem" : undefined,
         maxWidth: "100vw",
         width: "32rem",
       }}

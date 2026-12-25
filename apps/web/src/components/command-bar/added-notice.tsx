@@ -72,7 +72,7 @@ export function AddedNotice({
       : addedEvent(added.event, timeZone);
   return (
     // Fades in, so an add that fails at once doesn't first flash as added.
-    <div className="hidden items-center gap-3 border-t p-4 text-sm transition-opacity duration-200 group-has-[input:placeholder-shown]/bar:flex starting:opacity-0">
+    <div className="hidden items-center gap-3 border-t px-4 py-3 text-sm transition-opacity duration-200 group-has-[input:placeholder-shown]/bar:flex starting:opacity-0">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="line-clamp-2 font-medium wrap-anywhere">
           Added “{title}”

@@ -291,6 +291,12 @@
   -webkit-app-region: no-drag;
 }
 
+/* For a frame, a growing popup's page is higher than its window. A scroll bar
+   would make everything narrower meanwhile. */
+html:has([data-command-bar-surface]) {
+  scrollbar-width: none;
+}
+
 /* The popup's empty chrome drags the native window; its input and scrolling
    results keep normal pointer behavior in every command-bar view. */
 [data-desktop-runtime="electron"] [data-command-bar-surface] {

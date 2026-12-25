@@ -106,7 +106,7 @@ export function CommandBarContent({
         ref={inputRef}
         value={search}
       />
-      <CommandList>
+      <CommandList className="scrollbar-none">
         {view === "root" && (
           <CommandBarRoot
             hasCalendar={selectionMode === "local"}
