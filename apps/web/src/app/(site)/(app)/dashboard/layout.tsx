@@ -119,10 +119,13 @@ export default function DashboardLayout({
         window.scrollTo(0, 0);
       }
     };
-    const updateHeight = () => {
+    const setHeight = () => {
       // Pinching shrinks the viewport too.
       const height = Math.round(viewport.height * getPinch());
       document.body.style.setProperty("--visible-height", `${height}px`);
+    };
+    const updateHeight = () => {
+      setHeight();
       holdPage();
       if (getPinch() < 1.01) {
         // The field typed in can end up under the keyboard or the buttons.
@@ -131,9 +134,28 @@ export default function DashboardLayout({
           ?.scrollIntoView({ block: "nearest" });
       }
     };
+    // Safari tells the new height only once its keyboard is gone. What stands on
+    // it goes down as the field loses the focus, but a frame later, or a button
+    // would leave from under the finger that taps it. A field that gets the
+    // focus meanwhile needs the height again, or it stays under the keyboard.
+    const followFocus = () =>
+      requestAnimationFrame(() => {
+        if (document.activeElement?.matches("input, textarea")) {
+          setHeight();
+        } else {
+          document.body.style.removeProperty("--visible-height");
+        }
+      });
+    // Not elsewhere: each change of the height styles the whole page again.
+    if (CSS.supports("-webkit-touch-callout", "none")) {
+      document.addEventListener("focusin", followFocus);
+      document.addEventListener("focusout", followFocus);
+    }
     viewport.addEventListener("resize", updateHeight);
     viewport.addEventListener("scroll", holdPage);
     return () => {
+      document.removeEventListener("focusin", followFocus);
+      document.removeEventListener("focusout", followFocus);
       viewport.removeEventListener("resize", updateHeight);
       viewport.removeEventListener("scroll", holdPage);
       document.body.style.removeProperty("--visible-height");
