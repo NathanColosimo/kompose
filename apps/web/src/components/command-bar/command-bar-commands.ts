@@ -67,7 +67,10 @@ export function dayNamed(text: string, now: Temporal.ZonedDateTime) {
     return null;
   }
   const { phrase } = readWhen(text);
-  const when = resolveWhen(phrase, { now });
+  const when = resolveWhen(phrase, {
+    // The nearest "dec 1", back or ahead: the first one since half a year ago.
+    now: phrase.day?.type === "date" ? now.subtract({ months: 6 }) : now,
+  });
   // A month or a week is no day.
   return when && phrase.day?.type !== "period" && !when.time && !when.lastDay
     ? when.date

@@ -34,6 +34,7 @@ test("only a title match that was there when typing began goes above the row tha
 
 test.each([
   ["jan 12", "2027-01-12"],
+  ["dec 1", "2026-12-01"],
   ["12 january 2027", "2027-01-12"],
   ["tue, jan 12", "2027-01-12"],
   ["1/12", "2027-01-12"],
