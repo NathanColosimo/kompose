@@ -52,10 +52,10 @@ export function taskReadingAfterEdits(
 }
 
 /**
- * A subtask from one typed line, read as a new task's title is. It starts
- * today, or on the nearest day inside its parent's dates. What it can't have
- * stays in its title: a repeat, and dates outside the parent's, with why in
- * `refusal`.
+ * A subtask from one typed line, read as a new task's title is. If its parent
+ * has a start day, it starts today, or on the nearest day inside the parent's
+ * dates. What it can't have stays in its title: a repeat, and dates outside
+ * the parent's, with why in `refusal`.
  */
 export function readNewSubtask({
   linkMeta,
@@ -83,7 +83,10 @@ export function readNewSubtask({
   );
   const initial = {
     ...EMPTY_TASK_FORM_VALUES,
-    startDate: refusalOf(nearest) ? null : nearest.startDate,
+    startDate:
+      parentDates[0]?.startDate && !refusalOf(nearest)
+        ? nearest.startDate
+        : null,
     title: text,
   };
   const readWith = (edits: Partial<TaskFormValues>) => {
