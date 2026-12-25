@@ -24,7 +24,7 @@ and their composers have
   draws itself is the calendar's slot chooser (see "Calendar tab").
 - **Do not use `SafeAreaView`.** A screen's scroll view sets
   `contentInsetAdjustmentBehavior="automatic"`, and header controls are
-  `Stack.Toolbar` items. `FormScroll` sets its own insets, on purpose.
+  `Stack.Toolbar` items.
 
 ## Navigation and pages
 
@@ -153,10 +153,9 @@ from. Settings pages are made of the same `FormSection` cards.
 - **A value that can't be saved can't be entered:** numbers are steppers
   and choices are native menus.
 - A picker opens inside its row, in a `FormDrawer`, not in a sheet.
-- The file's odd parts (its own scroll insets, drawers built while closed
-  and one at a time, the hidden copy that sizes a text field, no
-  `autoFocus`) each fix something that was measured. The comment on each
-  says what.
+- The file's odd parts (drawers built while closed and one at a time, the
+  hidden copy that sizes a text field, no `autoFocus`) each fix something
+  that was measured. The comment on each says what.
 
 ### Picking a day
 

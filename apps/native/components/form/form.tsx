@@ -150,18 +150,6 @@ export function FormScroll({
   const { height } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const offset = useScrollOffset(scroll);
-  // Kept as it was first given: a new `contentOffset` scrolls the page.
-  const [contentOffset] = React.useState({ x: 0, y: -headerHeight });
-  // A page at its top is scrolled to minus the bar's height. A window that
-  // turns can give it a taller bar, over a page at its top.
-  const lastBar = React.useRef(headerHeight);
-  React.useLayoutEffect(() => {
-    const view = scroll.current;
-    if (view && view.scrollTop <= -lastBar.current) {
-      view.scrollTo({ animated: false, y: -headerHeight });
-    }
-    lastBar.current = headerHeight;
-  }, [headerHeight, scroll]);
   const rowScroll = React.useMemo(
     () => ({
       bars: { bottom: insets.bottom, top: headerHeight },
@@ -199,24 +187,21 @@ export function FormScroll({
         // the scroll bar in the middle of the page.
         automaticallyAdjustsScrollIndicatorInsets={false}
         contentContainerClassName="gap-5 px-4 pt-1"
-        // Leave room to scroll the title away in the content. Changing
-        // contentInset as a checklist grows overwrites iOS's keyboard inset.
+        // Leave room to scroll the title away in the content, and the bars'
+        // room to iOS. A `contentInset` that changes, as a checklist grows or
+        // the window turns, takes away the room made for the keyboard.
         contentContainerStyle={{
           minHeight:
             height - headerHeight - insets.bottom + titleRoom.titleBottom,
           paddingBottom: Math.max(16 - insets.bottom, 0),
         }}
-        // Not iOS's own insets ("automatic"): when the keyboard's frame
-        // changed, React Native then put a page at its top up under the bar.
-        // Nor room in the content: iOS scrolls to where you type as far as the
-        // inset, so the line you typed in was under the bar.
-        contentInset={{ bottom: insets.bottom, top: headerHeight }}
-        contentInsetAdjustmentBehavior="never"
-        contentOffset={contentOffset}
+        contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
+        // Without it, a new keyboard height puts a page at its top up under the
+        // bar: React Native doesn't count the room iOS gives the bar.
         scrollToOverflowEnabled
       >
         <BuildQueueContext value={useBuildQueue()}>
