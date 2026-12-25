@@ -94,11 +94,12 @@ describe("calendar navigation", () => {
     expect(store.get(openedFromWeekAtom)).toBe(false);
   });
 
-  test("the agenda opens on today, keeps its date on the arrows and keeps the saved day count", () => {
+  test("the agenda opens on today when it's in sight, else on the first day shown, and keeps its date on the arrows and the saved day count", () => {
     const store = storeShowing(5, 1600);
+    const today = store.get(todayPlainDateAtom);
+    store.set(currentDateAtom, today.subtract({ days: 1 }));
     store.set(showAgendaAtom);
     expect(store.get(visibleDaysCountAtom)).toBe(5);
-    const today = store.get(todayPlainDateAtom);
     expect(store.get(currentDateAtom).equals(today)).toBe(true);
     store.set(turnPageAtom, 1);
     store.set(moveDayAtom, 1);
@@ -119,13 +120,14 @@ describe("calendar navigation", () => {
     ]);
 
     store.set(showAgendaAtom);
-    expect(store.get(titleDaysAtom).map(String)).toEqual([today.toString()]);
+    expect(store.get(titleDaysAtom).map(String)).toEqual(["2026-03-02"]);
   });
 
   test("reselecting the date or Agenda keeps the top day until the view closes", () => {
     const store = storeShowing(5, 1600);
-    store.set(showAgendaAtom);
     const today = store.get(todayPlainDateAtom);
+    store.set(currentDateAtom, today);
+    store.set(showAgendaAtom);
     const later = today.add({ days: 40 });
     store.set(store.get(agendaListAtom), later);
 

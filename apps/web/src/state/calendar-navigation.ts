@@ -126,11 +126,21 @@ export const agendaListAtom = atom((get) => {
   return topDay;
 });
 
-/** The View menu's Agenda: a new list from today, as on the phone. */
+/**
+ * The View menu's Agenda, as on the phone: from the first of the days shown, or
+ * from today if it's one of them. From Month, the selected date.
+ */
 export const showAgendaAtom = atom(null, (get, set) => {
+  if (get(calendarViewAtom) === "days") {
+    const today = get(todayPlainDateAtom);
+    const days = get(visibleDaysAtom);
+    set(
+      currentDateAtom,
+      (date) => days.find((day) => day.equals(today)) ?? days[0] ?? date
+    );
+  }
   set(calendarViewAtom, "agenda");
   set(openedFromWeekAtom, false);
-  set(currentDateAtom, get(todayPlainDateAtom));
 });
 
 /** The View menu's Month: the selected date's. */
