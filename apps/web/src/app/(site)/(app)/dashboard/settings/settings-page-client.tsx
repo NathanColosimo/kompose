@@ -1,9 +1,13 @@
 "use client";
 
+import { useDndContext } from "@dnd-kit/core";
 import { useSetAtom } from "jotai";
 import { ArrowLeft, Keyboard } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
+import { hotkeyOptions } from "@/components/hotkeys/calendar-hotkeys";
 import { shortcutsOpenAtom } from "@/components/hotkeys/shortcuts-dialog";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -16,6 +20,14 @@ import { SourcePriorities } from "./source-priorities";
 export default function SettingsPageClient() {
   const [isDesktop, setIsDesktop] = useState(false);
   const setShortcutsOpen = useSetAtom(shortcutsOpenAtom);
+  const { push } = useRouter();
+
+  // While a task is dragged, Escape only puts it back.
+  const { active } = useDndContext();
+  useHotkeys("escape", () => push("/dashboard"), {
+    ...hotkeyOptions,
+    enabled: !active,
+  });
 
   useMountEffect(() => {
     setIsDesktop(isDesktopRuntime());

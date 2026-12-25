@@ -2,6 +2,7 @@
 
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { usePathname } from "next/navigation";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
 import {
@@ -40,7 +41,7 @@ function isForAnotherControl(e: KeyboardEvent): boolean {
   );
 }
 
-const hotkeyOptions = {
+export const hotkeyOptions = {
   enableOnFormTags: false,
   ignoreEventWhen: isForAnotherControl,
 } as const;
@@ -60,6 +61,11 @@ export function CalendarHotkeys() {
   const goToToday = useSetAtom(goToTodayAtom);
   const requestCreateEvent = useRequestCreateEvent();
   const setShortcutsOpen = useSetAtom(shortcutsOpenAtom);
+  // Settings hides the calendar: you'd come back to another week.
+  const calendarOptions = {
+    ...hotkeyOptions,
+    enabled: usePathname() === "/dashboard",
+  };
 
   useHotkeys(
     SHORTCUTS.General.commandBar.keys,
@@ -91,19 +97,19 @@ export function CalendarHotkeys() {
   useHotkeys(
     SHORTCUTS.Calendar.dayCount.keys,
     (_event, { hotkey }) => chooseDayCount(Number(hotkey)),
-    hotkeyOptions,
+    calendarOptions,
     [chooseDayCount]
   );
   useHotkeys(
     SHORTCUTS.Calendar.week.keys,
     () => chooseDayCount(WEEK_DAYS),
-    hotkeyOptions,
+    calendarOptions,
     [chooseDayCount]
   );
-  useHotkeys(SHORTCUTS.Calendar.month.keys, showMonth, hotkeyOptions, [
+  useHotkeys(SHORTCUTS.Calendar.month.keys, showMonth, calendarOptions, [
     showMonth,
   ]);
-  useHotkeys(SHORTCUTS.Calendar.agenda.keys, showAgenda, hotkeyOptions, [
+  useHotkeys(SHORTCUTS.Calendar.agenda.keys, showAgenda, calendarOptions, [
     showAgenda,
   ]);
 
@@ -113,7 +119,7 @@ export function CalendarHotkeys() {
       goToToday();
       setSidebarLeftViewSelection({ id: "today", type: "base" });
     },
-    hotkeyOptions,
+    calendarOptions,
     [goToToday, setSidebarLeftViewSelection]
   );
 
@@ -157,26 +163,29 @@ export function CalendarHotkeys() {
     [setSidebarLeftOpen, toggleSidebarRight, sidebarLeftOpen, sidebarRightView]
   );
 
-  useHotkeys(SHORTCUTS.Calendar.back.keys, () => turnPage(-1), hotkeyOptions, [
-    turnPage,
-  ]);
+  useHotkeys(
+    SHORTCUTS.Calendar.back.keys,
+    () => turnPage(-1),
+    calendarOptions,
+    [turnPage]
+  );
   useHotkeys(
     SHORTCUTS.Calendar.forward.keys,
     () => turnPage(1),
-    hotkeyOptions,
+    calendarOptions,
     [turnPage]
   );
 
   useHotkeys(
     SHORTCUTS.Calendar.backOneDay.keys,
     () => moveDay(-1),
-    hotkeyOptions,
+    calendarOptions,
     [moveDay]
   );
   useHotkeys(
     SHORTCUTS.Calendar.forwardOneDay.keys,
     () => moveDay(1),
-    hotkeyOptions,
+    calendarOptions,
     [moveDay]
   );
 
