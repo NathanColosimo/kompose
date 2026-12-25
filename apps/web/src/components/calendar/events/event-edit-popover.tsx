@@ -828,7 +828,7 @@ export function EventEditPopover({
   const { moved, ...seriesMove } = pendingMove(
     pendingSave,
     event,
-    seriesMaster.data,
+    seriesMaster,
     timeZone
   );
   // Here, not in the JSX: there React Compiler gives up on the component.
@@ -1836,7 +1836,7 @@ function resolveWatchedDefaults(watched: Partial<EventFormValues>) {
 function pendingMove(
   pendingSave: PendingSave | null,
   event: GoogleEvent | undefined,
-  master: GoogleEvent | undefined,
+  series: ReturnType<typeof useRecurringEventMaster>,
   timeZone: string
 ) {
   if (!(pendingSave && event)) {
@@ -1846,8 +1846,9 @@ function pendingMove(
   const edited = withChanges(event, changes);
   const { dateMoved: moved } = saveFacts({ edited, event, timeZone });
   return {
+    laterDaysReset: series.laterDaysReset(),
     moved,
-    ...(moved && seriesOnMove(master ?? event, event, changes, timeZone)),
+    ...(moved && seriesOnMove(series.data ?? event, event, changes, timeZone)),
   };
 }
 

@@ -10,11 +10,6 @@ export function truncateRecurrenceForFollowing(
   occurrenceStart: Date,
   allDay: boolean
 ): string[] {
-  const baseRule = recurrence[0];
-  if (!baseRule) {
-    return recurrence;
-  }
-
   // UNTIL is inclusive and must have the same date form as DTSTART.
   // A date-only occurrence parses at UTC midnight, so the preceding
   // second also gives the previous calendar day in every server zone.
@@ -24,12 +19,11 @@ export function truncateRecurrenceForFollowing(
   ).replace(STRIP_TIME_SEPARATORS, "");
 
   // COUNT and UNTIL are mutually exclusive per RFC 5545 — strip COUNT before adding UNTIL.
-  const withoutCountOrUntil = baseRule
-    .replace(COUNT_REGEX, "")
-    .replace(UNTIL_REGEX, "");
-  const nextRule = `${withoutCountOrUntil};UNTIL=${untilIso}`;
-
-  return [nextRule, ...recurrence.slice(1)];
+  return recurrence.map((line) =>
+    line.startsWith("RRULE:")
+      ? `${line.replace(COUNT_REGEX, "").replace(UNTIL_REGEX, "")};UNTIL=${untilIso}`
+      : line
+  );
 }
 
 // Strip server-managed fields so create/update inputs stay valid.
@@ -37,6 +31,7 @@ export function sanitizeEventPayload(event: Event): CreateEvent {
   const {
     id: _id,
     htmlLink: _htmlLink,
+    iCalUID: _iCalUID,
     organizer: _organizer,
     recurringEventId: _recurringEventId,
     originalStartTime: _originalStartTime,

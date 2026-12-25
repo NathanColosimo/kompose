@@ -4,7 +4,14 @@ import {
   ConflictError,
   GoogleCalendar as GoogleCalendarClient,
 } from "./api-client";
-import { seriesChanges, startingOn, withChanges } from "./event-changes";
+import type { EventListParams } from "./api-client/resources/calendars";
+import {
+  exceptionLine,
+  seriesChanges,
+  startingOn,
+  withChanges,
+} from "./event-changes";
+import { isInvitation } from "./event-guests";
 import {
   sanitizeEventPayload,
   truncateRecurrenceForFollowing,
@@ -19,7 +26,12 @@ import type {
   NewEvent,
   RecurrenceScope,
 } from "./schema";
-import { CalendarSchema, ColorsSchema, EventSchema } from "./schema";
+import {
+  CalendarSchema,
+  ColorsSchema,
+  DeletedMeetingSchema,
+  EventSchema,
+} from "./schema";
 
 interface GoogleWatchChannelInput {
   address: string;
@@ -427,32 +439,40 @@ export function makeGoogleCalendarService(
 
   // --- Event Methods ---
 
+  const listEveryPage = (calendarId: string, query: EventListParams) =>
+    Effect.gen(function* () {
+      // Expanded recurring events can exceed one page; request the maximum and follow page tokens.
+      const items: unknown[] = [];
+      let pageToken: string | undefined;
+      do {
+        const currentPageToken = pageToken;
+        const response = yield* Effect.tryPromise({
+          try: () =>
+            client.calendars.events.list(calendarId, {
+              ...query,
+              maxResults: 2500,
+              pageToken: currentPageToken,
+            }),
+          catch: (cause) => new GoogleApiError({ cause }),
+        });
+        items.push(...(response.items ?? []));
+        pageToken = response.nextPageToken ?? undefined;
+      } while (pageToken);
+      return items;
+    });
+
   const listEvents = Effect.fn("GoogleCalendar.listEvents")(function* (
     calendarId: string,
     timeMin: string,
     timeMax: string
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
-    // Expanded recurring events can exceed one page; request the maximum and follow page tokens.
-    const items: unknown[] = [];
-    let pageToken: string | undefined;
-    do {
-      const currentPageToken = pageToken;
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          client.calendars.events.list(calendarId, {
-            timeMin,
-            timeMax,
-            singleEvents: true,
-            orderBy: "startTime",
-            maxResults: 2500,
-            pageToken: currentPageToken,
-          }),
-        catch: (cause) => new GoogleApiError({ cause }),
-      });
-      items.push(...(response.items ?? []));
-      pageToken = response.nextPageToken ?? undefined;
-    } while (pageToken);
+    const items = yield* listEveryPage(calendarId, {
+      timeMin,
+      timeMax,
+      singleEvents: true,
+      orderBy: "startTime",
+    });
 
     const parsed = z.array(EventSchema).safeParse(items);
     if (!parsed.success) {
@@ -619,6 +639,31 @@ export function makeGoogleCalendarService(
         : yield* patchEvent(calendarId, id, { attendees: rest.attendees });
     }).pipe(Effect.uninterruptible);
 
+  /**
+   * The meetings from `from` on that were deleted alone, as lines for a new
+   * series: Google keeps each as a cancelled event of its own. None for a
+   * guest, who can't split a series.
+   */
+  const listExceptions = (calendarId: string, master: Event, from: Date) =>
+    isInvitation(master) && !master.guestsCanModify
+      ? Effect.succeed([])
+      : // Google always gives a UID. An unset one would list every event.
+        listEveryPage(calendarId, {
+          iCalUID: master.iCalUID ?? master.id,
+        }).pipe(
+          Effect.map((items) =>
+            items.flatMap((item) => {
+              const { data } = DeletedMeetingSchema.safeParse(item);
+              const { date, dateTime } = data?.originalStartTime ?? {};
+              const { timeZone } = master.start;
+              return data?.recurringEventId === master.id &&
+                Date.parse(dateTime ?? date ?? "") >= from.getTime()
+                ? exceptionLine({ date, dateTime, timeZone })
+                : [];
+            })
+          )
+        );
+
   const updateEventFollowing = (
     calendarId: string,
     changes: EventChanges,
@@ -649,27 +694,50 @@ export function makeGoogleCalendarService(
       const occurrenceStart = new Date(startIso);
       const masterStart = new Date(masterStartIso);
 
-      const along = seriesChanges(master, currentEvent, changes, "following");
       // From the first occurrence on, it's the whole series.
       if (occurrenceStart.getTime() <= masterStart.getTime()) {
         return yield* patchEvent(calendarId, master.id, {
           ...(changes.recurrence === null && ownFields(currentEvent)),
-          ...along,
+          ...seriesChanges(master, currentEvent, changes, "following"),
         });
       }
 
+      if (changes.recurrence === null) {
+        // Alone from now on, so it stays as it is.
+        return yield* splitSeries(
+          calendarId,
+          master,
+          occurrenceStart,
+          withChanges(currentEvent, changes)
+        );
+      }
+
+      const exceptions = yield* listExceptions(
+        calendarId,
+        master,
+        occurrenceStart
+      );
+      const withExceptions = (recurrence?: string[]) =>
+        recurrence && [...recurrence, ...exceptions];
+      const series = {
+        ...master,
+        recurrence: withExceptions(master.recurrence),
+      };
+      const along = seriesChanges(
+        series,
+        currentEvent,
+        {
+          ...changes,
+          recurrence: withExceptions(changes.recurrence),
+        },
+        "following"
+      );
       return yield* splitSeries(
         calendarId,
         master,
         occurrenceStart,
-        withChanges(
-          changes.recurrence === null
-            ? // Alone from now on, so it stays as it is.
-              currentEvent
-            : // The series' own time: this one's may have been moved.
-              { ...master, ...startingOn(master, seriesStart) },
-          along
-        )
+        // The series' own time: this one's may have been moved.
+        withChanges({ ...series, ...startingOn(master, seriesStart) }, along)
       );
     });
 

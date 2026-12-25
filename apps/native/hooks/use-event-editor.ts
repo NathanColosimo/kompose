@@ -401,6 +401,7 @@ export function useEventEditor({
   function saveChanges(current: EditEventDraft): EventSaveChanges {
     return {
       calendarMoved,
+      laterDaysReset: series.laterDaysReset(),
       patternChanged: sentRecurrence !== undefined,
       repeatRemoved: sentRecurrence?.length === 0,
       seriesRuleFailed: series.ruleFailed,
