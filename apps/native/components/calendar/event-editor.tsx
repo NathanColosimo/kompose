@@ -28,6 +28,7 @@ import {
   FormChip,
   FormChoice,
   FormChoiceGrid,
+  FormDrawer,
   FormItem,
   FormMenu,
   FormNotes,
@@ -171,7 +172,7 @@ function EventColorRow({
         </FormChip>
       }
     >
-      {open ? (
+      <FormDrawer open={open}>
         <View className="px-3 pb-3">
           <FormChoiceGrid>
             {swatches.map((swatch) => (
@@ -200,7 +201,7 @@ function EventColorRow({
             ))}
           </FormChoiceGrid>
         </View>
-      ) : null}
+      </FormDrawer>
     </FormRow>
   );
 }
