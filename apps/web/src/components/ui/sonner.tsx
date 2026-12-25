@@ -65,8 +65,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           ? phoneOffset
           : {
               right: `calc((${toolbarWidth} - var(--width)) / 2)`,
-              // From 65rem on 22rem fit between its title and its buttons.
-              top: `clamp(0.3125rem, 99 * (65rem - (${toolbarWidth})), 3.3125rem)`,
+              // From 65rem on 22rem fit between its title and its buttons. Below
+              // 36rem a long title puts those in a second row.
+              top: `calc(clamp(0.3125rem, 99 * (65rem - (${toolbarWidth})), 3.3125rem) + clamp(0rem, 99 * (36rem - (${toolbarWidth})), 2.1875rem))`,
             }
       }
       position={isPhone ? "bottom-left" : "top-right"}
