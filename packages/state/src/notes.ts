@@ -4,9 +4,12 @@ export interface NotePart {
   text: string;
 }
 
-/** Without the punctuation after it, but with the "(b)" of "…/a_(b)". */
+/**
+ * Without the punctuation after it, but with the "(b)" of "…/a_(b)". A mail
+ * address counts only as a whole word: half of one is somebody else's.
+ */
 const ADDRESS =
-  /\b(?:https?:\/\/|mailto:|tel:)(?:\([^\s<>"()]*\)|[^\s<>"()])*(?:\([^\s<>"()]*\)|[^\s<>"().,;:!?'\]])/giu;
+  /\b(?:https?:\/\/|mailto:|tel:)(?:\([^\s<>"()]*\)|[^\s<>"()])*(?:\([^\s<>"()]*\)|[^\s<>"().,;:!?'\]])|(?<=^|[\s<("[,;:])\w[\w.%+'-]*@(?:[\w-]+\.)+[a-z]{2,}/giu;
 
 /** Plain notes, their addresses as links. */
 export function readNotes(notes: string): NotePart[] {
@@ -14,7 +17,10 @@ export function readNotes(notes: string): NotePart[] {
   let at = 0;
   for (const { 0: address, index } of notes.matchAll(ADDRESS)) {
     parts.push({ text: notes.slice(at, index) });
-    parts.push({ href: address, text: address });
+    parts.push({
+      href: LINKABLE.test(address) ? address : `mailto:${address}`,
+      text: address,
+    });
     at = index + address.length;
   }
   parts.push({ text: notes.slice(at) });
@@ -114,9 +120,10 @@ export const writeEventNotes = (text: string) =>
 /** Notes as they're edited: a link's words are followed by its address. */
 export const notesText = (parts: NotePart[]) =>
   parts
-    .map(({ href, text }) =>
-      href && text !== href && text !== href.replace(LINKABLE, "")
-        ? `${text} (${href})`
-        : text
-    )
+    .map(({ href, text }) => {
+      if (!href || text === href || `mailto:${text}` === href) {
+        return text;
+      }
+      return href.endsWith(`://${text}`) ? href : `${text} (${href})`;
+    })
     .join("");
