@@ -103,7 +103,9 @@ export function readDay(
     now: today.subtract({ months: isDate ? 1 : 0 }).toZonedDateTime("UTC"),
   });
   // A month or a week is no day.
-  return when && phrase.day?.type !== "period" && !when.time && !when.lastDay
+  return when &&
+    phrase.day?.type !== "period" &&
+    !(phrase.unread || phrase.repeat || when.time || when.lastDay)
     ? when.date
     : null;
 }

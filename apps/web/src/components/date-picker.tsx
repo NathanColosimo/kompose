@@ -169,10 +169,16 @@ export function DayChoices({
           className="pr-28"
           enterKeyHint="done"
           // A click elsewhere takes a typed day. The popover closes only
-          // after that click, too late for "Save".
+          // after that click, too late for "Save". Another browser tab takes
+          // nothing: the field keeps the focus, and "mar 1" may be half typed.
           onBlur={(e) => {
             const popover = e.target.closest("[data-slot=popover-content]");
-            if (typed && day && !popover?.contains(e.relatedTarget)) {
+            if (
+              typed &&
+              day &&
+              e.target !== document.activeElement &&
+              !popover?.contains(e.relatedTarget)
+            ) {
               onLeave?.(day);
             }
           }}
@@ -192,8 +198,8 @@ export function DayChoices({
               return;
             }
             e.preventDefault();
-            // "Not a day" has nothing to go on from and nothing to pick.
-            const current = day ?? (typed ? null : today);
+            // "Not a day" has nothing to go on from.
+            const current = day ?? (by && !typed ? today : null);
             if (current && by) {
               goTo(current.add({ days: by }));
             } else if (current) {
