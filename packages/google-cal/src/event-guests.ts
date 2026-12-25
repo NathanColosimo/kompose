@@ -31,13 +31,16 @@ export function isInvitation(
 }
 
 /**
- * Also with "guests can modify". On a shared calendar the calendar itself
- * organizes what is added there, so whoever may write to it isn't a guest.
+ * Also with "guests can modify", and when only a group the user is in was
+ * invited. An imported event can have another organizer and no guests. On a
+ * shared calendar the calendar itself organizes what is added there.
  */
-export function isOrganizedByOther(
-  event: Pick<GoogleEvent, "organizer"> | undefined
+export function isOthersMeeting(
+  event: Pick<GoogleEvent, "attendees" | "organizer"> | undefined
 ): boolean {
-  return event?.organizer !== undefined && !event.organizer.self;
+  return Boolean(
+    event?.attendees?.length && event.organizer && !event.organizer.self
+  );
 }
 
 /** Google lists rooms as guests too. */

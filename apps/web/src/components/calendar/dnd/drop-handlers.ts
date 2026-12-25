@@ -1,5 +1,5 @@
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
-import { isOrganizedByOther } from "@kompose/google-cal/event-guests";
+import { isOthersMeeting } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { canSplitGoogleSeries } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
@@ -137,7 +137,7 @@ export function googleDropScopes(
   const changes = {
     ...saveFacts({ edited, event, timeZone }),
     calendarMoved: false,
-    organizedByOther: isOrganizedByOther(event),
+    othersMeeting: isOthersMeeting(event),
     patternChanged: false,
     seriesRuleFailed: series.ruleFailed,
     seriesRuleLoaded: series.ruleReady,
@@ -187,7 +187,7 @@ export function googleDropScopes(
     return standard;
   }
   return {
-    disabled: { all: true, following: first || changes.organizedByOther },
+    disabled: { all: true, following: first || changes.othersMeeting },
     description: first
       ? "Only this occurrence can change. Both series options keep the first event’s date and all-day setting."
       : `Entire series keeps the original date and all-day setting.${followingNote(changes)}`,

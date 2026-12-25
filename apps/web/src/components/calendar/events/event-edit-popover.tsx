@@ -6,7 +6,7 @@ import {
   eventPeople,
   guestAnswer,
   invitationAnswer,
-  isOrganizedByOther,
+  isOthersMeeting,
 } from "@kompose/google-cal/event-guests";
 import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
@@ -830,7 +830,7 @@ export function EventEditPopover({
       : { dateMoved: false };
   const saveScopeChanges: EventSaveChanges = {
     calendarMoved: Boolean(pendingSave?.calendarChanged),
-    organizedByOther: isOrganizedByOther(event),
+    othersMeeting: isOthersMeeting(event),
     patternChanged: pendingSave?.patternChanged ?? false,
     ...pendingFacts,
     ...seriesStatus,
