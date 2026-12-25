@@ -46,7 +46,10 @@ navigation and re-renders on every hovered-slot change.
   can still stop the scroll when it fires.
 - **The menu opens when a held item is let go where it was,** as on iPad.
   Radix and Android both open it during the hold, under a finger that may be
-  about to move, so `ownPresses` turns both off.
+  about to move, so `ownPresses` turns both off. It opens beside the item, or
+  beside its handles if that's all there is room for: with a task's moves it's
+  too tall for above or below on a phone. It isn't modal, as Radix's menus are:
+  a modal one takes every press on the page, the first one on a handle too.
 - **A finger gets resize handles only on the item it held last** (`heldAtom`),
   until the next press elsewhere or in its menu. No scroll can start from a
   handle, and one reaches 18 px past its block, so on any other block it would

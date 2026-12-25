@@ -1,6 +1,7 @@
 "use client";
 
 import type {
+  ClientRect,
   Collision,
   DragEndEvent,
   DragMoveEvent,
@@ -151,12 +152,40 @@ function pressPoint(press: Event) {
   return (isHold(press) ? press.touches[0] : press) as MouseEvent | Touch;
 }
 
-/** The menu of an item held and let go where it was. */
-function openHeldMenu(press: Event) {
-  if (press.target instanceof Element) {
-    const { clientX, clientY } = pressPoint(press);
-    openContextMenu(press.target, clientX, clientY);
+/** A menu's width and a little, in rem as it is. */
+const MENU_REM = 9.4;
+/** From an item's middle to past where its handles can be touched. */
+const HANDLE_REM = 1.375;
+
+/**
+ * The menu of an item held and let go where it was. It opens beside the item,
+ * or, where that has no room, beside its handles, which can be dragged while
+ * it's open.
+ */
+function openHeldMenu(press: Event, { left, right, width }: ClientRect) {
+  if (!(press.target instanceof Element)) {
+    return;
   }
+  const { clientX, clientY } = pressPoint(press);
+  const middle = left + width / 2;
+  const rem = Number.parseFloat(
+    getComputedStyle(document.documentElement).fontSize
+  );
+  const menu = MENU_REM * rem;
+  const handle = HANDLE_REM * rem;
+  // On a wide item that's under the finger, out of the handles' reach.
+  if (Math.abs(clientX - middle) > handle + menu) {
+    openContextMenu(press.target, clientX, clientY, 2);
+    return;
+  }
+  const isNarrow = width < 2 * menu;
+  const hasRoom = Math.max(left, window.innerWidth - right) > menu;
+  openContextMenu(
+    press.target,
+    middle,
+    clientY,
+    isNarrow && hasRoom ? width / 2 + 4 : handle
+  );
 }
 
 interface CalendarDndProviderProps {
@@ -383,8 +412,8 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         store.set(heldAtom, draggedItemKey(drag.data));
       }
       if (drag?.place === undefined) {
-        if (held) {
-          openHeldMenu(activatorEvent);
+        if (held && active.rect.current.initial) {
+          openHeldMenu(activatorEvent, active.rect.current.initial);
         }
         return;
       }

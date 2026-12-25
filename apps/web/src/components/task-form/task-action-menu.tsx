@@ -27,9 +27,9 @@ import {
 import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
- * A task row's or calendar block's right-click menu, as the iPad's. A row
- * offers the quick moves, on an unfinished task that doesn't repeat; a
- * block offers Open. Delete asks first, as the editor does.
+ * A task row's or calendar block's right-click menu. Both offer the quick
+ * moves, on an unfinished task that doesn't repeat; a block offers Open too,
+ * as on the iPad. Delete asks first, as the editor does.
  */
 export function TaskActionMenu({
   children,
@@ -49,8 +49,7 @@ export function TaskActionMenu({
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const isDone = task.status === "done";
-  const canMove =
-    surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
+  const canMove = !isDone && task.seriesMasterId === null;
   const tomorrow = today.add({ days: 1 });
   const update = (fields: TaskChanges) =>
     updateTaskOrAsk({ id: task.id, scope: "this", task: fields });

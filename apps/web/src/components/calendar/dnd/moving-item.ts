@@ -36,7 +36,7 @@ export const heldAtom = atom<string | null>(null);
 heldAtom.onMount = (setHeld) => {
   const letGo = (event: PointerEvent) => {
     const pressed = event.target as Element;
-    // With a menu open, a press outside it only closes that.
+    // With a menu open, a press outside it closes that, and the handles stay.
     const keeps = document.querySelector("[role=menu]")
       ? !pressed.closest("[role=menu]")
       : pressed.closest("[data-held]");

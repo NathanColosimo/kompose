@@ -3,22 +3,48 @@ import * as React from "react";
 import { preventClick } from "@/lib/prevent-click";
 import { cn } from "@/lib/utils";
 
+/**
+ * How far to either side of its point the menu opens, for one that leaves the
+ * page free to press (`openContextMenu`).
+ */
+const GapContext = React.createContext<{
+  gap?: number;
+  setGap: (gap?: number) => void;
+}>({ setGap: () => undefined });
+
 function ContextMenu({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
-  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
+  const [gap, setGap] = React.useState<number>();
+  return (
+    <GapContext value={{ gap, setGap }}>
+      <ContextMenuPrimitive.Root
+        data-slot="context-menu"
+        modal={gap === undefined}
+        {...props}
+      />
+    </GapContext>
+  );
 }
 
-/** Opens the menu `target` is in, as a right click at that point does. */
-export function openContextMenu(target: Element, x: number, y: number) {
-  target.dispatchEvent(
-    new MouseEvent("contextmenu", {
-      bubbles: true,
-      cancelable: true,
-      clientX: x,
-      clientY: y,
-    })
-  );
+/**
+ * Opens the menu `target` is in, as a right click at that point does. With a
+ * `gap` it's that far to the side of the point, and what it leaves in sight
+ * there can be pressed while it's open.
+ */
+export function openContextMenu(
+  target: Element,
+  x: number,
+  y: number,
+  gap?: number
+) {
+  const event = new MouseEvent("contextmenu", {
+    bubbles: true,
+    cancelable: true,
+    clientX: x,
+    clientY: y,
+  });
+  target.dispatchEvent(Object.assign(event, { gap }));
 }
 
 /**
@@ -70,9 +96,14 @@ export function useContextMenuActions() {
 function ContextMenuTrigger({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
+  const { setGap } = React.use(GapContext);
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
+      // Only `openContextMenu` gives its event a gap.
+      onContextMenu={({ nativeEvent }) =>
+        setGap((nativeEvent as MouseEvent & { gap?: number }).gap)
+      }
       onKeyDown={openFromKeyboard}
       {...props}
       // Safari also sends a click when a Control-click has opened the menu.
@@ -90,6 +121,7 @@ function ContextMenuContent({
   className,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
+  const { gap } = React.use(GapContext);
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
@@ -97,6 +129,7 @@ function ContextMenuContent({
           "data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 z-50 max-h-(--radix-context-menu-content-available-height) min-w-36 origin-(--radix-context-menu-content-transform-origin) overflow-y-auto overflow-x-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-closed:animate-out data-open:animate-in data-[state=closed]:overflow-hidden",
           className
         )}
+        collisionPadding={{ bottom: 8, top: 8 }}
         data-slot="context-menu-content"
         // The menu closes as a finger lands, so its click would press what
         // was under the menu.
@@ -105,6 +138,7 @@ function ContextMenuContent({
             preventClick();
           }
         }}
+        sideOffset={gap ?? 2}
         {...props}
       />
     </ContextMenuPrimitive.Portal>
