@@ -330,7 +330,7 @@ export function useTaskMutations() {
   /** Offers to take back what a write did: the tick, then the edits. */
   const offerUndo = (
     change: ListChange,
-    { offersUndo }: Pick<TaskUpdateVariables, "offersUndo">,
+    offersUndo: TaskUpdateVariables["offersUndo"],
     onlyTick = false
   ) => {
     if (offersUndo) {
@@ -495,11 +495,8 @@ export function useTaskMutations() {
       }
       return offerUndo(
         change,
-        {
-          // With another repeat the server makes this day again, under a new ID.
-          offersUndo:
-            (scope === "this" || task.recurrence === undefined) && offersUndo,
-        },
+        // With another repeat the server makes this day again, under a new ID.
+        (scope === "this" || task.recurrence === undefined) && offersUndo,
         isLasting
       );
     },
@@ -589,7 +586,7 @@ export function useTaskMutations() {
         offerLastingStep(change, { id, what: "Deleting" });
         return change;
       }
-      return offerUndo(change, { offersUndo });
+      return offerUndo(change, offersUndo);
     },
     onSettled: readAfterLastWrite,
   });
