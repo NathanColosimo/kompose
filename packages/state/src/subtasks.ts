@@ -29,8 +29,8 @@ export function subtasksOf(tasks: readonly Task[], parentId: string): Task[] {
 const SHORT_DATE = { day: "numeric", month: "short" } as const;
 
 /**
- * Null when `dates` fit inside `parent`'s, or why not: "Outside English
- * project 4 range: start Dec 10 - due Dec 20", naming only the ends it has.
+ * Null when `dates` fit inside `parent`'s, or why not: "“English project 4”
+ * runs from Dec 10 to Dec 20", naming only the ends it has.
  */
 export function outsideParent(
   dates: Dates,
@@ -39,13 +39,21 @@ export function outsideParent(
   if (isSubtaskInsideParent(dates, parent)) {
     return null;
   }
-  const ends = [
-    parent.startDate &&
-      `start ${parent.startDate.toLocaleString(undefined, SHORT_DATE)}`,
-    parent.dueDate &&
-      `due ${parent.dueDate.toLocaleString(undefined, SHORT_DATE)}`,
-  ].filter(Boolean);
-  return `Outside ${parent.title || "its parent"} range: ${ends.join(" - ")}`;
+  const { dueDate, startDate } = parent;
+  const day = (date: Temporal.PlainDate | null) =>
+    date?.toLocaleString(undefined, SHORT_DATE);
+  let range: string;
+  if (!startDate) {
+    range = `is due ${day(dueDate)}`;
+  } else if (!dueDate) {
+    range = `starts ${day(startDate)}`;
+  } else if (Temporal.PlainDate.compare(startDate, dueDate) < 0) {
+    range = `runs from ${day(startDate)} to ${day(dueDate)}`;
+  } else {
+    // One that starts after it's due holds its subtasks on its start day.
+    range = `is on ${day(startDate)}`;
+  }
+  return `${parent.title ? `“${parent.title}”` : "The parent task"} ${range}`;
 }
 
 /**
