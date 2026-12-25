@@ -83,7 +83,8 @@
     "fix": "biome check --write .",
     "knip": "knip",
     "package:desktop": "turbo run package --filter=@kompose/electron",
-    "portless:proxy": "sudo portless proxy start --https --tld dev",
+    "portless:proxy": "sudo portless proxy start --https --tld dev --tld localhost",
+    "sandbox": "node packages/sandbox/src/cli.ts",
     "type-check": "turbo run type-check"
   },
   "overrides": {
