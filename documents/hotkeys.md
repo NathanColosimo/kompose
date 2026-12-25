@@ -18,7 +18,6 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `u`       | Switch sidebar to Upcoming, opening it |
 | `l`       | Toggle left sidebar                    |
 | `r`       | Toggle right sidebar                   |
-| `s`       | Toggle both sidebars (synced)          |
 | `←`       | Navigate back by visible days count (a month in Month, nothing in the agenda) |
 | `→`       | Navigate forward by visible days count (a month in Month, nothing in the agenda) |
 | `Shift+←` | Navigate back 1 day (not in Week or Month) |
@@ -35,6 +34,9 @@ there, and `⌘A` / `Ctrl+A` selects the whole list. `Esc` or a click beside the
 tasks ends it. Until then a tap on a touch screen selects too, as a finger has
 no key to hold.
 
+`s` gives the selected tasks a day, and `Backspace` or `Delete` asks to delete
+them. With none selected, both select the focused task first.
+
 In the agenda, `Space` on a task's row ticks it, and `Enter` opens it. In
 Month, the arrow keys move the selected day by a day or a week once a day
 has focus; `Enter` lists its items under the grid, and on the day listed
@@ -48,9 +50,8 @@ phone layout has none. The table is `KEYS` in
 `apps/native/components/workspace/shortcuts.tsx`. Where it differs from the
 web:
 
-- `r` and `s` have no right sidebar to toggle: the inspector opens with a
-  page. The phone layout offers 1 to 3 days, so it shows at most 3 of a
-  larger count.
+- `r` has no right sidebar to toggle: the inspector opens with a page. The
+  phone layout offers 1 to 3 days, so it shows at most 3 of a larger count.
 - `←` and `→` turn a page of the view shown (a month in Month, nothing in
   the agenda).
 - `t`, `i` and `u` only show their list.

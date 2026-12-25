@@ -497,8 +497,8 @@ export function SidebarLeft() {
   const ask = useSetAtom(askSelectedAtom);
   const isSelecting = selectedCount > 0;
   useHotkeys(
-    "s",
-    ({ target }) => {
+    ["s", "backspace", "delete"],
+    ({ target }, { hotkey }) => {
       const row =
         target instanceof Element &&
         // Not a section's heading, whose buttons are further in.
@@ -506,7 +506,7 @@ export function SidebarLeft() {
       if (row && !isSelecting) {
         setSelected([row.dataset.listRow ?? ""]);
       }
-      ask("day");
+      ask(hotkey === "s" ? "day" : "delete");
     },
     { ...hotkeyOptions, enabled: open }
   );
