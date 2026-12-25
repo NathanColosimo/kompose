@@ -9,6 +9,7 @@ export function useGiveFocusBack() {
   // All of them: an editor opened in the dialog is outside it too, and gone
   // by the time the dialog closes.
   const cameFrom = useRef<HTMLElement[]>([]);
+  const hadRing = useRef<boolean | undefined>(undefined);
   const rememberOutside = (event: FocusEvent<HTMLElement>) => {
     const other = event.relatedTarget;
     if (other instanceof HTMLElement && !event.currentTarget.contains(other)) {
@@ -30,14 +31,25 @@ export function useGiveFocusBack() {
     onBlur: rememberOutside,
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
-      // An editor the dialog opened as it closed keeps the focus.
-      if (!document.activeElement?.closest('[data-slot="popover-content"]')) {
+      // An editor the dialog opened as it closed, or a click, keeps the focus.
+      if (document.activeElement === document.body) {
         cameFrom.current
           .findLast((element) => element.isConnected)
-          ?.focus({ preventScroll: true });
+          ?.focus({
+            // As it was. After a text field the browser draws a ring, also
+            // around a button that was tapped or clicked.
+            focusVisible: hadRing.current,
+            preventScroll: true,
+          });
       }
       cameFrom.current = [];
     },
     onFocus: rememberOutside,
+    onOpenAutoFocus: () => {
+      // Not a ring from a key pressed earlier, when a click or a tap opened it.
+      hadRing.current = document.activeElement?.matches(
+        ":root:not([data-last-input=pointer]) :focus-visible"
+      );
+    },
   };
 }

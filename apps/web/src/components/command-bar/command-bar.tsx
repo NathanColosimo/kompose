@@ -36,6 +36,7 @@ export function CommandBar() {
         onCloseAutoFocus={focusBack.onCloseAutoFocus}
         onEscapeKeyDown={handleEscapeKeyDown}
         onFocus={focusBack.onFocus}
+        onOpenAutoFocus={focusBack.onOpenAutoFocus}
         showCloseButton={false}
       >
         <DialogHeader className="sr-only">
