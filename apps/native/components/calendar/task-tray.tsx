@@ -16,7 +16,7 @@ import { Stack } from "expo-router/stack";
 import { atom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
 import Animated, {
@@ -45,7 +45,10 @@ import { carriedAtom, useCarryGesture } from "./carry";
 import { createGutterPt } from "./day-column";
 import { useBesideTabBar } from "./today-button";
 
-/** A chip's width: two lines of a title of three or four short words. */
+/**
+ * A chip's width at the usual text size: two lines of a title of three or four
+ * short words.
+ */
 const CHIP_WIDTH_PT = 136;
 /**
  * The chips built as the tray opens, a few screens' worth: building every
@@ -277,8 +280,13 @@ function TrayChip({
   const color = taskTagSwatch(task.tags);
   const surface = useEventSurface(color);
   const date = chipDate(task, today);
+  const { fontScale } = useWindowDimensions();
   return (
-    <TrayCarry grid={grid} task={task} width={CHIP_WIDTH_PT}>
+    <TrayCarry
+      grid={grid}
+      task={task}
+      width={CHIP_WIDTH_PT * Math.min(fontScale, MAX_TRAY_TEXT_SCALE)}
+    >
       <Pressable
         accessibilityHint="Opens the task"
         accessibilityLabel={[

@@ -363,7 +363,8 @@ export function TaskRow({
     <ItemRow
       accessibilityLabel={
         times
-          ? describeBlock(task.title, times.start, times.end, details)
+          ? // The circle says whether the block was worked, not the task done.
+            `${describeBlock(task.title, times.start, times.end, details)}${block && isDone ? ", done" : ""}`
           : [
               task.title,
               task.startDate ? "task, no time set" : null,
