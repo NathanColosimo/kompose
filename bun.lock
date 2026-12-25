@@ -326,6 +326,14 @@
         "@types/node": "catalog:",
       },
     },
+    "packages/sandbox": {
+      "name": "@kompose/sandbox",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@kompose/config": "workspace:*",
+        "@types/node": "catalog:",
+      },
+    },
     "packages/state": {
       "name": "@kompose/state",
       "dependencies": {
@@ -898,6 +906,8 @@
     "@kompose/plugins": ["@kompose/plugins@workspace:packages/plugins"],
 
     "@kompose/redis": ["@kompose/redis@workspace:packages/redis"],
+
+    "@kompose/sandbox": ["@kompose/sandbox@workspace:packages/sandbox"],
 
     "@kompose/state": ["@kompose/state@workspace:packages/state"],
 

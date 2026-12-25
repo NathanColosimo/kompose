@@ -38,6 +38,11 @@ const config: KnipConfig = {
     "packages/google-cal": {
       ignore: ["src/api-client/**"],
     },
+    // `sandbox up` starts daemon.ts as its own process, and the sandbox's
+    // server loads guard.ts with `node --import`.
+    "packages/sandbox": {
+      entry: ["src/daemon.ts", "src/guard.ts"],
+    },
     // build-kernel.ts is run by hand to regenerate src/model/kernel-wasm.ts,
     // and the scripts in training/gen are run by hand too.
     "packages/task-parser": {

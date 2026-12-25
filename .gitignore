@@ -64,3 +64,6 @@ temp
 .cursor/mcp.json
 .codex/config.toml
 .mcp.json
+
+# A checkout's sandbox: its port and logs (see documents/sandbox.md)
+.sandbox

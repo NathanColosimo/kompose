@@ -1,5 +1,6 @@
 name: kompose
 
+# Keep the images the same as packages/sandbox/compose.yml.
 services:
   postgres:
     image: postgres:18.7-alpine

@@ -1,0 +1,63 @@
+# Sandbox
+
+A sandbox is one checkout's own copy of the whole app: its own Postgres and
+Redis, and a production build of the web app, at its own address. Use it to
+see or test a change. Every git worktree gets a separate one, so any number of
+agents can work on one Mac without touching each other's data or ports.
+
+```sh
+bun sandbox up     # build this checkout and serve it; prints the address
+bun sandbox down   # stop it and delete its data
+bun sandbox ls     # every sandbox on this machine
+```
+
+Run `bun sandbox up` again after changing code. It needs Docker running
+(OrbStack) and Node 26. The code is `packages/sandbox`.
+
+- **It sleeps.** After 30 minutes without a request, the server and the
+  containers stop. The next request starts them again and is answered about
+  2.5 s later. Asleep, a sandbox is one Node process (about 100 MB); awake it
+  is about 350 MB.
+- **Data stays until `down`.** Sleeping, `up` and rebooting keep what is in
+  Postgres and Redis. After a reboot, run `bun sandbox up` again.
+- **`up` ends open requests.** It replaces the server, so a browser tab's
+  sync stream ends and the tab reconnects.
+- **It cleans up after itself.** T3 Code runs `bun sandbox down` when a thread
+  settles (`t3.json`). If a checkout is deleted some other way, its sandbox
+  removes its containers within a minute, and every `bun sandbox` command
+  removes containers whose checkout is gone.
+
+Logs are in `.sandbox/` in the checkout: `server.log` (the server's output,
+replaced at each start) and `daemon.log`.
+
+## Rules it keeps
+
+- **Nothing real is reachable.** `guard.ts` is loaded into every Node process
+  of the build and the server before their own code, and refuses every
+  connection that doesn't go to this machine. A call to a third party fails,
+  and the log gets a line like
+  `sandbox: outbound connection to example.com blocked`. The check is on the
+  socket, because replacing `fetch` misses code that uses `node:https`, as the
+  MCP sign-in does to download a client's metadata.
+- **No `.env` files.** The build and the server get the values in `sandbox.ts`
+  and nothing from the checkout's `.env`, so they behave the same on every
+  machine and can't pick up a real key. A new required variable in
+  `packages/env` needs a value there, or the build fails.
+- **The build is the one that ships:** `next build`, with
+  `NEXT_PUBLIC_DEPLOYMENT_ENV=production`. There is no hot reload. For that,
+  use `bun dev`, which shares one database and uses real credentials.
+
+## Addresses and Portless
+
+[Portless](https://portless.sh) is a local proxy that gives each sandbox a
+name and HTTPS: `https://<folder>-<hash>.kompose.localhost`, where the hash is
+of the checkout's path, because two checkouts can share a folder name.
+`sandbox up` starts the proxy if it isn't running (port 443, no sudo) and
+registers the name. Install it globally, version 0.19 or later.
+
+- **`local.kompose.dev` needs a hosts entry**, which a proxy started without
+  sudo doesn't write. Run `sudo portless hosts sync` once, or start the proxy
+  with `bun run portless:proxy` (after `portless proxy stop` if one is
+  running). Sandboxes keep working under either.
+- **Without Portless**, as in CI, the address is `http://localhost:4747` and
+  only one sandbox can run on the machine.
