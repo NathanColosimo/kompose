@@ -28,7 +28,7 @@ export function GoogleAccountsDropdown() {
   // Only offer to connect once the account list has actually loaded empty.
   if (accounts.length === 0 && accountsLoaded) {
     return (
-      <Button asChild size="lg" variant="outline">
+      <Button asChild className="phone:mr-1.5" size="lg" variant="outline">
         <Link href="/dashboard/settings">
           Connect
           <span className="sr-only @md:not-sr-only"> Google Calendar</span>
