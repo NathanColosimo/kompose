@@ -61,8 +61,8 @@ push to main
 - Desktop also rechecks the fingerprint in `shipped/desktop` once its turn
   comes, so an earlier run that already shipped the same shell doesn't produce
   a duplicate release.
-- The mobile job pulls the task parser's weights from Git LFS, through the
-  same `actions/cache` as CI: the app bundles them as an asset
+- The mobile job pulls the task parser's weights from Git LFS, through
+  `actions/cache`: the app bundles them as an asset
   ([mobile.md](./mobile.md#task-parser)), in an OTA update and in a binary.
   Without them Metro would bundle the 130-byte LFS pointer.
 - The staged deployment (`vercel deploy --prod --skip-domain`) is built on

@@ -197,7 +197,7 @@ jobs:
         run: .github/scripts/shipped-newer.sh shipped/mobile || echo "ship=true" >> "$GITHUB_OUTPUT"
       # The app bundles the task parser's weights, so an OTA update and a
       # binary both need the file from Git LFS rather than its pointer. The
-      # cache (shared with ci.yml) keeps releases off the LFS bandwidth quota.
+      # cache keeps releases off the LFS bandwidth quota.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.turn.outputs.ship == 'true'
         with:
