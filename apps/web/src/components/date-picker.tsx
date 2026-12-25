@@ -2,17 +2,21 @@
 
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { scheduleDays } from "@kompose/state/schedule-days";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
+import { readDay } from "@kompose/task-parser/when";
 import { useAtomValue } from "jotai";
 import { useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { VALUE } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { keepKeyboardDown } from "@/components/ui/time-picker";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -107,10 +111,11 @@ export function DatePicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="max-h-(--radix-popover-content-available-height) w-auto gap-0 overflow-y-auto p-0"
+        className="max-h-(--radix-popover-content-available-height) w-60 gap-0 overflow-y-auto p-0"
         onKeyDownCapture={() => {
           pressedRef.current = null;
         }}
+        onOpenAutoFocus={keepKeyboardDown}
         onPointerDownCapture={(event) => {
           pressedRef.current = { x: event.clientX, y: event.clientY };
         }}
@@ -118,6 +123,7 @@ export function DatePicker({
         <DayChoices
           days={days}
           month={value ?? from}
+          onLeave={pick}
           onPick={pick}
           selected={value}
         />
@@ -126,22 +132,86 @@ export function DatePicker({
   );
 }
 
-/** Near days by name, then a month with every other day. */
+/** A field to type a day in, near days by name, then a month with all others. */
 export function DayChoices({
   days,
   month,
+  onLeave,
   onPick,
   selected,
 }: {
   days: readonly ReturnType<typeof scheduleDays>[number][];
   /** A day in the month to open on, instead of today's. */
   month?: Temporal.PlainDate | null;
+  /** Takes a typed day at a click elsewhere, where that can't do harm. */
+  onLeave?: (date: Temporal.PlainDate) => void;
   onPick: (date: Temporal.PlainDate | null) => void;
   selected: Temporal.PlainDate | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
+  const [text, setText] = useState("");
+  const typed = text.trim().toLowerCase();
+  // What Enter picks: the day typed or gone to by arrow, or the one set.
+  const [day, setDay] = useState(selected);
+  const [shown, setShown] = useState(month ?? today);
+  const goTo = (next: Temporal.PlainDate | null) => {
+    setDay(next);
+    if (next) {
+      setShown(next);
+    }
+  };
   return (
     <>
+      <div className="relative border-b p-1">
+        <Input
+          aria-label="Day"
+          autoComplete="off"
+          className="pr-28"
+          enterKeyHint="done"
+          // A click elsewhere takes a typed day. The popover closes only
+          // after that click, too late for "Save".
+          onBlur={(e) => {
+            const popover = e.target.closest("[data-slot=popover-content]");
+            if (typed && day && !popover?.contains(e.relatedTarget)) {
+              onLeave?.(day);
+            }
+          }}
+          onChange={(e) => {
+            const next = e.target.value.trim().toLowerCase();
+            setText(e.target.value);
+            goTo(
+              next
+                ? (days.find(({ label }) => label.toLowerCase() === next)
+                    ?.date ?? readDay(next, today))
+                : selected
+            );
+          }}
+          onKeyDown={(e) => {
+            const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+            if (!(by || e.key === "Enter" || (e.key === "Tab" && typed))) {
+              return;
+            }
+            e.preventDefault();
+            // "Not a day" has nothing to go on from and nothing to pick.
+            const current = day ?? (typed ? null : today);
+            if (current && by) {
+              goTo(current.add({ days: by }));
+            } else if (current) {
+              onPick(current);
+            }
+          }}
+          placeholder="Type a day"
+          value={text}
+        />
+        {/* In the field, so nothing moves while somebody types. */}
+        <p
+          className="text-muted-foreground pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs"
+          role="status"
+        >
+          {typed &&
+            (day ? formatDayLabel(day, today) : "Not a day. Try mar 18")}
+        </p>
+      </div>
       {days.length > 0 ? (
         <div className="flex flex-col border-b p-1">
           {days.map(({ date, label }) => (
@@ -167,11 +237,16 @@ export function DayChoices({
         </div>
       ) : null}
       <Calendar
-        defaultMonth={month ? temporalToPickerDate(month) : undefined}
+        className="mx-auto"
+        // Of one height, or a phone's sheet would move the field as a typed day
+        // turns to a longer month.
+        fixedWeeks
         mode="single"
+        month={temporalToPickerDate(shown)}
+        onMonthChange={(first) => setShown(pickerDateToTemporal(first))}
         onSelect={(date) => onPick(pickerDateToTemporal(date))}
         required
-        selected={selected ? temporalToPickerDate(selected) : undefined}
+        selected={day ? temporalToPickerDate(day) : undefined}
         today={temporalToPickerDate(today)}
       />
     </>
