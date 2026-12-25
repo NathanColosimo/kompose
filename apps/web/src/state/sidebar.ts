@@ -48,7 +48,7 @@ export const SIDEBAR_RIGHT_WIDTH = toCssClamp(SIDEBAR_RIGHT);
  */
 const SIDEBAR_LEFT_ICON_WIDTH_PX = 48; // 3rem
 const CALENDAR_TIME_GUTTER_WIDTH_PX = 64; // w-16
-const CALENDAR_DAY_MIN_WIDTH_PX = 138;
+export const CALENDAR_DAY_MIN_WIDTH_PX = 138;
 const MIN_DAYS_WHEN_RIGHT_DOCKED = 3;
 
 interface DashboardResponsiveLayout {

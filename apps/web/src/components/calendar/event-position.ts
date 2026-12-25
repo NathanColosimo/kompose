@@ -15,13 +15,19 @@ import {
   minutesFromMidnight,
   segmentEndMinutes,
 } from "@kompose/state/day-items";
+import { CALENDAR_DAY_MIN_WIDTH_PX } from "@/state/sidebar";
 import { PIXELS_PER_HOUR } from "./constants";
 
 export type TimedRow = Extract<DayItem, { item: DaySegment }>;
 
 // A 154px day fits four starts. At phone widths leave room for a short label.
+// More than four only if each is as wide as a day of the week has to be.
 export function columnsForDay(width: number) {
-  return Math.max(1, Math.min(4, Math.floor(width / 38)));
+  return Math.max(
+    1,
+    Math.min(4, Math.floor(width / 38)),
+    Math.floor(width / CALENDAR_DAY_MIN_WIDTH_PX)
+  );
 }
 
 export function layoutBlocks(
