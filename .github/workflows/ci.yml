@@ -93,7 +93,8 @@ jobs:
       - run: bun run test --affected
       - name: Print the sandbox's logs
         if: failure()
-        run: cat .sandbox/*.log
+        # There are none when the job failed before a sandbox started.
+        run: cat .sandbox/*.log || true
 
   migrations:
     name: Migrations

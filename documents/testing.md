@@ -25,7 +25,11 @@ A test is there to fail when a change breaks something a user does.
 | Logic that needs no server | `packages/<name>/test/` | The package's code |
 | The API, or anything else that needs the app running | `tests/` | This checkout's sandbox |
 
-A package gets a `test` script (`bun test`) with its first test.
+A package gets a `test` script (`bun test`) with its first test, and `test`
+in its tsconfig's `include` if that lists folders. The folder must be named
+`test`: Turbo leaves those out of what the server is built from
+(`turbo.json`), so a change to a logic test runs that package's tests again
+and not the app's.
 
 `tests/` is a package of its own because Turbo decides what to run again from
 the package graph. It depends on `web`, and its `test` task on `web#build`,
@@ -36,12 +40,19 @@ change to anything else doesn't.
 
 `bun run test` is `turbo run test` with the sandbox's settings, and passes
 its arguments on (`--filter=@kompose/tests`, `--affected`). Turbo skips a
-package whose tests passed on the same code. When a test that calls the
-sandbox has to run, the command runs `bun sandbox up` first, so those tests
-always meet a build of the code as it is now.
+package whose tests passed on the same code. When the tests in `tests/` have
+to run, Turbo builds the app and their script starts the sandbox, so they
+always meet a build of the code as it is now. The other packages' tests need
+no Docker.
+
+The database is not made new. A migration that has already run is not run
+again, and a table from one that is gone stays. After editing a migration, or
+switching to a branch whose migrations differ, run `bun sandbox down` first.
 
 While writing a test, skip Turbo: `bun sandbox up`, then `bun test <file>` in
-`tests/`. Run `up` again after changing the app's code.
+`tests/`. Run `up` again after changing the app's code. Arguments after `--`
+reach `bun test` through `bun run test` too, but Turbo counts them as a
+change and builds the app again.
 
 ## Accounts
 
