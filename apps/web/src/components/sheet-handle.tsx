@@ -72,6 +72,10 @@ function listenToTouches(handle: HTMLElement | null) {
     pull.push({ at: event.timeStamp, by });
     sheet.style.transition = "none";
     sheet.style.transform = `translateY(${by}px)`;
+    sheet.parentElement?.style.setProperty(
+      "--pulled",
+      `${by / sheet.offsetHeight}`
+    );
   };
 
   const handleEnd = (event: TouchEvent) => {
@@ -91,6 +95,7 @@ function listenToTouches(handle: HTMLElement | null) {
     sheet.style.transition = "";
     sheet.style.transitionDelay = "0s";
     sheet.style.transform = "";
+    sheet.parentElement?.style.removeProperty("--pulled");
     if (isClosing && event.type === "touchend") {
       document.body.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })

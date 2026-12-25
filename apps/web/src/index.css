@@ -348,10 +348,12 @@
 .phone-sheet-dim {
   @variant phone {
     @apply backdrop-blur-none;
+    --pulled: inherit;
     position: fixed;
     inset: 0;
     cursor: pointer;
     background: rgb(0 0 0 / 35%);
+    opacity: calc(1 - var(--pulled));
     transition: opacity 200ms ease-out;
     animation: none;
     @variant starting {
@@ -368,6 +370,15 @@
     opacity: 0;
     animation: stays 200ms;
   }
+}
+/* How much of a sheet a finger has pulled off the screen. sheet-handle.tsx sets
+   it on the sheet's parent, which can be the body. Inherited by all, it would
+   have the browser style the whole page again at each move. */
+/* biome-ignore lint/suspicious/useBaseline: a browser without it is only slower */
+@property --pulled {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
 }
 /* Moves nothing: Radix keeps what closes only while an animation runs. */
 @keyframes stays {
