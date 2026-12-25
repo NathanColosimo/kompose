@@ -6,12 +6,25 @@ import {
   readGuestEmails,
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import {
+  findPeople,
+  useKnownPeople,
+} from "@kompose/state/hooks/use-known-people";
+import { useAtomValue } from "jotai";
 import { Users, XIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { EditorRow, FIELD, TEXT } from "@/components/editor-row";
+import { EditorRow, TEXT } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
+import {
+  Autocomplete,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
 import { cn } from "@/lib/utils";
+import { isPhoneAtom } from "@/state/sidebar";
 
 const ENDS_ADDRESS = /[,;]\s*$/u;
 const SEVERAL_WORDS = /[\s,;]/u;
@@ -44,6 +57,9 @@ export function EventGuests({
   const fieldRef = useRef<HTMLInputElement>(null);
   // Not while an address is still being typed.
   const [checked, setChecked] = useState(false);
+  const isPhone = useAtomValue(isPhoneAtom);
+  const [isListOpen, setIsListOpen] = useState(false);
+  const { known, readAgain } = useKnownPeople();
   const change = event && !event.organizer?.self ? undefined : onEdit;
   const people = eventPeople(event?.attendees).filter(
     ({ email }) => !(email && edit.remove.includes(email))
@@ -53,6 +69,19 @@ export function EventGuests({
     return null;
   }
   const problem = checked ? problemWith(edit.text) : "";
+  // A whole address is taken as typed.
+  const found =
+    isListOpen && !readGuestEmails(edit.text).emails.length
+      ? findPeople(known, edit.text)
+          .filter(
+            ([email]) =>
+              !(
+                edit.add.includes(email) ||
+                people.some((guest) => guest.email?.toLowerCase() === email)
+              )
+          )
+          .slice(0, 6)
+      : [];
   const enter = (text: string) => {
     flushSync(() => {
       change?.(enterGuests(edit, text, event?.attendees));
@@ -70,13 +99,13 @@ export function EventGuests({
         <ul>
           {people.map((guest) => {
             const { displayName, email } = guest;
-            const name = displayName ?? email ?? "Guest";
+            const name = displayName ?? known.get(email?.toLowerCase() ?? "");
             return (
               <GuestRow
                 answer={guestAnswer(guest)}
-                detail={displayName && email}
+                detail={name && email}
                 key={email ?? guest.id ?? displayName}
-                name={guest.self && ownCalendar ? `${name} (you)` : name}
+                name={`${name ?? email ?? "Guest"}${guest.self && ownCalendar ? " (you)" : ""}`}
                 onRemove={
                   change && email && !guest.organizer && !guest.self
                     ? () => change({ ...edit, remove: [...edit.remove, email] })
@@ -89,8 +118,9 @@ export function EventGuests({
           {edit.add.map((email) => (
             <GuestRow
               answer="New"
+              detail={known.get(email) && email}
               key={email}
-              name={email}
+              name={known.get(email) ?? email}
               onRemove={() =>
                 change?.({
                   ...edit,
@@ -105,43 +135,78 @@ export function EventGuests({
           // The problem goes beside the address: under it, it would move Save
           // away from the click that shows it.
           <div className="flex items-center gap-2">
-            <input
-              aria-describedby={problemId}
-              aria-invalid={Boolean(problem)}
-              aria-label="Add guests by email"
-              autoCapitalize="none"
-              autoComplete="off"
-              className={FIELD}
-              inputMode="email"
-              onBlur={() => setChecked(true)}
-              onChange={(e) => {
-                const text = e.target.value;
-                if (ENDS_ADDRESS.test(text)) {
+            <Autocomplete
+              autoHighlight
+              filter={null}
+              items={found.map(([email]) => email)}
+              // Enter still takes someone when the mouse has crossed the list.
+              keepHighlight
+              onOpenChange={setIsListOpen}
+              onValueChange={(text, { reason }) => {
+                // On a closed list, Escape would empty the field.
+                if (reason === "escape-key") {
+                  return;
+                }
+                if (reason === "item-press" || ENDS_ADDRESS.test(text)) {
                   enter(text);
                   return;
                 }
                 change({ ...edit, text });
                 setChecked(false);
               }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  enter(edit.text);
-                }
-              }}
-              onPaste={(e) => {
-                const pasted = e.clipboardData.getData("text").trim();
-                // The field itself would run a column's lines together.
-                if (SEVERAL_WORDS.test(pasted)) {
-                  e.preventDefault();
-                  enter(`${edit.text}\n${pasted}`);
-                }
-              }}
-              placeholder={count ? "Add guests" : "Add guests by email"}
-              ref={fieldRef}
-              spellCheck={false}
+              open={found.length > 0}
               value={edit.text}
-            />
+            >
+              <ComboboxInput
+                aria-describedby={problemId}
+                aria-invalid={Boolean(problem)}
+                aria-label="Add guests by email"
+                autoCapitalize="none"
+                autoComplete="off"
+                inputMode="email"
+                onBlur={() => setChecked(true)}
+                // The events may have come in since the editor opened.
+                onFocus={readAgain}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    // On an open list it takes who's lit.
+                    if (!found.length) {
+                      enter(edit.text);
+                    }
+                  }
+                }}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData("text").trim();
+                  // The field itself would run a column's lines together. A name
+                  // is for the list.
+                  if (SEVERAL_WORDS.test(pasted) && pasted.includes("@")) {
+                    e.preventDefault();
+                    enter(`${edit.text}\n${pasted}`);
+                  }
+                }}
+                placeholder={count ? "Add guests" : "Add guests by email"}
+                ref={fieldRef}
+                showClear={false}
+                spellCheck={false}
+              />
+              {/* On a phone the keyboard leaves no room below the field. */}
+              <ComboboxContent side={isPhone ? "top" : "bottom"}>
+                <ComboboxList
+                  aria-label="Suggested guests"
+                  className="max-h-[min(--spacing(63),var(--available-height))]"
+                >
+                  {found.map(([email, name]) => (
+                    <ComboboxItem key={email} value={email}>
+                      <div className="min-w-0 wrap-anywhere">
+                        <p className="font-medium">{name}</p>
+                        <p className="text-muted-foreground">{email}</p>
+                      </div>
+                    </ComboboxItem>
+                  ))}
+                </ComboboxList>
+              </ComboboxContent>
+            </Autocomplete>
             <p
               className="text-destructive max-w-3/5 shrink-0 truncate text-xs"
               id={problemId}
