@@ -425,6 +425,35 @@
   }
 }
 
+/* With reduced motion a sheet fades where it is, which the last rule would cut
+   to nothing. */
+@media (prefers-reduced-motion: reduce) {
+  .phone-sheet,
+  [data-radix-popper-content-wrapper]:has(> .phone-sheet)::before,
+  .phone-sheet-dim {
+    @variant phone {
+      transition: opacity 150ms !important;
+      @variant starting {
+        opacity: 0;
+        transform: none;
+      }
+    }
+  }
+  .phone-sheet[data-state="closed"],
+  [data-radix-popper-content-wrapper]:has(
+    > .phone-sheet[data-state="closed"]
+  )::before,
+  .phone-sheet-dim[data-state="closed"] {
+    @variant phone {
+      opacity: 0;
+      transition:
+        opacity 150ms,
+        transform 0s 150ms !important;
+      animation-duration: 150ms !important;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
