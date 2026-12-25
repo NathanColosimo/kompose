@@ -54,9 +54,9 @@ export function useTitleFit({
 }
 
 /**
- * Says that what's shown may be old. Hangs under the title, so the title
- * keeps its place when this comes and goes; a bar with none has it in the
- * title's place.
+ * Says that what's shown may be old. Hangs under the title, so on an iPhone
+ * the title keeps its place when this comes and goes; a bar with none has it
+ * in the title's place.
  */
 function LostConnection({
   hasTitle,
@@ -68,9 +68,7 @@ function LostConnection({
   const lostConnection = useAtomValue(lostConnectionTextAtom);
   return lostConnection ? (
     <Animated.View
-      // Android's bar ends right under this line. Without the margin it touched
-      // the calendar's grid.
-      className={`absolute ${hasTitle ? "android:-mt-1 top-full" : "top-1.5"}`}
+      className={`absolute ${hasTitle ? "android:-mt-2 top-full" : "top-1.5"}`}
       entering={FadeIn.duration(200)}
       exiting={FadeOut.duration(150)}
       style={{ width }}
@@ -120,6 +118,10 @@ export function TabTitle({
   // `useButtonsSettled`), its title too: set while the window still grows,
   // iOS folded the title with the buttons into a "•••".
   const settled = pane?.buttonsSettled !== false;
+  // In the workspace, once: over the calendar.
+  const saysLost = !pane || pane.role === "main";
+  const lostConnection = useAtomValue(lostConnectionTextAtom);
+  const isRaised = saysLost && lostConnection !== null && children !== "";
   // A card's and the sidebar's bars have a narrower margin than a screen's:
   // the title is moved in to line up with what is under it.
   const inset = pane && pane.role !== "main" && !sidebarButton ? 8 : 0;
@@ -137,18 +139,26 @@ export function TabTitle({
                 height is what the line hangs from. */}
             <View>
               <View style={{ maxWidth: titleWidth, paddingLeft: inset }}>
-                <Text
-                  accessibilityRole="header"
-                  adjustsFontSizeToFit
-                  className="font-sans-medium text-xl"
-                  // The bar keeps its height, and the line hangs under this.
-                  maxFontSizeMultiplier={1.35}
-                  numberOfLines={1}
+                <Animated.View
+                  // Android's bar has no room under a title in its middle.
+                  className={isRaised ? "android:-translate-y-2" : undefined}
+                  style={{
+                    transitionDuration: 200,
+                    transitionProperty: "transform",
+                  }}
                 >
-                  {children}
-                </Text>
-                {/* In the workspace, once: over the calendar. */}
-                {!pane || pane.role === "main" ? (
+                  <Text
+                    accessibilityRole="header"
+                    adjustsFontSizeToFit
+                    className="font-sans-medium text-xl"
+                    // The bar keeps its height, and the line hangs under this.
+                    maxFontSizeMultiplier={1.35}
+                    numberOfLines={1}
+                  >
+                    {children}
+                  </Text>
+                </Animated.View>
+                {saysLost ? (
                   <LostConnection
                     hasTitle={children !== ""}
                     width={titleWidth}
