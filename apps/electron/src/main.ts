@@ -301,7 +301,13 @@ function createMainWindow() {
         ? fitOnScreen(saved.bounds, MAIN_WINDOW.minHeight, MAIN_WINDOW.minWidth)
         : {}),
       title: "Kompose",
-      ...(isMac ? { titleBarStyle: "hiddenInset" } : {}),
+      // In the middle of the web app's 48px top row.
+      ...(isMac
+        ? {
+            titleBarStyle: "hiddenInset",
+            trafficLightPosition: { x: 17, y: 16 },
+          }
+        : {}),
     },
     "/dashboard"
   );

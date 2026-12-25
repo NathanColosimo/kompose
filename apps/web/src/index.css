@@ -66,8 +66,13 @@
     0px 4px 10px 0px hsl(0 0% 0% / 0.08), 0px 8px 10px -1px hsl(0 0% 0% / 0.08);
   --shadow-2xl: 0px 4px 10px 0px hsl(0 0% 0% / 0.18);
   --spacing: 0.25rem;
-  /* macOS draws the window buttons over the top-left of the desktop window
-     (hiddenInset title bar), in about this much width. */
+  --window-controls-width: 0px;
+}
+
+/* macOS draws the window buttons over the top-left of the desktop window
+   (hiddenInset title bar), in about this much width. Windows and Linux put
+   them in a title bar of their own. */
+[data-desktop-runtime="electron"]:not([data-native-title-bar]) {
   --window-controls-width: 76px;
 }
 

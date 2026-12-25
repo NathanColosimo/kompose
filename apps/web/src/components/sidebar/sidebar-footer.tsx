@@ -8,7 +8,7 @@ import type {
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { User } from "better-auth";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
   LogOut,
   Plus,
@@ -22,6 +22,8 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
+import { TagGlyph } from "@/components/tags/tag-glyph";
+import { TagStylePickerPopover } from "@/components/tags/tag-style-picker";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,52 +64,43 @@ import {
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
-import { cn } from "@/lib/utils";
-import { TagGlyph } from "./tags/tag-glyph";
-import { TagStylePickerPopover } from "./tags/tag-style-picker";
+import { sidebarLeftOpenAtom } from "@/state/sidebar";
 
-export function AppHeader({ user }: { user: User }) {
+/** At the bottom of the icon rail, folded or not. */
+export function SidebarFooter({ user }: { user: User }) {
+  const open = useAtomValue(sidebarLeftOpenAtom);
   return (
-    // The whole header drags the window; app-region is inherited, and the
-    // index.css rule opts buttons and other controls out.
-    <header
-      className="bg-background flex h-10 shrink-0 items-center border-b px-2"
-      data-desktop-drag-region
-    >
-      <div className="flex w-full items-center">
-        {/* Left: macOS traffic-light safe area. */}
-        <div className="hidden w-(--window-controls-width) shrink-0 sm:block [[data-desktop-runtime=electron]_&]:block" />
-
-        <div className="flex min-w-0 flex-1 justify-center">
-          <SearchButton />
-        </div>
-
-        <div className="flex shrink-0 items-center justify-end gap-1 pr-1">
-          <UpdatePromptButton />
-          <TagsMenu />
-          <UserMenu user={user} />
-        </div>
-      </div>
-    </header>
+    <div className="flex shrink-0 flex-col items-center gap-1 p-2">
+      <UpdatePromptButton />
+      {/* Beside the list's title while the sidebar is open. */}
+      {open ? null : <SearchButton />}
+      <TagsMenu />
+      <UserMenu user={user} />
+    </div>
   );
 }
 
-function SearchButton() {
+export function SearchButton() {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
 
   return (
-    <button
-      className={cn(
-        "border-border/70 bg-card/60 text-muted-foreground flex h-7 w-full max-w-md min-w-0 items-center gap-2 rounded-md border px-2.5 text-sm transition-colors",
-        "hover:border-border hover:bg-card hover:text-foreground"
-      )}
-      onClick={() => setCommandBarOpen(true)}
-      type="button"
-    >
-      <Search className="size-3.5 shrink-0" />
-      <span className="flex-1 truncate text-left">Type a command…</span>
-      <Kbd>⌘K</Kbd>
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          aria-label="Search"
+          className="text-muted-foreground"
+          onClick={() => setCommandBarOpen(true)}
+          size="icon-lg"
+          type="button"
+          variant="ghost"
+        >
+          <Search />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        Search or type a command <Kbd>⌘K</Kbd>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -147,14 +140,19 @@ function UserMenu({ user }: { user: User }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Account"
-        className="ring-offset-background focus-visible:ring-ring ml-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+        className="ring-offset-background focus-visible:ring-ring mt-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
       >
         <Avatar className="size-7 cursor-pointer">
           <AvatarImage alt={user.name} src={avatarSrc} />
           <AvatarFallback className="text-xs">{initials}</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56" sideOffset={8}>
+      <DropdownMenuContent
+        align="end"
+        className="w-56"
+        side="right"
+        sideOffset={8}
+      >
         <DropdownMenuLabel className="p-0 font-normal">
           <div className="flex items-center gap-2 px-2 py-1.5 text-left text-sm">
             <Avatar className="size-8">
@@ -206,11 +204,11 @@ function TagsMenu() {
         <Button
           aria-label="Tags"
           className="text-muted-foreground"
-          size="icon"
+          size="icon-lg"
           type="button"
           variant="ghost"
         >
-          <TagIcon className="size-4" />
+          <TagIcon />
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -223,6 +221,7 @@ function TagsMenu() {
             event.preventDefault();
           }
         }}
+        side="right"
         sideOffset={8}
       >
         <div className="px-3 pt-3 pb-1">
@@ -510,11 +509,11 @@ function UpdatePromptButton() {
             <Button
               aria-label="Restart to apply update"
               className="relative"
-              size="icon"
+              size="icon-lg"
               type="button"
               variant="ghost"
             >
-              <RotateCw className="size-4" />
+              <RotateCw />
               <span className="bg-destructive absolute top-1 right-1 size-2 rounded-full" />
             </Button>
           </AlertDialogTrigger>

@@ -34,7 +34,7 @@ paint. Dismissal clears that request.
 Task selections wait for the dashboard to install its listener and call
 `setTaskListenerReady(true)`. Cleanup and main-frame navigation reset readiness.
 Only the latest pending selection is kept. Downloaded updates stay in the main
-process; the header subscribes to updates, then reads `getReadyUpdate()` so it
+process; the sidebar subscribes to updates, then reads `getReadyUpdate()` so it
 also sees an update downloaded before it mounted.
 
 ## Releases
