@@ -264,10 +264,9 @@
     animation: goes-under-title steps(var(--lines), jump-start) forwards;
     animation-timeline: --block-words;
     /* Once 1px between the two and 2px over the letters are gone, from the
-       title's `top`. --above is what else there is between the two. */
-    animation-range: exit-crossing calc(3px - 0.25rem + var(--above, 0px))
-      exit-crossing
-      calc(var(--lines) * 14px + 3px - 0.25rem + var(--above, 0px));
+       title's `top`. */
+    animation-range: exit-crossing calc(3px - 0.25rem) exit-crossing
+      calc(var(--lines) * 14px + 3px - 0.25rem);
   }
 }
 @keyframes goes-under-title {

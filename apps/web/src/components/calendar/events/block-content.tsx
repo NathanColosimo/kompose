@@ -217,66 +217,68 @@ export function BlockContent({
             <span className="hidden truncate @max-[4rem]:block">{title}</span>
           </span>
         </span>
-        {/* The time comes first: details that don't fit beside it wrap
+        <span
+          className="goes-under-title flex min-h-0 flex-1 flex-col gap-px"
+          // At most: the time can take two, and a note has no more than letters.
+          style={
+            {
+              "--lines": 2 + details.length + (description?.length ?? 0),
+            } as CSSProperties
+          }
+        >
+          {/* The time comes first: details that don't fit beside it wrap
             onto a hidden second line. A tall block has room to wrap the range
             at its dash ("11:00 AM –" / "12:15 PM") instead of cutting it. */}
-        <span
-          className={cn(
-            "goes-under-title flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 tabular-nums [--lines:2] @max-[5.5rem]:hidden",
-            isTall ? null : "h-[14px] overflow-hidden",
-            META
-          )}
-        >
-          {isTall ? (
-            <TimeRangeWrapping range={timeRange} />
-          ) : (
-            <span className="max-w-full truncate">{timeRange}</span>
-          )}
-          {isTall ? null : detailsInline}
-        </span>
-        {/* A narrow block's start time, once there's room under the title
-            ("10:25"; the hour labels give AM or PM). */}
-        {hasTwoTitleLines ? (
           <span
             className={cn(
-              "goes-under-title hidden shrink-0 truncate tabular-nums [--lines:1] @max-[5.5rem]:block",
+              "flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 tabular-nums @max-[5.5rem]:hidden",
+              isTall ? null : "h-[14px] overflow-hidden",
               META
             )}
           >
-            {formatClockTime(shownStart ?? start)}
+            {isTall ? (
+              <TimeRangeWrapping range={timeRange} />
+            ) : (
+              <span className="max-w-full truncate">{timeRange}</span>
+            )}
+            {isTall ? null : detailsInline}
           </span>
-        ) : null}
-        {/* The rest of the block: a tall block's detail rows, then the
+          {/* A narrow block's start time, once there's room under the title
+            ("10:25"; the hour labels give AM or PM). */}
+          {hasTwoTitleLines ? (
+            <span
+              className={cn(
+                "hidden shrink-0 truncate tabular-nums @max-[5.5rem]:block",
+                META
+              )}
+            >
+              {formatClockTime(shownStart ?? start)}
+            </span>
+          ) : null}
+          {/* The rest of the block: a tall block's detail rows, then the
             description. Cut to whole 14px lines (META's line height), so a
             row or line that doesn't fit is left out rather than shown in
             half. A later item drawn over the block would hide the
             description. */}
-        {isTall || description ? (
-          <span
-            className="goes-under-title [container-type:size] min-h-0 flex-1 [--above:15px] @max-[5.5rem]:hidden"
-            // At most: a note has no more lines than letters.
-            style={
-              {
-                "--lines": 1 + details.length + (description?.length ?? 0),
-              } as CSSProperties
-            }
-          >
-            <span
-              className={cn(
-                "flex max-h-[round(down,100cqh,14px)] min-w-0 flex-col overflow-hidden",
-                META
-              )}
-            >
-              {isTall ? detailRows : null}
-              {description && !isCovered ? (
-                // As wide as its words, for the now line (now-behind-words).
-                <span className="w-fit [overflow-wrap:anywhere] whitespace-pre-line">
-                  {description}
-                </span>
-              ) : null}
+          {isTall || description ? (
+            <span className="[container-type:size] min-h-0 flex-1 @max-[5.5rem]:hidden">
+              <span
+                className={cn(
+                  "flex max-h-[round(down,100cqh,14px)] min-w-0 flex-col overflow-hidden",
+                  META
+                )}
+              >
+                {isTall ? detailRows : null}
+                {description && !isCovered ? (
+                  // As wide as its words, for the now line (now-behind-words).
+                  <span className="w-fit [overflow-wrap:anywhere] whitespace-pre-line">
+                    {description}
+                  </span>
+                ) : null}
+              </span>
             </span>
-          </span>
-        ) : null}
+          ) : null}
+        </span>
       </div>
     </div>
   );
