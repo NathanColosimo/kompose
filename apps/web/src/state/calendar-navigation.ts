@@ -79,8 +79,12 @@ export const moveDayAtom = atom(null, (get, set, days: 1 | -1) => {
 /** Whether the day shown was opened from the week, which offers "‹ Week". */
 export const openedFromWeekAtom = atom(false);
 
-/** The View menu and the number keys. */
-export const chooseDayCountAtom = atom(null, (_get, set, count: number) => {
+/**
+ * The View menu and the number keys. Agenda is left on the day it's scrolled
+ * to; in the other views its list is at the selected date.
+ */
+export const chooseDayCountAtom = atom(null, (get, set, count: number) => {
+  set(currentDateAtom, get(get(agendaListAtom)));
   set(calendarViewAtom, "days");
   set(openedFromWeekAtom, false);
   set(visibleDaysCountAtom, count);
@@ -143,8 +147,9 @@ export const showAgendaAtom = atom(null, (get, set) => {
   set(openedFromWeekAtom, false);
 });
 
-/** The View menu's Month: the selected date's. */
-export const showMonthAtom = atom(null, (_get, set) => {
+/** The View menu's Month: the selected date's, or the one Agenda's scrolled to. */
+export const showMonthAtom = atom(null, (get, set) => {
+  set(currentDateAtom, get(get(agendaListAtom)));
   set(calendarViewAtom, "month");
   set(openedFromWeekAtom, false);
 });

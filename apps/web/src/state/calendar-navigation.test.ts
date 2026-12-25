@@ -123,7 +123,7 @@ describe("calendar navigation", () => {
     expect(store.get(titleDaysAtom).map(String)).toEqual(["2026-03-02"]);
   });
 
-  test("reselecting the date or Agenda keeps the top day until the view closes", () => {
+  test("reselecting the date or Agenda keeps the top day, and so does the next view", () => {
     const store = storeShowing(5, 1600);
     const today = store.get(todayPlainDateAtom);
     store.set(currentDateAtom, today);
@@ -138,7 +138,7 @@ describe("calendar navigation", () => {
 
     store.set(chooseDayCountAtom, 2);
     store.set(showAgendaAtom);
-    expect(store.get(titleDaysAtom).map(String)).toEqual([today.toString()]);
+    expect(store.get(titleDaysAtom).map(String)).toEqual([later.toString()]);
   });
 
   test("Today after a date pick does not restore the old agenda's top day", () => {
