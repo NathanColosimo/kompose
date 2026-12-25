@@ -230,7 +230,7 @@ export function TaskChecklist({
     setIsClosingUp(true);
   }
 
-  function itemRow(row: Row) {
+  function itemRow(row: Row, name: string) {
     return (
       <FormItem className="flex-row items-start gap-3 pl-4">
         <Checkbox
@@ -250,7 +250,7 @@ export function TaskChecklist({
           <FormTextArea
             accessibilityLabel="Checklist item"
             className={cn("font-sans text-[17px]", row.done && "line-through")}
-            name={`item ${row.key}`}
+            name={name}
             onBlur={() => {
               const text = row.text.trim();
               change(
@@ -323,13 +323,15 @@ export function TaskChecklist({
                   changeRow(row.key, { done: !row.done }, onArrange)
                 }
               >
-                {itemRow(row)}
+                {itemRow(row, `item ${row.key}`)}
               </SwipedItem>
             </Animated.View>
           ))}
           {held ? (
             <RowCopy className="bg-card" copy={copy}>
-              {itemRow(held)}
+              {/* Another name, or the copy takes the item's caret and
+                  keyboard, and they go as it's let go of. */}
+              {itemRow(held, "held item")}
             </RowCopy>
           ) : null}
         </Animated.View>
