@@ -71,6 +71,7 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
+import { SheetHandle } from "@/components/sheet-handle";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -281,6 +282,7 @@ export function TaskEditPopover({
         ref={contentRef}
         side={side}
       >
+        <SheetHandle />
         <TaskEditForm
           editorRef={contentRef}
           hidden={over !== undefined || isAddingSubtask}
@@ -788,12 +790,15 @@ function TaskEditForm({
 export function TaskCreateForm({
   createInteropRef,
   initialValues,
+  isClosing = false,
   submitRef,
   onCreated,
   parent,
 }: {
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
   initialValues: Partial<TaskFormValues>;
+  /** Cancelled and sliding out: a late Enter must not create the task. */
+  isClosing?: boolean;
   submitRef?: React.Ref<() => boolean>;
   onCreated?: () => void;
   /** Makes the task a subtask of this one, inside its dates. */
@@ -847,7 +852,7 @@ export function TaskCreateForm({
   const canCreate = Boolean(text || values.links.length) && !blocked;
 
   function submit() {
-    if (!canCreate || submitted.current) {
+    if (isClosing || !canCreate || submitted.current) {
       return !blocked;
     }
     submitted.current = true;

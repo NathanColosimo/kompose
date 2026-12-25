@@ -14,6 +14,7 @@ import {
 import type { ReactElement } from "react";
 import { useId, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { SheetHandle } from "@/components/sheet-handle";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
@@ -80,6 +81,7 @@ export function WorkoutPopover({
         }}
         side="right"
       >
+        <SheetHandle />
         <WorkoutDetails
           details={details}
           source={source}

@@ -268,7 +268,8 @@
     --covered: clamp(0px, var(--room), 8rem + var(--slid));
     --sheet-end: max(1rem, env(safe-area-inset-bottom) - var(--keyboard));
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
-    @apply overscroll-contain;
+    /* Or Safari bounces the form under a finger that pulls the sheet. */
+    @apply overscroll-none;
     position: fixed;
     /* Never above the screen: turned with the keyboard up, Safari reports
        less room than the 3rem a sheet keeps. */
@@ -318,6 +319,7 @@
       transform: translateY(100%);
     }
     &[data-state="closed"] {
+      pointer-events: none;
       transform: translateY(100%);
       /* From its start: 33ms in, half of the sheet is gone in one frame. */
       transition: transform 200ms var(--sheet-ease);
@@ -347,10 +349,12 @@
 .phone-sheet-dim {
   @variant phone {
     @apply backdrop-blur-none;
+    --pulled: inherit;
     position: fixed;
     inset: 0;
     cursor: pointer;
     background: rgb(0 0 0 / 35%);
+    opacity: calc(1 - var(--pulled));
     transition: opacity 200ms ease-out;
     animation: none;
     @variant starting {
@@ -367,6 +371,15 @@
     opacity: 0;
     animation: stays 200ms;
   }
+}
+/* How much of a sheet a finger has pulled off the screen. sheet-handle.tsx sets
+   it on the sheet's parent, which can be the body. Inherited by all, it would
+   have the browser style the whole page again at each move. */
+/* biome-ignore lint/suspicious/useBaseline: a browser without it is only slower */
+@property --pulled {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
 }
 /* Moves nothing: Radix keeps what closes only while an animation runs. */
 @keyframes stays {
