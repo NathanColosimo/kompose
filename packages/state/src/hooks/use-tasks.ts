@@ -317,6 +317,7 @@ export function useTaskMutations() {
         hasChanged: (tasks) => keepUnchanged(before, written(tasks)) !== before,
         // Only an editor's save has a message of its own.
         holdsWords: Boolean(failureMessage),
+        isRefused: isRefused(err),
         notes: task.description,
         title: failureMessage ?? failureTitle("save", taskBefore),
         tryAgain: () => {

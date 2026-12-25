@@ -12,6 +12,8 @@ export interface FailedSave {
   hasChanged?: (tasks: Task[]) => boolean;
   /** Has what was typed, which is nowhere else: it stays until dealt with. */
   holdsWords: boolean;
+  /** For an edit: refused for what it would write, as it would be again. */
+  isRefused?: boolean;
   notes?: string | null;
   /** "Couldn't save “Buy milk”" */
   title: string;

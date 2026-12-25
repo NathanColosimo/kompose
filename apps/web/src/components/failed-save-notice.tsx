@@ -112,7 +112,7 @@ export function FailedSaveNotice({
           Discard
         </Button>
       ) : null}
-      {hasChanged ? null : (
+      {hasChanged || failed.isRefused ? null : (
         <Button
           onClick={(event) => {
             close(event);
