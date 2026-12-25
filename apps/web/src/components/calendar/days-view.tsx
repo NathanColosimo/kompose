@@ -193,6 +193,39 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     visibleDays,
   ]);
 
+  /**
+   * Brings the days waiting to either side level with the hours in view. With
+   * midnight in sight and fewer all-day items, theirs can't scroll up that far.
+   * They start lower instead, and close the gap once they are in view.
+   */
+  function alignPages() {
+    const strip = stripRef.current;
+    const hours = scrollRef.current;
+    if (!(strip && hours && pages.length > 1)) {
+      return;
+    }
+    const { left, width } = strip.getBoundingClientRect();
+    let { top } = hours.getBoundingClientRect();
+    if (isAtRest) {
+      hours.style.marginTop = "";
+      top = hours.previousElementSibling?.getBoundingClientRect().bottom ?? top;
+    }
+    for (const other of strip.querySelectorAll<HTMLElement>(
+      "[data-hours-scroller]"
+    )) {
+      const header = other.previousElementSibling?.getBoundingClientRect();
+      // In mid-swipe the days just left are still in sight, and would jump.
+      if (
+        header &&
+        other !== hours &&
+        (isAtRest || Math.abs(header.left - left) >= width)
+      ) {
+        const midnight = top - hours.scrollTop - header.bottom;
+        other.style.marginTop = `${Math.max(midnight, 0)}px`;
+        other.scrollTop = -midnight;
+      }
+    }
+  }
   // An all-day row that gets lower with midnight at the top scrolls nothing.
   const alignAgain = useEffectEvent(() => alignPages());
   // biome-ignore lint/correctness/useExhaustiveDependencies: a swipe hands both refs to the next page
@@ -235,39 +268,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     return () => setPins((current) => current.filter((pin) => pin !== layout));
   }
 
-  /**
-   * Brings the days waiting to either side level with the hours in view. With
-   * midnight in sight and fewer all-day items, theirs can't scroll up that far.
-   * They start lower instead, and close the gap once they are in view.
-   */
-  function alignPages() {
-    const strip = stripRef.current;
-    const hours = scrollRef.current;
-    if (!(strip && hours && pages.length > 1)) {
-      return;
-    }
-    const { left, width } = strip.getBoundingClientRect();
-    let { top } = hours.getBoundingClientRect();
-    if (isAtRest) {
-      hours.style.marginTop = "";
-      top = hours.previousElementSibling?.getBoundingClientRect().bottom ?? top;
-    }
-    for (const other of strip.querySelectorAll<HTMLElement>(
-      "[data-hours-scroller]"
-    )) {
-      const header = other.previousElementSibling?.getBoundingClientRect();
-      // In mid-swipe the days just left are still in sight, and would jump.
-      if (
-        header &&
-        other !== hours &&
-        (isAtRest || Math.abs(header.left - left) >= width)
-      ) {
-        const midnight = top - hours.scrollTop - header.bottom;
-        other.style.marginTop = `${Math.max(midnight, 0)}px`;
-        other.scrollTop = -midnight;
-      }
-    }
-  }
   useLayoutEffect(alignPages);
 
   return (
