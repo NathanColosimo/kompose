@@ -11,10 +11,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
-import { TASKS_QUERY_KEY } from "../atoms/tasks";
+import { TASK_WRITE_KEY, TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import { refreshAfterLastWrite } from "./use-tasks";
 
-const TAG_WRITE_KEY = ["tags", "write"];
+// Under the task writes' key: a tag save changes what the task list shows,
+// so a list read waits for it as it does for a task save.
+const TAG_WRITE_KEY = [...TASK_WRITE_KEY, "tags"];
 
 function byName(a: TagSelect, b: TagSelect) {
   return a.name.localeCompare(b.name);
@@ -55,14 +58,6 @@ export function useTags() {
         tags: task.tags.map((row) => (row.id === tag.id ? tag : row)),
       }))
     );
-  }
-
-  /** The last tag save on its way reads the tasks again: a read before it
-   * would show its tag as it was. */
-  function refreshTasksAfterLastSave() {
-    if (queryClient.isMutating({ mutationKey: TAG_WRITE_KEY }) === 1) {
-      queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY });
-    }
   }
 
   const createTag = useMutation({
@@ -117,7 +112,7 @@ export function useTags() {
         })
       );
     },
-    onSettled: refreshTasksAfterLastSave,
+    onSettled: () => refreshAfterLastWrite(queryClient),
   });
 
   const updateTag = useMutation({
@@ -149,7 +144,7 @@ export function useTags() {
         replaceTag(updated);
       }
     },
-    onSettled: refreshTasksAfterLastSave,
+    onSettled: () => refreshAfterLastWrite(queryClient),
   });
 
   return { tagsQuery, createTag, updateTag, deleteTag };

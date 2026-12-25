@@ -42,8 +42,11 @@ import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion } from "../subtasks";
 import { outsideParent, questionBeforeUpdate } from "../subtasks";
 
-/** For `onSettled` of every task write: the last one on its way reads the list again. */
-function refreshAfterLastWrite(queryClient: QueryClient) {
+/**
+ * For `onSettled` of every save that changes what the task list shows, a
+ * tag's too: the last one on its way reads the list again.
+ */
+export function refreshAfterLastWrite(queryClient: QueryClient) {
   // Not returned: the write would stay pending until the refetch ends,
   // so the list guard would discard its result.
   if (queryClient.isMutating({ mutationKey: TASK_WRITE_KEY }) === 1) {
