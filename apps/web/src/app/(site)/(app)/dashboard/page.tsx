@@ -29,6 +29,7 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
+import { cn } from "@/lib/utils";
 import {
   calendarViewAtom,
   goToTodayAtom,
@@ -242,6 +243,7 @@ function DatePopover() {
     firstVisibleDate,
     lastVisibleDate
   );
+  const isOneMonth = firstVisibleDate.getMonth() === lastVisibleDate.getMonth();
   // react-day-picker's dropdown stops at the end of the current year by default.
   const thisYear = todayPlainDate().year;
   const startMonth = new Date(thisYear - PICKER_YEAR_SPAN, 0);
@@ -265,8 +267,12 @@ function DatePopover() {
           size="lg"
           variant="ghost"
         >
-          {/* Narrow toolbars use short month names so the range end stays visible. */}
-          <span className="hidden truncate @md:inline" title={visibleMonths}>
+          {/* Two months are short, or a notice in the toolbar would cover the
+              second (ui/sonner.tsx). In a narrow toolbar one is, too. */}
+          <span
+            className={cn("hidden truncate", isOneMonth && "@md:inline")}
+            title={visibleMonths}
+          >
             {withMutedYears(
               monthYearFormat.formatRangeToParts(
                 firstVisibleDate,
@@ -275,7 +281,10 @@ function DatePopover() {
             )}
           </span>
           <span
-            className="phone:[&>span]:sr-only truncate @md:hidden"
+            className={cn(
+              "phone:@max-md:[&>span]:sr-only truncate",
+              isOneMonth && "@md:hidden"
+            )}
             title={visibleMonths}
           >
             {withMutedYears(

@@ -6,6 +6,7 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -27,14 +28,17 @@ const NOTICE =
  * In the middle of the calendar's toolbar, over the next event: nothing a
  * person works in is there, and no editor opens over that row. So a notice is as
  * low as the row, and more of them lie behind each other until the pointer is
- * there. A narrow toolbar has no room, nor the next event: there it's one row
- * lower, over the days' names. A phone's are above its bar.
+ * there. A narrow toolbar has no room: there it's one row lower, over the days'
+ * names. A phone's are above its bar.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const isPhone = useAtomValue(isPhoneAtom);
-  const listWidth = useAtomValue(sidebarLeftOpenAtom)
-    ? SIDEBAR_LEFT_WIDTH
-    : "3rem";
+  // Without the list, or its rail (ui/sidebar.tsx).
+  const toolbarWidth = `100vw - ${
+    useAtomValue(sidebarLeftOpenAtom)
+      ? SIDEBAR_LEFT_WIDTH
+      : "max(3rem, var(--window-controls-width) + 0.5rem)"
+  }`;
   // Below them there's room for the line that says the connection is lost.
   // Always, or a notice would move when that comes or goes.
   const phoneOffset = { bottom: "1.6875rem", left: 12, right: 12 };
@@ -46,7 +50,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // on the buttons an open sheet has there.
       // Safari tells its height in one step, once it has moved, so they glide.
       // On its side a keyboard leaves no room for a notice.
-      className="phone:mb-[max(--spacing(14),100dvh-var(--visible-height,100dvh)+var(--sheet-buttons,0px))]! phone-sideways:mb-[var(--sheet-buttons,0px)]! motion-safe:[transition:margin-bottom_300ms]! phone-sideways:ml-14! phone:[--width:24rem]! [--width:clamp(16rem,50vw-18rem,28rem)]!"
+      className="phone:mb-[max(--spacing(14),100dvh-var(--visible-height,100dvh)+var(--sheet-buttons,0px))]! phone-sideways:mb-[var(--sheet-buttons,0px)]! motion-safe:[transition:margin-bottom_300ms]! phone-sideways:ml-14! phone:[--width:24rem]!"
       gap={6}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -60,13 +64,19 @@ const Toaster = ({ ...props }: ToasterProps) => {
         isPhone
           ? phoneOffset
           : {
-              right: `calc((100vw - ${listWidth} - var(--width)) / 2)`,
-              // 56rem is where the toolbar gets the next event.
-              top: `clamp(0.3125rem, 99 * (56rem - 100vw + ${listWidth}), 3.3125rem)`,
+              right: `calc((${toolbarWidth} - var(--width)) / 2)`,
+              // From 65rem on 22rem fit between its title and its buttons.
+              top: `clamp(0.3125rem, 99 * (65rem - (${toolbarWidth})), 3.3125rem)`,
             }
       }
       position={isPhone ? "bottom-left" : "top-right"}
-      style={{ fontFamily: "inherit" }}
+      style={
+        {
+          // Up to 21.5rem of the toolbar is its title, with two months in it.
+          "--width": `clamp(22rem, ${toolbarWidth} - 43rem, 28rem)`,
+          fontFamily: "inherit",
+        } as CSSProperties
+      }
       toastOptions={{
         classNames: {
           actionButton: buttonVariants({ size: "sm", variant: "outline" }),
