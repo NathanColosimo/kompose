@@ -62,9 +62,10 @@ interface ListChange {
  */
 type CreateTaskVariables = CreateTaskInput & HeldSave & { id: string };
 
-type DeleteTaskVariables = Pick<TaskUpdateVariables, "id" | "offersUndo"> & {
-  scope: DeleteScope;
-};
+type DeleteTaskVariables = HeldSave &
+  Pick<TaskUpdateVariables, "id" | "offersUndo"> & {
+    scope: DeleteScope;
+  };
 
 interface SubtaskOrder {
   parentTaskId: string;
@@ -334,6 +335,9 @@ export function useTaskMutations() {
       ) {
         changeUndoStep(undoes.id, (left) => [...left, ...undoes.changed]);
       }
+      if (failureMessage === null) {
+        return;
+      }
       /** What the list holds of everything the edit would write. */
       const written = (tasks: Task[] = []) => {
         const current: Record<string, unknown> | undefined = tasks.find(
@@ -480,8 +484,10 @@ export function useTaskMutations() {
       await tasksMade([id]);
       return await orpc.tasks.delete({ id, scope });
     },
-    onError: (err, _variables, context) => {
-      notifyError?.(err);
+    onError: (err, { failureMessage }, context) => {
+      if (failureMessage !== null) {
+        notifyError?.(err);
+      }
       redo(context);
       withdrawUndo(context);
     },

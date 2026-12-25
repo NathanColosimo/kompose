@@ -3,10 +3,11 @@
 import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import {
   Check,
   Inbox,
+  ListChecks,
   SquareArrowOutUpRight,
   Sun,
   Sunrise,
@@ -25,6 +26,7 @@ import {
   useContextMenuActions,
 } from "@/components/ui/context-menu";
 import { useToggleDone } from "@/hooks/use-toggle-done";
+import { toggleTaskSelectedAtom } from "@/state/task-selection";
 import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
@@ -35,18 +37,22 @@ import { TaskDeleteQuestion } from "./task-delete-question";
 export function TaskActionMenu({
   children,
   editorButtonRef,
+  isSelected,
   surface,
   task,
 }: {
   children: ReactElement;
   /** The button that opens the task's editor, for Open and for focus. */
   editorButtonRef: RefObject<HTMLButtonElement | null>;
+  /** Whether its row is one of those selected in the list. */
+  isSelected?: boolean;
   surface: "calendar" | "sidebar";
   task: Task;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const { deleteTask, updateTaskOrAsk } = useTaskMutations();
   const toggleDone = useToggleDone();
+  const toggleSelected = useSetAtom(toggleTaskSelectedAtom);
   const [isAskingDelete, setIsAskingDelete] = useState(false);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
@@ -100,6 +106,12 @@ export function TaskActionMenu({
             </ContextMenuItem>
           ) : null}
           <ContextMenuSeparator />
+          {surface === "sidebar" ? (
+            <ContextMenuItem onSelect={() => toggleSelected(task.id)}>
+              <ListChecks />
+              {isSelected ? "Deselect" : "Select"}
+            </ContextMenuItem>
+          ) : null}
           <ContextMenuItem
             onSelect={afterClose(() => setIsAskingDelete(true))}
             variant="destructive"

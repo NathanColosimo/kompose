@@ -40,7 +40,7 @@ function isForAnotherControl(e: KeyboardEvent): boolean {
   );
 }
 
-const hotkeyOptions = {
+export const hotkeyOptions = {
   enableOnFormTags: false,
   ignoreEventWhen: isForAnotherControl,
 } as const;

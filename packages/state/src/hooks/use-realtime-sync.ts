@@ -6,7 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { refreshDayData } from "../atoms/day-data";
-import { TASKS_QUERY_KEY } from "../atoms/tasks";
+import { TASK_WRITE_KEY, TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
@@ -100,7 +100,11 @@ function refreshSyncQueries(
       }
       return;
     case "tasks":
-      refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      // Our own saves come back here too. While some wait, an answer would be
+      // dropped, and the last one reads the list.
+      if (queryClient.isMutating({ mutationKey: TASK_WRITE_KEY }) === 0) {
+        refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      }
       return;
     case "days":
       refreshDayData(queryClient);

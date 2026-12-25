@@ -50,6 +50,8 @@ import {
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
 } from "@/state/sidebar";
+import { selectedTaskIdsAtom } from "@/state/task-selection";
+import { SelectedTaskActions } from "./selected-task-actions";
 import { TaskItem } from "./task-item";
 
 export const SIDEBAR_TASK_LIST_DROPPABLE_ID = "sidebar-task-list";
@@ -436,7 +438,9 @@ export function SidebarLeft() {
   } = useTaskSections({ targetDate: currentDate });
   const upcomingTasks = useAtomValue(listedTasksAtom);
   const restartWait = useSetAtom(restartWaitAtom);
-  const listKeys = useListKeys();
+  const selectedCount = useAtomValue(selectedTaskIdsAtom).size;
+  const isSelecting = selectedCount > 0;
+  const listKeys = useListKeys({ isSelecting });
   const activeTagId =
     activeViewSelection.type === "tag" ? activeViewSelection.tagId : null;
   const {
@@ -606,21 +610,33 @@ export function SidebarLeft() {
           ref={setNodeRef}
         >
           <SidebarHeader className="h-12 shrink-0 justify-center border-b p-0">
-            <div className="flex items-center justify-between gap-2 pr-2 pl-4">
+            <div
+              className={cn(
+                "flex items-center justify-between pr-2 pl-4",
+                isSelecting ? "pointer-coarse:pl-0.5" : "gap-2"
+              )}
+            >
               <h2
-                className="text-foreground min-w-0 flex-1 truncate text-base font-medium outline-none"
+                aria-live="polite"
+                className="text-foreground min-w-0 flex-auto truncate text-base font-medium outline-none"
                 id="task-list-heading"
                 tabIndex={-1}
               >
-                {activeItem?.title ??
-                  (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
+                {isSelecting
+                  ? `${selectedCount} selected`
+                  : (activeItem?.title ??
+                    (activeViewSelection.type === "tag" ? "Tag" : "Inbox"))}
               </h2>
-              <CreateTaskForm
-                {...newTaskDefaults(activeViewSelection, currentDate, today)}
-              />
+              {isSelecting ? (
+                <SelectedTaskActions />
+              ) : (
+                <CreateTaskForm
+                  {...newTaskDefaults(activeViewSelection, currentDate, today)}
+                />
+              )}
               {/* In a narrow window the list fills the view; this is the
                   visible way to the calendar, from any page. */}
-              {isNarrow ? (
+              {isNarrow && !isSelecting ? (
                 <Button
                   aria-label="Show calendar"
                   className="text-muted-foreground size-8"

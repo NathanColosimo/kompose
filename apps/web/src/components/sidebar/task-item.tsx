@@ -28,6 +28,7 @@ import { ownPresses } from "@/components/calendar/dnd/helpers";
 import { onSpace, useToggleDone } from "@/hooks/use-toggle-done";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+import { useIsTaskSelected } from "@/state/task-selection";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
 import { TaskEditPopover } from "../task-form/task-edit-popover";
@@ -66,6 +67,7 @@ export const TaskItem = memo(function TaskItemInner({
       : null;
 
   const isDone = task.status === "done";
+  const isSelected = useIsTaskSelected(task.id);
   const checklist = checklistProgress(task.description);
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isPastDue =
@@ -80,6 +82,7 @@ export const TaskItem = memo(function TaskItemInner({
   return (
     <TaskActionMenu
       editorButtonRef={editorButtonRef}
+      isSelected={isSelected}
       surface="sidebar"
       task={task}
     >
@@ -87,17 +90,25 @@ export const TaskItem = memo(function TaskItemInner({
         className={cn(
           "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+          // While its menu is open, so one sees whose it is.
+          "data-[selected=false]:data-[state=open]:bg-sidebar-accent",
+          // The strip tells it from a row under the pointer. Forced colors show
+          // neither that nor the background.
+          "data-[selected=true]:bg-primary/7 data-[selected=true]:hover:bg-primary/12",
+          "data-[selected=true]:shadow-[inset_3px_0_0_var(--muted-foreground)]",
+          "-outline-offset-1 forced-colors:data-[selected=true]:outline-1",
           // Hide original when dragging - DragOverlay shows the preview
           isDragging ? "opacity-0" : ""
         )}
         data-list-row={task.id}
+        data-selected={isSelected}
         ref={setNodeRef}
         {...ownPresses(listeners)}
       >
         <Checkbox
           aria-label={`Done: ${task.title}`}
           checked={isDone}
-          className="border-muted-foreground group-hover:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
+          className="border-muted-foreground group-hover:border-foreground pointer-coarse:group-data-[selected=true]:border-primary pointer-coarse:group-data-[selected=true]:bg-primary z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
           onClick={() => toggleDone(task)}
           tabIndex={-1}
         />
@@ -106,7 +117,7 @@ export const TaskItem = memo(function TaskItemInner({
           <button
             // dnd-kit's drag instructions (set on DndContext).
             aria-describedby={attributes["aria-describedby"]}
-            aria-keyshortcuts="Space"
+            aria-keyshortcuts="Space X"
             // The margins take in the row, the heading over it and the
             // space under the list when an arrow key brings it into view.
             className="focus-visible:after:ring-ring/60 flex min-w-0 flex-1 cursor-grab scroll-mt-11 scroll-mb-6 flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2"
@@ -125,6 +136,7 @@ export const TaskItem = memo(function TaskItemInner({
             >
               {task.title}
               {isDone ? <span className="sr-only">(done)</span> : null}
+              {isSelected ? <span className="sr-only">(selected)</span> : null}
             </span>
 
             <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
