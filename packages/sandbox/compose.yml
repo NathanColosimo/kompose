@@ -1,0 +1,26 @@
+# One Postgres and one Redis for one sandbox. The sandbox passes its own
+# project name and Docker picks free host ports, so any number run side by
+# side. Keep the images the same as packages/db/docker-compose.yml.
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_PASSWORD: sandbox
+    ports:
+      - "127.0.0.1::5432"
+    healthcheck:
+      # While it sets up, Postgres answers on its socket but not on TCP.
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres" ]
+      interval: 1s
+      timeout: 5s
+      retries: 30
+  redis:
+    image: redis:8.4-alpine
+    command: [ "redis-server", "--save", "", "--loglevel", "warning" ]
+    ports:
+      - "127.0.0.1::6379"
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 1s
+      timeout: 5s
+      retries: 30

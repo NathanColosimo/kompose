@@ -109,6 +109,7 @@ kompose/
 - `bun run dev:web`: Start the web app and database studio
 - `bun run dev:native`: Start Expo Metro without clearing its cache
 - `bun run portless:proxy`: Start the local HTTPS proxy used by `local.kompose.dev`
+- `bun sandbox up`: Build this checkout and serve it with its own database ([documents/sandbox.md](./documents/sandbox.md))
 - `bun run build`: Build all applications
 - `bun run type-check`: Check TypeScript across all apps and packages
 - `bun run fix`: Format and lint the repository with Biome
