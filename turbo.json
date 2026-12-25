@@ -19,7 +19,8 @@
       "dependsOn": ["transit"]
     },
     "test": {
-      "dependsOn": ["transit"]
+      "dependsOn": ["transit"],
+      "outputLogs": "new-only"
     },
     "doctor": {},
     "dev": {

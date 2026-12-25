@@ -25,34 +25,31 @@ A test is there to fail when a change breaks something a user does.
 | Logic that needs no server | `packages/<name>/test/` | The package's code |
 | The API, or anything else that needs the app running | `tests/` | This checkout's sandbox |
 
-A package gets a `test` script (`bun test`) with its first test, and `test`
-in its tsconfig's `include` if that lists folders. The folder must be named
-`test`: Turbo leaves those out of what the server is built from
-(`turbo.json`), so a change to a logic test runs that package's tests again
-and not the app's.
+A logic test's folder must be named `test`: Turbo leaves those out of what
+the app is built from (`turbo.json`), so a change to one runs that package's
+tests again and not the app's.
 
 `tests/` is a package of its own because Turbo decides what to run again from
-the package graph. It depends on `web`, and its `test` task on `web#build`,
-so a change to anything the server is built from runs these tests again and a
-change to anything else doesn't.
+the package graph. It depends on `web` and on the sandbox, so a change to the
+app, to anything the app is built from, to the sandbox or to these tests runs
+them again, and no other change does.
 
 ## Running
 
-`bun run test` is `turbo run test` with the sandbox's settings, and passes
-its arguments on (`--filter=@kompose/tests`, `--affected`). Turbo skips a
-package whose tests passed on the same code. When the tests in `tests/` have
-to run, Turbo builds the app and their script starts the sandbox, so they
-always meet a build of the code as it is now. The other packages' tests need
-no Docker.
+`bun run test` is `turbo run test`, and passes its arguments on
+(`--filter=@kompose/tests`, `--affected`). Turbo skips a package whose tests
+passed on the same code. The `test` script in `tests/` runs `bun sandbox up`
+before the tests, so they always meet a build of the code as it is now, from
+the root or from `tests/`. The other packages' tests need no Docker.
 
 The database is not made new. A migration that has already run is not run
 again, and a table from one that is gone stays. After editing a migration, or
 switching to a branch whose migrations differ, run `bun sandbox down` first.
 
-While writing a test, skip Turbo: `bun sandbox up`, then `bun test <file>` in
-`tests/`. Run `up` again after changing the app's code. Arguments after `--`
-reach `bun test` through `bun run test` too, but Turbo counts them as a
-change and builds the app again.
+For one file, work in `tests/`. `bun run test <file>` builds, starts the
+sandbox and runs it. `bun test <file>` runs it against the sandbox as it
+stands, with no build: quicker while writing a test, and wrong after a change
+to the app's code until `bun sandbox up` has run again.
 
 ## Accounts
 

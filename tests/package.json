@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node ../packages/sandbox/src/cli.ts serve && bun test",
+    "test": "node ../packages/sandbox/src/cli.ts up && bun test",
     "type-check": "tsc --noEmit"
   },
   "devDependencies": {
