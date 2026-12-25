@@ -19,9 +19,11 @@ Two GitHub Actions entry points run everything; nothing ships from a laptop.
 `--affected` runs only the packages changed since the PR base
 (`origin/<base>`) or, on `main`, the previous push (`TURBO_SCM_BASE`).
 Turbo uses the Vercel remote cache when `TURBO_TOKEN`/`TURBO_TEAM` are set, so
-work done in CI, on Vercel, or locally (if logged in) is not repeated. Web is
-not built in CI: it needs production env vars, and Vercel builds it on deploy.
-`SKIP_ENV_VALIDATION=1` lets type-checks run without secrets.
+work done in CI, on Vercel, or locally (if logged in) is not repeated. The
+web build that ships is not made in CI: it needs production env vars, and
+Vercel builds it on deploy. The Tests job builds web with the sandbox's
+settings instead. `SKIP_ENV_VALIDATION=1` lets type-checks run without
+secrets.
 
 The native `doctor` script sets `EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK`.
 That check compares packages with the newest SDK patch releases, so every

@@ -86,7 +86,7 @@
     "package:desktop": "turbo run package --filter=@kompose/electron",
     "portless:proxy": "sudo portless proxy start --https --tld dev --tld localhost",
     "sandbox": "node packages/sandbox/src/cli.ts",
-    "test": "node packages/sandbox/src/cli.ts test",
+    "test": "turbo run test",
     "type-check": "turbo run type-check"
   },
   "overrides": {
