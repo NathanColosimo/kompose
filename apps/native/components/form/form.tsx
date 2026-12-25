@@ -198,6 +198,21 @@ export function FormScroll({
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
+        // `scrollToOverflowEnabled` leaves a page past its end when the keyboard
+        // goes. `scrollHeight` is never less than the view's own height, so a
+        // short page's end is told by its content.
+        onKeyboardWillHide={() => {
+          const view = scroll.current;
+          const content = view?.firstElementChild;
+          if (view && content) {
+            const end =
+              content.clientHeight - view.clientHeight + insets.bottom;
+            // A page that is only just opening still says 0.
+            if (view.scrollTop !== 0 && view.scrollTop > end) {
+              view.scrollTo({ animated: true, y: end });
+            }
+          }
+        }}
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
         // Without it, a new keyboard height puts a page at its top up under the
