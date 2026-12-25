@@ -2,10 +2,15 @@ import { edgeScrollSpeed, isHeadedTo } from "@kompose/state/edge-scroll";
 
 /** Longest step one frame takes, so a frame late after a hidden tab doesn't jump. */
 const MAX_FRAME_MS = 100;
+/**
+ * How long it speeds up for. At the phone's speeds from the start, the hour
+ * you're aiming at near an edge is gone before you see it move.
+ */
+const SPEEDS_UP_MS = 1500;
 
 /**
  * Scrolls the hours grid while a drag (a block, its edge, or a sidebar
- * task) is held over it near its top or bottom edge, at the phone's speeds,
+ * task) is held over it near its top or bottom edge, up to the phone's speeds,
  * once the pointer has moved toward that edge. Vertical
  * only: the days don't turn mid-drag. The target slot needs nothing here:
  * dnd-kit re-runs collisions as the grid scrolls under a hovered column
@@ -33,6 +38,7 @@ export function startEdgeScroll(
   let last = performance.now();
   // The part of a pixel not yet scrolled; scrollTop may keep whole pixels.
   let carry = 0;
+  let scrolledFor = 0;
   const tick = (now: number) => {
     const ms = Math.min(now - last, MAX_FRAME_MS);
     last = now;
@@ -45,12 +51,14 @@ export function startEdgeScroll(
         ? edgeScrollSpeed({ bottom: rect.bottom, top: rect.top, y: pointer.y })
         : 0;
     if (pointer && isHeadedTo(speed, pointer.y - (speed < 0 ? maxY : minY))) {
-      const step = (speed * ms) / 1000 + carry;
+      scrolledFor = Math.min(scrolledFor + ms, SPEEDS_UP_MS);
+      const step = (((speed * scrolledFor) / SPEEDS_UP_MS) * ms) / 1000 + carry;
       const whole = Math.trunc(step);
       carry = step - whole;
       scroller.scrollTop += whole;
     } else {
       carry = 0;
+      scrolledFor = 0;
     }
     frame = requestAnimationFrame(tick);
   };
