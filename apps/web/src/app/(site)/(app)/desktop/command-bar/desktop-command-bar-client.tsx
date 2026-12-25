@@ -161,17 +161,18 @@ export default function DesktopCommandBarClient() {
       onInput={() => setSeenAt(Date.now())}
       ref={surfaceRef}
       style={{
-        // The field and a full list. One height, so that neither a letter nor
-        // a notice moves the window. The notices take their room from the list:
-        // one with two lines fits, and the first result stays in sight.
-        height: view === "content" ? "24.5rem" : undefined,
+        // The field and a full list, whatever is typed, so that no letter moves
+        // the window. A notice takes its room from the list, down to the field
+        // and the four actions (basis-75). Only what's then still missing makes
+        // the window taller.
+        minHeight: view === "content" ? "24.5rem" : undefined,
         maxWidth: "100vw",
         width: "32rem",
       }}
     >
       {view === "content" ? (
         <CommandBarContent
-          className="min-h-0 flex-1"
+          className="min-h-0 shrink-0 grow basis-75"
           onRequestClose={handleRequestClose}
           selectionMode="desktop-popup"
         />
