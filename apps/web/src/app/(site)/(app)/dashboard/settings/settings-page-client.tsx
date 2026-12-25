@@ -54,7 +54,7 @@ export default function SettingsPageClient() {
           {isDesktop ? <DesktopShortcutSettings /> : null}
 
           <Button
-            className="self-start"
+            className="self-start pointer-coarse:hidden"
             onClick={() => setShortcutsOpen(true)}
             variant="outline"
           >

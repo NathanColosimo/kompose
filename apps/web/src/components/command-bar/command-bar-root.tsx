@@ -104,7 +104,8 @@ export function CommandBarRoot({
             </CommandShortcut>
           </CommandItem>
         )}
-        {hasCalendar && (
+        {/* Not on a phone or a tablet; with a keyboard there, "?" still works. */}
+        {hasCalendar && !window.matchMedia("(pointer: coarse)").matches && (
           <CommandItem
             onSelect={() => {
               setCommandBarOpen(false);
