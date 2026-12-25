@@ -36,10 +36,8 @@ replaced at each start) and `daemon.log`.
 `<address>/__sandbox/sign-in?email=demo@kompose.test`. Any address works, and
 a new one is a new, empty account. "Continue with Google" on the login page
 works too, and shows the sandbox's own page where Google's would be. Code
-signs in with `signIn(email)` in `packages/sandbox/src/sign-in.ts`.
-
-Nothing in the app is switched off for this. Sign-in runs the app's real
-Google flow, and the sandbox's own Google answers it.
+signs in with `signIn(email)` in `packages/sandbox/src/sign-in.ts`. Either
+way it is the app's real Google sign-in, answered by the sandbox's own Google.
 
 ## Third parties
 
@@ -48,15 +46,13 @@ built with [emulate](https://emulate.dev) in `packages/sandbox/src`. Calls
 the server makes with `fetch` to that party's hosts go to the stand-in, and
 its state is a file in `.sandbox/`, kept as long as the database.
 
-- **So far there is Google sign-in only.** A Google Calendar call gets a 404,
-  which the app reports as a failed request, and "Continue with Apple" leads
-  to Apple's real page.
+- **So far there is Google sign-in only.** A Google Calendar call is refused
+  like any other outside call, which the app reports as a failed request, and
+  "Continue with Apple" leads to Apple's real page.
 - **Not emulate's own Google.** It only knows the accounts it is started
   with, and tests need a new account per file. Its routes can't be added to
   either, and it has no recurring events or calendar-list changes, which is
   most of what the app does with a calendar.
-- **To add one:** define it beside `google.ts`, start it in `daemon.ts`, and
-  list its hosts there.
 
 ## Rules it keeps
 

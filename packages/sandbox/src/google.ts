@@ -2,20 +2,11 @@
  * The sandbox's Google. Any email address signs in, and a new one is a new
  * Google account, so tests and people make up the accounts they need.
  */
-import {
-  createHash,
-  generateKeyPairSync,
-  randomBytes,
-  sign,
-} from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { defineEmulator } from "emulate";
 
 /** Google's hosts. The server's calls to them come here instead (guard.ts). */
-export const GOOGLE_HOSTS = [
-  "accounts.google.com",
-  "oauth2.googleapis.com",
-  "www.googleapis.com",
-];
+export const GOOGLE_HOSTS = ["oauth2.googleapis.com"];
 
 /** What a signed-in account let an app do. `audience` is the app's client ID. */
 interface Grant {
@@ -26,7 +17,7 @@ interface Grant {
 
 interface State {
   /** One-use codes from the sign-in page, each with its PKCE challenge. */
-  codes: Record<string, Grant & { challenge: string }>;
+  codes: Record<string, Grant & { challenge: string; consent: boolean }>;
   refreshTokens: Record<string, Grant>;
 }
 
@@ -34,14 +25,13 @@ const token = () => randomBytes(24).toString("base64url");
 const encode = (value: object) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
-// ID tokens are checked against these keys only when they are issued, so a
-// new pair for each daemon is enough.
-const KEY_ID = "sandbox";
-const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
-
+/**
+ * The app reads who signed in from the ID token and doesn't check its
+ * signature, so it has none.
+ */
 function idToken(email: string, audience: string) {
   const now = Math.floor(Date.now() / 1000);
-  const body = `${encode({ alg: "RS256", kid: KEY_ID, typ: "JWT" })}.${encode({
+  return `${encode({ alg: "none" })}.${encode({
     aud: audience,
     email,
     email_verified: true,
@@ -50,12 +40,11 @@ function idToken(email: string, audience: string) {
     iss: "https://accounts.google.com",
     name: email.split("@")[0],
     // Google's account IDs are long numbers. The same email is always the
-    // same account, whichever daemon issues the token.
+    // same account.
     sub: BigInt(
       `0x${createHash("sha256").update(email).digest("hex").slice(0, 16)}`
     ).toString(),
-  })}`;
-  return `${body}.${sign("RSA-SHA256", Buffer.from(body), keys.privateKey).toString("base64url")}`;
+  })}.`;
 }
 
 const SIGN_IN_PAGE = `<!doctype html>
@@ -81,7 +70,9 @@ export const google = defineEmulator<State>({
       state.codes[code] = {
         audience: c.req.query("client_id") ?? "",
         challenge: c.req.query("code_challenge") ?? "",
-        email: `${email}`,
+        consent: c.req.query("prompt")?.includes("consent") ?? false,
+        // To Google, Demo@ and demo@ are one account.
+        email: `${email}`.toLowerCase(),
         scope: c.req.query("scope") ?? "",
       };
       const back = new URL(c.req.query("redirect_uri") ?? "");
@@ -106,9 +97,16 @@ export const google = defineEmulator<State>({
         if (code?.challenge === challenge) {
           const { audience, email, scope } = code;
           grant = { audience, email, scope };
-          // Google sends a refresh token with this exchange only.
-          refreshToken = token();
-          state.refreshTokens[refreshToken] = grant;
+          // Google sends a refresh token only when the person was asked to
+          // consent: at an account's first sign-in, or when the app asks
+          // with prompt=consent. The app's Reconnect relies on that.
+          const known = Object.values(state.refreshTokens).some(
+            (held) => held.email === email
+          );
+          if (code.consent || !known) {
+            refreshToken = token();
+            state.refreshTokens[refreshToken] = grant;
+          }
         }
       }
       if (!grant) {
@@ -124,19 +122,5 @@ export const google = defineEmulator<State>({
         token_type: "Bearer",
       });
     });
-
-    // www.googleapis.com: the keys ID tokens are signed with.
-    app.get("/oauth2/v3/certs", (c) =>
-      c.json({
-        keys: [
-          {
-            ...keys.publicKey.export({ format: "jwk" }),
-            alg: "RS256",
-            kid: KEY_ID,
-            use: "sig",
-          },
-        ],
-      })
-    );
   },
 });

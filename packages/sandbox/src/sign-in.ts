@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { files, url } from "./sandbox.ts";
 
@@ -11,10 +11,9 @@ export async function signIn(email: string) {
   // The daemon's own address is plain HTTP, so there is no certificate to
   // trust. The app still needs to see the sandbox's address as the origin.
   const daemon = `http://127.0.0.1:${readFileSync(files.port, "utf8")}`;
-  // Each account signs in from its own address, as people do: the app allows
-  // one address three sign-ins in ten seconds.
-  const hash = createHash("sha256").update(email).digest();
-  const from = { "x-forwarded-for": `10.${hash[0]}.${hash[1]}.${hash[2]}` };
+  // Each sign-in comes from its own address, as different people's do: the
+  // app allows one address three sign-ins in ten seconds.
+  const from = { "x-forwarded-for": `10.${randomBytes(3).join(".")}` };
   const started = await fetch(`${daemon}/api/auth/sign-in/social`, {
     body: JSON.stringify({ callbackURL: "/", provider: "google" }),
     headers: { ...from, "content-type": "application/json", origin: url },

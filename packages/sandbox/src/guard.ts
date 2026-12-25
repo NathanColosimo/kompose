@@ -17,8 +17,9 @@ const emulators: Record<string, string> = JSON.parse(
 );
 const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
-  const url = new URL(input instanceof Request ? input.url : input);
-  const emulator = emulators[url.host];
+  // An address that can't be read is left for the real fetch to refuse.
+  const url = URL.parse(input instanceof Request ? input.url : input);
+  const emulator = url && emulators[url.host];
   if (!emulator) {
     return realFetch(input, init);
   }

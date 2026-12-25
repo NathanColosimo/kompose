@@ -36,6 +36,7 @@ import {
 import { signIn } from "./sign-in.ts";
 
 const IDLE_MS = 30 * 60 * 1000;
+const GOOGLE_SIGN_IN = "https://accounts.google.com";
 
 /**
  * Its accounts and tokens are on file, so a new daemon carries on where the
@@ -168,9 +169,10 @@ const daemon = http.createServer(async (request, response) => {
   }
 
   // A link that signs a browser in: /__sandbox/sign-in?email=you@example.com
-  const link = new URL(request.url ?? "", url);
-  if (link.pathname === "/__sandbox/sign-in") {
-    const email = link.searchParams.get("email") ?? "demo@kompose.test";
+  if (request.url?.startsWith("/__sandbox/sign-in")) {
+    const email =
+      new URL(request.url, url).searchParams.get("email") ??
+      "demo@kompose.test";
     try {
       response
         .writeHead(302, {
@@ -210,13 +212,20 @@ const daemon = http.createServer(async (request, response) => {
       },
       host: "127.0.0.1",
       method: request.method,
-      path: request.url,
+      // The native app hands the page's address back to the app, which only
+      // takes Google's own.
+      path: auth
+        ? request.url?.replace(
+            encodeURIComponent(googleEmulator.url),
+            encodeURIComponent(GOOGLE_SIGN_IN)
+          )
+        : request.url,
       port,
     },
     (answer) => {
       if (auth) {
         const ours = (value: string) =>
-          value.replaceAll("https://accounts.google.com", googleEmulator.url);
+          value.replaceAll(GOOGLE_SIGN_IN, googleEmulator.url);
         // Without its old length, the answer goes out in chunks.
         const { "content-length": _, location, ...headers } = answer.headers;
         text(answer).then(
