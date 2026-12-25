@@ -372,13 +372,22 @@ function SelectedTaskMenuItems({
 /** Near days by name, then the month. */
 function ScheduleContent({
   onPick,
-  ...props
 }: {
   onPick: (date: Temporal.PlainDate | null) => void;
-} & ComponentProps<typeof PopoverContent>) {
+}) {
   const today = useAtomValue(todayPlainDateAtom);
   return (
-    <PopoverContent align="end" className="w-auto gap-0 p-0" {...props}>
+    <PopoverContent
+      align="end"
+      className="w-auto gap-0 p-0"
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        // A click outside gives it to what it opens.
+        if (document.activeElement === document.body) {
+          focusTaskList({ preventScroll: true });
+        }
+      }}
+    >
       <div className="flex flex-col border-b p-1">
         {scheduleDays(today).map(({ date, label }) => (
           <Button
@@ -415,7 +424,7 @@ export function RescheduleButton({
   onOpen,
   ...props
 }: { onOpen: () => void } & ComponentProps<typeof Button>) {
-  const { focusList, schedule } = useSelectedTaskActions();
+  const { schedule } = useSelectedTaskActions();
   const [isOpen, setIsOpen] = useState(false);
   return (
     <Popover
@@ -431,13 +440,6 @@ export function RescheduleButton({
         <Button {...props}>Reschedule</Button>
       </PopoverTrigger>
       <ScheduleContent
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          // A click outside gives it to what it opens.
-          if (document.activeElement === document.body) {
-            focusList();
-          }
-        }}
         onPick={(date) => {
           setIsOpen(false);
           schedule(date);
@@ -488,7 +490,7 @@ export function SelectedTaskActions() {
       </Action>
       <Popover
         onOpenChange={(open) => ask(open ? "day" : null)}
-        open={asks === "day"}
+        open={asks === "day" && !isAllDone}
       >
         <PopoverTrigger asChild>
           <Action disabled={isAllDone} label="Schedule">

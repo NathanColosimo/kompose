@@ -21,7 +21,9 @@ import {
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
 import { useCallback, useEffect, useMemo } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
 import type { Temporal } from "temporal-polyfill";
+import { hotkeyOptions } from "@/components/hotkeys/calendar-hotkeys";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
 import { Button } from "@/components/ui/button";
@@ -50,7 +52,7 @@ import {
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
 } from "@/state/sidebar";
-import { selectedTaskIdsAtom } from "@/state/task-selection";
+import { askSelectedAtom, selectedTaskIdsAtom } from "@/state/task-selection";
 import { RescheduleButton, SelectedTaskActions } from "./selected-task-actions";
 import { TaskItem } from "./task-item";
 
@@ -492,7 +494,23 @@ export function SidebarLeft() {
   const upcomingTasks = useAtomValue(listedTasksAtom);
   const restartWait = useSetAtom(restartWaitAtom);
   const selectedCount = useAtomValue(selectedTaskIdsAtom).size;
+  const setSelected = useSetAtom(selectedTaskIdsAtom);
+  const ask = useSetAtom(askSelectedAtom);
   const isSelecting = selectedCount > 0;
+  useHotkeys(
+    "s",
+    ({ target }) => {
+      const row =
+        target instanceof Element &&
+        // Not a section's heading, whose buttons are further in.
+        target.closest<HTMLElement>("[data-list-row]:has(> button)");
+      if (row && !isSelecting) {
+        setSelected([row.dataset.listRow ?? ""]);
+      }
+      ask("day");
+    },
+    { ...hotkeyOptions, enabled: open }
+  );
   const listKeys = useListKeys({ isSelecting });
   const activeTagId =
     activeViewSelection.type === "tag" ? activeViewSelection.tagId : null;
