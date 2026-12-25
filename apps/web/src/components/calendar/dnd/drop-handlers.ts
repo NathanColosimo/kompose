@@ -1,4 +1,5 @@
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
+import { movedSeries } from "@kompose/google-cal/event-changes";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { canSplitGoogleSeries } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
@@ -125,15 +126,19 @@ function toGoogleDateTime(dateTime: Temporal.ZonedDateTime): string {
 }
 
 /** The server updates the master for "all", and for "following" on the
- * first occurrence. That update preserves both the date and the all-day kind. */
+ * first occurrence. That update keeps the all-day kind, and for "all" the date
+ * too, unless the series goes along (`movedSeries`). */
 export function googleDropScopes(
   event: GoogleEvent,
   edited: GoogleEvent,
   series: { data?: GoogleEvent; ruleReady: boolean; ruleFailed: boolean },
   timeZone: string
 ) {
+  const master = series.data;
+  const goesAlong = Boolean(master && movedSeries(master, event, edited));
+  const { dateMoved } = saveFacts({ edited, event, timeZone });
   const changes = {
-    ...saveFacts({ edited, event, timeZone }),
+    dateMoved: dateMoved && !goesAlong,
     calendarMoved: false,
     patternChanged: false,
     seriesRuleFailed: series.ruleFailed,
@@ -143,8 +148,7 @@ export function googleDropScopes(
     disabled: eventSaveDisabledScopes(changes),
     description: eventSaveDescription(changes),
   };
-  const master = series.data;
-  if (!(master && series.ruleReady)) {
+  if (goesAlong || !(master && series.ruleReady)) {
     return standard;
   }
   const original = event.originalStartTime ?? event.start;
@@ -163,7 +167,7 @@ export function googleDropScopes(
   const changesDayOrKind = changes.dateMoved || seriesDayChanged || converted;
   if (
     !(
-      first ||
+      (first && !changesDayOrKind) ||
       canSplitGoogleSeries(
         master.recurrence,
         edited.start,
@@ -176,16 +180,18 @@ export function googleDropScopes(
       disabled: changesDayOrKind
         ? { all: true, following: true }
         : { following: true },
-      description:
-        "This and following can’t preserve this repeat pattern at the new start.",
+      description: changes.dateMoved
+        ? eventSaveDescription({ ...changes, patternLost: true })
+        : "This repeat can't be split in two, so This and following is off.",
     };
   }
   if (!changesDayOrKind) {
     return standard;
   }
+  const keepsDay = first && (converted || !changes.dateMoved);
   return {
-    disabled: { all: true, following: first },
-    description: first
+    disabled: { all: true, following: keepsDay },
+    description: keepsDay
       ? "Only this occurrence can change. Both series options keep the first event’s date and all-day setting."
       : "Entire series keeps the original date and all-day setting.",
   };

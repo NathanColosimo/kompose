@@ -30,6 +30,14 @@ describe("event save scopes", () => {
       all: true,
     });
   });
+  test("a new day outside the repeat leaves only this occurrence", () => {
+    const moved = { ...unchanged, dateMoved: true, patternLost: true };
+    expect(eventSaveDisabledScopes(moved)).toEqual({
+      all: true,
+      following: true,
+    });
+    expect(eventSaveDescription(moved)).toContain("only this occurrence");
+  });
   test("a calendar move applies to the entire series", () => {
     expect(
       eventSaveDisabledScopes({ ...unchanged, calendarMoved: true })

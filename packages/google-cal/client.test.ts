@@ -4,6 +4,7 @@ import { ConflictError } from "./src/api-client";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
+import { movedSeries } from "./src/event-changes";
 import type { Event, EventChanges, NewEvent } from "./src/schema";
 
 afterEach(() => {
@@ -221,9 +222,13 @@ describe("a weekly series from October, at eight in the evening", () => {
   const save = async (
     scope: "all" | "following",
     changes: EventChanges,
-    meeting: Event = moved
+    meeting: Event = moved,
+    recurrence = series.recurrence
   ): Promise<{ created: unknown[]; patched: unknown[] }> => {
-    spyOn(Events.prototype, "retrieve").mockResolvedValue(series);
+    spyOn(Events.prototype, "retrieve").mockResolvedValue({
+      ...series,
+      recurrence,
+    });
     const patch = spyOn(Events.prototype, "patch").mockResolvedValue({
       ...series,
       recurrence: changes.recurrence === null ? undefined : series.recurrence,
@@ -268,6 +273,33 @@ describe("a weekly series from October, at eight in the evening", () => {
       ],
     });
   });
+
+  // Only a rule that names Monday can't go on from the moved meeting's Tuesday.
+  test.each([
+    { day: "21", rule: "RRULE:FREQ=WEEKLY;BYDAY=MO" },
+    { day: "22", rule: "RRULE:FREQ=WEEKLY" },
+    { day: "22", rule: "RRULE:FREQ=WEEKLY;BYDAY=MO", to: "BYDAY=TU" },
+  ])(
+    "with a new time from a moved meeting on, goes on from the $day: $rule $to",
+    async ({ day, rule, to }) => {
+      const { created } = await save(
+        "following",
+        {
+          end: at("2026-12-22T18:00:00-05:00"),
+          recurrence: to && [`RRULE:FREQ=WEEKLY;${to}`],
+          start: at("2026-12-22T17:00:00-05:00"),
+        },
+        moved,
+        [rule]
+      );
+      expect(created).toMatchObject([
+        {
+          end: at(`2026-12-${day}T18:00:00-05:00`),
+          start: at(`2026-12-${day}T17:00:00-05:00`),
+        },
+      ]);
+    }
+  );
 
   test("set to never repeat, is its first meeting alone", async () => {
     expect(await save("all", { recurrence: null })).toEqual({
@@ -382,6 +414,115 @@ describe("a weekly series from October, at eight in the evening", () => {
         },
       ],
     ]);
+  });
+
+  describe("on a Monday in its rule, one meeting moved to Wednesday", () => {
+    const monday = {
+      ...moved,
+      end: at("2026-12-21T21:00:00-05:00"),
+      start: at("2026-12-21T20:00:00-05:00"),
+    };
+    const wednesday = {
+      end: at("2026-12-23T21:00:00-05:00"),
+      start: at("2026-12-23T20:00:00-05:00"),
+    };
+
+    test("takes the whole series along", async () => {
+      const rule = ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO"];
+      const { patched } = await save("all", wednesday, monday, rule);
+      expect(patched).toMatchObject([
+        [
+          "series",
+          {
+            end: at("2026-10-07T21:00:00-04:00"),
+            recurrence: ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=WE"],
+            start: at("2026-10-07T20:00:00-04:00"),
+          },
+        ],
+      ]);
+    });
+
+    test("takes the later ones along, and the earlier ones stay", async () => {
+      const rule = ["RRULE:FREQ=WEEKLY;BYDAY=MO"];
+      const { created, patched } = await save(
+        "following",
+        wednesday,
+        monday,
+        rule
+      );
+      expect(created).toMatchObject([
+        { ...wednesday, recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=WE"] },
+      ]);
+      expect(patched).toMatchObject([
+        [
+          "series",
+          { recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261222T005959Z"] },
+        ],
+      ]);
+    });
+
+    test("back on its own day, one moved by hand leaves the series", () => {
+      const own = { end: monday.end, start: monday.start };
+      expect(
+        movedSeries(series, { ...monday, ...wednesday }, own)
+      ).toBeUndefined();
+    });
+
+    test("one that started on another day stays in its own weeks", async () => {
+      // It started on a Monday, and every second week it's on Tuesday.
+      const rule = ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=TU"];
+      const tuesday = {
+        end: at("2026-12-29T21:00:00-05:00"),
+        id: "series_20261230T010000Z",
+        originalStartTime: at("2026-12-29T20:00:00-05:00"),
+        recurringEventId: "series",
+        start: at("2026-12-29T20:00:00-05:00"),
+      };
+      const back = {
+        end: at("2026-12-28T21:00:00-05:00"),
+        start: at("2026-12-28T20:00:00-05:00"),
+      };
+      const { patched } = await save("all", back, tuesday, rule);
+      expect(patched[0]).not.toHaveProperty("1.recurrence");
+    });
+
+    test("from the first meeting on, a daily series starts on the new day", async () => {
+      const first = { ...monday, ...series, originalStartTime: series.start };
+      const tuesday = {
+        end: at("2026-10-06T21:00:00-04:00"),
+        start: at("2026-10-06T20:00:00-04:00"),
+      };
+      const daily = ["RRULE:FREQ=DAILY"];
+      const { created, patched } = await save(
+        "following",
+        tuesday,
+        first,
+        daily
+      );
+      expect(created).toEqual([]);
+      expect(patched).toMatchObject([["series", tuesday]]);
+    });
+
+    test("a day the rule doesn't have, from an older app, isn't its start", async () => {
+      const rule = ["RRULE:FREQ=WEEKLY;BYDAY=MO,TH"];
+      const { created } = await save("following", wednesday, monday, rule);
+      expect(created).toMatchObject([{ start: monday.start }]);
+      const first = { ...monday, originalStartTime: series.start };
+      const { patched } = await save("following", wednesday, first, rule);
+      expect(patched.at(-1)).toMatchObject(["series", { start: series.start }]);
+    });
+
+    test.each([
+      "RRULE:FREQ=WEEKLY;BYDAY=MO,TH",
+      "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261229T045959Z",
+      "RRULE:FREQ=MONTHLY;BYDAY=1MO",
+    ])("leaves the days of %s alone", async (rule) => {
+      const { patched } = await save("all", wednesday, monday, [rule]);
+      expect(patched).toMatchObject([
+        ["series", { start: at("2026-10-05T20:00:00-04:00") }],
+      ]);
+      expect(patched[0]).not.toHaveProperty("1.recurrence");
+    });
   });
 });
 

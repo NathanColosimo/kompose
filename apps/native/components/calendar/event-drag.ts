@@ -5,7 +5,10 @@ import type {
   GoogleEventSource,
   PositionedGoogleEvent,
 } from "@kompose/state/day-items";
-import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
+import {
+  isRecurringGoogleEvent,
+  seriesOnMove,
+} from "@kompose/state/google-event-recurrence";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { useAtomValue } from "jotai";
@@ -20,7 +23,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
   const {
     updateEvent: { mutate },
   } = useGoogleEventMutations();
-  const { retry, ruleFailed, ruleReady } = useRecurringEventMaster({
+  const { data, retry, ruleFailed, ruleReady } = useRecurringEventMaster({
     accountId: held?.accountId ?? "",
     calendarId: held?.calendarId ?? "",
     event: held?.event ?? null,
@@ -61,8 +64,8 @@ export function useEventDrag(held: GoogleEventSource | null) {
       askEventSaveScope(
         {
           calendarMoved: false,
-          dateMoved,
           patternChanged: false,
+          ...(dateMoved && seriesOnMove(data ?? event, event, times, timeZone)),
           seriesRuleFailed: ruleFailed,
           seriesRuleLoaded: Boolean(event.recurrence?.length || ruleReady),
         },
@@ -70,6 +73,6 @@ export function useEventDrag(held: GoogleEventSource | null) {
         retry
       );
     },
-    [mutate, retry, ruleFailed, ruleReady, timeZone]
+    [data, mutate, retry, ruleFailed, ruleReady, timeZone]
   );
 }

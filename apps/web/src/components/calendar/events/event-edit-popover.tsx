@@ -35,6 +35,7 @@ import {
   recurrenceEndDay,
   recurrenceUntilValue,
   repeatChanged,
+  seriesOnMove,
   setPrimaryRecurrenceRule,
   untilDefaultDay,
   weekdayCodeOf,
@@ -824,19 +825,19 @@ export function EventEditPopover({
 
   // The scope the save dialog shows and saves with, worked out each time
   // from the pending edit and the series as loaded now.
-  const pendingFacts =
-    pendingSave && event
-      ? saveFacts({
-          edited: withChanges(event, pendingSave.variables.changes),
-          event,
-          timeZone,
-        })
-      : { dateMoved: false };
+  const { moved, ...seriesMove } = pendingMove(
+    pendingSave,
+    event,
+    seriesMaster.data,
+    timeZone
+  );
+  // Here, not in the JSX: there React Compiler gives up on the component.
+  const saveSubject = savedSubject(pendingSave, event, moved, timeZone);
   const saveScopeChanges: EventSaveChanges = {
     calendarMoved: Boolean(pendingSave?.calendarChanged),
     patternChanged: pendingSave?.patternChanged ?? false,
     repeatRemoved: pendingSave?.variables.changes.recurrence === null,
-    ...pendingFacts,
+    ...seriesMove,
     ...seriesStatus,
   };
   const saveDialog = {
@@ -1101,12 +1102,7 @@ export function EventEditPopover({
         }
         open={scopeDialogOpen}
         options={RECURRENCE_SCOPE_OPTIONS}
-        subject={savedSubject(
-          pendingSave,
-          event,
-          Boolean(pendingFacts.dateMoved),
-          timeZone
-        )}
+        subject={saveSubject}
         title={SCOPE_DIALOG_COPY.saveEvent.title}
         value={saveScope}
       />
@@ -1833,6 +1829,25 @@ function resolveWatchedDefaults(watched: Partial<EventFormValues>) {
     startMoment: watched.startMoment,
     startTime: watched.startTime ?? "",
     summary: watched.summary ?? "",
+  };
+}
+
+/** Whether a save moves the event to another day, and what its series does. */
+function pendingMove(
+  pendingSave: PendingSave | null,
+  event: GoogleEvent | undefined,
+  master: GoogleEvent | undefined,
+  timeZone: string
+) {
+  if (!(pendingSave && event)) {
+    return { moved: false };
+  }
+  const { changes } = pendingSave.variables;
+  const edited = withChanges(event, changes);
+  const { dateMoved: moved } = saveFacts({ edited, event, timeZone });
+  return {
+    moved,
+    ...(moved && seriesOnMove(master ?? event, event, changes, timeZone)),
   };
 }
 

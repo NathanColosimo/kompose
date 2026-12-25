@@ -16,19 +16,22 @@ export function withChanges(event: Event, changes: EventChanges): Event {
   return { ...event, ...Object.fromEntries(changed) };
 }
 
-/** The same clock times and length, starting on the day `on` is. */
+const dayIn = ({ date, dateTime }: EventTime, zone: string) =>
+  dateTime
+    ? Temporal.Instant.from(dateTime).toZonedDateTimeISO(zone).toPlainDate()
+    : Temporal.PlainDate.from(date ?? "");
+
+/** The same clock times and length, starting `after` days from the day `on` is. */
 export function startingOn(
   { start, end }: { end: EventTime; start: EventTime },
-  on: EventTime
+  on: EventTime,
+  after = 0
 ) {
   const zone = start.timeZone ?? on.timeZone ?? "UTC";
   const local = (dateTime: string) =>
     Temporal.Instant.from(dateTime).toZonedDateTimeISO(zone);
-  const day = ({ date, dateTime }: EventTime) =>
-    dateTime
-      ? local(dateTime).toPlainDate()
-      : Temporal.PlainDate.from(date ?? "");
-  const days = day(start).until(day(on));
+  const day = (time: EventTime) => dayIn(time, zone);
+  const days = day(start).until(day(on).add({ days: after }));
   const move = (time: EventTime): EventTime =>
     time.dateTime
       ? {
@@ -39,6 +42,138 @@ export function startingOn(
         }
       : { ...time, date: day(time).add(days).toString() };
   return { end: move(end), start: move(start) };
+}
+
+const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+const RULE_DAYS = /BYDAY=[^;]+/u;
+const RULE_END = /UNTIL=|COUNT=/u;
+const RULE_UNTIL = /UNTIL=(?<until>[^;]+)/u;
+
+/**
+ * How a weekly series goes along when one of its meetings moves to another day.
+ * Undefined when that would be a guess: it repeats on several days or by more
+ * than one line, or an end date could cut off its last meeting.
+ */
+export function movedSeries(
+  { recurrence = [], start }: Pick<Event, "recurrence" | "start">,
+  meeting: Pick<Event, "originalStartTime" | "start">,
+  changes: Pick<EventChanges, "recurrence" | "start">
+) {
+  const [rule = ""] = recurrence;
+  const to = changes.start;
+  if (
+    !to ||
+    changes.recurrence !== undefined ||
+    !to.date !== !start.date ||
+    recurrence.length !== 1 ||
+    !rule.includes("FREQ=WEEKLY") ||
+    RULE_END.test(rule)
+  ) {
+    return;
+  }
+  const zone = to.timeZone ?? start.timeZone ?? "UTC";
+  const day = dayIn(to, zone);
+  const from = dayIn(meeting.originalStartTime ?? meeting.start, zone);
+  const byDay = (date: Temporal.PlainDate) =>
+    `BYDAY=${WEEKDAYS[date.dayOfWeek - 1]}`;
+  // Google names the day. Without one it's the day of the first meeting.
+  const named = RULE_DAYS.exec(rule)?.[0] ?? byDay(from);
+  // A series can start on another day than its rule names. Every two weeks,
+  // its days counted from there could fall in the other weeks.
+  const isOnItsDay = [from, dayIn(start, zone)].every(
+    (date) => byDay(date) === named
+  );
+  // Back on its own day, a meeting moved by hand leaves the series as it is.
+  const { days } = from.until(day);
+  return isOnItsDay && days !== 0 && !day.equals(dayIn(meeting.start, zone))
+    ? { days, repeat: { recurrence: [rule.replace(named, byDay(day))] } }
+    : undefined;
+}
+
+/** Whether a rule's days include one: as "MO", "1MO" or "-1MO", or by its date. */
+function hasDay(rule: string, day: Temporal.PlainDate) {
+  const weekday = `${WEEKDAYS[day.dayOfWeek - 1]}`;
+  const fromEnd = day.daysInMonth - day.day + 1;
+  const names = [
+    weekday,
+    `${Math.ceil(day.day / 7)}${weekday}`,
+    `-${Math.ceil(fromEnd / 7)}${weekday}`,
+    `${day.day}`,
+    `-${fromEnd}`,
+  ];
+  return rule.split(";").every((part) => {
+    const [key, days = ""] = part.split("=");
+    return (
+      !key?.endsWith("DAY") ||
+      days.split(",").some((name) => names.includes(name))
+    );
+  });
+}
+
+/**
+ * What a series, or the rest of one, gets from a save of one of its meetings.
+ * From a meeting on, it starts on the day that one was put on, if its rule has
+ * that day or the save sets a new rule. Otherwise it starts on the meeting's
+ * own day in the series. "Entire series" keeps its day.
+ */
+export function seriesChanges(
+  master: Pick<Event, "end" | "recurrence" | "start">,
+  meeting: Pick<Event, "originalStartTime" | "start">,
+  changes: EventChanges,
+  scope: "all" | "following"
+): EventChanges {
+  const { end, start } = changes;
+  // One that no longer repeats is alone from now on, on the day it was put.
+  const isAlone = scope === "following" && changes.recurrence === null;
+  if (isAlone || !(start && end)) {
+    return changes;
+  }
+  const own = meeting.originalStartTime ?? meeting.start;
+  const zone = start.timeZone ?? master.start.timeZone ?? "UTC";
+  const day = dayIn(start, zone);
+  const moved = movedSeries(master, meeting, changes);
+  const follows =
+    scope === "following" &&
+    (changes.recurrence || master.recurrence?.every((r) => hasDay(r, day)));
+  const days = moved?.days ?? (follows ? dayIn(own, zone).until(day).days : 0);
+  // It ends on the day of the same meeting as before. An end from a new repeat
+  // stays, unless the meeting was put after it.
+  const recurrence = (changes.recurrence ?? master.recurrence)?.map((line) => {
+    const until = RULE_UNTIL.exec(line)?.[1];
+    if (!until) {
+      return line;
+    }
+    try {
+      const ends: EventTime = until.includes("T")
+        ? { dateTime: `${Temporal.Instant.from(until)}`, timeZone: zone }
+        : { date: `${Temporal.PlainDate.from(until)}` };
+      if (changes.recurrence && moment(ends) >= moment(start)) {
+        return line;
+      }
+      const last = startingOn(master, ends).start;
+      // Before that day's meeting, it ends with the day before.
+      const lastDay = dayIn(last, zone).add({
+        days: moment(last) > moment(ends) ? days - 1 : days,
+      });
+      return line.replace(
+        until,
+        (start.date
+          ? `${lastDay}`
+          : `${lastDay.toZonedDateTime({ plainTime: "23:59:59", timeZone: zone }).toInstant()}`
+        ).replaceAll(/[-:]/gu, "")
+      );
+    } catch {
+      // One that can't be read stays as it is.
+      return line;
+    }
+  });
+  return {
+    ...changes,
+    ...(recurrence &&
+      String(recurrence) !== String(master.recurrence) && { recurrence }),
+    ...moved?.repeat,
+    ...startingOn({ end, start }, scope === "all" ? master.start : own, days),
+  };
 }
 
 const moment = ({ date, dateTime }: EventTime) =>

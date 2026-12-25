@@ -1,4 +1,8 @@
-import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import { movedSeries } from "@kompose/google-cal/event-changes";
+import type {
+  EventChanges,
+  Event as GoogleEvent,
+} from "@kompose/google-cal/schema";
 import { RRuleTemporal } from "rrule-temporal";
 import { Temporal } from "temporal-polyfill";
 
@@ -277,6 +281,22 @@ export function canSplitGoogleSeries(
   } catch {
     return false;
   }
+}
+
+/** What a save that moves an event to another day means for its series. */
+export function seriesOnMove(
+  { recurrence, start }: GoogleEvent,
+  event: GoogleEvent,
+  changes: Pick<EventChanges, "recurrence" | "start">,
+  timeZone: string
+) {
+  const dateMoved = !movedSeries({ recurrence, start }, event, changes);
+  const to = changes.start ?? event.start;
+  const patternLost =
+    dateMoved &&
+    changes.recurrence === undefined &&
+    !canSplitGoogleSeries(recurrence, to, true, timeZone);
+  return { dateMoved, patternLost };
 }
 
 /** The series' RRULE line; Google may list EXDATE/RDATE lines with it. */
