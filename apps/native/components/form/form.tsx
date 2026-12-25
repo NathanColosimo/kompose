@@ -150,6 +150,7 @@ export function FormScroll({
   const { height } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const offset = useScrollOffset(scroll);
+  const dragging = React.useRef(false);
   const rowScroll = React.useMemo(
     () => ({
       bars: { bottom: insets.bottom, top: headerHeight },
@@ -198,6 +199,28 @@ export function FormScroll({
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
+        // `scrollToOverflowEnabled` leaves a page past its end when the keyboard
+        // goes. `scrollHeight` is never less than the view's own height, so a
+        // short page's end is told by its content. A finger's own scroll ends
+        // in the page by itself, and a flick may go further.
+        onKeyboardWillHide={() => {
+          const view = scroll.current;
+          const content = view?.firstElementChild;
+          if (view && content && !dragging.current) {
+            const end =
+              content.clientHeight - view.clientHeight + insets.bottom;
+            // A page that is only just opening still says 0.
+            if (view.scrollTop !== 0 && view.scrollTop > end) {
+              view.scrollTo({ animated: true, y: end });
+            }
+          }
+        }}
+        onScrollBeginDrag={() => {
+          dragging.current = true;
+        }}
+        onScrollEndDrag={() => {
+          dragging.current = false;
+        }}
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
         // Without it, a new keyboard height puts a page at its top up under the
