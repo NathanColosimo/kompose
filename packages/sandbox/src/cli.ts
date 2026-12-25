@@ -4,9 +4,9 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
+  address,
   buildEnv,
   files,
-  hostname,
   name,
   PROJECT_PREFIX,
   remove,
@@ -14,7 +14,6 @@ import {
   run,
   STOP_PATH,
   url,
-  urls,
 } from "./sandbox.ts";
 
 /** Stop this checkout's daemon and server, if they run. The data stays. */
@@ -110,10 +109,10 @@ const commands: Record<string, () => Promise<void>> = {
 
   /** List the sandboxes on this machine. */
   async ls() {
-    const known = await urls();
     for (const sandbox of await sandboxes()) {
-      const address = known.get(hostname(sandbox.name)) ?? "";
-      console.log(`${sandbox.state}\t${address}\t${sandbox.checkout}`);
+      console.log(
+        `${sandbox.state}\t${address(sandbox.name)}\t${sandbox.checkout}`
+      );
     }
   },
 };
