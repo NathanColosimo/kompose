@@ -50,7 +50,7 @@ export function useKeptCaret(
     `caret ${name}`,
     undefined
   );
-  const [back] = useState(() => store.get(caret));
+  const [back, setBack] = useState(() => store.get(caret));
   return {
     isNew: back === undefined,
     props: {
@@ -60,9 +60,12 @@ export function useKeptCaret(
         onBlur?.(event);
       },
       onFocus: (event) => {
-        const at = store.get(caret);
-        if (at) {
-          field.current?.setSelection(at.start, at.end);
+        // Only once, after the field was built again. Android reports the
+        // caret's old place just before each focus, so putting it back every
+        // time would move it away from where the person tapped.
+        if (back) {
+          field.current?.setSelection(back.start, back.end);
+          setBack(null);
         }
         onFocus?.(event);
       },
