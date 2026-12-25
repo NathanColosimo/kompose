@@ -36,15 +36,4 @@ how ⤢ hands the draft to the page.
 
 ## Checklist
 
-The task page still keeps a checklist as the Markdown task items that the
-notes (`description`) start with (`packages/state/src/checklist.ts`), not in
-the task's `checklist` column.
-
-```
-- [x] Renew passport
-- [ ] Book flights
-
-Budget is in the shared sheet.
-```
-
 Not built: an item of several lines (pasted line breaks become spaces).

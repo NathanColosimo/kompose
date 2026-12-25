@@ -4,7 +4,6 @@ import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
-import { readChecklist } from "@kompose/state/checklist";
 import {
   formatClockRange,
   formatClockTime,
@@ -1520,8 +1519,7 @@ export function TaskCard({
             <View className="min-w-0 flex-1">
               <BlockText
                 carried={carried}
-                // A checklist is counted in `details`; its Markdown isn't text.
-                description={description && readChecklist(description).notes}
+                description={description}
                 details={details}
                 end={end}
                 minutes={textMinutes}

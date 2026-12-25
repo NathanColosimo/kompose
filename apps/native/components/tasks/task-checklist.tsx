@@ -1,11 +1,5 @@
 import type { ChecklistItem } from "@kompose/api/routers/task/contract";
-import {
-  oneLine,
-  readChecklist,
-  sameItems,
-  writeChecklist,
-  writtenItems,
-} from "@kompose/state/checklist";
+import { oneLine, sameItems, writtenItems } from "@kompose/state/checklist";
 import {
   Check,
   ListTree,
@@ -154,19 +148,18 @@ function SwipedItem({
 }
 
 export function TaskChecklist({
-  description,
+  items,
   onArrange,
   onChange,
   onMakeSubtask,
 }: {
-  description: string;
-  /** As `onChange`, for an item ticked or dragged to another place. */
-  onArrange: (description: string) => void;
-  onChange: (description: string) => void;
+  items: ChecklistItem[];
+  /** As `onChange`, for an item ticked, swiped away or dragged elsewhere. */
+  onArrange: (items: ChecklistItem[]) => void;
+  onChange: (items: ChecklistItem[]) => void;
   /** Make a subtask titled as an item, which then leaves the list. */
   onMakeSubtask?: (item: ChecklistItem) => void;
 }) {
-  const { items, notes } = readChecklist(description);
   const mutedColor = useColor("textMuted");
   const textColor = useColor("text");
   const [rows, setRows] = React.useState(() => rowsFor(items));
@@ -176,7 +169,7 @@ export function TaskChecklist({
 
   // The checklist changed from outside this card: the task was changed on
   // another device while its page was open.
-  if (!sameItems(writtenItems(items, ""), writtenItems(rows, adding))) {
+  if (!sameItems(items, writtenItems(rows, adding))) {
     setRows(rowsFor(items));
     setAdding("");
   }
@@ -185,8 +178,8 @@ export function TaskChecklist({
     setIsClosingUp(false);
     setRows(nextRows);
     setAdding(nextAdding);
-    const next = writeChecklist(writtenItems(nextRows, nextAdding), notes);
-    if (next !== description) {
+    const next = writtenItems(nextRows, nextAdding);
+    if (!sameItems(next, items)) {
       tell(next);
     }
   }
