@@ -343,12 +343,22 @@
    them at its edge. No script could keep up with a finger. Where the browser
    has no view-timeline, they slide with their page. Else the place they left
    lies over the page beside it, so that one day follows the other, with a line
-   between them. */
-.days-strip {
+   between them. The pages are only drawn that close: laid out so, a long flick
+   passes one of them in Chromium. */
+.days-page {
   @variant phone {
     @supports (view-timeline: --days-page inline) {
-      --page-step: calc(100% - 3rem + 1px);
+      animation: days-page-closer linear both;
+      animation-timeline: --days-page;
     }
+  }
+}
+@keyframes days-page-closer {
+  from {
+    transform: translateX(calc(1px - 3rem));
+  }
+  to {
+    transform: translateX(calc(3rem - 1px));
   }
 }
 .days-edge {
@@ -373,10 +383,10 @@
 }
 @keyframes hour-labels-stay {
   from {
-    transform: translateX(-100cqw);
+    transform: translateX(calc(3rem - 1px - 100cqw));
   }
   to {
-    transform: translateX(100cqw);
+    transform: translateX(calc(100cqw - 3rem + 1px));
   }
 }
 /* The time now belongs to its own day, and the next days' labels would slice

@@ -276,7 +276,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     <>
       {/* On a phone a sideways swipe goes to the next days. */}
       <div
-        className={cn(STRIP_CLASS, "days-strip h-full")}
+        className={cn(STRIP_CLASS, "h-full")}
         onScroll={onSwipe}
         ref={stripRef}
       >
@@ -296,7 +296,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
               inView={inView}
               items={inView && !isCovered ? items : itemsAround}
               key={page.slot}
-              left={`calc(${page.slot} * var(--page-step, 100%))`}
+              left={`${page.slot * 100}%`}
               onHoursScroll={({ currentTarget: grid }) => {
                 // Not where a taller grid cut it before `measure` has run.
                 if (topOnPage(grid) === lastScroll.gridTop) {

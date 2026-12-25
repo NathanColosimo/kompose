@@ -19,10 +19,6 @@ const FIRST_SLOT = 500;
 export const STRIP_CLASS =
   "phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none select-none";
 
-/** How far apart its pages are: those of the days overlap (index.css). */
-const pageStep = (strip: HTMLElement) =>
-  (strip.firstElementChild ?? strip).getBoundingClientRect().width;
-
 /**
  * On a phone the days, or the months, are pages of a strip that the browser
  * scrolls and snaps. A page keeps its place in it, so turning one never sets
@@ -59,8 +55,8 @@ export function usePager(pageAt: (offset: number) => string) {
 
   const placedWidth = useRef(0);
   const isGliding = useRef(false);
-  const placeStrip = useEffectEvent((strip: HTMLDivElement) => {
-    strip.scrollLeft = slot * pageStep(strip);
+  const placeStrip = useEffectEvent((strip: HTMLDivElement, width: number) => {
+    strip.scrollLeft = slot * width;
   });
   useLayoutEffect(() => {
     const strip = stripRef.current;
@@ -84,7 +80,7 @@ export function usePager(pageAt: (offset: number) => string) {
         strip.style.display = "";
       }
       placedWidth.current = width;
-      placeStrip(strip);
+      placeStrip(strip, width);
     };
     place();
     const observer = new ResizeObserver(place);
@@ -99,18 +95,17 @@ export function usePager(pageAt: (offset: number) => string) {
     if (width !== placedWidth.current) {
       return;
     }
-    const step = pageStep(strip);
-    const reached = Math.round(strip.scrollLeft / step);
+    const reached = Math.round(strip.scrollLeft / width);
     if (reached !== turnedTo.current) {
       turnPage(reached - turnedTo.current);
       turnedTo.current = reached;
       setSlot(reached);
     }
-    const distance = Math.abs(strip.scrollLeft - reached * step);
+    const distance = Math.abs(strip.scrollLeft - reached * width);
     isGliding.current = distance >= 1;
     // A hard flick flies past in Chromium, and would land on no page.
     const isPagesEnd = Math.abs(reached - nearSlot) >= PAGES_AROUND;
-    if (isPagesEnd || distance < step / 6) {
+    if (isPagesEnd || distance < width / 6) {
       setNearSlot(reached);
     }
     if (distance < 1) {
