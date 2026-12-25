@@ -30,7 +30,8 @@ file's own comments.
   visible, so a calendar added later shows too.
 - **A saved choice whose accounts are all gone counts as none,** once the
   connections have loaded: someone else signed in on the device, or the only
-  account was replaced. "Hide all" (`[]`) stays.
+  account was replaced. "Hide all" (`[]`) stays. The server does the same
+  for the widgets (`widgets/router.ts`).
 - **Deriving never rewrites the saved choice.** A saved selection is
   filtered against the linked accounts once the connections have loaded, and
   against an account's calendars only after that account's calendar-list

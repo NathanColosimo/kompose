@@ -32,7 +32,8 @@ const orElse = <A, R>(
 /**
  * The calendars to show, each with its account's palette and its events.
  * Null is every calendar of every linked Google account. Entries for an
- * unlinked account or a deleted calendar are skipped.
+ * unlinked account or a deleted calendar are skipped, and a choice of only
+ * unlinked accounts counts as none, as it does in the apps.
  */
 const readSnapshotCalendars = Effect.fn("Widgets.readSnapshotCalendars")(
   function* ({
@@ -48,8 +49,12 @@ const readSnapshotCalendars = Effect.fn("Widgets.readSnapshotCalendars")(
       providerId: "google",
       userId,
     });
-    const isShown = (accountId: string, calendarId: string) =>
+    const showsAll =
       !requested ||
+      (requested.length > 0 &&
+        !requested.some((ref) => linked.includes(ref.accountId)));
+    const isShown = (accountId: string, calendarId: string) =>
+      showsAll ||
       requested.some(
         (ref) => ref.accountId === accountId && ref.calendarId === calendarId
       );
@@ -58,7 +63,7 @@ const readSnapshotCalendars = Effect.fn("Widgets.readSnapshotCalendars")(
     const accounts = yield* Effect.forEach(
       linked.filter(
         (accountId) =>
-          !requested || requested.some((ref) => ref.accountId === accountId)
+          showsAll || requested.some((ref) => ref.accountId === accountId)
       ),
       (accountId) =>
         Effect.gen(function* () {
