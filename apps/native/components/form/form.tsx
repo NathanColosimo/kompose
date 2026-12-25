@@ -457,6 +457,12 @@ export function FormTitleReading({
   );
 }
 
+/**
+ * Past iOS's standard text sizes, a row's values go under its label, and a
+ * long one takes more lines.
+ */
+const STACKED_FORM_ROW_FONT_SCALE = 1.4;
+
 /** `children` go under the row, inside it: the place for its `FormDrawer`s. */
 export function FormRow({
   children,
@@ -469,13 +475,25 @@ export function FormRow({
 }) {
   const reveal = React.useContext(RevealContext);
   const row = React.useRef<HostInstance>(null);
+  const stacked =
+    useWindowDimensions().fontScale >= STACKED_FORM_ROW_FONT_SCALE;
   return (
     <FormItem>
       {/* Clipped: a picker is uncovered as its row grows. */}
       <View className="overflow-hidden" ref={row}>
-        <View className="min-h-[52px] flex-row items-center justify-between gap-3 py-2 pr-3 pl-4">
+        <View
+          className={cn(
+            "min-h-[52px] py-2 pr-3 pl-4",
+            stacked ? "gap-2" : "flex-row items-center justify-between gap-3"
+          )}
+        >
           <Text className="shrink-0 text-[17px]">{label}</Text>
-          <View className="shrink flex-row flex-wrap items-center justify-end gap-2">
+          <View
+            className={cn(
+              "shrink flex-row flex-wrap items-center gap-2",
+              !stacked && "justify-end"
+            )}
+          >
             {trailing}
           </View>
         </View>
@@ -550,7 +568,7 @@ export function FormChip({
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       className={cn(
-        "h-9 flex-row items-center gap-1.5 rounded-full px-3.5 active:opacity-60",
+        "min-h-9 flex-row items-center gap-1.5 rounded-full px-3.5 py-1 active:opacity-60",
         active ? "bg-foreground" : VALUE_FILL,
         disabled && "opacity-40"
       )}
@@ -638,7 +656,7 @@ export function FormMenu<TValue extends string>({
         accessible
         className={cn(
           VALUE_FILL,
-          "h-9 flex-row items-center gap-1.5 rounded-full pr-2.5 pl-3.5"
+          "min-h-9 flex-row items-center gap-1.5 rounded-full py-1 pr-2.5 pl-3.5"
         )}
       >
         {chosen?.color ? (

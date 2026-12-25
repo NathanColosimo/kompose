@@ -71,7 +71,7 @@ export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
           today={now.toPlainDate()}
         />
       ) : (
-        <FormItem className="flex-row gap-2 p-3">
+        <FormItem className="flex-row flex-wrap gap-2 p-3">
           <FormChip
             onPress={() => {
               animateFormLayout();
@@ -162,11 +162,9 @@ function BlockRow({
           accessibilityLabel={`${when}, ${statusLabel}`}
           accessibilityRole="button"
           accessible
-          className="min-h-[52px] flex-row items-center gap-3 px-4 py-2"
+          className="min-h-[52px] flex-row flex-wrap content-center items-center gap-x-3 px-4 py-2"
         >
-          <Text className="flex-1 text-[15px]" numberOfLines={1}>
-            {when}
-          </Text>
+          <Text className="grow text-[15px]">{when}</Text>
           <Text
             className={cn(
               "text-[15px]",
@@ -252,7 +250,7 @@ function AddTimeRows({
           />
         </FormDrawer>
       </FormRow>
-      <FormItem className="flex-row justify-end gap-2 p-3">
+      <FormItem className="flex-row flex-wrap justify-end gap-2 p-3">
         <FormChip
           muted
           onPress={() => {
