@@ -25,7 +25,6 @@ import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
-import { usePaneSize } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import type { Slots } from "./row-slots";
 import { movedTo, slotAt, slotsAmong } from "./row-slots";
@@ -95,9 +94,6 @@ export function useRowDrag({
   run: string[];
   scroll: RowScroll;
 }) {
-  // The rows' pane, which in the workspace is shorter than the window.
-  const { height: paneHeight } = usePaneSize();
-
   const containerRef = useAnimatedRef<Animated.View>();
   const layouts = useRef(new Map<string, { height: number; y: number }>());
   /** Where the rows start, as it was when a row was picked up. */
@@ -129,6 +125,7 @@ export function useRowDrag({
     containerTop: 0,
     fingerY: 0,
     scroll: 0,
+    scrollerHeight: 0,
     scrollerTop: 0,
   });
   const held = useSharedValue<Held | null>(null);
@@ -247,6 +244,7 @@ export function useRowDrag({
         containerTop: measure(containerRef)?.pageY ?? 0,
         fingerY: down.restY,
         scroll: scroll.offset.get(),
+        scrollerHeight: measure(scroll.ref)?.height ?? 0,
         scrollerTop: measure(scroll.ref)?.pageY ?? 0,
       });
       scheduleOnRN(grab, down.localY);
@@ -320,7 +318,8 @@ export function useRowDrag({
     const from = start.get();
     // In window points, as the finger: a pane can start below the window's top.
     const viewTop = from.scrollerTop + scroll.bars.top;
-    const viewBottom = from.scrollerTop + paneHeight - scroll.bars.bottom;
+    const viewBottom =
+      from.scrollerTop + from.scrollerHeight - scroll.bars.bottom;
     const pull = edgeScrollSpeed({ bottom: viewBottom, top: viewTop, y });
     if (!isHeadedTo(pull, y - from.fingerY)) {
       return;
