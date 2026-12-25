@@ -18,15 +18,9 @@ import {
   createCommandBarTaskOpenRequest,
   serializeCommandBarTaskOpenRequest,
 } from "@kompose/state/task-search-routing";
+import { formatPlannedDay } from "@kompose/state/temporal-utils";
 import { useAtomValue, useStore } from "jotai";
-import {
-  CalendarClockIcon,
-  CalendarIcon,
-  CircleCheckIcon,
-  CircleDotIcon,
-  CircleIcon,
-  InboxIcon,
-} from "lucide-react";
+import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
@@ -36,7 +30,6 @@ import {
   CommandItem,
 } from "@/components/ui/command";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
-import { formatPlainDate } from "@/lib/temporal-utils";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 
 interface CommandBarSearchTasksProps {
@@ -55,46 +48,21 @@ function getStatusIcon(status: "todo" | "in_progress" | "done") {
   }
 }
 
-function TaskLocationIndicator({
-  destination,
-  today,
-}: {
-  destination: TaskSearchDestination;
-  today: Temporal.PlainDate;
-}) {
+/** The day it's opened at, or its list. */
+function placeOf(
+  task: Task,
+  destination: TaskSearchDestination,
+  today: Temporal.PlainDate
+) {
   if (destination.kind === "calendar") {
-    return (
-      <span className="text-muted-foreground flex items-center gap-1 text-sm">
-        <CalendarIcon className="size-3.5" />
-        {formatPlainDate(destination.date, {
-          day: "numeric",
-          month: "short",
-        })}
-      </span>
-    );
+    return formatPlannedDay(destination.date, today);
   }
-
   if (destination.kind === "sidebar" && destination.view === "today") {
-    const label = destination.date
-      ? formatSidebarDateLabel(destination.date, today)
-      : "Today";
-
-    return (
-      <span className="text-muted-foreground flex items-center gap-1 text-sm">
-        <CalendarClockIcon className="size-3.5" />
-        {label}
-      </span>
-    );
+    // An overdue task opens in Today, whatever day it was planned for.
+    const date = task.status === "done" ? destination.date : task.startDate;
+    return formatPlannedDay(date ?? today, today);
   }
-
-  return (
-    <span className="text-muted-foreground flex items-center gap-1 text-sm">
-      <InboxIcon className="size-3.5" />
-      {destination.kind === "sidebar" && destination.view === "inbox"
-        ? "Inbox"
-        : "Task"}
-    </span>
-  );
+  return destination.kind === "sidebar" ? "Inbox" : "Task";
 }
 
 function highlight(text: string, search: string) {
@@ -166,31 +134,11 @@ function TaskSearchResult({
           {progress.done}/{progress.total}
         </span>
       )}
-      <TaskLocationIndicator destination={destination} today={today} />
+      <span className="text-muted-foreground text-xs tabular-nums">
+        {placeOf(task, destination, today)}
+      </span>
     </CommandItem>
   );
-}
-
-function formatSidebarDateLabel(
-  date: Temporal.PlainDate,
-  today: Temporal.PlainDate
-) {
-  const dayOffset = today.until(date, { largestUnit: "day" }).days;
-
-  if (dayOffset === 0) {
-    return "Today";
-  }
-  if (dayOffset === 1) {
-    return "Tomorrow";
-  }
-  if (dayOffset === -1) {
-    return "Yesterday";
-  }
-
-  return formatPlainDate(date, {
-    day: "numeric",
-    month: "short",
-  });
 }
 
 export function selectLocalTask(

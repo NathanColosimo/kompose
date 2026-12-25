@@ -9,10 +9,7 @@ import {
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { checklistProgress } from "@kompose/state/checklist";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
-import {
-  formatDuration,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { formatDuration, formatPlan } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import {
   CalendarClock,
@@ -21,6 +18,7 @@ import {
   CornerDownRight,
   ListChecks,
   ListTree,
+  Repeat,
 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { memo, useLayoutEffect, useRef } from "react";
@@ -36,13 +34,45 @@ import { Checkbox } from "../ui/checkbox";
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
   hiddenTagId?: string;
+  /** Whether the list already says the day it's planned for. */
+  isDayListed?: boolean;
   /** Whether the list has it under Overdue, for its due date or its plan. */
   isOverdue?: boolean;
   task: Task;
 }
 
+/** When it's planned for, and whether it repeats. */
+function Planned({
+  isPast,
+  planned,
+  task,
+}: {
+  isPast: boolean;
+  planned: string | null;
+  task: Task;
+}) {
+  const repeats = task.seriesMasterId !== null && task.startDate !== null;
+  if (!(planned || repeats)) {
+    return null;
+  }
+  const Icon = repeats ? Repeat : CalendarClock;
+  return (
+    <span
+      className={cn(
+        "flex items-center gap-1",
+        isPast ? "text-destructive" : ""
+      )}
+    >
+      <Icon className="size-3" />
+      {repeats ? <span className="sr-only">Repeats</span> : null}
+      {planned}
+    </span>
+  );
+}
+
 export const TaskItem = memo(function TaskItemInner({
   hiddenTagId,
+  isDayListed = false,
   isOverdue = false,
   task,
 }: TaskItemProps) {
@@ -85,12 +115,12 @@ export const TaskItem = memo(function TaskItemInner({
     });
   }
 
-  const scheduledZdt =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
-      : null;
-
   const isDone = task.status === "done";
+  // A day alone on a finished task would read as the day it was finished.
+  const planned =
+    task.startTime || !(isDayListed || isDone)
+      ? formatPlan(task, today, timeZone)
+      : null;
   const checklist = checklistProgress(task.description);
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isPastDue =
@@ -163,17 +193,7 @@ export const TaskItem = memo(function TaskItemInner({
                 {formatDuration(task.durationMinutes)}
               </span>
 
-              {scheduledZdt ? (
-                <span
-                  className={cn(
-                    "flex items-center gap-1",
-                    isPlanPast ? "text-destructive" : ""
-                  )}
-                >
-                  <CalendarClock className="size-3" />
-                  {formatScheduledAt(scheduledZdt, today)}
-                </span>
-              ) : null}
+              <Planned isPast={isPlanPast} planned={planned} task={task} />
 
               {task.dueDate ? (
                 <span

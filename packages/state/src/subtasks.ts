@@ -5,7 +5,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { isSubtaskInsideParent } from "@kompose/api/routers/task/subtasks";
 import { Temporal } from "temporal-polyfill";
-import { formatDuration, formatScheduledAt } from "./temporal-utils";
+import { formatDuration, formatPlan } from "./temporal-utils";
 
 /**
  * Subtasks as the apps read them from the `tasks.list` cache, and what both
@@ -73,18 +73,12 @@ export function subtaskWhen(
   today: Temporal.PlainDate,
   timeZone: string
 ): string | null {
-  if (task.startDate && task.startTime) {
-    return formatScheduledAt(
-      task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone }),
-      today
-    );
-  }
-  if (task.startDate) {
-    return task.startDate.toLocaleString(undefined, SHORT_DATE);
-  }
-  return task.dueDate
-    ? `Due ${task.dueDate.toLocaleString(undefined, SHORT_DATE)}`
-    : null;
+  return (
+    formatPlan(task, today, timeZone) ??
+    (task.dueDate
+      ? `Due ${task.dueDate.toLocaleString(undefined, SHORT_DATE)}`
+      : null)
+  );
 }
 
 export interface TaskUpdateVariables {
