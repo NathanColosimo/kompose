@@ -36,6 +36,8 @@ function addImplicitDays(
   options.byMonthDay = [start.day];
 }
 
+const DAY_NAMES = /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/gu;
+
 /** Describes a rule without expanding occurrences or contacting Google. */
 export function describeEventRecurrence(params: {
   eventType?: string | null;
@@ -65,6 +67,8 @@ export function describeEventRecurrence(params: {
     });
     const options = parsed.options();
     addImplicitDays(options, start);
+    // Said at the end, as "week starts on Sunday".
+    options.wkst = undefined;
     if (params.timeZone && options.until) {
       options.until = options.until.withTimeZone(params.timeZone);
     }
@@ -79,7 +83,9 @@ export function describeEventRecurrence(params: {
       ) ||
       (params.rules ?? []).filter((line) => line.startsWith("RRULE:")).length >
         1;
-    return `Repeats ${toText(described, "en", { excludeTzAbbreviation: true })}${custom ? " (custom)" : ""}`;
+    const words = toText(described, "en", { excludeTzAbbreviation: true });
+    // "Mon, Wed and Fri": in full, several days don't fit on a phone's line.
+    return `Repeats ${options.byDay?.[1] ? words.replace(DAY_NAMES, (day) => day.slice(0, 3)) : words}${custom ? " (custom)" : ""}`;
   } catch {
     return "Repeats (custom)";
   }
