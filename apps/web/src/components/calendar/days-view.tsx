@@ -211,13 +211,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     observer.observe(grid);
-    // `bringIntoView` scrolls to an opened item as its events come in, and with
-    // them a higher all-day row. `measure` would scroll back to the hours before.
-    const keepItem = () => scrollHours(grid, grid.scrollTop);
-    grid.addEventListener("scrolledtoitem", keepItem);
+    // An item can open in the same frame as a higher all-day row. The hours move
+    // for the row first, so `bringIntoView` sees where the item ends up.
+    grid.addEventListener("openingitem", measure);
     return () => {
       observer.disconnect();
-      grid.removeEventListener("scrolledtoitem", keepItem);
+      grid.removeEventListener("openingitem", measure);
     };
   }, []);
 
