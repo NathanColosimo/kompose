@@ -20,21 +20,21 @@ const NOTICE =
   "bg-popover text-popover-foreground [&_button]:tap-row phone:min-h-12 flex min-h-9 w-full items-center gap-2 rounded-md border py-0.5 px-3 text-xs leading-4 shadow-lg [-webkit-app-region:no-drag] has-[button]:pr-1 data-[front=false]:data-[expanded=false]:*:invisible data-[expanded=true]:[pointer-events:auto]! data-[expanded=true]:h-auto! data-[expanded=true]:data-[removed=false]:opacity-100!";
 
 /**
- * In the app's header, left of its search field: the one place no editor opens
- * over and no list or calendar has a button in. So a notice is as low as the
- * header, and more of them lie behind each other until the pointer is there. A
- * phone has no header; its notices are above its bar.
+ * In the calendar's bottom corner, where there's no button. While an editor is
+ * open, at the top left: no editor opens over that row (index.css). So a notice
+ * is as low as the row, and more of them lie behind each other until the pointer
+ * is there. A phone's are above its bar.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const isPhone = useAtomValue(isPhoneAtom);
-  // Over a phone's bar there's room for the line that says the connection is
-  // lost. Always, or a notice would move when that comes or goes.
-  const offset = { bottom: "1.6875rem", left: 12, right: 12, top: 1 };
+  // Below them there's room for the line that says the connection is lost.
+  // Always, or a notice would move when that comes or goes.
+  const offset = { bottom: "1.6875rem", left: 12, right: 12 };
 
   return (
     <Sonner
-      // All as wide as the header has room beside its search field, so none
-      // sticks out behind another.
+      // All as wide as the top row has room at the left, so none sticks out
+      // behind another.
       // On a phone they stand on its bar or, if that's higher, its keyboard, or
       // on the buttons an open sheet has there.
       // Safari tells its height in one step, once it has moved, so they glide.
@@ -50,7 +50,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       mobileOffset={offset}
       offset={offset}
-      position={isPhone ? "bottom-left" : "top-left"}
+      position={isPhone ? "bottom-left" : "bottom-right"}
       style={{ fontFamily: "inherit" }}
       toastOptions={{
         classNames: {

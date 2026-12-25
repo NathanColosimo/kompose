@@ -374,13 +374,26 @@
   }
 }
 
-/* A sheet covers the place of a phone's notices. What was there before it is
-   about something else, and waits until it closes: such a notice keeps `hidden`,
-   as the change to `visible` is put off for longer than any sheet is open. What
-   comes meanwhile, such as a save of the sheet's own that failed, is seen: where
-   notices always are, as that's just above a sheet's row of buttons. Without
-   such a row it goes to the top, over the dimmed page.
-   Their wrapper asks for a sheet beside it: with `:has()` on the body or the
+/* As an editor closes in a wide window, the list goes to its corner unseen and
+   comes up there. */
+[data-sonner-toaster][data-x-position="right"] {
+  animation: comes-up 400ms !important;
+}
+@keyframes comes-up {
+  0%,
+  25% {
+    opacity: 0;
+  }
+}
+
+/* An open editor, a sheet on a phone, reaches the place of the notices. What was
+   there before it is about something else, and waits until it closes: such a
+   notice keeps `hidden`, as the change to `visible` is put off for longer than
+   any editor is open. What comes meanwhile, such as a save of the editor's own
+   that failed, is seen: at the top left, where no editor reaches, or on a phone
+   where notices always are, as that's just above a sheet's row of buttons.
+   Without such a row it goes to the top there too, over the dimmed page.
+   Their wrapper asks for an editor beside it: with `:has()` on the body or the
    app, each new notice restyles the whole page. */
 [data-sonner-toast] {
   --over-a-sheet: hidden;
@@ -397,29 +410,36 @@
       clamp(0px, 99 * (19.5rem - 100vw), 3.25rem) +
       clamp(0px, 99 * (10.5rem - 100vw), 3.25rem)
     );
-    & [data-sonner-toast] {
-      --over-a-sheet: visible;
-      visibility: var(--over-a-sheet);
-      transition:
-        opacity 200ms,
-        --over-a-sheet 0s 9999999s allow-discrete !important;
+  }
+  & [data-sonner-toast] {
+    --over-a-sheet: visible;
+    visibility: var(--over-a-sheet);
+    transition:
+      opacity 200ms,
+      --over-a-sheet 0s 9999999s allow-discrete !important;
+  }
+  /* One that's sliding away has no buttons to stand on any more. */
+  &:not(
+    :has(
+      ~ .phone-sheet:not([data-state="closed"]) .phone-sheet-actions,
+      ~ * > .phone-sheet:not([data-state="closed"]) .phone-sheet-actions
+    )
+  ),
+  &:has([data-x-position="right"]) {
+    & [data-sonner-toaster] {
+      top: max(1px, env(safe-area-inset-top)) !important;
+      bottom: auto !important;
+      &[data-x-position="right"] {
+        top: 6px !important;
+        right: auto;
+        left: var(--offset-left);
+        animation: none !important;
+      }
     }
-    /* One that's sliding away has no buttons to stand on any more. */
-    &:not(
-      :has(
-        ~ .phone-sheet:not([data-state="closed"]) .phone-sheet-actions,
-        ~ * > .phone-sheet:not([data-state="closed"]) .phone-sheet-actions
-      )
-    ) {
-      & [data-sonner-toaster] {
-        top: max(1px, env(safe-area-inset-top)) !important;
-        bottom: auto !important;
-      }
-      & [data-sonner-toast] {
-        --lift: 1 !important;
-        top: 0;
-        bottom: auto !important;
-      }
+    & [data-sonner-toast] {
+      --lift: 1 !important;
+      top: 0;
+      bottom: auto !important;
     }
   }
 }
