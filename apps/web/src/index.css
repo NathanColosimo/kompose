@@ -249,9 +249,12 @@
 @utility opens {
   animation: opens 140ms var(--ease-out) -16ms;
 
-  /* Not `none`, or the next press would start it on a layer already open. */
-  :root[data-last-input|="key"] & {
-    animation-duration: 0s !important;
+  /* Not `none`, or the next press would start it on a layer already open. And
+     not for a key on a phone's screen, which is a tap like any other. */
+  @media (pointer: fine) {
+    :root[data-last-input|="key"] & {
+      animation-duration: 0s !important;
+    }
   }
 
   /* Or Radix can take the opening for a closing animation, and wait for an end
