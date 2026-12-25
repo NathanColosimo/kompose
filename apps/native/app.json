@@ -33,7 +33,7 @@
       "adaptiveIcon": {
         "backgroundColor": "#000000",
         "foregroundImage": "./assets/images/kompose-icon.png",
-        "monochromeImage": "./assets/images/kompose-icon.png"
+        "monochromeImage": "./assets/images/kompose-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.nathancolosimo.kompose"
