@@ -38,7 +38,7 @@ import { columnsForDay } from "./event-position";
 import { keyboardCreateStart } from "./keyboard-create-start";
 import { StripPlaces } from "./strip-places";
 import { useDayItems } from "./use-day-items";
-import { useDayPager } from "./use-day-pager";
+import { STRIP_CLASS, usePager } from "./use-pager";
 
 /** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
 const DEFAULT_SCROLL_HOUR = 7;
@@ -93,8 +93,13 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     }[]
   >([]);
   const visibleDays = pins[0]?.days ?? days;
-  const { isAtRest, onSwipe, pages, restSlot, slot, stripRef } =
-    useDayPager(visibleDays);
+  const daysAt = ({ offset }: { offset: number }) =>
+    offset
+      ? visibleDays.map((day) => day.add({ days: offset * visibleDays.length }))
+      : visibleDays;
+  const { isAtRest, onSwipe, pages, restSlot, slot, stripRef } = usePager(
+    (offset) => String(daysAt({ offset })[0])
+  );
   const columns = pins[0]?.columns ?? columnsForDay(gridWidth / days.length);
 
   // Event creation context for click-and-drag
@@ -253,10 +258,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   }, [slot]);
 
   const windows = useAtomValue(eventWindowsAtom);
-  const { items } = useDayItems(
-    windows,
-    pages.flatMap((page) => page.days)
-  );
+  const { items } = useDayItems(windows, pages.flatMap(daysAt));
   // The days waiting to either side follow, so those in view aren't held up,
   // and so do all of them while a phone's task list covers them.
   const itemsAround = useDeferredValue(isPhone ? items : null) ?? items;
@@ -272,10 +274,9 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
 
   return (
     <>
-      {/* On a phone a sideways swipe goes to the next days. Safari
-          would select their text under a held finger; a mouse still can. */}
+      {/* On a phone a sideways swipe goes to the next days. */}
       <div
-        className="phone:relative phone:snap-x phone:snap-mandatory phone:overflow-x-auto phone:overflow-y-hidden phone:overscroll-x-contain phone:scrollbar-none h-full pointer-coarse:select-none"
+        className={cn(STRIP_CLASS, "h-full")}
         onScroll={onSwipe}
         ref={stripRef}
       >
@@ -288,7 +289,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           return (
             <DaysPage
               columns={columns}
-              days={page.days}
+              days={daysAt(page)}
               headerRef={inView ? headerRef : undefined}
               hoursClassName={inView ? roomForSheet : undefined}
               hoursRef={inView ? scrollRef : undefined}

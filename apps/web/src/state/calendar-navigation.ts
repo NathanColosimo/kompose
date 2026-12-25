@@ -45,10 +45,10 @@ export const visibleDaysAtom = atom((get) => {
 });
 
 /**
- * ‹ and › (and ← →): the page before or after, by the days shown, or a
- * month, which opens on today in this month and on the 1st in another.
+ * ‹ and › (and ← →), and a phone's swipe: some pages on, by the days shown, or
+ * a month, which opens on today in this month and on the 1st in another.
  */
-export const turnPageAtom = atom(null, (get, set, pages: 1 | -1) => {
+export const turnPageAtom = atom(null, (get, set, pages: number) => {
   const view = get(calendarViewAtom);
   if (view === "agenda") {
     return;

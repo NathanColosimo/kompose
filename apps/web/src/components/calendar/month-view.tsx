@@ -20,11 +20,12 @@ import { dayItemsInOrder } from "@kompose/state/day-items";
 import type { WeekBar } from "@kompose/state/month-grid";
 import {
   MONTH_WEEKS,
+  monthDate,
   monthGridWeeks,
   nextPlannedDays,
   weekBars,
 } from "@kompose/state/month-grid";
-import { formatDayLabel } from "@kompose/state/temporal-utils";
+import { formatDayLabel, weekOf } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronRight, X } from "lucide-react";
 import type { CSSProperties, KeyboardEvent } from "react";
@@ -38,7 +39,9 @@ import { isPhoneAtom } from "@/state/sidebar";
 import { DayItemRow } from "./day-item-row";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
+import { StripPlaces } from "./strip-places";
 import { useDayItems } from "./use-day-items";
+import { STRIP_CLASS, usePager } from "./use-pager";
 
 /** The day number's row, above the bars. */
 const NUMBER_ROW_PX = 26;
@@ -84,16 +87,35 @@ export function MonthView() {
   const isListOpen = isPhone || isListWanted;
 
   const monthKey = selected.toPlainYearMonth().toString();
-  const weeks = useMemo(
-    () => monthGridWeeks(Temporal.PlainYearMonth.from(monthKey)),
-    [monthKey]
+  const { onSwipe, pages, restSlot, slot, stripRef } = usePager((offset) =>
+    Temporal.PlainYearMonth.from(monthKey).add({ months: offset }).toString()
   );
-  const firstDay = weeks[0]?.[0] ?? selected;
-  const lastDay = weeks.at(-1)?.at(-1) ?? selected;
-  const windows = useMemo(
-    () => monthWindows(firstDay, lastDay, timeZone),
-    [firstDay, lastDay, timeZone]
+  const months = useMemo(
+    () =>
+      pages.map(({ isDrawn, offset, slot: pageSlot }) => {
+        const month = Temporal.PlainYearMonth.from(monthKey).add({
+          months: offset,
+        });
+        return { isDrawn, month, pageSlot, weeks: monthGridWeeks(month) };
+      }),
+    [monthKey, pages]
   );
+  // Loaded with everything the months one swipe away show, also while they
+  // aren't drawn: the list under the grid tells how far it knows.
+  const { lastDay, windows } = useMemo(() => {
+    const gridStart = (offset: number) =>
+      weekOf(
+        Temporal.PlainYearMonth.from(monthKey)
+          .add({ months: offset })
+          .toPlainDate({ day: 1 })
+      );
+    const swipes = isPhone ? 1 : 0;
+    const last = gridStart(swipes).add({ days: MONTH_WEEKS * 7 - 1 });
+    return {
+      lastDay: last,
+      windows: monthWindows(gridStart(-swipes), last, timeZone),
+    };
+  }, [isPhone, monthKey, timeZone]);
   const { items } = useDayItems(windows);
 
   // How many bars a day has room for, from the weeks' drawn height.
@@ -171,45 +193,77 @@ export function MonthView() {
       className="bg-background phone-sideways:flex-row flex h-full flex-col"
       onKeyDown={closeList}
     >
-      {/* Laid out as a flex column of 7-column grids, not as a table. One
-          day is a Tab stop; the arrow keys move between them. */}
-      <table
-        aria-label={selected.toLocaleString(undefined, {
-          month: "long",
-          year: "numeric",
-        })}
-        className="phone:flex-initial phone-sideways:w-1/2 flex min-h-0 flex-1 flex-col"
+      {/* On a phone a sideways swipe goes to the next month. */}
+      <div
+        className={cn(
+          STRIP_CLASS,
+          "phone:grid phone:grid-rows-[minmax(0,1fr)] phone-sideways:w-1/2 contents"
+        )}
+        onScroll={onSwipe}
+        ref={stripRef}
       >
-        <thead className="block">
-          <tr className="grid grid-cols-7 border-b">
-            {weeks[0]?.map((day) => (
-              <th
-                className="text-muted-foreground py-1 text-xs font-normal"
-                key={day.dayOfWeek}
-                scope="col"
+        {isPhone ? <StripPlaces restSlot={restSlot} /> : null}
+        {months.map(({ isDrawn, month, pageSlot, weeks }) => {
+          if (!isDrawn) {
+            return null;
+          }
+          const inView = pageSlot === slot;
+          const opensOn = inView ? selected : monthDate(month, today);
+          return (
+            // Laid out as a flex column of 7-column grids, not as a table. One
+            // day is a Tab stop; the arrow keys move between them.
+            <table
+              aria-label={opensOn.toLocaleString(undefined, {
+                month: "long",
+                year: "numeric",
+              })}
+              className={cn(
+                "phone:relative phone:col-start-1 phone:row-start-1 phone:w-full flex min-h-0 flex-1 flex-col",
+                // The line between two months in mid-swipe. At rest it is just
+                // outside the strip.
+                inView &&
+                  "phone:shadow-[1px_0_var(--border),-1px_0_var(--border)]"
+              )}
+              inert={!inView}
+              key={pageSlot}
+              style={{ left: `${pageSlot * 100}%` }}
+            >
+              <thead className="block">
+                <tr className="grid grid-cols-7 border-b">
+                  {weeks[0]?.map((day) => (
+                    <th
+                      className="text-muted-foreground py-1 text-xs font-normal"
+                      key={day.dayOfWeek}
+                      scope="col"
+                    >
+                      {day.toLocaleString(undefined, { weekday: "short" })}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody
+                className="flex min-h-0 flex-1 flex-col"
+                ref={inView ? measureWeeks : undefined}
               >
-                {day.toLocaleString(undefined, { weekday: "short" })}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="flex min-h-0 flex-1 flex-col" ref={measureWeeks}>
-          {weeks.map((week) => (
-            <WeekRow
-              items={items}
-              key={week[0]?.toString()}
-              lines={lines}
-              month={selected.toPlainYearMonth()}
-              onMove={moveSelection}
-              onPick={pick}
-              selected={selected}
-              today={today}
-              trackSelected={trackSelected}
-              week={week}
-            />
-          ))}
-        </tbody>
-      </table>
+                {weeks.map((week) => (
+                  <WeekRow
+                    items={items}
+                    key={week[0]?.toString()}
+                    lines={lines}
+                    month={month}
+                    onMove={moveSelection}
+                    onPick={pick}
+                    selected={opensOn}
+                    today={today}
+                    trackSelected={inView ? trackSelected : undefined}
+                    week={week}
+                  />
+                ))}
+              </tbody>
+            </table>
+          );
+        })}
+      </div>
       {isListOpen ? (
         <DayList
           day={selected}
@@ -247,7 +301,7 @@ function WeekRow({
   onPick: (day: Temporal.PlainDate) => void;
   selected: Temporal.PlainDate;
   today: Temporal.PlainDate;
-  trackSelected: (button: HTMLButtonElement | null) => void;
+  trackSelected?: (button: HTMLButtonElement | null) => void;
   week: Temporal.PlainDate[];
 }) {
   const { bars, days } = weekBars(week, items, lines, month);
@@ -279,7 +333,7 @@ function WeekRow({
         : days.map(({ dots }, column) => (
             <div
               className={cn(
-                "phone:mt-1 absolute flex justify-center gap-[3px]",
+                "phone:mt-0.5 absolute flex justify-center gap-[3px]",
                 week[column]?.month !== month.month && "opacity-40"
               )}
               key={week[column]?.toString()}
