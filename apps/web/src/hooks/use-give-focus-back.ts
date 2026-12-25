@@ -46,7 +46,10 @@ export function useGiveFocusBack() {
     },
     onFocus: rememberOutside,
     onOpenAutoFocus: () => {
-      hadRing.current = document.activeElement?.matches(":focus-visible");
+      // Not a ring from a key pressed earlier, when a click or a tap opened it.
+      hadRing.current = document.activeElement?.matches(
+        ":root:not([data-last-input=pointer]) :focus-visible"
+      );
     },
   };
 }
