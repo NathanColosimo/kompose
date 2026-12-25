@@ -105,6 +105,8 @@ function ChipTap({
   press: SharedValue<ChipPress | null>;
 }) {
   const tap = useTapGesture({
+    // Android goes on with the tap as the row scrolls: a slide picked a chip.
+    maxDeltaX: 10,
     // A slow tap is a tap too. Past the usual 500 ms the `Pressable` picks the
     // list instead, without `press` knowing: the page was empty for a frame.
     maxDuration: 60_000,
