@@ -1,5 +1,6 @@
 /** What one sandbox is called, where it keeps its files and how it is set up. */
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -7,10 +8,18 @@ import { promisify } from "node:util";
 /** The checkout this file is in. Each checkout has one sandbox. */
 export const root = path.resolve(import.meta.dirname, "../../..");
 
-export const name = path
+/**
+ * Checkouts in different places can share a folder name, so a sandbox's name
+ * ends in a hash of the whole path. The folder name is cut to fit, with
+ * the hash, in one part of a hostname (63 characters).
+ */
+const folder = path
   .basename(root)
   .toLowerCase()
-  .replaceAll(/[^a-z0-9]+/gu, "-");
+  .replaceAll(/[^a-z0-9]+/gu, "-")
+  .slice(0, 40);
+const pathHash = createHash("sha256").update(root).digest("hex").slice(0, 4);
+export const name = `${folder}-${pathHash}`;
 
 /** Git-ignored. Removed by `sandbox down`. */
 const state = path.join(root, ".sandbox");
@@ -56,11 +65,25 @@ async function portless(...args: string[]) {
   }
 }
 
-export const hasPortless = async () =>
-  (await portless("--version")) !== undefined;
-
 const alias = (sandbox: string) => `${sandbox}.kompose`;
 export const hostname = (sandbox: string) => `${alias(sandbox)}.localhost`;
+
+/**
+ * Without Portless the daemon's own address is the sandbox's, so its port is
+ * fixed and one sandbox runs at a time.
+ */
+export const DAEMON_PORT = 4747;
+
+export const hasPortless = (await portless("--version")) !== undefined;
+
+/**
+ * The address people and tests use for this checkout's sandbox. The build has
+ * it compiled in, so it is known before anything runs: Portless's proxy
+ * serves HTTPS on port 443.
+ */
+export const url = hasPortless
+  ? `https://${hostname(name)}`
+  : `http://localhost:${DAEMON_PORT}`;
 
 /** The address of each sandbox Portless knows, by hostname. */
 export async function urls() {
@@ -71,17 +94,16 @@ export async function urls() {
   return new Map(routes.map((route) => [route.hostname, route.url]));
 }
 
-/**
- * The address people and tests use for this checkout's sandbox, which sends
- * them to its daemon on `port`: https://<name>.kompose.localhost with
- * Portless, the daemon itself without.
- */
-export async function publicUrl(port: number) {
+/** Send this sandbox's address to its daemon on `port`. */
+export async function routeTo(port: number) {
+  if (!hasPortless) {
+    return;
+  }
   // Starts Portless's proxy on 443 without sudo. A proxy that is already
   // running is left as it is. `bun dev` needs .dev, and Portless refuses an
   // app whose list of domains differs from the proxy's, so the root
   // `portless:proxy` script and web's `dev` script name the same two.
-  const started = await portless(
+  await portless(
     "proxy",
     "start",
     "--unprivileged",
@@ -91,15 +113,13 @@ export async function publicUrl(port: number) {
     "--tld",
     "localhost"
   );
-  if (started === undefined) {
-    return `http://localhost:${port}`;
-  }
   await portless("alias", alias(name), `${port}`, "--tld", "localhost");
-  const url = (await urls()).get(hostname(name));
-  if (!url) {
-    throw new Error(`Portless did not register ${hostname(name)}`);
+  const served = (await urls()).get(hostname(name));
+  if (served !== url) {
+    throw new Error(
+      `Portless serves this sandbox at ${served}, not ${url}. Its proxy has to listen on port 443 with HTTPS.`
+    );
   }
-  return url;
 }
 
 /** Delete a sandbox's containers, with their data, and its name. */
@@ -110,10 +130,14 @@ export async function remove(sandbox: string) {
   }
 }
 
+/** `sandbox up` and `sandbox down` stop the daemon they find by posting here. */
+export const STOP_PATH = `/__sandbox/${name}/stop`;
+
 /**
- * Everything the server reads from its environment except the three
- * addresses. None of these is a real credential: the server can't reach a
- * real service (guard.ts).
+ * What the build and the server read from their environment, besides the
+ * database and Redis addresses. None of these is a real credential, and
+ * guard.ts is loaded into every Node process of both, so neither can reach a
+ * real service or read the checkout's .env files.
  */
 const settings = {
   APPLE_APP_BUNDLE_IDENTIFIER: "dev.kompose.sandbox",
@@ -126,6 +150,8 @@ const settings = {
   GOOGLE_WEBHOOK_TOKEN: "sandbox-webhook-token",
   // The build that ships, so no development-only UI.
   NEXT_PUBLIC_DEPLOYMENT_ENV: "production",
+  NEXT_PUBLIC_WEB_URL: url,
+  NODE_OPTIONS: `--import=${pathToFileURL(path.join(import.meta.dirname, "guard.ts")).href}`,
   SPOTIFY_CLIENT_ID: "sandbox-spotify-client",
   SPOTIFY_CLIENT_SECRET: "sandbox-spotify-secret",
   WHOOP_CLIENT_ID: "sandbox-whoop-client",
@@ -134,33 +160,18 @@ const settings = {
 };
 
 /**
- * The server only reads the database and Redis addresses when it runs, so a
- * build gets fixed ones. Turbo then reuses a build for as long as the code
- * and the sandbox's URL stay the same.
+ * A build tries to connect to the database and Redis but uses neither, so it
+ * gets addresses that never change. Turbo then reuses a build for as long as
+ * the code stays the same.
  */
-export function buildEnv(url: string) {
-  return {
-    ...settings,
-    DATABASE_URL: "postgres://not-read-by-a-build",
-    NEXT_PUBLIC_WEB_URL: url,
-    REDIS_URL: "redis://not-read-by-a-build",
-  };
-}
+export const buildEnv = {
+  ...settings,
+  DATABASE_URL: "postgres://not-used-by-a-build",
+  REDIS_URL: "redis://not-used-by-a-build",
+};
 
-export function serverEnv(at: {
-  databasePort: number;
-  redisPort: number;
-  url: string;
-}) {
-  return {
-    ...settings,
-    // Next skips the checkout's .env files when this is set, so the server
-    // gets these values and nothing else. It is Next's own marker for "the
-    // .env files are already loaded" (@next/env), not a documented option.
-    __NEXT_PROCESSED_ENV: "true",
-    DATABASE_URL: `postgres://postgres:sandbox@127.0.0.1:${at.databasePort}/postgres`,
-    NEXT_PUBLIC_WEB_URL: at.url,
-    NODE_OPTIONS: `--import=${pathToFileURL(path.join(import.meta.dirname, "guard.ts")).href}`,
-    REDIS_URL: `redis://127.0.0.1:${at.redisPort}`,
-  };
-}
+export const serverEnv = (ports: { database: number; redis: number }) => ({
+  ...settings,
+  DATABASE_URL: `postgres://postgres:sandbox@127.0.0.1:${ports.database}/postgres`,
+  REDIS_URL: `redis://127.0.0.1:${ports.redis}`,
+});
