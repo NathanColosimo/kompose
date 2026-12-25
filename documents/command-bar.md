@@ -1,6 +1,6 @@
 # Command Bar
 
-Unified command palette (`Cmd+K`) for quick actions in Kompose.
+Unified command palette (`Cmd+K`, or `Ctrl+K` off the Mac) for quick actions in Kompose.
 
 ## Actions
 

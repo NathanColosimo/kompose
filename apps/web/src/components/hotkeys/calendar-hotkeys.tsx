@@ -42,7 +42,7 @@ const hotkeyOptions = {
 } as const;
 
 /**
- * Calendar shortcuts; Cmd+K also works in form fields.
+ * Calendar shortcuts; Cmd+K (Ctrl+K off the Mac) also works in form fields.
  * See documents/hotkeys.md for the full bindings.
  */
 export function CalendarHotkeys() {
@@ -58,9 +58,9 @@ export function CalendarHotkeys() {
   const requestCreateEvent = useRequestCreateEvent();
 
   useHotkeys(
-    "meta+k",
+    "mod+k",
     (e) => {
-      e.preventDefault(); // Prevent browser's default cmd+k behavior
+      e.preventDefault(); // Some browsers focus their address bar.
       setCommandBarOpen(true);
     },
     { enableOnFormTags: true },
