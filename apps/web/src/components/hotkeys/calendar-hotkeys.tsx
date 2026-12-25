@@ -130,8 +130,19 @@ export function CalendarHotkeys() {
     [setSidebarLeftOpen, toggleSidebarRight, sidebarLeftOpen, sidebarRightView]
   );
 
-  useHotkeys("ArrowLeft", () => turnPage(-1), hotkeyOptions, [turnPage]);
-  useHotkeys("ArrowRight", () => turnPage(1), hotkeyOptions, [turnPage]);
+  // The browser's own would scroll a narrow window's strip of days as well.
+  useHotkeys(
+    "ArrowLeft",
+    () => turnPage(-1),
+    { ...hotkeyOptions, preventDefault: true },
+    [turnPage]
+  );
+  useHotkeys(
+    "ArrowRight",
+    () => turnPage(1),
+    { ...hotkeyOptions, preventDefault: true },
+    [turnPage]
+  );
 
   useHotkeys("shift+ArrowLeft", () => moveDay(-1), hotkeyOptions, [moveDay]);
   useHotkeys("shift+ArrowRight", () => moveDay(1), hotkeyOptions, [moveDay]);

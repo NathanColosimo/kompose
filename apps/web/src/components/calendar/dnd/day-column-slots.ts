@@ -52,7 +52,11 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
     return [];
   }
   const ofType = (type: string | undefined) =>
-    args.droppableContainers.filter((c) => c.data.current?.type === type);
+    args.droppableContainers.filter(
+      ({ data: { current }, node }) =>
+        // Not on the days a phone keeps to either side of those in view.
+        current?.type === type && !node.current?.closest("[inert]")
+    );
   if (!("direction" in data)) {
     const allDay = ofType("all-day");
     const list = data.type === "task" && !data.isRow ? ofType(undefined) : [];
