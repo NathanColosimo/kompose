@@ -3,6 +3,7 @@ import {
   currentDateAtom,
   nowZonedDateTimeAtom,
 } from "@kompose/state/atoms/current-date";
+import { useTags } from "@kompose/state/hooks/use-tags";
 import { MONTHS, WEEKDAYS } from "@kompose/task-parser/datetime/lexicon";
 import { readWhen, resolveWhen } from "@kompose/task-parser/when";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -22,6 +23,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import type { Temporal } from "temporal-polyfill";
 import { SHORTCUTS } from "@/components/hotkeys/shortcuts";
+import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { logOut } from "@/lib/log-out";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import {
@@ -31,6 +33,7 @@ import {
   showMonthAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
+import type { SidebarLeftViewSelection } from "@/state/sidebar";
 import {
   sidebarLeftNarrowOpenAtom,
   sidebarLeftOpenAtom,
@@ -96,7 +99,9 @@ export function commandsNamed<T extends Pick<Command, "label" | "names">>(
   typed: string
 ) {
   const named = commands.filter(({ names }) =>
-    names.some((name) => typed.length > 2 && name.startsWith(typed))
+    names.some(
+      (name) => name === typed || (typed.length > 2 && name.startsWith(typed))
+    )
   );
   const waits = ({ label, names }: T) =>
     label === LOG_OUT && !names.includes(typed);
@@ -121,6 +126,7 @@ export function useCommands(search: string) {
   const setListOpen = useSetAtom(sidebarLeftOpenAtom);
   const setNarrowListOpen = useSetAtom(sidebarLeftNarrowOpenAtom);
   const setList = useSetAtom(sidebarLeftViewSelectionAtom);
+  const { tagsQuery } = useTags();
 
   const showCalendar = () => {
     setCommandBarOpen(false);
@@ -129,10 +135,10 @@ export function useCommands(search: string) {
       push("/dashboard");
     }
   };
-  const showList = (id: "inbox" | "upcoming") => {
+  const showList = (list: SidebarLeftViewSelection) => {
     setCommandBarOpen(false);
     setListOpen(true);
-    setList({ id, type: "base" });
+    setList(list);
   };
   const chooseTheme = (theme: "dark" | "light" | "system") => {
     setCommandBarOpen(false);
@@ -197,14 +203,14 @@ export function useCommands(search: string) {
       icon: InboxIcon,
       label: SHORTCUTS.Tasks.inbox.does,
       names: ["inbox"],
-      onSelect: () => showList("inbox"),
+      onSelect: () => showList({ id: "inbox", type: "base" }),
       shortcut: SHORTCUTS.Tasks.inbox.keys[0],
     },
     {
       icon: CalendarRangeIcon,
       label: SHORTCUTS.Tasks.upcoming.does,
       names: ["upcoming"],
-      onSelect: () => showList("upcoming"),
+      onSelect: () => showList({ id: "upcoming", type: "base" }),
       shortcut: SHORTCUTS.Tasks.upcoming.keys[0],
     },
     {
@@ -260,5 +266,16 @@ export function useCommands(search: string) {
       },
     });
   }
-  return commandsNamed(commands, typed);
+  const { above, below } = commandsNamed(commands, typed);
+  const tags = commandsNamed(
+    (tagsQuery.data ?? []).map(({ icon, id, name }) => ({
+      icon: tagIconMap[icon],
+      label: `Show ${name}`,
+      names: [name.toLowerCase()],
+      onSelect: () => showList({ tagId: id, type: "tag" }),
+    })),
+    typed
+  );
+  // Always below the new task: "home" and "work" are the start of many.
+  return { above, below: [...tags.above, ...below] };
 }

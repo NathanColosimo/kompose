@@ -27,6 +27,8 @@ search field, so the page's shortcuts (such as **c**) don't take the keys.
   setting. With one more word ("dark chocolate") the text is a task again.
   Log out waits below the row until its whole name is typed, since nothing
   takes it back.
+  A tag's list is always below it: "home" and "work" are the start of many
+  tasks.
 - **Nothing that loads while you type goes above that row,** so what Enter
   does never depends on the server. The coming events are the calendar's own
   queries, one per month, and near the end of a month the calendar may not
