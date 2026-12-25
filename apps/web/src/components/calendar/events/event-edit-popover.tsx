@@ -1040,6 +1040,8 @@ export function EventEditPopover({
             contentRef.current?.focus();
           }}
           ref={contentRef}
+          // A smaller window leaves the block's old place outside it.
+          sticky="always"
         >
           <SavingFields isSaving={isSaving}>
             <EventEditForm
