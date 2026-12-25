@@ -70,9 +70,14 @@ test("a due date taken off keeps the start", () => {
   expect(read.startDate?.toString()).toBe("2026-12-04");
 });
 
-test("a tag taken off leaves the other tag, and its own word in the title", () => {
+test("a tag read from a word of the title gives it back", () => {
+  const read = without("[G:Work] [T:permit renewal] [S:friday]", "tag-work");
+  expect(read.title).toBe("Work permit renewal");
+});
+
+test("a tag taken off goes with its word, and leaves the other tag", () => {
   const read = without("[T:Stretch] [G:#health] [G:#work]", "tag-health");
-  expect(read.title).toBe("Stretch #health");
+  expect(read.title).toBe("Stretch");
   expect(read.tags.map((tag) => tag.id)).toEqual(["tag-work"]);
 });
 

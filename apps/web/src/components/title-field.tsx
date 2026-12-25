@@ -54,10 +54,13 @@ export function TitleField({
           ) {
             event.preventDefault();
             // As in an input: what the form's own button does, if it has one
-            // and it's on.
-            event.currentTarget.form
-              ?.querySelector<HTMLElement>('[type="submit"]')
-              ?.click();
+            // and it's on. Not while the key is still held from a chip it took
+            // off.
+            if (!event.repeat) {
+              event.currentTarget.form
+                ?.querySelector<HTMLElement>('[type="submit"]')
+                ?.click();
+            }
           }
         }}
         onPaste={pasteOneLine}

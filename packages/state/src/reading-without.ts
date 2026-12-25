@@ -20,7 +20,8 @@ const FIELD_LABELS = {
 export type ReadField = keyof typeof FIELD_LABELS;
 
 /**
- * `without` holds `ReadField`s and tag IDs, whose words are title again.
+ * `without` holds `ReadField`s and tag IDs, whose words are title again. Only
+ * a "#tag" goes with its tag: no title wants it.
  * With `defaultDay`, a time that names no day of its own ("at 9am") lands
  * on it instead of today.
  */
@@ -61,7 +62,9 @@ export function readingWithout(
     if (
       !(
         labels.has(span.label) ||
-        (span.label === "G" && offTags.has(tagKey(span.text))) ||
+        (span.label === "G" &&
+          !span.text.startsWith("#") &&
+          offTags.has(tagKey(span.text))) ||
         // An event's "all day" is filler, but part of when it is.
         (labels.has("S") && span.label === "F" && isAllDayWords(span.text))
       )

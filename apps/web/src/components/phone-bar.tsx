@@ -62,6 +62,7 @@ export function PhoneBar() {
         {/* Stays mounted: turning the phone can leave this layout while the
             form holds a half-written task. */}
         <CreateTaskForm
+          isOneLine
           trigger={<AddButton aria-label="New task" hidden={!showsTasks} />}
         />
         <AddButton

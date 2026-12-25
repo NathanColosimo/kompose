@@ -86,7 +86,7 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
               const next = field?.isConnected
                 ? field
                 : // The command bar's, if the editor was opened from there. It
-                  // can be over Create Task, which is an open editor, too.
+                  // can be over New task, which is an open editor, too.
                   (document.querySelector<HTMLElement>("[cmdk-input]") ??
                   openEditor());
               next?.focus();
