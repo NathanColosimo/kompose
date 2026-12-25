@@ -18,12 +18,12 @@ export function bringIntoView(item: HTMLElement | null) {
   if (!(item && list)) {
     return;
   }
+  // `DaysView` may still have to move its hours for a higher all-day row, and the
+  // item with them.
+  list.dispatchEvent(new Event("openingitem"));
   const view = list.getBoundingClientRect();
   const { height, top } = item.getBoundingClientRect();
   if (top < view.top || top + Math.min(height, 40) > view.bottom) {
     item.scrollIntoView({ block: height > view.height ? "start" : "center" });
-    // Its own scroll event comes a frame later. By then `DaysView` may have put
-    // the hours back.
-    list.dispatchEvent(new Event("scrolledtoitem"));
   }
 }
