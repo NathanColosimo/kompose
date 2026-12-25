@@ -102,17 +102,19 @@ export default function DashboardLayout({
     return () => window.removeEventListener("resize", handleResize);
   }, [setPhoneLayout, setViewportWidth]);
 
-  // A phone's keyboard covers the page without shrinking it, which CSS can't
-  // see: an editor's sheet stands on it (index.css).
+  // A keyboard on the screen covers the page without shrinking it, which CSS
+  // can't see: a phone's sheets stand on it (index.css), and a tablet's "New
+  // task" makes room for it.
   useEffect(() => {
     const viewport = window.visualViewport;
-    if (!(isPhone && viewport)) {
+    if (!viewport) {
       return;
     }
+    const sheet = `.phone-sheet${isPhone ? "" : '[data-slot="dialog-content"]'}`;
     // Safari also scrolls the page to show the field, which would lift the
     // sheet twice. (Pinched, the view is where someone moved it.)
     const holdPage = () => {
-      if (getPinch() < 1.01 && document.querySelector(".phone-sheet")) {
+      if (getPinch() < 1.01 && document.querySelector(sheet)) {
         window.scrollTo(0, 0);
       }
     };
@@ -124,7 +126,7 @@ export default function DashboardLayout({
       if (getPinch() < 1.01) {
         // The field typed in can end up under the keyboard or the buttons.
         document
-          .querySelector(".phone-sheet :focus")
+          .querySelector(`${sheet} :focus`)
           ?.scrollIntoView({ block: "nearest" });
       }
     };
@@ -134,7 +136,7 @@ export default function DashboardLayout({
     const keepSheet = ({ target }: FocusEvent) => {
       if (
         target instanceof HTMLElement &&
-        target.matches(".phone-sheet :is(input, textarea)")
+        target.matches(`${sheet} :is(input, textarea)`)
       ) {
         target.style.transform = "translateY(-2000px)";
         requestAnimationFrame(() => {
