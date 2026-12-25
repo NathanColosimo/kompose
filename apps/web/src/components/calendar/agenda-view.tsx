@@ -151,11 +151,9 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
       );
       // The day's heading cuts a row in half, to show that there's more above.
       const heading = day.querySelector("h2")?.offsetHeight ?? 0;
-      const least = now.offsetTop + now.offsetHeight - list.clientHeight;
       const row = [...day.querySelectorAll("li")].find(
         ({ offsetHeight, offsetTop }) =>
-          offsetTop + offsetHeight - heading > top &&
-          offsetTop + offsetHeight / 2 - heading >= least
+          offsetTop + offsetHeight / 2 - heading >= top
       );
       if (top > 0 && row) {
         top = row.offsetTop + row.offsetHeight / 2 - heading;
