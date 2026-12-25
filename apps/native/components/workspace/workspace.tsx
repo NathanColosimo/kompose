@@ -23,6 +23,7 @@ import {
 } from "react";
 import {
   Dimensions,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -594,6 +595,15 @@ function WorkspaceContent({
       sidebar.setShownOver(false);
     }
   };
+  const { toggle } = sidebar;
+  const toggleSidebar = useCallback(() => {
+    if (focused === "(tasks)") {
+      // Hidden with the keyboard, the list's field gets it back once it is in
+      // view again, without its card.
+      Keyboard.dismiss();
+    }
+    toggle();
+  }, [focused, toggle]);
   // ✕ takes the search's field away without a blur (the sidebar's `onBlur`).
   const onSearchChange = useEffectEvent(() => {
     if (store.get(taskSearchAtom) === null) {
@@ -647,10 +657,14 @@ function WorkspaceContent({
   );
   const cardHeight = Math.min(CARD_MAX_HEIGHT, window.height - 96);
   const noticeWidth = Math.min(NOTICE_MAX_WIDTH, shownWidth);
-  useWorkspaceShortcuts(sidebar, {
-    close: closeCard,
-    isOpen: focused === "(settings)",
-  });
+  useWorkspaceShortcuts(
+    {
+      overlay: sidebar.overlay,
+      shown: sidebar.shown,
+      toggle: toggleSidebar,
+    },
+    { close: closeCard, isOpen: focused === "(settings)" }
+  );
   // Kept while its fields are, so a column isn't drawn again for nothing.
   const panes = useMemo(() => {
     const pane = (role: WorkspaceRole): WorkspacePane => ({
@@ -659,7 +673,7 @@ function WorkspaceContent({
       role,
       sidebarOver: sidebar.overlay,
       sidebarShown: sidebar.shown,
-      toggleSidebar: sidebar.toggle,
+      toggleSidebar,
     });
     return { card: pane("card"), main: pane("main"), sidebar: pane("sidebar") };
   }, [
@@ -667,7 +681,7 @@ function WorkspaceContent({
     closeCard,
     sidebar.overlay,
     sidebar.shown,
-    sidebar.toggle,
+    toggleSidebar,
   ]);
 
   return (
@@ -702,7 +716,7 @@ function WorkspaceContent({
             <Pressable
               accessibilityLabel="Hide sidebar"
               className="flex-1 bg-black/20 dark:bg-black/50"
-              onPress={sidebar.toggle}
+              onPress={toggleSidebar}
             />
           </Animated.View>
         ) : null}
