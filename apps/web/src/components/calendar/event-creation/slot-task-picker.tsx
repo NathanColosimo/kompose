@@ -154,7 +154,8 @@ export function SlotTaskPicker({
           placeholder="Search tasks"
           value={text}
         />
-        <CommandList className="mt-1">
+        {/* Ends in the middle of a task, so one sees that there are more. */}
+        <CommandList className="mt-1 max-h-79">
           <CommandEmpty>{empty}</CommandEmpty>
           {query ? (
             choices(
