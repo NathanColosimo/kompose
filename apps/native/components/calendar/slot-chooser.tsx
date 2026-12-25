@@ -202,7 +202,11 @@ export function SlotChooser({
     ],
     slot: { bottom: top + height, top },
     visible: {
-      bottom: scrollTop + viewportHeight - tabBarHeight,
+      // Not in Android's room after midnight, which is no part of a day.
+      bottom: Math.min(
+        scrollTop + viewportHeight - tabBarHeight,
+        24 * hourHeight
+      ),
       top: scrollTop,
     },
   });

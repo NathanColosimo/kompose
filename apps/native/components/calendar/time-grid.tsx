@@ -5,7 +5,7 @@ import type {
   NativeSyntheticEvent,
   RefreshControlProps,
 } from "react-native";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
@@ -21,6 +21,12 @@ export const GridScrollTopContext = createContext<SharedValue<number> | null>(
   null
 );
 
+/**
+ * Room after midnight. Android's tray button is over the hours, 64pt up from
+ * the grid's bottom, and late in the evening it hid the time now.
+ */
+const DAY_END_PT = Platform.OS === "android" ? 80 : 0;
+
 /** Until midnight is above the tab bar, which covers the viewport's last `tabBarHeight` points. */
 export function furthestScrollTop(
   hourHeight: number,
@@ -28,7 +34,10 @@ export function furthestScrollTop(
   tabBarHeight: number
 ): number {
   "worklet";
-  return Math.max(0, 24 * hourHeight - viewportHeight + tabBarHeight);
+  return Math.max(
+    0,
+    24 * hourHeight + DAY_END_PT - viewportHeight + tabBarHeight
+  );
 }
 
 /** A pinch takes an hour's height between these, in points. */
@@ -155,6 +164,7 @@ export function TimeGrid({
       >
         <Animated.ScrollView
           className="flex-1"
+          contentContainerStyle={{ paddingBottom: DAY_END_PT }}
           contentInset={{ bottom: tabBarHeight }}
           contentOffset={contentOffset}
           onScroll={onScroll}
