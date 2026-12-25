@@ -71,13 +71,9 @@ export function guestAnswer(guest: EventGuest) {
     : (ANSWERED[guest.responseStatus ?? ""] ?? "Invited");
 }
 
-/** On a shared calendar the reply belongs to its owner. */
-export function invitationAnswer(
-  event: Pick<GoogleEvent, "attendees" | "organizer"> | undefined,
-  ownCalendar: boolean
-) {
-  if (!(ownCalendar && event && isInvitation(event))) {
-    return null;
-  }
-  return ANSWERED[eventReply(event) ?? ""] ?? "Not answered";
+/** Said after an event's name and time. An accepted one has no more to say. */
+export function spokenReply(reply: EventReply | null | undefined) {
+  return reply && reply !== "accepted"
+    ? `, ${ANSWERED[reply] ?? "Invited"}`
+    : "";
 }

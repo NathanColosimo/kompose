@@ -3,7 +3,6 @@ import {
   eventPeople,
   eventReply,
   guestAnswer,
-  invitationAnswer,
   isInvitation,
 } from "./event-guests";
 
@@ -55,10 +54,7 @@ test("rooms aren't people", () => {
   expect(eventPeople(undefined)).toEqual([]);
 });
 
-test("a shared calendar's reply is not the viewer's, and the organizer takes precedence", () => {
-  const event = { attendees: [organizer, me], organizer };
-  expect(invitationAnswer(event, false)).toBeNull();
-  expect(invitationAnswer(event, true)).toBe("Not answered");
+test("the organizer reads as that, whatever they answered", () => {
   expect(guestAnswer({ ...organizer, responseStatus: "accepted" })).toBe(
     "Organizer"
   );

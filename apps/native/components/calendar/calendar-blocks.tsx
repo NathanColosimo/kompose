@@ -1,6 +1,7 @@
 import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
+import { spokenReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
@@ -926,16 +927,19 @@ export function useEventSurface(
   const base = color ?? theme.foreground;
   const hollow = reply != null && reply !== "accepted";
   const declined = reply === "declined";
+  const bar = isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.55);
   return {
-    bar: isDarkColorScheme ? base : mixColor(base, theme.foreground, 0.55),
+    bar,
+    // A hollow one has only its line, and in light the color is too pale for it.
     border: hollow
-      ? mixColor(base, theme.background, declined ? 0.45 : 0.9)
+      ? mixColor(bar, theme.background, declined ? 0.45 : 0.9)
       : mixColor(base, theme.background, isDarkColorScheme ? 0.32 : 0.55),
     dashed: reply === "tentative",
     declined,
     fill: hollow
       ? theme.background
       : mixColor(base, theme.background, isDarkColorScheme ? 0.24 : 0.4),
+    hollow,
   };
 }
 
@@ -1362,7 +1366,7 @@ export function EventBlock({
   return (
     <GestureDetector gesture={dragged.pan}>
       <AnimatedPressable
-        accessibilityLabel={describeBlock(rest.title, start, end, rest.details)}
+        accessibilityLabel={`${describeBlock(rest.title, start, end, rest.details)}${spokenReply(rest.reply)}`}
         accessibilityRole="button"
         // The background ring keeps whatever is underneath from showing
         // through the gap between side-by-side blocks.
@@ -1770,7 +1774,7 @@ export function AllDayBlock({
   const held = useHeldPress();
   return (
     <Pressable
-      accessibilityLabel={`${title}, all day`}
+      accessibilityLabel={`${title}, all day${spokenReply(reply)}`}
       accessibilityRole="button"
       className={held.isHeld ? "opacity-80" : "active:opacity-80"}
       onPress={() => {

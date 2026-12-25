@@ -68,6 +68,8 @@ export function EventDetails({
         rightButtons={0}
         title={eventTitle(draft)}
       >
+        <EventReply draft={draft} ownCalendar={ownCalendar} />
+
         <FormSection>
           {calendarName ? (
             <FormRow
@@ -116,8 +118,6 @@ export function EventDetails({
             </FormItem>
           ) : null}
         </FormSection>
-
-        <EventReply event={source} ownCalendar={ownCalendar} />
 
         {description ? (
           <FormSection title="Notes">

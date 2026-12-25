@@ -1,5 +1,6 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import { eventReply } from "@kompose/google-cal/event-guests";
+import type { EventReply } from "@kompose/google-cal/event-guests";
+import { eventReply, spokenReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { AgendaRow } from "@kompose/state/agenda-rows";
 import {
@@ -183,6 +184,7 @@ function ItemRow({
   details,
   mark,
   onPress,
+  reply,
   search = "",
   struck = false,
   times,
@@ -194,6 +196,7 @@ function ItemRow({
   details: BlockDetail[];
   mark?: ReactNode;
   onPress: () => void;
+  reply?: EventReply | null;
   /** The search the row was found by, whose words are tinted in it. */
   search?: string;
   struck?: boolean;
@@ -201,7 +204,7 @@ function ItemRow({
   times: string[];
   title: string;
 }) {
-  const surface = useEventSurface(color);
+  const surface = useEventSurface(color, reply);
   const held = useHeldPress();
   return (
     <View className="bg-background">
@@ -232,14 +235,18 @@ function ItemRow({
         <View className="items-center" style={{ width: MARK_WIDTH_PT }}>
           {mark ? null : (
             <View
-              className="w-1 flex-1 rounded-full"
-              style={{ backgroundColor: surface.bar }}
+              className={`w-1 flex-1 rounded-full ${surface.hollow ? "border" : ""}`}
+              style={{
+                backgroundColor: surface.hollow ? undefined : surface.bar,
+                borderColor: surface.border,
+                borderStyle: surface.dashed ? "dashed" : "solid",
+              }}
             />
           )}
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
           <Text
-            className={`text-[17px] leading-[22px] ${struck ? "text-muted-foreground line-through" : ""}`}
+            className={`text-[17px] leading-[22px] ${struck || surface.declined ? "text-muted-foreground line-through" : ""}`}
             numberOfLines={2}
           >
             <MatchText search={search} text={title} />
@@ -300,17 +307,17 @@ export function EventRow({
   return (
     <ItemRow
       accessibilityLabel={
-        row.type === "event"
+        (row.type === "event"
           ? describeBlock(title, row.item.start, row.item.end, details)
           : [title, "all day", ...details.map((detail) => detail.label)].join(
               ", "
-            )
+            )) + spokenReply(eventReply(source.event))
       }
       color={background}
       details={details}
       onPress={() => onOpen(source)}
+      reply={eventReply(source.event)}
       search={search}
-      struck={eventReply(source.event) === "declined"}
       times={row.type === "event" ? segmentTimes(row.item) : ["All day"]}
       title={title}
     />

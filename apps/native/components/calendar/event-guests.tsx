@@ -1,35 +1,66 @@
-import type { EventGuest } from "@kompose/google-cal/event-guests";
+import type { RespondToEventInput } from "@kompose/api/routers/google-cal/contract";
+import type { EventAnswer, EventGuest } from "@kompose/google-cal/event-guests";
 import {
+  ANSWER_WORDS,
+  EVENT_ANSWERS,
   eventPeople,
+  eventReply,
   guestAnswer,
-  invitationAnswer,
+  isInvitation,
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { View } from "react-native";
-import { FormItem, FormRow, FormSection } from "@/components/form/form";
+import type { EventDraft } from "@/components/calendar/calendar-editor-types";
+import {
+  FormChip,
+  FormItem,
+  FormRow,
+  FormSection,
+} from "@/components/form/form";
 import { Text } from "@/components/ui/text";
+import { askAnswerScope } from "@/lib/scope-alert";
 
+/** On a shared calendar the invitation is its owner's to answer. */
 export function EventReply({
-  event,
+  draft,
   ownCalendar,
 }: {
-  event: GoogleEvent | undefined;
+  draft: EventDraft;
   ownCalendar: boolean;
 }) {
-  const answer = invitationAnswer(event, ownCalendar);
-  if (!answer) {
+  const { respondToEvent } = useGoogleEventMutations();
+  if (
+    !(draft.mode === "edit" && ownCalendar && isInvitation(draft.sourceEvent))
+  ) {
     return null;
   }
-  const organizer = event?.organizer?.displayName ?? event?.organizer?.email;
+  const { eventId, sourceCalendar, sourceEvent } = draft;
+  const reply = eventReply(sourceEvent);
+  const organizer =
+    sourceEvent.organizer?.displayName ?? sourceEvent.organizer?.email;
+  function give(response: EventAnswer) {
+    const send = (scope: RespondToEventInput["scope"]) =>
+      respondToEvent.mutate({ ...sourceCalendar, eventId, response, scope });
+    if (sourceEvent.recurringEventId) {
+      askAnswerScope(response, send);
+    } else {
+      send("this");
+    }
+  }
   return (
     <FormSection footer={organizer ? `Invited by ${organizer}` : undefined}>
       <FormRow
-        label="Your answer"
-        trailing={
-          <Text className="text-muted-foreground pr-1 text-[15px]">
-            {answer}
-          </Text>
-        }
+        label="Going?"
+        trailing={EVENT_ANSWERS.map((answer) => (
+          <FormChip
+            active={answer === reply}
+            key={answer}
+            onPress={() => give(answer)}
+          >
+            {ANSWER_WORDS[answer]}
+          </FormChip>
+        ))}
       />
     </FormSection>
   );
