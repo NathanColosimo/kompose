@@ -64,17 +64,19 @@ const Toaster = ({ ...props }: ToasterProps) => {
         isPhone
           ? phoneOffset
           : {
-              right: `calc((${toolbarWidth} - var(--width)) / 2)`,
-              // From 65rem on 22rem fit between its title and its buttons. Below
-              // 36rem a long title puts those in a second row.
-              top: `calc(clamp(0.3125rem, 99 * (65rem - (${toolbarWidth})), 3.3125rem) + clamp(0rem, 99 * (36rem - (${toolbarWidth})), 2.1875rem))`,
+              // Between the title and the buttons, which take less.
+              right: `calc((${toolbarWidth} - var(--width)) / 2 - 1.25rem)`,
+              // From 62rem on 22rem fit there. Below 36rem a long title puts the
+              // buttons in a second row.
+              top: `calc(clamp(0.3125rem, 99 * (62rem - (${toolbarWidth})), 3.3125rem) + clamp(0rem, 99 * (36rem - (${toolbarWidth})), 2.1875rem))`,
             }
       }
       position={isPhone ? "bottom-left" : "top-right"}
       style={
         {
-          // Up to 21.5rem of the toolbar is its title, with two months in it.
-          "--width": `clamp(22rem, ${toolbarWidth} - 43rem, 28rem)`,
+          // Up to 21rem of the toolbar is its title, with two months in it, and
+          // 18.75rem its buttons.
+          "--width": `clamp(22rem, ${toolbarWidth} - 40rem, 28rem)`,
           fontFamily: "inherit",
         } as CSSProperties
       }
