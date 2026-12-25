@@ -638,7 +638,9 @@ export function SidebarLeft() {
             onPointerMove={restartWait}
             onScroll={restartWait}
           >
-            <SidebarGroup className="flex-1 px-0">
+            {/* A phone's notices lie on the end of the list, so its last row can
+                be scrolled clear of them. */}
+            <SidebarGroup className="phone:pb-16 flex-1 px-0">
               <SidebarGroupContent className="flex-1">
                 {content}
               </SidebarGroupContent>
