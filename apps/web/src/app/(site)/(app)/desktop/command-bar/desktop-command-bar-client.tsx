@@ -104,14 +104,23 @@ export default function DesktopCommandBarClient() {
       });
   }, [open]);
 
-  // Loading/sign-in surfaces have no command input to handle Escape.
   useEffect(() => {
-    if (!open || view === "content") {
+    if (!open) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      // Loading/sign-in surfaces have no command input to handle Escape.
+      if (event.key === "Escape" && view !== "content") {
         setOpen(false);
+      }
+      // With the focus on neither the field nor a button, `loop` below doesn't
+      // keep Tab in the popup.
+      if (
+        event.key === "Tab" &&
+        !document.activeElement?.matches("input, button")
+      ) {
+        event.preventDefault();
+        document.querySelector<HTMLElement>("input, button")?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
