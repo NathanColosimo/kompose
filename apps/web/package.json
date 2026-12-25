@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "PORTLESS_PORT=443 PORTLESS_APP_PORT=3000 PORTLESS_TLD=dev PORTLESS_HTTPS=1 portless local.kompose vite dev",
+    "dev": "PORTLESS_PORT=443 PORTLESS_APP_PORT=3000 PORTLESS_TLD=dev,localhost PORTLESS_HTTPS=1 portless local.kompose vite dev",
     "start": "node .output/server/index.mjs",
     "test": "bun test src",
     "type-check": "tsc --noEmit"

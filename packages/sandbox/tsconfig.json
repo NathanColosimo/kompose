@@ -1,0 +1,12 @@
+{
+  "extends": "@kompose/config/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    // Node runs these files as written: imports name the .ts file, and no
+    // syntax may need compiling.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  }
+}
