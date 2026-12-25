@@ -141,14 +141,9 @@ function chipsFor({
 }
 
 /** The tags a "#" with `name` typed after it can be, and a new one. */
-function tagChoicesFor(
-  name: string,
-  tags: TagSelect[] | undefined,
-  tagIds: string[]
-): Chip[] {
+function tagChoicesFor(name: string, tags: TagSelect[] | undefined): Chip[] {
   const { found, isNew } = findTags(tags, name);
   const chips: Chip[] = found
-    .filter((tag) => !tagIds.includes(tag.id))
     .slice(0, TAGS_DRAWN)
     .map((tag) => ({ field: tag.id, label: tag.name, tag }));
   // "#1 priority" stays text.
@@ -279,9 +274,7 @@ export function TaskComposer({
   });
 
   const typed = typedTag(title);
-  const choices = typed
-    ? tagChoicesFor(typed.name, tagsQuery.data, initialDraft.tagIds)
-    : [];
+  const choices = typed ? tagChoicesFor(typed.name, tagsQuery.data) : [];
   const before = typed?.before ?? title;
 
   function pickTag(field: string) {
