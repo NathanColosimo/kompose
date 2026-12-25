@@ -90,10 +90,13 @@ export const TaskItem = memo(function TaskItemInner({
         className={cn(
           "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-          "data-[selected=true]:bg-primary/15 data-[selected=true]:hover:bg-primary/20",
-          // An edge too: a row under the pointer has nearly the same color,
-          // and forced colors show no background.
-          "data-[selected=true]:outline-primary/60 -outline-offset-1 data-[selected=true]:outline-1",
+          // While its menu is open, so one sees whose it is.
+          "data-[selected=false]:data-[state=open]:bg-sidebar-accent",
+          // The strip tells it from a row under the pointer. Forced colors show
+          // neither that nor the background.
+          "data-[selected=true]:bg-primary/7 data-[selected=true]:hover:bg-primary/12",
+          "data-[selected=true]:shadow-[inset_3px_0_0_var(--muted-foreground)]",
+          "-outline-offset-1 forced-colors:data-[selected=true]:outline-1",
           // Hide original when dragging - DragOverlay shows the preview
           isDragging ? "opacity-0" : ""
         )}
