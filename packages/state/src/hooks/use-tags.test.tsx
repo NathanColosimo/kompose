@@ -180,7 +180,7 @@ test("a tag made during the first load doesn't stand in for the list", async () 
       name: home.name,
     });
     expect(client.getQueryData(TAGS_QUERY_KEY)).toBeUndefined();
-    list.resolve([home, work]);
+    list.resolve([work, home]);
   });
   expect(client.getQueryData(TAGS_QUERY_KEY)).toEqual([home, work]);
 });
@@ -242,6 +242,7 @@ test("a tag that fails leaves the one still being made with it", async () => {
   await act(async () => {
     const failed = tags.createTag.mutateAsync({ ...home, color: undefined });
     const saved = tags.createTag.mutateAsync({ ...work, color: undefined });
+    expect(client.getQueryData(TAGS_QUERY_KEY)).toHaveLength(2);
     await new Promise((resolve) => setTimeout(resolve));
     fails.reject(new Error("failed"));
     await expect(failed).rejects.toThrow("failed");

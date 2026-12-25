@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
 import {
+  byName,
   TAG_CREATE_KEY,
   TAG_WRITE_KEY,
   TAGS_QUERY_KEY,
@@ -24,10 +25,6 @@ import { refreshQueries } from "../refresh-queries";
 
 /** Sent one after the other, so the server ends on the last. */
 const TAG_CHANGE_SCOPE = { id: "tag-change" };
-
-function byName(a: TagSelect, b: TagSelect) {
-  return a.name.localeCompare(b.name);
-}
 
 export function useTags() {
   const queryClient = useQueryClient();
@@ -76,11 +73,12 @@ export function useTags() {
     mutationKey: TAG_CREATE_KEY,
     mutationFn: (input: CreateTagInput) => orpc.tags.create(input),
     // A tag that comes with its ID shows, and can go on a task, at once.
-    onMutate: async ({ id, ...input }) => {
+    onMutate: ({ id, ...input }) => {
       if (!id) {
         return;
       }
-      await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
+      // Not awaited, so the draw that puts the tag on a task has its name.
+      queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       const now = Temporal.Now.instant();
       addTag({
         color: null,

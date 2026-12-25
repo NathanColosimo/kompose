@@ -398,9 +398,25 @@ export function Composer({
   );
 }
 
-export function ComposerChips({ children }: { children: React.ReactNode }) {
+export function ComposerChips({
+  children,
+  isHidden = false,
+}: {
+  children: React.ReactNode;
+  /** Their room stays, for what is drawn over them. */
+  isHidden?: boolean;
+}) {
   return (
-    <View className="w-full flex-row flex-wrap gap-2 pb-1">{children}</View>
+    <View
+      aria-hidden={isHidden}
+      className={cn(
+        "w-full flex-row flex-wrap gap-2 pb-1",
+        isHidden && "opacity-0"
+      )}
+      pointerEvents={isHidden ? "none" : "auto"}
+    >
+      {children}
+    </View>
   );
 }
 

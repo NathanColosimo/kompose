@@ -10,6 +10,7 @@ export default function NewTaskScreen() {
     parentId?: string;
     startDate?: string;
     startTime?: string;
+    /** One ID, or several with commas between them. */
     tagId?: string;
     title?: string;
     without?: string;
@@ -21,7 +22,7 @@ export default function NewTaskScreen() {
         dueDate: dayFromLink(params.dueDate),
         startDate,
         startTime: startDate ? timeFromLink(params.startTime) : null,
-        tagIds: params.tagId ? [params.tagId] : [],
+        tagIds: params.tagId?.split(",") ?? [],
       })}
       // A push reuses a page built ahead (the composer's warm-up, or a
       // press-in) with the push's params: the editor starts again from them.

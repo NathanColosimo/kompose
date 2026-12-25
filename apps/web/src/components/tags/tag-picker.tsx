@@ -1,8 +1,7 @@
 "use client";
 
-import type { TagSelect } from "@kompose/api/routers/tag/contract";
+import { findTags } from "@kompose/state/find-tags";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { fold } from "@kompose/state/match-parts";
 import { PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { uuidv7 } from "uuidv7";
@@ -35,16 +34,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
   const newestValue = useRef(value);
 
   const name = search.trim();
-  const at = (tag: TagSelect) => fold(tag.name).indexOf(fold(name));
-  // "work" is Work before it is Homework.
-  const found = tags
-    .filter((tag) => at(tag) >= 0)
-    .sort((a, b) => at(a) - at(b));
-  // Without the list, the name might exist.
-  const isNew =
-    name &&
-    tagsQuery.data &&
-    !found.some((tag) => fold(tag.name) === fold(name));
+  const { found, isNew } = findTags(tagsQuery.data, name);
   let empty = "Type a name to make your first tag.";
   if (!tagsQuery.data) {
     empty = tagsQuery.isError ? "Couldn’t load your tags." : "Loading tags…";
