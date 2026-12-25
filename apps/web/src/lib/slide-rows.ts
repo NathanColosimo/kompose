@@ -2,8 +2,8 @@
 // notice, and that hook would bring all of the app's task code along.
 
 export const SLIDE_MS = 110;
-/** Longer than an undo takes to change the list, also on a slow phone. */
-const UNDO_MS = 500;
+/** Longer than a change takes to reach the list, also on a slow phone. */
+const CHANGE_MS = 500;
 
 export const listRows = () => [
   ...document.querySelectorAll<HTMLElement>("[data-list-row]"),
@@ -52,23 +52,31 @@ export function slideFrom(places: ReadonlyMap<HTMLElement, DOMRect>) {
   return moves;
 }
 
+let awaited: MutationObserver | undefined;
+
 /**
- * Runs an undo, and slides the rows to where it puts them. CSS can bring a row
- * in, but in Today the same one also leaves Done.
+ * Slides the rows to where the list's next change puts them. CSS can bring a
+ * row in, but in Today the same one also leaves Done.
  */
-export function undoInList(undo: () => void) {
+export function slideNextChange() {
   const places = rowPlaces();
   const [row] = places.keys();
   const list = row?.closest("[data-slot=sidebar-content]");
   if (list) {
     // Called once React has changed the list, before that's drawn.
     const changes = new MutationObserver(() => {
-      changes.disconnect();
-      slideFrom(places);
+      // A change inside a row can come first, and moves none.
+      if (slideFrom(places).some(({ from, to }) => from?.top !== to)) {
+        changes.disconnect();
+      }
     });
+    // Several tasks changed at once each ask for it.
+    awaited?.disconnect();
+    awaited = changes;
     changes.observe(list, { childList: true, subtree: true });
-    // An undo of something else leaves the list as it is.
-    setTimeout(() => changes.disconnect(), UNDO_MS);
+    // A change to something else leaves the list as it is, and a tick its row.
+    const stop = () => changes.disconnect();
+    list.addEventListener("scroll", stop, { once: true });
+    setTimeout(stop, CHANGE_MS);
   }
-  undo();
 }

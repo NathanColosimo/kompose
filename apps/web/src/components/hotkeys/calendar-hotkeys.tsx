@@ -5,7 +5,6 @@ import { undoLastAtom } from "@kompose/state/atoms/undo";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
-import { undoInList } from "@/lib/slide-rows";
 import {
   chooseDayCountAtom,
   goToTodayAtom,
@@ -65,7 +64,7 @@ export function CalendarHotkeys() {
     (event) => {
       // There's no redo, so holding the key takes back one.
       if (!event.repeat) {
-        undoInList(undoLast);
+        undoLast();
       }
     },
     {

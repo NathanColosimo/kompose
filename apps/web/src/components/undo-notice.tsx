@@ -1,7 +1,7 @@
 import type { UndoNotice } from "@kompose/state/undo";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { undoInList } from "@/lib/slide-rows";
+import { slideNextChange } from "@/lib/slide-rows";
 
 const NOTICE_MS = 6000;
 
@@ -17,6 +17,8 @@ export const undoNotice = {
     }
   },
   show: (notice: UndoNotice) => {
+    // The change it tells of isn't drawn yet.
+    slideNextChange();
     const { undo } = notice;
     shows += 1;
     const forget = () => {
@@ -28,7 +30,7 @@ export const undoNotice = {
       action: undo ? (
         <Button
           className="ml-auto"
-          onClick={() => undoInList(undo)}
+          onClick={undo}
           // Focus stays where it was.
           onMouseDown={(event) => event.preventDefault()}
           size="sm"

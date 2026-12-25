@@ -13,6 +13,7 @@ import { usePathname } from "next/navigation";
 import { DismissableLayer } from "radix-ui/internal";
 import { useMemo } from "react";
 import { toast } from "sonner";
+import { slideNextChange } from "@/lib/slide-rows";
 import { createAppQueryClient, orpc } from "@/utils/orpc";
 import { DesktopAuth } from "./desktop-auth";
 import { FailedSaveNotice } from "./failed-save-notice";
@@ -74,6 +75,8 @@ export default function AppProviders({
   const config = useMemo(
     () => ({
       notifyError: (error: Error, failed?: FailedSave) => {
+        // The list without what wasn't saved isn't drawn yet.
+        slideNextChange();
         if (failed) {
           toast.custom(
             (id) => (
