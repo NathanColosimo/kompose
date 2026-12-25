@@ -153,6 +153,8 @@ export function DayChoices({
   const typed = text.trim().toLowerCase();
   // What Enter picks: the day typed or gone to by arrow, or the one set.
   const [day, setDay] = useState(selected);
+  // Half a word isn't wrong yet: only Enter says so, until the next letter.
+  const [refused, setRefused] = useState(false);
   const [shown, setShown] = useState(month ?? today);
   const goTo = (next: Temporal.PlainDate | null) => {
     setDay(next);
@@ -185,6 +187,7 @@ export function DayChoices({
           onChange={(e) => {
             const next = e.target.value.trim().toLowerCase();
             setText(e.target.value);
+            setRefused(false);
             goTo(
               next
                 ? (days.find(({ label }) => label.toLowerCase() === next)
@@ -204,6 +207,8 @@ export function DayChoices({
               goTo(current.add({ days: by }));
             } else if (current) {
               onPick(current);
+            } else {
+              setRefused(true);
             }
           }}
           placeholder="Type a day"
@@ -215,7 +220,13 @@ export function DayChoices({
           role="status"
         >
           {typed &&
-            (day ? formatDayLabel(day, today) : "Not a day. Try mar 18")}
+            (day ? (
+              formatDayLabel(day, today)
+            ) : (
+              <span aria-hidden={!refused}>
+                {refused && "Not a day. "}Try mar 18
+              </span>
+            ))}
         </p>
       </div>
       {days.length > 0 ? (
