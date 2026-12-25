@@ -13,8 +13,8 @@ import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect, useState } from "react";
 import { useSonner } from "sonner";
 import { SessionFeedback } from "@/components/auth/session-feedback";
+import { AddedNotice } from "@/components/command-bar/added-notice";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
-import { AddedNotice } from "@/components/failed-save-notice";
 import { Button } from "@/components/ui/button";
 import { useLastAdd } from "@/hooks/use-last-add";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -27,8 +27,7 @@ export default function DesktopCommandBarClient() {
   useHydrateAtoms([[commandBarOpenAtom, true]]);
   usePreloadTaskParser();
   // The window stays loaded while hidden; keeping the tasks loaded with it
-  // lets Search show results as it opens, instead of a short loading line
-  // that shrinks the window before the results grow it.
+  // lets Search show results as it opens, instead of a loading line first.
   useAtomValue(tasksQueryAtom);
   // So Create event knows its calendar as it opens.
   useAtomValue(googleCalendarsDataAtom);
@@ -157,23 +156,27 @@ export default function DesktopCommandBarClient() {
 
   return (
     <div
-      className="inline-block"
+      className="group/bar bg-popover text-popover-foreground flex flex-col rounded-xl"
       data-command-bar-surface
       onInput={() => setSeenAt(Date.now())}
       ref={surfaceRef}
       style={{
+        // The field, the four actions (basis-75) and one notice. "Added …" goes
+        // with the next letter, which must not move the window. Only two failed
+        // adds are taller, and an offline one with every detail there is.
+        minHeight: view === "content" ? "26rem" : undefined,
         maxWidth: "100vw",
         width: "32rem",
       }}
     >
       {view === "content" ? (
         <CommandBarContent
-          className="h-auto"
+          className="min-h-0 shrink-0 grow basis-75"
           onRequestClose={handleRequestClose}
           selectionMode="desktop-popup"
         />
       ) : (
-        <div className="bg-popover text-popover-foreground rounded-xl border p-4 text-sm">
+        <div className="p-4 text-sm">
           {view === "feedback" ? (
             <SessionFeedback
               error={Boolean(sessionError)}
@@ -190,30 +193,31 @@ export default function DesktopCommandBarClient() {
           )}
         </div>
       )}
-      <div aria-live="polite">
+      <div
+        aria-live="polite"
+        className="max-h-34 overflow-y-auto [-webkit-app-region:no-drag]"
+      >
         {toasts.map(({ id, jsx }) => (
-          <div className="mt-2" key={id}>
+          <div
+            className="*:rounded-none *:border-x-0 *:border-b-0 *:bg-transparent *:shadow-none"
+            key={id}
+          >
             {jsx}
           </div>
         ))}
         {last && (
-          // Only under an empty bar: an add that waited for its text to be
-          // read can come while the next one is being typed.
-          <div
-            className="mt-2 hidden in-[:has(input:placeholder-shown)]:block"
+          <AddedNotice
+            added={last.added}
             key={last.addedAt}
-          >
-            <AddedNotice
-              added={last.added}
-              onOpen={async (request) => {
-                await desktopBridge().openTask(
-                  serializeCommandBarTaskOpenRequest(request)
-                );
-                // It starts afresh the next time it's opened.
-                setOpen(false);
-              }}
-            />
-          </div>
+            onOpen={async (request) => {
+              await desktopBridge().openTask(
+                serializeCommandBarTaskOpenRequest(request)
+              );
+              // It starts afresh the next time it's opened.
+              setOpen(false);
+            }}
+            waiting={last.waiting}
+          />
         )}
       </div>
     </div>

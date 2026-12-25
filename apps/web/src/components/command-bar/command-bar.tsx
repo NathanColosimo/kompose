@@ -4,7 +4,6 @@ import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useAtom, useStore } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
-import { AddedNotice } from "@/components/failed-save-notice";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useLastAdd } from "@/hooks/use-last-add";
+import { AddedNotice } from "./added-notice";
 import { CommandBarContent } from "./command-bar-content";
 import { selectLocalTask } from "./command-bar-search-tasks";
 
@@ -27,15 +27,15 @@ function OpenCommandBar({ onRequestClose }: { onRequestClose: () => void }) {
     <div className="group/bar min-w-0" onInput={() => setSeenAt(Date.now())}>
       <CommandBarContent className="h-auto" onRequestClose={onRequestClose} />
       <div aria-live="polite">
-        {last && (
+        {/* What still waits from before is in the lists behind the bar. */}
+        {last && last.addedAt > seenAt && (
           <AddedNotice
             added={last.added}
-            // As on the desktop, only under an empty bar.
-            className="hidden rounded-none border-x-0 border-b-0 shadow-none group-has-[input:placeholder-shown]/bar:flex"
             key={last.addedAt}
             onOpen={(request) =>
               selectLocalTask(store, request, pathname, push)
             }
+            waiting={last.waiting}
           />
         )}
       </div>

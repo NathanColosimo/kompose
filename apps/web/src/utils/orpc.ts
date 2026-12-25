@@ -25,9 +25,6 @@ export function createAppQueryClient({
 }: CreateAppQueryClientOptions) {
   const queryClient = new QueryClient({
     defaultOptions: {
-      // Offline, a write waits for the connection. This window has no list
-      // to show a waiting task in, so there it fails at once and says so.
-      mutations: { networkMode: isCommandBarWindow ? "always" : "online" },
       queries: {
         // The dashboard's queries start before its session check returns, so
         // a signed-out visitor gets a 401; the layout redirects to /login.
