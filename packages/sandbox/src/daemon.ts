@@ -1,35 +1,36 @@
 /**
- * A sandbox's one long-lived process, from `sandbox up` to `sandbox down`.
- * Every request to the sandbox comes through it, which is how it knows whether
- * the sandbox is in use: it starts the containers and the server when a
- * request needs them, and stops both after half an hour without one.
+ * A sandbox's one long-lived process, started by `sandbox up`. Every request
+ * to the sandbox comes through it, which is how it knows whether the sandbox
+ * is in use: it starts the containers and the server when a request needs
+ * them, and stops both after half an hour without one.
  */
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import net from "node:net";
 import path from "node:path";
+import { pipeline } from "node:stream";
 import { setTimeout as wait } from "node:timers/promises";
 import {
   compose,
   composeFile,
+  DAEMON_PORT,
   files,
   hasPortless,
   name,
-  publicUrl,
   remove,
   root,
+  routeTo,
   run,
+  STOP_PATH,
   serverEnv,
 } from "./sandbox.ts";
 
 const IDLE_MS = 30 * 60 * 1000;
 
-/** Set by the first `sandbox up`. The build has this address in it. */
-let url: string | undefined;
 let server: { port: number; process: ChildProcess } | undefined;
 let lastRequest = Date.now();
 let openRequests = 0;
@@ -58,7 +59,7 @@ function freePort() {
 
 /** Resolves once the server answers. Until it listens, it refuses connections. */
 async function answering(child: ChildProcess, port: number) {
-  while (child.exitCode === null) {
+  while (child.exitCode === null && child.signalCode === null) {
     // biome-ignore lint/performance/noAwaitInLoops: one try at a time
     const answer = await fetch(`http://127.0.0.1:${port}/api/auth/ok`).catch(
       () => undefined
@@ -76,22 +77,21 @@ async function wake() {
   if (server) {
     return server.port;
   }
-  if (!url) {
-    throw new Error("This sandbox has no build yet. Run `bun sandbox up`.");
-  }
   await compose(name, "--file", composeFile, "up", "--detach", "--wait");
   const env = {
     HOME: process.env.HOME,
     PATH: process.env.PATH,
     ...serverEnv({
-      databasePort: await hostPort("postgres", 5432),
-      redisPort: await hostPort("redis", 6379),
-      url,
+      database: await hostPort("postgres", 5432),
+      redis: await hostPort("redis", 6379),
     }),
   };
   await run("bun", ["run", "db:migrate"], {
     cwd: path.join(root, "packages/db"),
     env,
+  }).catch((error: Error & { stdout: string }) => {
+    // drizzle-kit prints why to stdout, which the error's message leaves out.
+    throw new Error(`${error.message}\n${error.stdout}`);
   });
   const port = await freePort();
   const log = openSync(files.serverLog, "w");
@@ -121,56 +121,27 @@ async function stopServer() {
   const child = server?.process;
   server = undefined;
   if (child) {
-    child.kill();
+    // Asked to stop, the server first waits for every open request, and a
+    // sync stream stays open for minutes. It has nothing to save.
+    child.kill("SIGKILL");
     await once(child, "exit");
   }
 }
 
-/** Stop and delete everything this sandbox runs. The daemon exits next. */
-async function cleanUp() {
-  await inTurn(async () => {
+/** Stop the server and the containers. Their data stays. */
+const sleep = () =>
+  inTurn(async () => {
     await stopServer();
-    await remove(name);
+    await compose(name, "stop");
   });
-  rmSync(files.port, { force: true });
-}
-
-const exit = () => cleanUp().then(() => process.exit());
 
 const daemon = http.createServer(async (request, response) => {
-  const fail = (status: number, error: unknown) =>
-    response
-      .writeHead(status, { "content-type": "text/plain" })
-      .end(`${error}`);
-
-  if (request.method === "POST" && request.url?.startsWith("/__sandbox/")) {
-    try {
-      switch (request.url) {
-        // Before a build, which needs the address.
-        case "/__sandbox/route":
-          url = await publicUrl((daemon.address() as AddressInfo).port);
-          response.end(url);
-          return;
-        // After a build, to serve it.
-        case "/__sandbox/restart":
-          await inTurn(async () => {
-            await stopServer();
-            await wake();
-          });
-          response.end();
-          return;
-        case "/__sandbox/down":
-          await cleanUp();
-          response.end(() => process.exit());
-          return;
-        default:
-          fail(404, `No ${request.url}`);
-          return;
-      }
-    } catch (error) {
-      fail(500, error);
-      return;
-    }
+  if (request.method === "POST" && request.url === STOP_PATH) {
+    await inTurn(stopServer);
+    // Frees the port for the daemon that `sandbox up` starts next.
+    daemon.close();
+    response.end(() => process.exit());
+    return;
   }
 
   openRequests += 1;
@@ -179,9 +150,10 @@ const daemon = http.createServer(async (request, response) => {
     lastRequest = Date.now();
   });
   const port = await inTurn(wake).catch((error: unknown) => {
-    fail(503, error);
+    response.writeHead(503, { "content-type": "text/plain" }).end(`${error}`);
   });
-  if (!port) {
+  // The client may have left while the sandbox woke.
+  if (!port || response.destroyed) {
     return;
   }
   const upstream = http.request(
@@ -196,7 +168,9 @@ const daemon = http.createServer(async (request, response) => {
     },
     (answer) => {
       response.writeHead(answer.statusCode ?? 502, answer.headers);
-      answer.pipe(response);
+      // Unlike pipe, this ends the client's response when the server is
+      // stopped in the middle of one, as each `sandbox up` does to a stream.
+      pipeline(answer, response, () => undefined);
     }
   );
   upstream.once("error", () => response.destroy());
@@ -205,27 +179,41 @@ const daemon = http.createServer(async (request, response) => {
   request.pipe(upstream);
 });
 
-// Without Portless the daemon's own address is the sandbox's. That address is
-// in the build, and CI only reuses a build if it never changes.
-daemon.listen((await hasPortless()) ? 0 : 4747, "127.0.0.1", () => {
-  writeFileSync(files.port, `${(daemon.address() as AddressInfo).port}`);
-  // Tells the `sandbox up` that started this daemon it can go on.
-  process.send?.("listening");
-});
+daemon.listen(hasPortless ? 0 : DAEMON_PORT, "127.0.0.1");
+await once(daemon, "listening");
+const daemonPort = (daemon.address() as AddressInfo).port;
+writeFileSync(files.port, `${daemonPort}`);
 
-setInterval(() => {
+// `sandbox up` waits for one message: nothing, or why the sandbox can't start.
+try {
+  await routeTo(daemonPort);
+  await inTurn(wake);
+  process.send?.("");
+} catch (error) {
+  await compose(name, "stop").catch(() => undefined);
+  process.send?.(`${error}`, () => process.exit(1));
+}
+
+setInterval(async () => {
   if (!existsSync(root)) {
-    exit();
-    return;
+    // The checkout was deleted without `sandbox down`.
+    await inTurn(stopServer);
+    await remove(name);
+    process.exit();
   }
-  const idle = openRequests === 0 && Date.now() - lastRequest > IDLE_MS;
-  if (server && idle) {
-    inTurn(async () => {
-      await stopServer();
-      await compose(name, "stop");
-    });
+  // Two `sandbox up` at once start two daemons, and the later one's port is
+  // on file. The other leaves, or it would stop the containers when idle.
+  const onFile = existsSync(files.port) && readFileSync(files.port, "utf8");
+  if (onFile !== `${daemonPort}`) {
+    await inTurn(stopServer);
+    process.exit();
+  }
+  if (server && openRequests === 0 && Date.now() - lastRequest > IDLE_MS) {
+    sleep();
   }
 }, 60_000);
 
-process.once("SIGTERM", exit);
-process.once("SIGINT", exit);
+// Sent when the machine shuts down.
+const quit = () => sleep().finally(() => process.exit());
+process.once("SIGTERM", quit);
+process.once("SIGINT", quit);
