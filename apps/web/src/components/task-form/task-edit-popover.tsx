@@ -71,6 +71,7 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
+import { SHORTCUTS } from "@/components/hotkeys/shortcuts";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -476,7 +477,7 @@ function TaskEditForm({
   // Delete hotkey - only active when popover is open, skips text inputs
   // Uses "backspace" for Mac compatibility (Mac's delete key = backspace)
   useHotkeys(
-    "backspace, delete",
+    SHORTCUTS.Editing.delete.keys,
     (e) => {
       const target = e.target as HTMLElement;
       const tagName = target.tagName.toLowerCase();
@@ -663,7 +664,7 @@ function TaskEditForm({
   };
 
   useHotkeys(
-    "mod+enter",
+    SHORTCUTS.Editing.save.keys,
     (e) => {
       e.preventDefault();
       handleSaveClick();
@@ -883,7 +884,7 @@ export function TaskCreateForm({
   }
 
   useHotkeys(
-    "mod+enter",
+    SHORTCUTS.Editing.save.keys,
     (e) => {
       e.preventDefault();
       submit();

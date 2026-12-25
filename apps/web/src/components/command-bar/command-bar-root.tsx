@@ -5,9 +5,11 @@ import { useSetAtom } from "jotai";
 import {
   CalendarPlusIcon,
   CalendarSearchIcon,
+  KeyboardIcon,
   ListTodoIcon,
   PlusCircleIcon,
 } from "lucide-react";
+import { shortcutsOpenAtom } from "@/components/hotkeys/shortcuts-dialog";
 import {
   CommandEmpty,
   CommandGroup,
@@ -63,6 +65,7 @@ export function CommandBarRoot({
   onNavigate,
 }: CommandBarRootProps) {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
+  const setShortcutsOpen = useSetAtom(shortcutsOpenAtom);
   const requestCreateEvent = useRequestCreateEvent();
   const handleSelect = (action: Action) => {
     onNavigate(action.view);
@@ -98,6 +101,21 @@ export function CommandBarRoot({
             <span>Create event</span>
             <CommandShortcut>
               <Kbd>C</Kbd>
+            </CommandShortcut>
+          </CommandItem>
+        )}
+        {hasCalendar && (
+          <CommandItem
+            onSelect={() => {
+              setCommandBarOpen(false);
+              setShortcutsOpen(true);
+            }}
+            value="Keyboard shortcuts"
+          >
+            <KeyboardIcon className="text-muted-foreground" />
+            <span>Keyboard shortcuts</span>
+            <CommandShortcut>
+              <Kbd>?</Kbd>
             </CommandShortcut>
           </CommandItem>
         )}

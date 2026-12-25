@@ -88,6 +88,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
+import { SHORTCUTS } from "@/components/hotkeys/shortcuts";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import {
@@ -960,7 +961,7 @@ export function EventEditPopover({
 
   const dialogOver = scopeDialogOpen || simpleDeleteConfirmOpen;
   useHotkeys(
-    "mod+enter",
+    SHORTCUTS.Editing.save.keys,
     (e) => {
       e.preventDefault();
       handleSave();
@@ -2180,7 +2181,7 @@ export function EventEditForm({
   // Delete hotkey - only active when popover is open in edit mode, skips text inputs
   // Uses "backspace" for Mac compatibility (Mac's delete key = backspace)
   useHotkeys(
-    "backspace, delete",
+    SHORTCUTS.Editing.delete.keys,
     (e) => {
       const target = e.target as HTMLElement;
       const tagName = target.tagName.toLowerCase();

@@ -20,8 +20,10 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
-import { useCallback, useEffect, useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
 import type { Temporal } from "temporal-polyfill";
+import { SHORTCUTS } from "@/components/hotkeys/shortcuts";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
 import { Button } from "@/components/ui/button";
@@ -400,23 +402,17 @@ export function SidebarLeft() {
   const isNarrow = useAtomValue(isNarrowViewportAtom);
 
   // The edge rail and Cmd/Ctrl+B leave the full-width task list alone.
-  const toggleWidePanel = useCallback(() => {
+  const toggleWidePanel = () => {
     if (!isNarrow) {
       setOpen((previous) => !previous);
     }
-  }, [isNarrow, setOpen]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "b" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        toggleWidePanel();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [toggleWidePanel]);
+  };
+  useHotkeys(
+    SHORTCUTS.Sidebars.leftWhileTyping.keys,
+    toggleWidePanel,
+    { enableOnFormTags: true, preventDefault: true },
+    [toggleWidePanel]
+  );
 
   const pathname = usePathname();
   const { push } = useRouter();

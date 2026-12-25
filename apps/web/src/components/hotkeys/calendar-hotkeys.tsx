@@ -8,6 +8,8 @@ import {
   chooseDayCountAtom,
   goToTodayAtom,
   moveDayAtom,
+  showAgendaAtom,
+  showMonthAtom,
   turnPageAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
@@ -17,6 +19,8 @@ import {
   sidebarRightViewAtom,
   toggleSidebarRightAtom,
 } from "@/state/sidebar";
+import { SHORTCUTS } from "./shortcuts";
+import { shortcutsOpenAtom } from "./shortcuts-dialog";
 
 /**
  * Calendar shortcuts are for the calendar itself. A key another control
@@ -41,24 +45,24 @@ const hotkeyOptions = {
   ignoreEventWhen: isForAnotherControl,
 } as const;
 
-/**
- * Calendar shortcuts; Cmd+K also works in form fields.
- * See documents/hotkeys.md for the full bindings.
- */
+/** Calendar shortcuts; Cmd+K also works in form fields. */
 export function CalendarHotkeys() {
   const [sidebarLeftOpen, setSidebarLeftOpen] = useAtom(sidebarLeftOpenAtom);
   const sidebarRightView = useAtomValue(sidebarRightViewAtom);
   const toggleSidebarRight = useSetAtom(toggleSidebarRightAtom);
   const chooseDayCount = useSetAtom(chooseDayCountAtom);
+  const showMonth = useSetAtom(showMonthAtom);
+  const showAgenda = useSetAtom(showAgendaAtom);
   const turnPage = useSetAtom(turnPageAtom);
   const moveDay = useSetAtom(moveDayAtom);
   const setSidebarLeftViewSelection = useSetAtom(sidebarLeftViewSelectionAtom);
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const goToToday = useSetAtom(goToTodayAtom);
   const requestCreateEvent = useRequestCreateEvent();
+  const setShortcutsOpen = useSetAtom(shortcutsOpenAtom);
 
   useHotkeys(
-    "meta+k",
+    SHORTCUTS.General.commandBar.keys,
     (e) => {
       e.preventDefault(); // Prevent browser's default cmd+k behavior
       setCommandBarOpen(true);
@@ -70,24 +74,41 @@ export function CalendarHotkeys() {
   // The popover focuses its title during this keydown; without this, the
   // key's own "c" is typed into it.
   useHotkeys(
-    "c",
+    SHORTCUTS.General.createEvent.keys,
     requestCreateEvent,
     { ...hotkeyOptions, preventDefault: true },
     [requestCreateEvent]
   );
 
+  // By the character typed: "?" is on another key in most layouts.
   useHotkeys(
-    ["1", "2", "3", "4", "5", "6"],
+    SHORTCUTS.General.help.keys,
+    () => setShortcutsOpen(true),
+    { ...hotkeyOptions, ignoreModifiers: true, useKey: true },
+    [setShortcutsOpen]
+  );
+
+  useHotkeys(
+    SHORTCUTS.Calendar.dayCount.keys,
     (_event, { hotkey }) => chooseDayCount(Number(hotkey)),
     hotkeyOptions,
     [chooseDayCount]
   );
-  useHotkeys(["7", "w"], () => chooseDayCount(WEEK_DAYS), hotkeyOptions, [
-    chooseDayCount,
+  useHotkeys(
+    SHORTCUTS.Calendar.week.keys,
+    () => chooseDayCount(WEEK_DAYS),
+    hotkeyOptions,
+    [chooseDayCount]
+  );
+  useHotkeys(SHORTCUTS.Calendar.month.keys, showMonth, hotkeyOptions, [
+    showMonth,
+  ]);
+  useHotkeys(SHORTCUTS.Calendar.agenda.keys, showAgenda, hotkeyOptions, [
+    showAgenda,
   ]);
 
   useHotkeys(
-    "t",
+    SHORTCUTS.Calendar.today.keys,
     () => {
       goToToday();
       setSidebarLeftViewSelection({ id: "today", type: "base" });
@@ -97,30 +118,36 @@ export function CalendarHotkeys() {
   );
 
   useHotkeys(
-    "i",
+    SHORTCUTS.Tasks.inbox.keys,
     () => setSidebarLeftViewSelection({ id: "inbox", type: "base" }),
     hotkeyOptions,
     [setSidebarLeftViewSelection]
   );
 
   useHotkeys(
-    "u",
+    SHORTCUTS.Tasks.upcoming.keys,
     () => setSidebarLeftViewSelection({ id: "upcoming", type: "base" }),
     hotkeyOptions,
     [setSidebarLeftViewSelection]
   );
 
-  useHotkeys("l", () => setSidebarLeftOpen((prev) => !prev), hotkeyOptions, [
-    setSidebarLeftOpen,
-  ]);
+  useHotkeys(
+    SHORTCUTS.Sidebars.left.keys,
+    () => setSidebarLeftOpen((prev) => !prev),
+    hotkeyOptions,
+    [setSidebarLeftOpen]
+  );
 
-  useHotkeys("r", () => toggleSidebarRight(), hotkeyOptions, [
-    toggleSidebarRight,
-  ]);
+  useHotkeys(
+    SHORTCUTS.Sidebars.right.keys,
+    () => toggleSidebarRight(),
+    hotkeyOptions,
+    [toggleSidebarRight]
+  );
 
   // Close both only when both are open; otherwise open both.
   useHotkeys(
-    "s",
+    SHORTCUTS.Sidebars.both.keys,
     () => {
       const newState = !(sidebarLeftOpen && sidebarRightView !== "closed");
       setSidebarLeftOpen(newState);
@@ -130,11 +157,28 @@ export function CalendarHotkeys() {
     [setSidebarLeftOpen, toggleSidebarRight, sidebarLeftOpen, sidebarRightView]
   );
 
-  useHotkeys("ArrowLeft", () => turnPage(-1), hotkeyOptions, [turnPage]);
-  useHotkeys("ArrowRight", () => turnPage(1), hotkeyOptions, [turnPage]);
+  useHotkeys(SHORTCUTS.Calendar.back.keys, () => turnPage(-1), hotkeyOptions, [
+    turnPage,
+  ]);
+  useHotkeys(
+    SHORTCUTS.Calendar.forward.keys,
+    () => turnPage(1),
+    hotkeyOptions,
+    [turnPage]
+  );
 
-  useHotkeys("shift+ArrowLeft", () => moveDay(-1), hotkeyOptions, [moveDay]);
-  useHotkeys("shift+ArrowRight", () => moveDay(1), hotkeyOptions, [moveDay]);
+  useHotkeys(
+    SHORTCUTS.Calendar.backOneDay.keys,
+    () => moveDay(-1),
+    hotkeyOptions,
+    [moveDay]
+  );
+  useHotkeys(
+    SHORTCUTS.Calendar.forwardOneDay.keys,
+    () => moveDay(1),
+    hotkeyOptions,
+    [moveDay]
+  );
 
   return null;
 }

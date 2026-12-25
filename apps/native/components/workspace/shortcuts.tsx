@@ -20,6 +20,8 @@ const KEYS: Record<string, Key[]> = {
   "days-5": [["5"]],
   "days-6": [["6"]],
   week: [["7"], ["w"]],
+  month: [["m"]],
+  agenda: [["a"]],
   today: [["t"]],
   inbox: [["i"]],
   sidebar: [["l"]],
