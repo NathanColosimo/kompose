@@ -19,8 +19,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
+import { authClient } from "@/lib/auth-client";
 import {
   pickerDateToTemporal,
   temporalToPickerDate,
@@ -38,27 +38,27 @@ import {
 export default function Page() {
   const search = useSearchParams();
   const openLinkedDay = useSetAtom(openLinkedDayAtom);
+  const isSignedIn = Boolean(authClient.useSession().data);
   useLayoutEffect(() => {
-    if (!search.has("date")) {
-      return;
+    if (search.has("date")) {
+      openLinkedDay(search.getAll("date"));
     }
-    openLinkedDay(search.getAll("date"));
-    const url = new URL(window.location.href);
-    url.searchParams.delete("date");
-    window.history.replaceState(null, "", url);
   }, [search, openLinkedDay]);
-  const [hydrated, setHydrated] = useState(false);
-
-  useMountEffect(() => {
-    setHydrated(true);
-  });
+  // Not while the sign-in is checked: signed out, the day goes along to /login.
+  useLayoutEffect(() => {
+    if (isSignedIn && search.has("date")) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("date");
+      window.history.replaceState(null, "", url);
+    }
+  }, [isSignedIn, search]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <DashboardCalendarToolbar />
 
       <main className="min-h-0 flex-1">
-        {hydrated ? <DashboardCalendarGrid /> : <CalendarGridPlaceholder />}
+        <DashboardCalendarGrid />
       </main>
     </div>
   );
@@ -142,30 +142,6 @@ function DashboardCalendarGrid() {
       {/* Deleting a repeating event asks which ones, from either view. */}
       <RecurringDeleteDialog />
     </>
-  );
-}
-
-function CalendarGridPlaceholder() {
-  return (
-    <div className="bg-background h-full overflow-hidden">
-      <div className="flex h-full">
-        <div className="w-16 shrink-0 border-r" />
-        <div className="flex-1">
-          <div className="grid h-full grid-rows-[auto_1fr]">
-            <div className="h-12 border-b" />
-            <div
-              className="h-full"
-              style={{
-                backgroundImage:
-                  "linear-gradient(to bottom, color-mix(in oklab, var(--border) 60%, transparent) 1px, transparent 1px), linear-gradient(to right, color-mix(in oklab, var(--border) 60%, transparent) 1px, transparent 1px)",
-                backgroundPosition: "0 0, 0 0",
-                backgroundSize: "100% 80px, 160px 100%",
-              }}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
 

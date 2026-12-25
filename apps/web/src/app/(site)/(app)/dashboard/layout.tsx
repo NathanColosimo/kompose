@@ -5,14 +5,13 @@ import { tagsQueryAtom } from "@kompose/state/atoms/tags";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
 import { deserializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
 import { AppHeader } from "@/components/app-header";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { CommandBar } from "@/components/command-bar/command-bar";
-import { DashboardQueries } from "@/components/dashboard-queries";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { SidebarRight } from "@/components/sidebar/sidebar-right";
@@ -23,14 +22,19 @@ import { authClient } from "@/lib/auth-client";
 import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
+import { cn } from "@/lib/utils";
 import { createEventRequestedAtom } from "@/state/calendar-navigation";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 import {
   dashboardViewportWidthAtom,
+  isDashboardMeasuredAtom,
   isNarrowViewportAtom,
   SIDEBAR_LEFT_WIDTH,
   sidebarLeftNarrowOpenAtom,
 } from "@/state/sidebar";
+
+/** Only someone signed in gets any. */
+const hasTasksAtom = atom((get) => get(tasksQueryAtom).data !== undefined);
 
 /** Its own component, so task and tag updates don't re-render the layout. */
 function TaskParserPreload() {
@@ -68,8 +72,10 @@ export default function DashboardLayout({
     refetch: refetchSession,
   } = authClient.useSession();
   const sessionUser = session?.user;
+  const hasTasks = useAtomValue(hasTasksAtom);
   const { push } = useRouter();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
+  const isMeasured = useAtomValue(isDashboardMeasuredAtom);
   const applyCommandBarTaskOpenRequest = useSetAtom(
     applyCommandBarTaskOpenRequestAtom
   );
@@ -152,20 +158,27 @@ export default function DashboardLayout({
     };
   }, [applyCommandBarTaskOpenRequest, push, sessionUser]);
 
-  if (isSessionPending || (!sessionUser && sessionError)) {
+  // With its tasks here the page stays: something can be half typed in it.
+  if (!(isMeasured && (sessionUser || hasTasks || !sessionError))) {
     return (
-      <main className="flex min-h-svh items-center justify-center p-6 text-center text-sm">
+      <main
+        className={cn(
+          "flex min-h-svh items-center justify-center p-6 text-center text-sm",
+          // The page itself most often comes before this would show.
+          !sessionError && "animate-[appears_200ms_1s_backwards]"
+        )}
+      >
         <SessionFeedback
           error={Boolean(sessionError)}
           onRetry={refetchSession}
           retrying={isRefetching}
         />
-        {isSessionPending ? <DashboardQueries /> : null}
       </main>
     );
   }
 
-  if (!sessionUser) {
+  // While it's pending the page is drawn, and asks for its data already.
+  if (!(sessionUser || isSessionPending || sessionError)) {
     return <LoginRedirect />;
   }
 

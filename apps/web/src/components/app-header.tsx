@@ -68,7 +68,7 @@ import { sidebarRightViewAtom, toggleSidebarRightAtom } from "@/state/sidebar";
 import { TagGlyph } from "./tags/tag-glyph";
 import { TagStylePickerPopover } from "./tags/tag-style-picker";
 
-export function AppHeader({ user }: { user: User }) {
+export function AppHeader({ user }: { user?: User }) {
   return (
     // The whole header drags the window; app-region is inherited, and the
     // index.css rule opts buttons and other controls out.
@@ -88,7 +88,7 @@ export function AppHeader({ user }: { user: User }) {
           <UpdatePromptButton />
           <TagsMenu />
           <RightSidebarToggleButton />
-          <UserMenu user={user} />
+          {user ? <UserMenu user={user} /> : <div className="ml-1 size-7" />}
         </div>
       </div>
     </header>
