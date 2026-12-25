@@ -2,7 +2,8 @@
  * A sandbox's one long-lived process, started by `sandbox up`. Every request
  * to the sandbox comes through it, which is how it knows whether the sandbox
  * is in use: it starts the containers and the server when a request needs
- * them, and stops both after half an hour without one.
+ * them, and stops both after half an hour without one. It also runs the
+ * sandbox's stand-ins for third parties.
  */
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
@@ -13,7 +14,10 @@ import type { AddressInfo } from "node:net";
 import net from "node:net";
 import path from "node:path";
 import { pipeline } from "node:stream";
+import { text } from "node:stream/consumers";
 import { setTimeout as wait } from "node:timers/promises";
+import { createEmulator, filePersistence } from "emulate";
+import { GOOGLE_HOSTS, google } from "./google.ts";
 import {
   compose,
   composeFile,
@@ -27,9 +31,22 @@ import {
   run,
   STOP_PATH,
   serverEnv,
+  url,
 } from "./sandbox.ts";
+import { signIn } from "./sign-in.ts";
 
 const IDLE_MS = 30 * 60 * 1000;
+const GOOGLE_SIGN_IN = "https://accounts.google.com";
+
+/**
+ * Its accounts and tokens are on file, so a new daemon carries on where the
+ * last one stopped, as the database does.
+ */
+const googleEmulator = await createEmulator({
+  persistence: filePersistence(files.google),
+  port: 0,
+  service: google,
+});
 
 let server: { port: number; process: ChildProcess } | undefined;
 let lastRequest = Date.now();
@@ -83,6 +100,9 @@ async function wake() {
     PATH: process.env.PATH,
     ...serverEnv({
       database: await hostPort("postgres", 5432),
+      emulators: Object.fromEntries(
+        GOOGLE_HOSTS.map((host) => [host, googleEmulator.url])
+      ),
       redis: await hostPort("redis", 6379),
     }),
   };
@@ -148,6 +168,24 @@ const daemon = http.createServer(async (request, response) => {
     return;
   }
 
+  // A link that signs a browser in: /__sandbox/sign-in?email=you@example.com
+  if (request.url?.startsWith("/__sandbox/sign-in")) {
+    const email =
+      new URL(request.url, url).searchParams.get("email") ??
+      "demo@kompose.test";
+    try {
+      response
+        .writeHead(302, {
+          location: "/dashboard",
+          "set-cookie": await signIn(email),
+        })
+        .end();
+    } catch (error) {
+      response.writeHead(500, { "content-type": "text/plain" }).end(`${error}`);
+    }
+    return;
+  }
+
   openRequests += 1;
   response.once("close", () => {
     openRequests -= 1;
@@ -160,17 +198,48 @@ const daemon = http.createServer(async (request, response) => {
   if (!port || response.destroyed) {
     return;
   }
+  // The app sends a browser to Google's sign-in page by a URL in an auth
+  // answer. In a sandbox that page is its own Google's.
+  const auth = request.url?.startsWith("/api/auth/");
   const upstream = http.request(
     {
       // The server restarts under the daemon, so no kept connections.
       agent: false,
-      headers: request.headers,
+      headers: {
+        ...request.headers,
+        // An answer to rewrite has to be readable.
+        ...(auth && { "accept-encoding": "identity" }),
+      },
       host: "127.0.0.1",
       method: request.method,
-      path: request.url,
+      // The native app hands the page's address back to the app, which only
+      // takes Google's own.
+      path: auth
+        ? request.url?.replace(
+            encodeURIComponent(googleEmulator.url),
+            encodeURIComponent(GOOGLE_SIGN_IN)
+          )
+        : request.url,
       port,
     },
     (answer) => {
+      if (auth) {
+        const ours = (value: string) =>
+          value.replaceAll(GOOGLE_SIGN_IN, googleEmulator.url);
+        // Without its old length, the answer goes out in chunks.
+        const { "content-length": _, location, ...headers } = answer.headers;
+        text(answer).then(
+          (body) =>
+            response
+              .writeHead(answer.statusCode ?? 502, {
+                ...headers,
+                ...(location && { location: ours(location) }),
+              })
+              .end(ours(body)),
+          () => response.destroy()
+        );
+        return;
+      }
       response.writeHead(answer.statusCode ?? 502, answer.headers);
       // Unlike pipe, this ends the client's response when the server is
       // stopped in the middle of one, as each `sandbox up` does to a stream.

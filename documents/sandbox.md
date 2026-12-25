@@ -30,12 +30,36 @@ Run `bun sandbox up` again after changing code. It needs Docker running
 Logs are in `.sandbox/` in the checkout: `server.log` (the server's output,
 replaced at each start) and `daemon.log`.
 
+## Signing in
+
+`bun sandbox up` prints a link that signs a browser in:
+`<address>/__sandbox/sign-in?email=demo@kompose.test`. Any address works, and
+a new one is a new, empty account. "Continue with Google" on the login page
+works too, and shows the sandbox's own page where Google's would be. Code
+signs in with `signIn(email)` in `packages/sandbox/src/sign-in.ts`. Either
+way it is the app's real Google sign-in, answered by the sandbox's own Google.
+
+## Third parties
+
+The sandbox runs its own stand-in for each third party the server calls,
+built with [emulate](https://emulate.dev) in `packages/sandbox/src`. Calls
+the server makes with `fetch` to that party's hosts go to the stand-in, and
+its state is a file in `.sandbox/`, kept as long as the database.
+
+- **So far there is Google sign-in only.** A Google Calendar call is refused
+  like any other outside call, which the app reports as a failed request, and
+  "Continue with Apple" leads to Apple's real page.
+- **Not emulate's own Google.** It only knows the accounts it is started
+  with, and tests need a new account per file. Its routes can't be added to
+  either, and it has no recurring events or calendar-list changes, which is
+  most of what the app does with a calendar.
+
 ## Rules it keeps
 
 - **Nothing real is reachable.** `guard.ts` is loaded into every Node process
   of the build and the server before their own code, and refuses every
-  connection that doesn't go to this machine. A call to a third party fails,
-  and the log gets a line like
+  connection that doesn't go to this machine. A call to a third party the
+  sandbox has no stand-in for fails, and the log gets a line like
   `sandbox: outbound connection to example.com blocked`. The check is on the
   socket, because replacing `fetch` misses code that uses `node:https`, as the
   MCP sign-in does to download a client's metadata.
