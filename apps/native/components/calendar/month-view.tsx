@@ -89,6 +89,8 @@ const CELL_INSET_PT = 1;
 /** A bar's height and the gap under it, before the text scale. */
 const BAR_PT = 14;
 const BAR_GAP_PT = 2;
+/** How many bars a day shows at most. */
+const MAX_BARS = 3;
 const BAR_RADIUS_PT = 3;
 const DOT_PT = 5;
 const DOTS_ROOM_PT = 12;
@@ -306,7 +308,12 @@ const WeekRow = memo(function WeekRowInner({
   const month = Temporal.PlainYearMonth.from(monthKey);
   const first = Temporal.PlainDate.from(weekKey);
   const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));
-  const { bars, days } = weekBars(week, items, lines, month);
+  const { bars, days } = weekBars(
+    week,
+    items,
+    { all: Math.min(MAX_BARS, lines), counted: Math.min(MAX_BARS, lines - 1) },
+    month
+  );
   const barHeight = BAR_PT * scale;
   const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>

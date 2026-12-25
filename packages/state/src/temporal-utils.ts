@@ -64,6 +64,13 @@ function dateTimeFormat(
   let format = formats.get(key);
   if (format === undefined) {
     format = new Intl.DateTimeFormat(locale, options);
+    // An hour alone is only a number on a 24-hour clock: "07 – 08".
+    if (!options.minute && format.resolvedOptions().hour12 === false) {
+      format = new Intl.DateTimeFormat(locale, {
+        ...options,
+        minute: "2-digit",
+      });
+    }
     formats.set(key, format);
   }
   return format;
@@ -140,19 +147,8 @@ export function formatEventWhen(
       : `${day} · ${formatTimeRange(start, end, locale)}`;
   }
   const at = (time: Temporal.ZonedDateTime) =>
-    `${time.toPlainDate().toLocaleString(locale, WHEN_DAY)}, ${formatClockTimeWithPeriod(time, locale)}`;
+    `${time.toPlainDate().toLocaleString(locale, WHEN_DAY)}, ${formatStart(time, locale)}`;
   return `${at(start)} – ${at(end)}`;
-}
-
-/** A time with its AM/PM where the locale uses one ("11 PM", "7:30 AM"). */
-function formatClockTimeWithPeriod(
-  time: Temporal.ZonedDateTime,
-  locale?: string
-): string {
-  return time.toLocaleString(locale, {
-    hour: "numeric",
-    minute: time.minute === 0 ? undefined : "2-digit",
-  });
 }
 
 /** An all-day event's days, inclusive ("Thu, Nov 12 · All day"). */
@@ -198,6 +194,18 @@ export function formatTimeRange(
     ? formatParts(format, start.epochMilliseconds, true).text
     : startPeriod.text;
   return `${startText} – ${endParts.text}`;
+}
+
+/** A start alone, as short as it reads on its own: "9 AM", "9:30 AM", "09:00". */
+export function formatStart(
+  time: Temporal.ZonedDateTime,
+  locale?: string
+): string {
+  return dateTimeFormat(locale, {
+    hour: "numeric",
+    minute: time.minute === 0 ? undefined : "2-digit",
+    timeZone: time.timeZoneId,
+  }).format(time.epochMilliseconds);
 }
 
 /**
