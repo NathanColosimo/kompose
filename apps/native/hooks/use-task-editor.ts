@@ -83,7 +83,6 @@ function scopeDecisionFor(draft: TaskDraft, task: Task) {
   return {
     decision: getTaskUpdateScopeDecision({
       hasCoreFieldChanges,
-      isSeriesMaster: task.seriesMasterId === task.id,
       isRecurring: task.seriesMasterId !== null,
       nextRecurrence: draft.recurrence,
       nextTagIds: draft.tagIds,
