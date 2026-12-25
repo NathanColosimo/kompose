@@ -99,6 +99,11 @@ export function useListKeys({ isSelecting }: { isSelecting: boolean }) {
   });
 
   return {
+    /**
+     * Whether the focus came to the list by keyboard. At a key's press it's
+     * too late to ask for `:focus-visible`: the key itself turns that on.
+     */
+    isInUseRef,
     onBlur: () => {
       // It's still in use when only the window has lost the focus.
       isInUseRef.current = !document.hasFocus();

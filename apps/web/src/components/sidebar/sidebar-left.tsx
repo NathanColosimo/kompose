@@ -496,6 +496,7 @@ export function SidebarLeft() {
   const setSelected = useSetAtom(selectedTaskIdsAtom);
   const ask = useSetAtom(askSelectedAtom);
   const isSelecting = selectedCount > 0;
+  const { isInUseRef, ...listKeys } = useListKeys({ isSelecting });
   useHotkeys(
     ["s", "backspace", "delete"],
     ({ target }, { hotkey }) => {
@@ -503,14 +504,18 @@ export function SidebarLeft() {
         target instanceof Element &&
         // Not a section's heading, whose buttons are further in.
         target.closest<HTMLElement>("[data-list-row]:has(> button)");
-      if (row && selectedCount < 2) {
+      if (
+        row &&
+        (selectedCount === 0 ||
+          // A click that takes a task off leaves the focus there, unseen.
+          (selectedCount === 1 && isInUseRef.current))
+      ) {
         setSelected([row.dataset.listRow ?? ""]);
       }
       ask(hotkey === "s" ? "day" : "delete");
     },
     { ...hotkeyOptions, enabled: open }
   );
-  const listKeys = useListKeys({ isSelecting });
   const activeTagId =
     activeViewSelection.type === "tag" ? activeViewSelection.tagId : null;
   const {

@@ -35,7 +35,9 @@ tasks ends it. Until then a tap on a touch screen selects too, as a finger has
 no key to hold.
 
 `s` gives the selected tasks a day, and `Backspace` or `Delete` asks to delete
-them. Until several are selected, they take the task that has the focus.
+them. Until several are selected, they take the task that has the focus. With
+one selected, a focus that a click left on another task doesn't count: it has
+no ring.
 
 In the agenda, `Space` on a task's row ticks it, and `Enter` opens it. In
 Month, the arrow keys move the selected day by a day or a week once a day
