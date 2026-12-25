@@ -359,10 +359,18 @@ export function useRowDrag({
     const from = start.get();
     const y = finger.get();
     scrollAtEdge(row, y, timeSincePreviousFrame ?? 0);
+    const place = row.tops[row.from] ?? 0;
     const top = Math.min(
       Math.max(
-        (row.tops[row.from] ?? 0) +
-          (y - from.fingerY) +
+        place +
+          // A finger over the page's bar leaves the row below it, in sight.
+          Math.max(
+            y - from.fingerY,
+            Math.min(
+              0,
+              from.scrollerTop + scroll.bars.top - from.containerTop - place
+            )
+          ) +
           (scrolled.get() - from.scroll),
         row.tops[0] ?? 0
       ),
