@@ -1,4 +1,5 @@
 import { makeGoogleCalendarService } from "@kompose/google-cal/client";
+import { isOrganizedByOther } from "@kompose/google-cal/event-guests";
 import type { Event } from "@kompose/google-cal/schema";
 import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 import type { InferContractRouterInputs } from "@orpc/contract";
@@ -286,6 +287,14 @@ export const updateEvent = Effect.fnUntraced(function* (
   const google = yield* getGoogleCalendar(link);
   const currentEvent = yield* google.getEvent(input.calendarId, input.eventId);
   yield* ensureGoogleEventEditable(currentEvent);
+  // An app older than this rule still offers it. The new series would be the
+  // user's, with all the guests on it.
+  if (input.scope === "following" && isOrganizedByOther(currentEvent)) {
+    return yield* new NonEditableGoogleEventError({
+      eventId: currentEvent.id,
+      message: "Only the organizer can change this and the following events.",
+    });
+  }
 
   const event = yield* google
     .updateEvent(

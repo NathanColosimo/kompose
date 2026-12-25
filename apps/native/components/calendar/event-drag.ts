@@ -1,3 +1,4 @@
+import { isOrganizedByOther } from "@kompose/google-cal/event-guests";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type {
@@ -67,6 +68,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
         {
           calendarMoved: false,
           dateMoved,
+          organizedByOther: isOrganizedByOther(event),
           patternChanged: false,
           seriesRuleFailed: ruleFailed,
           seriesRuleLoaded: Boolean(event.recurrence?.length || ruleReady),

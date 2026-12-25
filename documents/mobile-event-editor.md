@@ -39,6 +39,8 @@ three scopes. The web asks from the same shared functions.
   leaves out Only this occurrence. A move to another day leaves out Entire
   series, which keeps the series' date. A new calendar applies to the
   entire series: Google moves a series to another calendar only as a whole.
+  An event someone else organizes leaves out This and following, also when its
+  guests may change it: the rest would become a new series of the user's own.
 - When no scope can take the save (the series hasn't loaded, or the edit
   moves both the day and the calendar), the alert says which.
 - A series save sends only what changed. An occurrence's unchanged title,

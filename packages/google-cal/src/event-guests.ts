@@ -30,6 +30,16 @@ export function isInvitation(
   return eventReply(event) !== null && event.organizer?.self !== true;
 }
 
+/**
+ * Also with "guests can modify". On a shared calendar the calendar itself
+ * organizes what is added there, so whoever may write to it isn't a guest.
+ */
+export function isOrganizedByOther(
+  event: Pick<GoogleEvent, "organizer"> | undefined
+): boolean {
+  return event?.organizer !== undefined && !event.organizer.self;
+}
+
 /** Google lists rooms as guests too. */
 export function eventPeople(attendees: GoogleEvent["attendees"]): EventGuest[] {
   return (attendees ?? []).filter((guest) => !guest.resource);

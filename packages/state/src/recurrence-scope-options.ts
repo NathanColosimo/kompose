@@ -49,6 +49,11 @@ export const TASK_DELETE_SCOPE_OPTIONS: readonly RecurrenceScopeOption<DeleteSco
 export interface EventSaveChanges {
   calendarMoved: boolean;
   dateMoved: boolean;
+  /**
+   * Google has no "this and following": the server adds the rest as a new
+   * series, which the user would then organize, with all the guests.
+   */
+  organizedByOther?: boolean;
   patternChanged: boolean;
   seriesRuleFailed?: boolean;
   seriesRuleLoaded: boolean;
@@ -67,9 +72,16 @@ export function eventSaveDisabledScopes(
   return {
     ...(changes.patternChanged ? { this: true } : {}),
     ...(changes.dateMoved ? { all: true } : {}),
+    ...(changes.organizedByOther ? { following: true } : {}),
     ...(changes.calendarMoved ? { following: true, this: true } : {}),
   };
 }
+
+/** Follows what the question says of the other scopes. */
+export const followingNote = ({
+  organizedByOther,
+}: Pick<EventSaveChanges, "organizedByOther">) =>
+  organizedByOther ? " This and following is for the organizer only." : "";
 
 export function eventSaveDescription(changes: EventSaveChanges): string {
   if (!changes.seriesRuleLoaded) {
@@ -83,12 +95,16 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
       : "A new calendar applies to the entire series.";
   }
   if (changes.dateMoved) {
-    return "Entire series keeps the series' date, so it can't apply a move to another day.";
+    return `Entire series keeps the series' date, so it can't apply a move to another day.${followingNote(changes)}`;
   }
   if (changes.patternChanged) {
-    return "A new repeat applies from this occurrence on, or to the entire series.";
+    return changes.organizedByOther
+      ? `A new repeat applies to the entire series.${followingNote(changes)}`
+      : "A new repeat applies from this occurrence on, or to the entire series.";
   }
-  return SCOPE_DIALOG_COPY.saveEvent.description;
+  return (
+    followingNote(changes).trim() || SCOPE_DIALOG_COPY.saveEvent.description
+  );
 }
 
 export function chosenScope(

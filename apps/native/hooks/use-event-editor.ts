@@ -1,4 +1,5 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import { isOrganizedByOther } from "@kompose/google-cal/event-guests";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -416,6 +417,7 @@ export function useEventEditor({
       calendarMoved,
       // The draft opened on the occurrence's own day (`draftFromEvent`).
       dateMoved: !initialDraft.startDate.equals(current.startDate),
+      organizedByOther: isOrganizedByOther(current.sourceEvent),
       patternChanged: sentRecurrence !== undefined,
       seriesRuleFailed: series.ruleFailed,
       seriesRuleLoaded: Boolean(
