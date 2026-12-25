@@ -381,7 +381,8 @@ The app isn't released on Android yet: CI builds and ships iOS only.
 - **`apps/native/android-patches/expo-updates@58.0.24.patch`** closes the app
   after an error React Native can't go on from, as React Native does by itself.
   expo-updates drops every such error from ten seconds after the start, and
-  the app stayed on a blank page until you closed it.
+  the app stayed on a blank page until you closed it. Expo 59 does this by
+  itself, so the patch goes away with that update.
 - **A patch only Android needs goes in `apps/native/android-patches/`:**
   `bun patch --commit <package> --patches-dir apps/native/android-patches`.
   Without the flag it lands in `patches/`, which costs the iPhone app a new
