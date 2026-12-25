@@ -6,6 +6,7 @@ import {
   currentDateAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
@@ -21,6 +22,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
 import { useCallback, useEffect, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { LoadFailed } from "@/components/load-failed";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
 import { Button } from "@/components/ui/button";
@@ -317,7 +319,7 @@ function getSidebarContent({
   activeItem,
   dateTitle,
   doneTasks,
-  error,
+  hasFailed,
   inboxTasks,
   isLoading,
   overdueTasks,
@@ -332,7 +334,7 @@ function getSidebarContent({
   activeItem: SidebarNavItem | null;
   dateTitle: string;
   doneTasks: Task[];
-  error: unknown;
+  hasFailed: boolean;
   inboxTasks: Task[];
   isLoading: boolean;
   overdueTasks: Task[];
@@ -352,12 +354,8 @@ function getSidebarContent({
     return null;
   }
 
-  if (error) {
-    return (
-      <p className="text-destructive px-4 py-6 text-sm" role="alert">
-        Couldn't load your tasks. Check your connection and reload.
-      </p>
-    );
+  if (hasFailed) {
+    return <LoadFailed className="flex-col px-4 py-6" tasks />;
   }
 
   if (activeItem.type === "tag") {
@@ -480,9 +478,11 @@ export function SidebarLeft() {
     setActiveViewSelection(defaultSidebarLeftViewSelection);
   }, [activeViewSelection, setActiveViewSelection, tagsQuery.data]);
 
+  // A failed refresh keeps the tasks already loaded.
+  const haveTasksFailed = hasFailedToLoad(tasksQuery);
   const isSidebarLoading =
-    (tasksQuery.data === undefined && tasksQuery.error == null) ||
-    (tagsQuery.data === undefined && tagsQuery.error == null);
+    (tasksQuery.data === undefined && !haveTasksFailed) ||
+    (tagsQuery.data === undefined && !hasFailedToLoad(tagsQuery));
 
   const { setNodeRef, isOver } = useDroppable({
     data: {
@@ -506,10 +506,7 @@ export function SidebarLeft() {
         activeItem,
         dateTitle,
         doneTasks,
-        // A failed refresh keeps the tasks already loaded (the query's error
-        // toast offers a retry); the error replaces the list only when
-        // there is nothing to show.
-        error: tasksQuery.data === undefined ? tasksQuery.error : null,
+        hasFailed: haveTasksFailed,
         inboxTasks,
         isLoading: isSidebarLoading,
         overdueTasks,
@@ -525,12 +522,12 @@ export function SidebarLeft() {
       activeItem,
       dateTitle,
       doneTasks,
+      haveTasksFailed,
       inboxTasks,
       isSidebarLoading,
       overdueTasks,
       plannedTasks,
       tasksQuery.data,
-      tasksQuery.error,
       tagDoneTasks,
       tagOverdueTasks,
       tagTodoTasks,

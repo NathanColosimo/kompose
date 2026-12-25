@@ -58,11 +58,23 @@ export function useGoogleEvents({
           return inMonth.length > 0 && inMonth.every(hasFailedToLoad);
         }),
       isLoading: queries.some((query) => query.isLoading),
+      unloaded: sources.flatMap(({ calendar, window }, index) => {
+        const query = queries[index];
+        return query?.data === undefined
+          ? [
+              {
+                ...calendar,
+                hasFailed: query !== undefined && hasFailedToLoad(query),
+                month: window.timeMin,
+              },
+            ]
+          : [];
+      }),
     }),
     [sources, windows]
   );
 
-  const { byQuery, failedMonths, isLoading } = useQueries({
+  const { byQuery, failedMonths, isLoading, unloaded } = useQueries({
     combine,
     queries: sources.map(({ calendar, window }) => ({
       queryFn: async () =>
@@ -100,5 +112,7 @@ export function useGoogleEvents({
     /** The start of each month that none of the calendars could load. */
     failedMonths,
     isLoading,
+    /** Each calendar's month without its events: still loading, or failed. */
+    unloaded,
   };
 }

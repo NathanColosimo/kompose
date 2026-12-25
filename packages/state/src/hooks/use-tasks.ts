@@ -26,6 +26,7 @@ import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
+import { SAVES_NOTHING } from "../unsaved-changes";
 
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
 
@@ -296,6 +297,7 @@ export function useTaskMutations() {
   });
 
   const parseLink = useMutation({
+    meta: SAVES_NOTHING,
     mutationFn: async (url: string) => await orpc.tasks.parseLink({ url }),
   });
 

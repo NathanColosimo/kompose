@@ -22,7 +22,7 @@ export function SessionFeedback({
     <div className="space-y-3" role="alert">
       <p>Unable to load your workspace. Check your connection and try again.</p>
       <Button disabled={retrying} onClick={handleRetry}>
-        {retrying ? "Retrying…" : "Retry"}
+        {retrying ? "Trying again…" : "Try again"}
       </Button>
     </div>
   );

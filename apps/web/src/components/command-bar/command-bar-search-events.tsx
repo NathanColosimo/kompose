@@ -49,12 +49,19 @@ function useComingRows(today: Temporal.PlainDate) {
     () => monthWindows(today, today.add({ days: COMING_DAYS - 1 }), timeZone),
     [timeZone, today]
   );
-  const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
+  const { events, isLoading, unloaded } = useGoogleEvents({
+    visibleCalendars,
+    windows,
+  });
   const rows = useMemo(() => {
     const { allDay, timed } = googleEventsByDay(events, calendars, timeZone);
     return comingRows({ allDay, now, timed, today });
   }, [calendars, events, now, timeZone, today]);
-  return { isLoading, rows };
+  return {
+    hasFailed: unloaded.some((it) => it.hasFailed),
+    isLoading,
+    rows,
+  };
 }
 
 /** The rows of each day under its heading, and "Earlier" above the past days. */
@@ -112,6 +119,8 @@ export function CommandBarSearchEvents({
     empty = "Searching…";
   } else if (query) {
     empty = `No events match “${query}”.`;
+  } else if (coming.hasFailed) {
+    empty = "Couldn't load your events.";
   } else if (coming.isLoading) {
     empty = "Loading events…";
   }
