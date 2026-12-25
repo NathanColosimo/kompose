@@ -92,7 +92,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
           align="start"
           className="overflow-visible bg-transparent p-0 shadow-none ring-0"
           style={{
-            height: `min(17.25rem, ${5.25 + 2.42 * (tags.length || 2)}rem)`,
+            height: `min(18rem, ${5.25 + 2.42 * (tags.length || 2)}rem)`,
             pointerEvents: "none",
           }}
         >
@@ -115,7 +115,8 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
               ref={inputRef}
               value={search}
             />
-            <CommandList className="max-h-52 p-2" label="Tags">
+            {/* Ends in the middle of a tag, so one sees that there are more. */}
+            <CommandList className="max-h-55 p-2" label="Tags">
               {found.map((tag) => {
                 const isPicked = value.includes(tag.id);
                 return (
