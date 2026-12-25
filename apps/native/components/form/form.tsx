@@ -183,8 +183,8 @@ export function FormScroll({
     <>
       <Animated.ScrollView
         automaticallyAdjustKeyboardInsets
-        // iOS adds its own to ours, and on the first page after a launch they put
-        // the scroll bar in the middle of the page.
+        // iOS adds its own to ours, and on the first page after a launch or after a
+        // turn they put the scroll bar in the middle of the page.
         automaticallyAdjustsScrollIndicatorInsets={false}
         contentContainerClassName="gap-5 px-4 pt-1"
         // Leave room to scroll the title away in the content, and the bars'
