@@ -1167,8 +1167,11 @@ export default function CalendarTab() {
   };
   const shows = {
     agenda: () => {
-      setCurrentDate(dayInSight());
-      saveView({ view: "agenda" });
+      // Chosen again, the list stays where it is.
+      if (!isAgenda) {
+        setCurrentDate(dayInSight());
+        saveView({ view: "agenda" });
+      }
     },
     days: (days: number) => {
       leaveView();
