@@ -184,8 +184,8 @@ function GuestRow({
   spaced: boolean;
 }) {
   return (
-    <li className="group phone:min-h-11 phone:flex-wrap flex items-center gap-2">
-      <p className={cn(TEXT, "phone:w-auto phone:grow phone:py-1")}>
+    <li className="group phone:min-h-11 phone:flex-wrap phone:gap-y-0 phone:py-1 flex items-center gap-2">
+      <p className={cn(TEXT, "phone:w-auto phone:grow phone:py-0")}>
         {name}
         {detail && (
           <span className="phone:block phone:text-sm text-muted-foreground">
@@ -200,7 +200,7 @@ function GuestRow({
           {onRemove ? (
             <Button
               aria-label={`Remove ${name}`}
-              className="*:opacity-0 group-hover:*:opacity-100 focus-visible:*:opacity-100 pointer-coarse:*:opacity-100"
+              className="phone:-my-1 *:opacity-0 group-hover:*:opacity-100 focus-visible:*:opacity-100 pointer-coarse:*:opacity-100"
               onClick={(e) => {
                 onRemove();
                 focusBeside(e.currentTarget);
