@@ -12,9 +12,9 @@ import { Input } from "@/components/ui/input";
  * beside the editor, it opens as much higher as is missing below its button.
  * (Before Radix has measured that, it counts as no room at all, or the panel
  * would go above the button and grow upward too.) On a phone, where a sheet
- * grows upward, it's at its full height from the first pick on: a second quick
- * tap then lands on nothing. (That's more where the screen is narrow for its
- * text, as the days then take a second row.)
+ * grows upward, it's at its full height from the first pick on, so only that
+ * one moves it. (That's more where the screen is narrow for its text, as the
+ * days then take a second row.)
  */
 export const REPEAT_PANEL =
   "data-measuring:min-h-82 [--lift:min(0px,var(--radix-popover-content-available-height,0px)-min(20.5rem,100vh-1rem))] max-md:[--lift:0px] mt-(--lift) max-h-[calc(var(--radix-popover-content-available-height)-var(--lift))] w-90 max-w-[calc(100vw-1rem)] overflow-y-auto max-md:has-data-picked:min-h-[min(max(25rem,40rem-60vw),var(--radix-popover-content-available-height))]";
@@ -153,16 +153,24 @@ function RepeatOptions<Value extends string>({
                 setIsPicked(true);
                 onPick(option.value);
               });
-              // Where the panel grew upward, it slides there with the options,
-              // or they'd be gone from under the finger at once.
+              const grown = top - currentTarget.getBoundingClientRect().top;
+              if (!grown) {
+                return;
+              }
+              const panel = currentTarget.closest(
+                '[data-slot="popover-content"]'
+              );
+              // A double tap's second is on what has come under the finger.
+              panel?.addEventListener(
+                "click",
+                (event) => event.stopPropagation(),
+                { capture: true, signal: AbortSignal.timeout(500) }
+              );
+              // It slides there with the options, or they'd be gone from under
+              // the finger at once.
               if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-                currentTarget.closest('[data-slot="popover-content"]')?.animate(
-                  {
-                    translate: [
-                      `0 ${top - currentTarget.getBoundingClientRect().top}px`,
-                      "0 0",
-                    ],
-                  },
+                panel?.animate(
+                  { translate: [`0 ${grown}px`, "0 0"] },
                   {
                     composite: "add",
                     duration: 200,
