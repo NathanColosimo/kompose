@@ -71,9 +71,12 @@ export function readNewSubtask({
   text: string;
   today: Temporal.PlainDate;
 }): { refusal: string | null; values: TaskFormValues } {
-  const refusalOf = (dates: Pick<Task, "dueDate" | "startDate">) =>
-    parentDates.map((parent) => outsideParent(dates, parent)).find(Boolean) ??
-    null;
+  const refusalOf = (dates: Pick<Task, "dueDate" | "startDate">) => {
+    const [edited, saved] = parentDates.map((parent) =>
+      outsideParent(dates, parent)
+    );
+    return edited ?? (saved ? `${saved} until you save` : null);
+  };
   const nearest = parentDates.reduce<Pick<Task, "dueDate" | "startDate">>(
     (dates, parent) => moveSubtaskInsideParent(dates, parent),
     { dueDate: null, startDate: today }
