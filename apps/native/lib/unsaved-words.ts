@@ -174,11 +174,16 @@ export function useUnsavedWords(userId: string | null | undefined) {
       AppState.addEventListener("change", (next) =>
         next === "active" ? forget() : leave()
       ),
-      // Android only. Its list of recent apps leaves the app "active", and
-      // swiping it away there ends it before a write can finish.
-      AppState.addEventListener("blur", leave),
-      AppState.addEventListener("focus", forget),
     ];
+    // Android's list of recent apps leaves the app "active", and swiping it
+    // away there ends it before a write can finish. iOS doesn't know these two
+    // events: a development build would open with a red error screen.
+    if (process.env.EXPO_OS === "android") {
+      subscriptions.push(
+        AppState.addEventListener("blur", leave),
+        AppState.addEventListener("focus", forget)
+      );
+    }
     return () => {
       for (const subscription of subscriptions) {
         subscription.remove();
