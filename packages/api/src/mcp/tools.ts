@@ -13,7 +13,7 @@ import { taskRouter } from "../routers/task/router";
  */
 
 const SUBTASKS =
-  "Set parentTaskId to make the task a subtask of another task, e.g. one step of a project; set it to null to make it a task of its own. A subtask is a full task with its own dates, time and status. Subtasks are one level deep, and repeating tasks can't have subtasks or be one. A subtask's start and due dates must fall within its parent's (an unset end doesn't limit, nor does the start of a parent with blocks). Finishing every subtask doesn't finish the parent. Checklist items, written in the description, are different: use them for small steps and subtasks for steps that need their own dates.";
+  "Set parentTaskId to make the task a subtask of another task, e.g. one step of a project; set it to null to make it a task of its own. A subtask is a full task with its own dates, time and status. Subtasks are one level deep, and repeating tasks can't have subtasks or be one. A subtask's start and due dates must fall within its parent's (an unset end doesn't limit, nor does the start of a parent with blocks). Finishing every subtask doesn't finish the parent. The items of its checklist are different: use them for small steps and subtasks for steps that need their own dates.";
 
 const BLOCKS =
   "A task can have several scheduled blocks, one per work session, in `blocks`; its startDate, startTime and durationMinutes then copy its earliest open block, or its latest once all are done. A subtask's open blocks must fall within its parent's dates. A block's startDate is YYYY-MM-DD and its startTime HH:mm:ss, in the user's local time; it is at most 24 hours long.";
@@ -120,7 +120,7 @@ const mcpRouter = {
       openWorldHint: false,
     },
     description:
-      'Update a task. Only the fields given in "task" change; pass null to clear one. A task with blocks is scheduled by them, so its startDate, startTime, durationMinutes and recurrence are refused here; move a block with update_task_block. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task. Returns every task that changed, including subtasks it moved or completed. ' +
+      'Update a task. Only the fields given in "task" change; pass null to clear one. A task with blocks is scheduled by them, so its startDate, startTime, durationMinutes and recurrence are refused here; move a block with update_task_block. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task; new checklist items reach the later ones unticked, but a checklist with the items the task already has leaves theirs alone: to give them that list, send it unticked to the next occurrence with "following". Returns every task that changed, including subtasks it moved or completed. ' +
       SUBTASKS +
       " New dates that would leave a task's subtasks outside are refused, naming them; ask the user, then retry with moveSubtasksInside: true to move them, and their open blocks, inside. Marking a task done leaves its subtasks as they are unless completeOpenSubtasks is true.",
     name: "update_task",

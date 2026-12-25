@@ -14,6 +14,7 @@ const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
 function makeTask(overrides: Partial<Task>): Task {
   return {
     blocks: [],
+    checklist: [],
     completedAt: null,
     createdAt: created,
     description: null,

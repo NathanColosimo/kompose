@@ -2,6 +2,7 @@ import { Database, DatabaseLive } from "@kompose/db";
 import type { TaskTagInsert } from "@kompose/db/schema/tag";
 import { tagTable, taskTagTable } from "@kompose/db/schema/tag";
 import type {
+  ChecklistItem,
   TaskInsert,
   TaskRecurrence,
   TaskSelect,
@@ -15,6 +16,7 @@ import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
 import { blockSchedule, planBlockWrite } from "./blocks";
+import { haveSameTexts } from "./checklist";
 import type {
   BlockWrite,
   DeleteScope,
@@ -85,7 +87,14 @@ const dbSelect = (userId: string, params: TaskListParams) =>
             lte: params.dueDateMax ?? EmptyFilter,
           },
           OR: text
-            ? [{ title: { ilike: text } }, { description: { ilike: text } }]
+            ? [
+                { title: { ilike: text } },
+                { description: { ilike: text } },
+                {
+                  RAW: (task) =>
+                    sql`exists (select 1 from jsonb_array_elements(${task.checklist}) item where item->>'text' ilike ${text})`,
+                },
+              ]
             : EmptyFilter,
           parentTaskId: params.parentTaskId ?? EmptyFilter,
           startDate: {
@@ -617,6 +626,10 @@ function buildSeriesOccurrenceUpdate(
   return update;
 }
 
+/** A checklist as another occurrence of the series starts with it. */
+const unticked = (checklist: ChecklistItem[]) =>
+  checklist.map((item) => ({ ...item, done: false }));
+
 /** Build task rows for a recurring series */
 function buildRecurringTaskRows(
   userId: string,
@@ -624,6 +637,7 @@ function buildRecurringTaskRows(
   recurrence: TaskRecurrence,
   startDate: Temporal.PlainDate
 ): TaskInsertRow[] {
+  const { checklist = [] } = input;
   const masterId = uuidv7();
   const occurrenceDates = generateOccurrences(recurrence, startDate);
 
@@ -631,6 +645,7 @@ function buildRecurringTaskRows(
     const id = index === 0 ? masterId : uuidv7();
     return {
       ...input,
+      checklist: index === 0 ? checklist : unticked(checklist),
       // Keep the due date offset aligned with each occurrence's start date.
       dueDate: getDueDateForOccurrence({
         baseDueDate: input.dueDate ?? null,
@@ -657,6 +672,7 @@ function buildOccurrenceRows(
   occurrenceDates: Temporal.PlainDate[]
 ): TaskInsertRow[] {
   return occurrenceDates.map((date) => ({
+    checklist: unticked(master.checklist),
     description: master.description,
     dueDate: getDueDateForOccurrence({
       baseDueDate: master.dueDate,
@@ -771,6 +787,13 @@ const updateSeriesWithScaledDates = Effect.fn("updateSeriesWithScaledDates")(
         seriesTask,
         timeContext,
       });
+      // The apps send the checklist with every edit. Unless its items changed,
+      // each occurrence keeps its own.
+      if (input.checklist && seriesTask.id !== task.id) {
+        update.checklist = haveSameTexts(input.checklist, task.checklist)
+          ? seriesTask.checklist
+          : unticked(input.checklist);
+      }
 
       // Avoid issuing a no-op update.
       if (Object.keys(update).length === 0) {

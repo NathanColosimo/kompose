@@ -19,6 +19,7 @@ const block = {
 };
 const task: Task = {
   blocks: [],
+  checklist: [],
   durationMinutes: block.durationMinutes,
   startDate: block.startDate,
   startTime: block.startTime,
