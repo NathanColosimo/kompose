@@ -2,6 +2,7 @@ import { edgeScrollSpeed, isHeadedTo } from "@kompose/state/edge-scroll";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutChangeEvent, ViewStyle } from "react-native";
+import { Keyboard, Platform, TextInput } from "react-native";
 import {
   GestureStateManager,
   usePanGesture,
@@ -207,8 +208,20 @@ export function useRowDrag({
     runTop.current = Math.min(
       ...run.map((each) => layouts.current.get(each)?.y ?? Number.MAX_VALUE)
     );
+    const typedIn = TextInput.State.currentlyFocusedInput();
     listener.current = {
       onDrop: (to) => {
+        // React Native moves a row up by taking it out of the page and putting
+        // it back. Android then gives its field's keyboard to the first field
+        // in view, where the next letter would be typed.
+        if (Platform.OS === "android") {
+          if (typedIn?.isConnected) {
+            typedIn.focus();
+          } else {
+            // An empty checklist item is removed when it loses the keyboard.
+            Keyboard.dismiss();
+          }
+        }
         if (to === from) {
           setDrag(null);
           return;
