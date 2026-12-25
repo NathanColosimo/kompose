@@ -24,6 +24,7 @@ import {
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import React from "react";
+import type { HostInstance } from "react-native";
 import { Keyboard, Pressable, View } from "react-native";
 import type { Temporal } from "temporal-polyfill";
 import { DayPicker } from "@/components/form/day-picker";
@@ -37,6 +38,7 @@ import {
   FormSection,
   FormTimePicker,
   FormWheel,
+  RevealContext,
 } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import {
@@ -84,14 +86,13 @@ export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
           now={now}
           open={block.id === opened?.id}
           parent={parent}
-          setOpen={(open) => {
-            adding.setBlock(null);
+          setOpen={(open) =>
             setOpened(
               open
                 ? { id: block.id, order: task.blocks.map(({ id }) => id) }
                 : null
-            );
-          }}
+            )
+          }
           task={task}
         />
       ))}
@@ -100,7 +101,10 @@ export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
           block={adding.block}
           error={adding.error}
           setBlock={adding.setBlock}
-          submit={adding.submit}
+          submit={() => {
+            setOpened(null);
+            adding.submit();
+          }}
           today={now.toPlainDate()}
         />
       ) : (
@@ -158,6 +162,8 @@ function BlockRow({
   setOpen: (open: boolean) => void;
   task: Task;
 }) {
+  const row = React.useRef<HostInstance>(null);
+  const reveal = React.useContext(RevealContext);
   const state = blockState(block, now);
   const start = block.startDate.toZonedDateTime({
     plainTime: block.startTime,
@@ -168,17 +174,31 @@ function BlockRow({
     start.add({ minutes: block.durationMinutes })
   );
   const statusLabel = blockStateLabel(block, state);
+  // Kept once opened: a wheel can still spin as its row closes, and is saved
+  // where it stops.
+  const [wasOpened, setWasOpened] = React.useState(open);
+  if (open && !wasOpened) {
+    setWasOpened(true);
+  }
 
   function toggle() {
     Keyboard.dismiss();
     animateFormLayout();
     setOpen(!open);
+    if (!open) {
+      // Laid out by then. Not in `onLayout`: a picker in it scrolls for itself.
+      setTimeout(() => {
+        if (row.current) {
+          reveal(row.current);
+        }
+      });
+    }
   }
 
   return (
-    // Clipped: the fields are uncovered as the rows below move down. Filled:
-    // sorted, the rows pass over each other.
-    <View className="bg-card overflow-hidden">
+    // Filled: sorted, the rows pass over each other. Clipped: else iOS moves
+    // each part of a row by itself.
+    <View className="bg-card overflow-hidden" ref={row}>
       <FormItem>
         <Pressable
           accessibilityLabel={`${when}, ${statusLabel}`}
@@ -198,57 +218,56 @@ function BlockRow({
           </Text>
         </Pressable>
       </FormItem>
-      {open ? (
-        <OpenBlockRows
-          block={block}
-          close={toggle}
-          parent={parent}
-          task={task}
-          today={now.toPlainDate()}
-        />
+      {wasOpened ? (
+        <FormDrawer open={open}>
+          {/* Out of the flow as it closes: a view 0 high squeezes its rows. */}
+          <View className={open ? undefined : "absolute inset-x-0"}>
+            <BlockFields
+              block={block}
+              close={toggle}
+              open={open}
+              parent={parent}
+              task={task}
+              today={now.toPlainDate()}
+            />
+          </View>
+        </FormDrawer>
       ) : null}
     </View>
   );
 }
 
-function OpenBlockRows({
+function BlockFields({
   block,
   close,
+  open,
   parent,
   task,
   today,
 }: {
   block: TaskBlock;
   close: () => void;
+  open: boolean;
   parent?: Task;
   task: Task;
   today: Temporal.PlainDate;
 }) {
   const { deleteBlock, updateBlock } = useTaskBlocks();
-  const isDeleted = React.useRef(false);
   const [refusal, setRefusal] = React.useState<string | null>(null);
-  // Where the open wheel stands: the hour and then the minutes are one save.
-  const [turned, setTurned] = React.useState<Partial<BlockSlot>>({});
-  // Shown until the block itself has the new value.
-  const [drawn, setDrawn] = React.useState(block);
-  if (block !== drawn) {
-    setDrawn(block);
-    setTurned({});
+  if (refusal && !open) {
+    setRefusal(null);
   }
 
   function save(change: Partial<BlockSlot>) {
-    if (JSON.stringify({ ...block, ...change }) === JSON.stringify(block)) {
-      return;
-    }
     const input = { block: change, blockId: block.id, taskId: task.id };
-    const error = blockWriteError(task, input, parent);
+    const isSame =
+      JSON.stringify({ ...block, ...change }) === JSON.stringify(block);
+    const error = isSame ? null : blockWriteError(task, input, parent);
     if (error !== refusal) {
       animateFormLayout();
       setRefusal(error);
     }
-    if (error) {
-      setTurned({});
-    } else {
+    if (!(isSame || error)) {
       updateBlock.mutate(input);
     }
   }
@@ -256,23 +275,16 @@ function OpenBlockRows({
   return (
     <>
       <SlotFields
-        block={{ ...block, ...turned }}
+        block={block}
         error={refusal}
+        isShown={open}
         label="Start"
-        onChange={(change, isTurning) =>
-          isTurning ? setTurned(change) : save(change)
-        }
-        onPickerClose={() => {
-          if (!isDeleted.current) {
-            save(turned);
-          }
-        }}
+        onChange={save}
         today={today}
       />
       <FormItem className="flex-row flex-wrap justify-end gap-2 p-3">
         <FormChip
           onPress={() => {
-            isDeleted.current = true;
             deleteBlock.mutate({ blockId: block.id, taskId: task.id });
             close();
           }}
@@ -301,32 +313,27 @@ type SlotPicker = "day" | "length" | "time";
 function SlotFields({
   block,
   error,
+  isShown = true,
   label,
   onChange,
-  onPickerClose,
   today,
 }: {
   block: BlockSlot;
   error?: string | null;
+  isShown?: boolean;
   label: string;
-  /** `isTurning`: from an open wheel, each time it stops. A wheel can still be
-   * spinning as it closes, and stops after that. */
-  onChange: (change: Partial<BlockSlot>, isTurning: boolean) => void;
-  onPickerClose?: () => void;
+  /** Called by a wheel each time it stops. */
+  onChange: (change: Partial<BlockSlot>) => void;
   today: Temporal.PlainDate;
 }) {
   const [picker, setPicker] = React.useState<SlotPicker | null>(null);
+  if (picker && !isShown) {
+    setPicker(null);
+  }
   function toggle(which: SlotPicker) {
     animateFormLayout();
     setPicker((open) => (open === which ? null : which));
   }
-  const pickerClosed = React.useEffectEvent(() => onPickerClose?.());
-  React.useEffect(() => {
-    if (picker) {
-      // In a cleanup: a swipe back closes it too, and calls no handler.
-      return () => pickerClosed();
-    }
-  }, [picker]);
 
   return (
     <>
@@ -345,14 +352,14 @@ function SlotFields({
       >
         <FormDrawer open={picker === "day"}>
           <DayPicker
-            onChange={(startDate) => onChange({ startDate }, false)}
+            onChange={(startDate) => onChange({ startDate })}
             today={today}
             value={block.startDate}
           />
         </FormDrawer>
         <FormDrawer open={picker === "time"}>
           <FormTimePicker
-            onChange={(startTime) => onChange({ startTime }, picker === "time")}
+            onChange={(startTime) => onChange({ startTime })}
             value={block.startTime}
           />
         </FormDrawer>
@@ -377,10 +384,7 @@ function SlotFields({
         <FormDrawer open={picker === "length"}>
           <FormWheel
             onChange={(minutes) =>
-              onChange(
-                { durationMinutes: Number(minutes) },
-                picker === "length"
-              )
+              onChange({ durationMinutes: Number(minutes) })
             }
             options={durationOptionsFor(block.durationMinutes)}
             value={String(block.durationMinutes)}
