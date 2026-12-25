@@ -22,8 +22,8 @@ export function readNotes(notes: string): NotePart[] {
 }
 
 // No part of a tag runs on into the next one, or hostile notes take a second.
-const NUMBERED_LIST = /<ol[\s>].*?<\/ol>/gisu;
-const ITEM = /<li(?:\s[^<>]*)?>/giu;
+const LIST_OR_ITEM =
+  /<(?:(?<end>\/)?(?<list>[ou]l)(?:\s[^<>]*)?>|li(?:\s[^<>]*)?>\s*(?:<(?:div|p)(?:\s[^<>]*)?>\s*)*)/giu;
 const LINE_ENDS =
   /(?:<(?:\/li|\/?(?:blockquote|div|h[1-6]|ol|p|table|tr|ul)(?:\s[^<>]*)?)>\s*)+/giu;
 const LINE_BREAK = /<br\s*\/?>\n?/giu;
@@ -73,15 +73,21 @@ export function readEventNotes(html: string): NotePart[] {
   if (html.search(TAG) < 0) {
     return readNotes(plain(html));
   }
+  // The last number in each list that's open, NaN for bullets.
+  const numbers: number[] = [];
   const lines = html
-    .replace(NUMBERED_LIST, (list) => {
-      let number = 0;
-      return list.replace(ITEM, () => {
-        number += 1;
-        return `${number}. `;
-      });
+    .replace(LIST_OR_ITEM, (tag, end?: string, list?: string) => {
+      if (end) {
+        numbers.pop();
+      } else if (list) {
+        numbers.push(list.toLowerCase() === "ol" ? 0 : Number.NaN);
+      } else {
+        const number = (numbers.pop() ?? Number.NaN) + 1;
+        numbers.push(number);
+        return number ? `${number}. ` : "• ";
+      }
+      return tag;
     })
-    .replace(ITEM, "• ")
     .replace(LINE_ENDS, "\n")
     .replace(LINE_BREAK, "\n")
     .replace(EMPTY_LINES, "\n\n")
