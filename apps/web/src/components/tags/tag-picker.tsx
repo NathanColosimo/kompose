@@ -61,7 +61,7 @@ export function TagPicker({ id: triggerId, value, onChange }: TagPickerProps) {
         <PopoverContent align="start" className="w-60 p-2">
           {tags.length === 0 ? (
             <div className="text-muted-foreground p-2 text-xs">
-              Create a tag in the header to get started.
+              Create a tag at the bottom of the sidebar to get started.
             </div>
           ) : (
             <div className="space-y-1">

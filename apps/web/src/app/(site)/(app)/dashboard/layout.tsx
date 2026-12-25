@@ -8,7 +8,6 @@ import { deserializeCommandBarTaskOpenRequest } from "@kompose/state/task-search
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect } from "react";
-import { AppHeader } from "@/components/app-header";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { CommandBar } from "@/components/command-bar/command-bar";
@@ -169,45 +168,34 @@ export default function DashboardLayout({
   }
 
   return (
-    <div
-      className="flex h-svh flex-col"
+    <SidebarProvider
+      className="h-svh"
       data-dashboard-layout
       style={
         {
-          "--header-height": "2.5rem",
+          // Keep a stable left-sidebar width while the calendar region
+          // clamps itself. In a narrow window there's no room for both,
+          // so the open task panel takes the whole width (a list), and
+          // its rail icon goes back to the calendar.
+          "--sidebar-width": isNarrow ? "100vw" : SIDEBAR_LEFT_WIDTH,
         } as React.CSSProperties
       }
       suppressHydrationWarning
     >
-      <AppHeader user={sessionUser} />
-
-      <SidebarProvider
-        className="min-h-0 flex-1"
-        style={
-          {
-            // Keep a stable left-sidebar width while the calendar region
-            // clamps itself. In a narrow window there's no room for both,
-            // so the open task panel takes the whole width (a list), and
-            // its rail icon goes back to the calendar.
-            "--sidebar-width": isNarrow ? "100vw" : SIDEBAR_LEFT_WIDTH,
-          } as React.CSSProperties
-        }
-      >
-        {/* DndContext wraps both sidebar (drag source) and content (drop target) */}
-        <CalendarDndProvider>
-          <CalendarHotkeys />
-          <CommandBar />
-          <TaskQuestionDialog />
-          <TaskParserPreload />
-          <SidebarLeft />
-          <SidebarInset
-            className={showsTaskList ? "min-w-0 overflow-hidden" : "min-w-0"}
-            inert={showsTaskList}
-          >
-            {children}
-          </SidebarInset>
-        </CalendarDndProvider>
-      </SidebarProvider>
-    </div>
+      {/* DndContext wraps both sidebar (drag source) and content (drop target) */}
+      <CalendarDndProvider>
+        <CalendarHotkeys />
+        <CommandBar />
+        <TaskQuestionDialog />
+        <TaskParserPreload />
+        <SidebarLeft user={sessionUser} />
+        <SidebarInset
+          className={showsTaskList ? "min-w-0 overflow-hidden" : "min-w-0"}
+          inert={showsTaskList}
+        >
+          {children}
+        </SidebarInset>
+      </CalendarDndProvider>
+    </SidebarProvider>
   );
 }

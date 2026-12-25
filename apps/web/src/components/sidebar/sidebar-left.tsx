@@ -11,6 +11,7 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
+import type { User } from "better-auth";
 import { useAtom, useAtomValue } from "jotai";
 import {
   CalendarClock,
@@ -49,6 +50,7 @@ import {
   sidebarLeftOpenAtom,
   sidebarLeftViewSelectionAtom,
 } from "@/state/sidebar";
+import { SearchButton, SidebarFooter } from "./sidebar-footer";
 import { TaskItem } from "./task-item";
 
 export const SIDEBAR_TASK_LIST_DROPPABLE_ID = "sidebar-task-list";
@@ -392,7 +394,7 @@ function getSidebarContent({
   }
 }
 
-export function SidebarLeft() {
+export function SidebarLeft({ user }: { user: User }) {
   const [activeViewSelection, setActiveViewSelection] = useAtom(
     sidebarLeftViewSelectionAtom
   );
@@ -545,8 +547,53 @@ export function SidebarLeft() {
   );
 
   return (
-    <Sidebar onToggle={toggleWidePanel} open={open}>
-      <SidebarPanel className="w-[calc(var(--sidebar-width-icon)+1px)]! border-r">
+    <Sidebar
+      header={
+        // The Mac app puts its window buttons in the middle of this height
+        // (apps/electron/src/main.ts). Folded, only they show here.
+        <SidebarHeader
+          className="h-12 shrink-0 justify-center border-b p-0"
+          data-desktop-drag-region
+        >
+          <div
+            className="flex items-center gap-0.5 pr-2 pl-[max(1rem,calc(var(--window-controls-width)+0.75rem))] transition-opacity group-data-[state=collapsed]:opacity-0"
+            inert={!open}
+          >
+            <h2 className="text-foreground min-w-0 flex-1 truncate text-base font-medium">
+              {activeItem?.title ??
+                (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
+            </h2>
+            <SearchButton />
+            <CreateTaskForm
+              {...newTaskDefaults(activeViewSelection, currentDate, today)}
+            />
+            {/* In a narrow window the list fills the view; this is the
+                visible way to the calendar, from any page. */}
+            {isNarrow ? (
+              <Button
+                aria-label="Show calendar"
+                className="text-muted-foreground size-8"
+                onClick={() => {
+                  setOpen(false);
+                  if (pathname !== "/dashboard") {
+                    push("/dashboard");
+                  }
+                }}
+                size="icon"
+                variant="ghost"
+              >
+                <CalendarDays />
+              </Button>
+            ) : null}
+          </div>
+        </SidebarHeader>
+      }
+      onToggle={toggleWidePanel}
+      open={open}
+    >
+      {/* The wider folded rail covers the list and doesn't push it, so its
+          text keeps its lines while the sidebar closes. */}
+      <SidebarPanel className="@container/rail z-10 w-[calc(var(--sidebar-width-icon)+1px)]! border-r group-data-[state=collapsed]:-mr-[calc(var(--sidebar-width-icon)-3rem)]">
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupContent className="px-0">
@@ -582,7 +629,9 @@ export function SidebarLeft() {
                       }
                     >
                       {item.icon}
-                      <span className="sr-only">{item.title}</span>
+                      <span className="sr-only @[5rem]/rail:not-sr-only @[5rem]/rail:w-full @[5rem]/rail:truncate @[5rem]/rail:text-center @[5rem]/rail:text-[0.6875rem] @[5rem]/rail:leading-tight">
+                        {item.title}
+                      </span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
@@ -590,11 +639,12 @@ export function SidebarLeft() {
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
+        <SidebarFooter user={user} />
       </SidebarPanel>
 
       {/* Folded, the panel is out of the tab order and hidden from screen
           readers; the icon rail stays. */}
-      <SidebarPanel className="min-w-0 flex-1" inert={!open}>
+      <SidebarPanel className="isolate min-w-0 flex-1" inert={!open}>
         <div
           className={cn(
             "flex size-full min-h-[200px] flex-1 flex-col transition-colors",
@@ -602,35 +652,6 @@ export function SidebarLeft() {
           )}
           ref={setNodeRef}
         >
-          <SidebarHeader className="h-12 shrink-0 justify-center border-b p-0">
-            <div className="flex items-center justify-between gap-2 pr-2 pl-4">
-              <h2 className="text-foreground min-w-0 flex-1 truncate text-base font-medium">
-                {activeItem?.title ??
-                  (activeViewSelection.type === "tag" ? "Tag" : "Inbox")}
-              </h2>
-              <CreateTaskForm
-                {...newTaskDefaults(activeViewSelection, currentDate, today)}
-              />
-              {/* In a narrow window the list fills the view; this is the
-                  visible way to the calendar, from any page. */}
-              {isNarrow ? (
-                <Button
-                  aria-label="Show calendar"
-                  className="text-muted-foreground size-8"
-                  onClick={() => {
-                    setOpen(false);
-                    if (pathname !== "/dashboard") {
-                      push("/dashboard");
-                    }
-                  }}
-                  size="icon"
-                  variant="ghost"
-                >
-                  <CalendarDays />
-                </Button>
-              ) : null}
-            </div>
-          </SidebarHeader>
           <SidebarContent className="flex-1">
             <SidebarGroup className="flex-1 px-0">
               <SidebarGroupContent

@@ -40,4 +40,7 @@ contextBridge.exposeInMainWorld("komposeDesktop", desktop);
 // Enables the Electron drag-region styles in the web app's index.css.
 window.addEventListener("DOMContentLoaded", () => {
   document.documentElement.dataset.desktopRuntime = "electron";
+  if (process.platform !== "darwin") {
+    document.documentElement.dataset.nativeTitleBar = "";
+  }
 });

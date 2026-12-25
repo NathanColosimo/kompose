@@ -27,10 +27,12 @@ function SidebarProvider({ className, ...props }: ComponentProps<"div">) {
 }
 
 function Sidebar({
+  header,
   open,
   onToggle,
   children,
 }: {
+  header: ReactNode;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
@@ -41,29 +43,30 @@ function Sidebar({
   return (
     <div
       className={cn(
-        "group text-sidebar-foreground",
+        // Folded, the rail is as wide as the Mac's window buttons above it.
+        "group text-sidebar-foreground data-[state=collapsed]:[--sidebar-width-icon:max(3rem,calc(var(--window-controls-width)+0.5rem))]",
         isNarrow ? "block" : "hidden md:block"
       )}
-      data-collapsible={open ? "" : "icon"}
       data-slot="sidebar"
       data-state={open ? "expanded" : "collapsed"}
     >
       <div
-        className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
+        className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[state=collapsed]:w-(--sidebar-width-icon)"
         data-slot="sidebar-gap"
       />
       <div
-        className="fixed top-(--header-height,0) bottom-0 left-0 z-10 flex h-[calc(100svh-var(--header-height,0))] w-(--sidebar-width) overflow-clip border-r transition-[width] duration-200 ease-linear group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
+        className="fixed inset-y-0 left-0 z-10 flex w-(--sidebar-width) overflow-clip border-r transition-[width] duration-200 ease-linear group-data-[state=collapsed]:w-(--sidebar-width-icon)"
         data-slot="sidebar-container"
       >
         <div
           // The 1px border stays outside the lists so text doesn't rewrap
           // during a fold. Clipping keeps scrollIntoView from moving the rail.
-          className="bg-sidebar flex size-full min-w-[calc(var(--sidebar-width)-1px)] flex-row"
+          className="bg-sidebar flex size-full min-w-[calc(var(--sidebar-width)-1px)] flex-col"
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
         >
-          {children}
+          {header}
+          <div className="flex min-h-0 flex-1">{children}</div>
           <button
             aria-label="Toggle Sidebar"
             className="hover:after:bg-sidebar-border absolute inset-y-0 -right-4 z-20 hidden w-4 -translate-x-1/2 cursor-w-resize transition-all ease-linear group-data-[state=collapsed]:cursor-e-resize after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex"
@@ -121,7 +124,7 @@ function SidebarContent({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
+        "flex min-h-0 flex-1 flex-col gap-2 overflow-auto",
         className
       )}
       data-sidebar="content"
@@ -187,7 +190,7 @@ function SidebarMenuButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <button
-          className="text-muted-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground flex h-8 w-full items-center justify-center gap-0 overflow-hidden rounded-md px-0 py-2 text-left text-sm outline-hidden transition-[width,height,padding] group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-[active=true]:font-medium [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0"
+          className="text-muted-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground flex h-8 w-full items-center justify-center gap-0 overflow-hidden rounded-md px-0 py-2 text-left text-sm outline-hidden @[5rem]/rail:h-auto @[5rem]/rail:flex-col @[5rem]/rail:gap-1 @[5rem]/rail:py-1.5 focus-visible:ring-2 data-[active=true]:font-medium [&>svg]:size-4 [&>svg]:shrink-0"
           data-active={isActive}
           data-sidebar="menu-button"
           data-slot="sidebar-menu-button"

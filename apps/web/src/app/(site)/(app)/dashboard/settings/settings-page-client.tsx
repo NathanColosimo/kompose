@@ -20,7 +20,10 @@ export default function SettingsPageClient() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
+      <header
+        className="flex h-12 shrink-0 items-center gap-1 border-b px-3"
+        data-desktop-drag-region
+      >
         <Button
           asChild
           className="text-muted-foreground"

@@ -11,6 +11,7 @@ import { DaysView } from "@/components/calendar/days-view";
 import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { GoogleAccountsDropdown } from "@/components/calendar/google-accounts-dropdown";
 import { MonthView } from "@/components/calendar/month-view";
+import { NextEvent } from "@/components/calendar/next-event";
 import { ViewMenu } from "@/components/calendar/view-menu";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -85,7 +86,10 @@ function DashboardCalendarToolbar() {
   const hasPages = view !== "agenda";
 
   return (
-    <header className="bg-background @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-2">
+    <header
+      className="bg-background @container z-10 flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-b px-3 py-1.75"
+      data-desktop-drag-region
+    >
       {/* Keeps the date title beside the arrows that change it when the toolbar wraps. */}
       <div className="flex min-w-0 items-center gap-1">
         <Button onClick={goToToday} size="lg" variant="outline">
@@ -116,10 +120,17 @@ function DashboardCalendarToolbar() {
         <DatePopover />
       </div>
 
+      <NextEvent />
+
       <div className="ml-auto flex items-center">
         <ViewMenu />
         <GoogleAccountsDropdown />
-        <Button className="ml-1" onClick={requestEvent} size="lg">
+        <Button
+          className="ml-1"
+          onClick={requestEvent}
+          size="lg"
+          variant="outline"
+        >
           <Plus />
           <span className="sr-only @2xl:not-sr-only">New event</span>
         </Button>
