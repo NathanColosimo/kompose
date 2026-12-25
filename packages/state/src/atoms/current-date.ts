@@ -99,7 +99,7 @@ const followedDayAtom = atom(todayPlainDate());
  * One-shot request to bring the hours to now, carried out by the calendar. It
  * holds no time, so one carried out late still goes to the actual now.
  */
-export const nowRequestedAtom = atom(false);
+export const nowRequestedAtom = atom(true);
 
 /** With `mayMove`, a calendar left on today goes to the new today, at now. */
 export const refreshTodayAtom = atom(null, (get, set, mayMove: boolean) => {
