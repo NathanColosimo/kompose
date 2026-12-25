@@ -83,7 +83,7 @@ function CommandList({
   return (
     <CommandPrimitive.List
       className={cn(
-        "no-scrollbar scroll-py-1 overflow-y-auto overflow-x-hidden outline-none max-h-72",
+        "scrollbar-none scroll-py-1 overflow-y-auto overflow-x-hidden outline-none max-h-72",
         isLarge && "max-h-80 scroll-py-2",
         className
       )}
