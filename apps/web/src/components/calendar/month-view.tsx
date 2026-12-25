@@ -333,7 +333,7 @@ function WeekRow({
         : days.map(({ dots }, column) => (
             <div
               className={cn(
-                "phone:mt-1 absolute flex justify-center gap-[3px]",
+                "phone:mt-0.5 absolute flex justify-center gap-[3px]",
                 week[column]?.month !== month.month && "opacity-40"
               )}
               key={week[column]?.toString()}
