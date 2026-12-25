@@ -149,7 +149,8 @@ function RepeatOptions<Value extends string>({
       {options.map((option) => (
         <ToggleGroup.Item asChild key={option.value} value={option.value}>
           <Button
-            className="h-8 px-0 text-xs"
+            // On a phone 14px, less where "Monthly" would touch its border.
+            className="h-8 px-0 text-xs max-md:text-[clamp(0.75rem,3.75vw,0.875rem)]"
             size="sm"
             type="button"
             variant={value === option.value ? "default" : "outline"}
