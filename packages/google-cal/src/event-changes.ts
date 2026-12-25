@@ -47,7 +47,7 @@ export function startingOn(
 const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 const RULE_DAYS = /BYDAY=[^;]+/u;
 const RULE_END = /UNTIL=|COUNT=/u;
-const RULE_UNTIL = /UNTIL=(?<date>\d{8})(?<time>T\d{6}Z)?/u;
+const RULE_UNTIL = /UNTIL=(?<until>[^;]+)/u;
 
 /**
  * How a weekly series goes along when one of its meetings moves to another day.
@@ -117,7 +117,7 @@ function hasDay(rule: string, day: Temporal.PlainDate) {
  * own day in the series. "Entire series" keeps its day.
  */
 export function seriesChanges(
-  master: Pick<Event, "recurrence" | "start">,
+  master: Pick<Event, "end" | "recurrence" | "start">,
   meeting: Pick<Event, "originalStartTime" | "start">,
   changes: EventChanges,
   scope: "all" | "following"
@@ -136,20 +136,36 @@ export function seriesChanges(
     scope === "following" &&
     (changes.recurrence || master.recurrence?.every((r) => hasDay(r, day)));
   const days = moved?.days ?? (follows ? dayIn(own, zone).until(day).days : 0);
-  // Put after the series' end, it takes the end along, or none would be left.
-  const recurrence = (changes.recurrence ?? master.recurrence)?.map((line) =>
-    line.replace(RULE_UNTIL, (part, date, time) => {
-      const until = Temporal.Instant.from(date + (time ?? "T000000Z"));
-      const later = until
-        .toZonedDateTimeISO(time ? zone : "UTC")
-        .add({ days })
-        .toInstant();
-      return until.epochMilliseconds <
-        Date.parse(start.dateTime ?? start.date ?? "")
-        ? `UNTIL=${later}`.replaceAll(/[-:]/gu, "").slice(0, part.length)
-        : part;
-    })
-  );
+  // It ends with the same meeting as before, at that one's new time. An end
+  // from a new repeat stays, unless the meeting was put after it.
+  const recurrence = (changes.recurrence ?? master.recurrence)?.map((line) => {
+    const until = RULE_UNTIL.exec(line)?.[1];
+    if (!until) {
+      return line;
+    }
+    try {
+      const ends: EventTime = until.includes("T")
+        ? { dateTime: `${Temporal.Instant.from(until)}`, timeZone: zone }
+        : { date: `${Temporal.PlainDate.from(until)}` };
+      if (changes.recurrence && moment(ends) >= moment(start)) {
+        return line;
+      }
+      const last = startingOn(master, ends).start;
+      // Before that day's meeting, it ends with the day before.
+      const after = moment(last) > moment(ends) ? days - 1 : days;
+      const to = startingOn({ end, start }, last, after).start;
+      return line.replace(
+        until,
+        (to.date ?? `${Temporal.Instant.from(to.dateTime ?? "")}`).replaceAll(
+          /[-:]/gu,
+          ""
+        )
+      );
+    } catch {
+      // One that can't be read stays as it is.
+      return line;
+    }
+  });
   return {
     ...changes,
     ...(recurrence &&
