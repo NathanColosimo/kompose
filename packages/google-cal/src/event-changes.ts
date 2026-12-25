@@ -154,6 +154,11 @@ export function seriesChanges(
       // Before that day's meeting, it ends with the day before.
       const after = moment(last) > moment(ends) ? days - 1 : days;
       const to = startingOn({ end, start }, last, after).start;
+      // It still does. At that meeting's very hour, a new repeat with a later
+      // one would cut it off.
+      if (after === 0 && moment(to) <= moment(ends)) {
+        return line;
+      }
       return line.replace(
         until,
         (to.date ?? `${Temporal.Instant.from(to.dateTime ?? "")}`).replaceAll(
