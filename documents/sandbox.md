@@ -50,7 +50,7 @@ its state is a file in `.sandbox/`, kept as long as the database.
   like any other outside call, which the app reports as a failed request, and
   "Continue with Apple" leads to Apple's real page.
 - **Not emulate's own Google.** It only knows the accounts it is started
-  with, and tests need a new account per file. Its routes can't be added to
+  with, and tests need a new account per test. Its routes can't be added to
   either, and it has no recurring events or calendar-list changes, which is
   most of what the app does with a calendar.
 

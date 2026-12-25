@@ -4,15 +4,15 @@ import { files, url } from "./sandbox.ts";
 
 /**
  * Sign in to this checkout's sandbox as a browser does, through the app's own
- * Google sign-in, with the sandbox's Google answering. Returns the cookies
- * the app set, as `Set-Cookie` values.
+ * Google sign-in, with the sandbox's Google answering.
  */
 export async function signIn(email: string) {
   // The daemon's own address is plain HTTP, so there is no certificate to
   // trust. The app still needs to see the sandbox's address as the origin.
   const daemon = `http://127.0.0.1:${readFileSync(files.port, "utf8")}`;
-  // Each sign-in comes from its own address, as different people's do: the
-  // app allows one address three sign-ins in ten seconds.
+  // Each account comes from its own address, as different people do: the app
+  // allows one address three sign-ins in ten seconds, and a hundred calls a
+  // minute to any other sign-in route.
   const from = { "x-forwarded-for": `10.${randomBytes(3).join(".")}` };
   const started = await fetch(`${daemon}/api/auth/sign-in/social`, {
     body: JSON.stringify({ callbackURL: "/", provider: "google" }),
@@ -41,11 +41,23 @@ export async function signIn(email: string) {
     },
     redirect: "manual",
   });
-  const cookies = finished.headers.getSetCookie();
-  if (!cookies.some((cookie) => cookie.includes("session_token"))) {
+  // The answer also clears the cookies the sign-in itself used. Sent back as
+  // they are, those empty values would break the account's next sign-in.
+  const session = finished.headers
+    .getSetCookie()
+    .find((cookie) => cookie.includes("session_token"));
+  if (!session) {
     throw new Error(
       `Sign-in as ${email} failed: ${finished.headers.get("location")}`
     );
   }
-  return cookies;
+  const [pair = ""] = session.split(";");
+  return {
+    /** Where to send the account's requests: the daemon, over plain HTTP. */
+    address: daemon,
+    /** What makes a request the account's. */
+    headers: { ...from, cookie: pair, origin: url },
+    /** The same session, as the `Set-Cookie` value a browser takes. */
+    setCookie: session,
+  };
 }

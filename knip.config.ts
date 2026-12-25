@@ -43,6 +43,11 @@ const config: KnipConfig = {
     "packages/sandbox": {
       entry: ["src/daemon.ts", "src/guard.ts"],
     },
+    // Nothing imports web: the dependency makes Turbo run these tests again
+    // when the app they call changes.
+    tests: {
+      ignoreDependencies: ["web"],
+    },
     // build-kernel.ts is run by hand to regenerate src/model/kernel-wasm.ts,
     // and the scripts in training/gen are run by hand too.
     "packages/task-parser": {
