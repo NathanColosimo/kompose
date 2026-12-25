@@ -190,9 +190,13 @@ export function seriesChanges(
     (changes.recurrence || master.recurrence?.every((r) => hasDay(r, day)));
   const days = moved?.days ?? (follows ? dayIn(own, zone).until(day).days : 0);
   const { recurrence = moved?.recurrence ?? master.recurrence } = changes;
-  const lines = recurrence?.flatMap((line) =>
-    movedLine(line, master, { end, start }, moved?.days)
-  );
+  const lines = recurrence
+    // A week on, a weekly series has the same days as before.
+    ?.flatMap((line) =>
+      movedLine(line, master, { end, start }, (moved?.days ?? 0) % 7)
+    )
+    // Where the meeting was put, there is one again.
+    .filter((line) => line !== exceptionLine(start));
   return {
     ...changes,
     ...(lines &&

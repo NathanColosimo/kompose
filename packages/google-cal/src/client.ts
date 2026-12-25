@@ -11,7 +11,6 @@ import {
   startingOn,
   withChanges,
 } from "./event-changes";
-import { isInvitation } from "./event-guests";
 import {
   sanitizeEventPayload,
   truncateRecurrenceForFollowing,
@@ -641,28 +640,26 @@ export function makeGoogleCalendarService(
 
   /**
    * The meetings from `from` on that were deleted alone, as lines for a new
-   * series: Google keeps each as a cancelled event of its own. None for a
-   * guest, who can't split a series.
+   * series: Google keeps each as a cancelled event of its own.
    */
   const listExceptions = (calendarId: string, master: Event, from: Date) =>
-    isInvitation(master) && !master.guestsCanModify
-      ? Effect.succeed([])
-      : // Google always gives a UID. An unset one would list every event.
-        listEveryPage(calendarId, {
-          iCalUID: master.iCalUID ?? master.id,
-        }).pipe(
-          Effect.map((items) =>
-            items.flatMap((item) => {
-              const { data } = DeletedMeetingSchema.safeParse(item);
-              const { date, dateTime } = data?.originalStartTime ?? {};
-              const { timeZone } = master.start;
-              return data?.recurringEventId === master.id &&
-                Date.parse(dateTime ?? date ?? "") >= from.getTime()
-                ? exceptionLine({ date, dateTime, timeZone })
-                : [];
-            })
-          )
-        );
+    listEveryPage(calendarId, {
+      // Google always gives one. An unset one would list every event.
+      iCalUID: master.iCalUID ?? master.id,
+      showDeleted: true,
+    }).pipe(
+      Effect.map((items) =>
+        items.flatMap((item) => {
+          const { data } = DeletedMeetingSchema.safeParse(item);
+          const { date, dateTime } = data?.originalStartTime ?? {};
+          const { timeZone } = master.start;
+          return data?.recurringEventId === master.id &&
+            Date.parse(dateTime ?? date ?? "") >= from.getTime()
+            ? exceptionLine({ date, dateTime, timeZone })
+            : [];
+        })
+      )
+    );
 
   const updateEventFollowing = (
     calendarId: string,
