@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import { isPhoneAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
+import { EDITOR_PADDING } from "../constants";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
@@ -269,7 +270,7 @@ function CreationChooser({
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
         className="phone-sheet max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto p-4"
-        collisionPadding={8}
+        collisionPadding={EDITOR_PADDING}
         data-editor=""
         onEscapeKeyDown={(e) => {
           e.preventDefault();

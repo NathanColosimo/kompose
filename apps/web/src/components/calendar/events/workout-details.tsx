@@ -17,6 +17,7 @@ import type { Temporal } from "temporal-polyfill";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { EDITOR_PADDING } from "../constants";
 import { DetailList } from "../detail-list";
 import { eventColor } from "./block-content";
 import { BlockMenuTrigger } from "./block-menu-trigger";
@@ -72,7 +73,7 @@ export function WorkoutPopover({
         align="start"
         aria-labelledby={titleId}
         className="phone-sheet phone:px-3 phone:pt-3 max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
-        collisionPadding={8}
+        collisionPadding={EDITOR_PADDING}
         // Focus stays on the trigger, and its text names the workout.
         onOpenAutoFocus={(event) => {
           event.preventDefault();

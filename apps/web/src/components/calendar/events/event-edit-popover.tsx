@@ -136,6 +136,7 @@ import {
 } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { isPhoneAtom } from "@/state/sidebar";
+import { EDITOR_PADDING } from "../constants";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
@@ -1023,7 +1024,7 @@ export function EventEditPopover({
           className="phone-sheet max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
           // Fits the space Radix measured and the window's width, scrolling
           // long notes rather than running off screen.
-          collisionPadding={8}
+          collisionPadding={EDITOR_PADDING}
           data-editor={readOnly ? undefined : ""}
           onEscapeKeyDown={(e) => {
             e.preventDefault();
