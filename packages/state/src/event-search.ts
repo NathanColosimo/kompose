@@ -152,6 +152,34 @@ export function searchRows({
     : coming;
 }
 
+export const RECENT_DAYS = 7;
+
+/** What started today or in the seven days before, the latest day first. */
+export function recentRows(
+  byDay: Pick<ItemsByDay, "allDay" | "timed">,
+  today: Temporal.PlainDate
+): EventRow[] {
+  const items = {
+    ...byDay,
+    allDayTasks: NO_ITEMS,
+    tasks: NO_ITEMS,
+    workouts: NO_ITEMS,
+  };
+  const rows: EventRow[] = [];
+  for (let ago = 0; ago <= RECENT_DAYS; ago += 1) {
+    const day = today.subtract({ days: ago });
+    for (const row of dayItemsInOrder(day.toString(), items)) {
+      if (
+        (row.type === "allDay" || row.type === "event") &&
+        startsOn(row, day)
+      ) {
+        rows.push({ ...row, key: eventKey(row.item.source) });
+      }
+    }
+  }
+  return rows;
+}
+
 const COMING_DAYS = 14;
 
 /**

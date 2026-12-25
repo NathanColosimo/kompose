@@ -13,7 +13,7 @@ import {
 import { googleEventsByDay } from "@kompose/state/day-items";
 import { errorMessage } from "@kompose/state/errors";
 import type { EventRow, SearchRow } from "@kompose/state/event-search";
-import { comingRows } from "@kompose/state/event-search";
+import { comingRows, RECENT_DAYS } from "@kompose/state/event-search";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
@@ -40,6 +40,7 @@ const COMING_DAYS = 14;
 /**
  * With nothing typed, what is coming in the next two weeks from real today,
  * whatever the calendar shows; their months are the grid's own queries.
+ * `byDay` has the last week's events, too.
  */
 export function useComingRows(today: Temporal.PlainDate) {
   const timeZone = useAtomValue(timezoneAtom);
@@ -47,7 +48,12 @@ export function useComingRows(today: Temporal.PlainDate) {
   const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const windows = useMemo(
-    () => monthWindows(today, today.add({ days: COMING_DAYS - 1 }), timeZone),
+    () =>
+      monthWindows(
+        today.subtract({ days: RECENT_DAYS }),
+        today.add({ days: COMING_DAYS - 1 }),
+        timeZone
+      ),
     [timeZone, today]
   );
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
