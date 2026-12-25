@@ -1182,7 +1182,7 @@ function TaskFields({
         {titleRow}
         <EditorRow icon={null}>
           {/* One line whatever is read, so that nothing moves as you type. */}
-          <div className="phone-sideways:mr-36 -mr-4 flex min-h-11 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pr-4 pl-1.5 *:shrink-0">
+          <div className="phone-sideways:mr-36 phone:mask-r-from-[calc(100%-1rem)] -mr-4 flex min-h-11 [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pr-4 pl-1.5 *:shrink-0">
             {chips}
           </div>
         </EditorRow>
