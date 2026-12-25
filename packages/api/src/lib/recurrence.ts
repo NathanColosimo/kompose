@@ -12,18 +12,37 @@ const DAY_MAP: Record<string, number> = {
   WE: 3,
 };
 
-/** Safety cap when count is absent, even if an until date is set. */
-const DEFAULT_MAX_OCCURRENCES = 52; // ~1 year of weekly occurrences
+/** How many a rule without an end gets: about a year of a weekly one. */
+const OCCURRENCES_WITHOUT_END = 52;
 
 /**
- * Generate dates on or after startDate, stopping at the count (or safety cap)
- * or the inclusive until date, whichever comes first.
+ * The most a rule may give, as its `count` allows. Each is a row of its own,
+ * and the apps load all of a user's rows after every save: 1000 are 0.7 MB.
+ */
+const MAX_OCCURRENCES = 1000;
+
+/** Why a series is too long to save, or null. The apps ask before they send. */
+export function seriesTooLong(
+  recurrence: TaskRecurrence,
+  startDate: Temporal.PlainDate
+): string | null {
+  return generateOccurrences(recurrence, startDate).length > MAX_OCCURRENCES
+    ? `This would repeat more than ${MAX_OCCURRENCES} times. Pick an earlier end date, or repeat it less often.`
+    : null;
+}
+
+/**
+ * Generate dates on or after startDate, up to the count or the inclusive until
+ * date. An until date too far off gives one more than may be saved
+ * (`seriesTooLong`).
  */
 export function generateOccurrences(
   recurrence: TaskRecurrence,
   startDate: Temporal.PlainDate
 ): Temporal.PlainDate[] {
-  const limit = recurrence.count ?? DEFAULT_MAX_OCCURRENCES;
+  const limit =
+    recurrence.count ??
+    (recurrence.until ? MAX_OCCURRENCES + 1 : OCCURRENCES_WITHOUT_END);
 
   const untilDate = recurrence.until
     ? Temporal.PlainDate.from(recurrence.until)

@@ -13,7 +13,10 @@ import {
   getLinkDurationMinutes,
   getProviderLabel,
 } from "@kompose/state/link-meta-utils";
-import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
+import {
+  getTaskRecurrenceDisplayText,
+  repeatError,
+} from "@kompose/state/task-recurrence";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import type { TaskFields } from "@kompose/task-parser/fields";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
@@ -184,6 +187,7 @@ export function CommandBarCreateTask({
 
   // Links alone are enough to create a task — the title will come from metadata
   const isValid = parsed.title.length > 0 || parsed.links.length > 0;
+  const error = repeatError(parsed);
 
   const { linkQueries, linkMetaMap } = useTaskLinkMetadata(parsed.links);
   const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
@@ -225,7 +229,7 @@ export function CommandBarCreateTask({
   };
 
   const handleCreate = () => {
-    if (!isValid || resolving) {
+    if (!isValid || error || resolving) {
       return;
     }
     // Clearing the input removes this item before the next keypress.
@@ -342,6 +346,11 @@ export function CommandBarCreateTask({
                   );
                 })}
               </div>
+              {error ? (
+                <span className="text-destructive text-xs" role="alert">
+                  {error}
+                </span>
+              ) : null}
             </div>
           </CommandItem>
         </CommandGroup>

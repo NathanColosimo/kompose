@@ -16,6 +16,7 @@ import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
   haveTaskTagIdsChanged,
+  repeatError,
   taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
@@ -156,7 +157,9 @@ export function useTaskEditor({
 
   const tasks = tasksQuery.data ?? [];
   const parent = tasks.find((other) => other.id === parentTaskId) ?? null;
-  const scheduleError = parent ? outsideParent(draft, parent) : null;
+  const scheduleError = parent
+    ? outsideParent(draft, parent)
+    : repeatError(draft, task?.recurrence);
   // Subtasks are one level deep, and neither they nor their parent repeats.
   const canNest =
     task !== null &&

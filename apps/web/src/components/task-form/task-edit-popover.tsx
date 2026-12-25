@@ -35,6 +35,7 @@ import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
+  repeatError,
   resolveTaskRecurrenceForEditor,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
@@ -514,7 +515,7 @@ function TaskEditForm({
   const recurrence = useWatch({ control, name: "recurrence" });
   const datesError = parent
     ? outsideParent({ dueDate, startDate }, parent)
-    : null;
+    : repeatError({ recurrence, startDate }, resolvedRecurrence);
   const saveBlocked = Boolean(recurrence && !startDate) || datesError !== null;
   // Whether it repeated when the Repeat panel opened, until that closes. If
   // Subtasks left at a pick, the editor would shrink behind the panel.
@@ -858,7 +859,9 @@ export function TaskCreateForm({
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
-  const datesError = parent ? outsideParent(values, parent) : null;
+  const datesError = parent
+    ? outsideParent(values, parent)
+    : repeatError(values);
   const blocked =
     Boolean(values.recurrence && !values.startDate) || datesError !== null;
   const canCreate = Boolean(text || values.links.length) && !blocked;
@@ -1160,6 +1163,7 @@ function TaskFields({
 
         {canRepeat ? (
           <RecurrenceEditor
+            error={datesError}
             onChange={(value) => {
               setField("recurrence", value);
               // A repeat needs a day to count from; "Never" takes it back.

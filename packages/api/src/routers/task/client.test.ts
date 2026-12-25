@@ -538,3 +538,36 @@ test("Following edits that send the series' unchanged pattern keep its occurrenc
   expect(rows.map((row) => row.id)).toEqual(["first", "second", "third"]);
   expect(rows.map((row) => row.title)).toEqual(["After", "After", "After"]);
 });
+
+test("A pattern may have 1000 days up to its end date, and not one more", async () => {
+  const daily = { freq: "DAILY", interval: 1 } as const;
+  expect(await saveFollowing({ ...daily, until: "2029-08-05" })).toHaveLength(
+    1000
+  );
+  const before = [
+    occurrence("first", "2026-11-10", "todo"),
+    occurrence("second", "2026-11-11", "todo"),
+  ];
+  await expect(
+    saveFollowing({ ...daily, until: "2029-08-06" }, "todo", before)
+  ).rejects.toThrow("more than 1000 times");
+  expect(stored()).toEqual(before);
+});
+
+test.each([
+  { scope: "this", startDate: Temporal.PlainDate.from("2026-11-10") },
+  // Without a date there's nothing after it.
+  { scope: "following", startDate: null },
+] as const)(
+  "An edit to one occurrence alone leaves the series' pattern: $scope",
+  async ({ scope, startDate }) => {
+    const [first] = await saveEdit(
+      [{ ...occurrence("first", "2026-11-10", "todo"), startDate }],
+      "first",
+      { recurrence: null, title: "After" },
+      scope
+    );
+    expect(first?.title).toBe("After");
+    expect(first?.recurrence?.freq).toBe("WEEKLY");
+  }
+);

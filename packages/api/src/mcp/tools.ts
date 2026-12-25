@@ -33,7 +33,7 @@ const mcpRouter = {
       openWorldHint: false,
     },
     description:
-      "Create a task. Dates are YYYY-MM-DD; startTime is HH:mm:ss in the user's local time and needs a startDate (without one the task is all-day). durationMinutes defaults to 30. tagIds come from list_tags. A recurrence rule creates the whole series; every created occurrence is returned. " +
+      "Create a task. Dates are YYYY-MM-DD; startTime is HH:mm:ss in the user's local time and needs a startDate (without one the task is all-day). durationMinutes defaults to 30. tagIds come from list_tags. A recurrence rule creates the whole series; every created occurrence is returned. Without a count or an until date that is 52 occurrences, and no rule can have more than 1000. " +
       SUBTASKS,
     name: "create_task",
     title: "Create task",

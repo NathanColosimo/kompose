@@ -34,6 +34,8 @@ import {
 import { cn } from "@/lib/utils";
 
 interface RecurrenceEditorProps {
+  /** Why it can't be saved. The form says it too, but the panel covers it. */
+  error?: string | null;
   onChange: (recurrence: TaskRecurrence | null) => void;
   onOpenChange?: (isOpen: boolean) => void;
   /** The day a new repeat starts from. */
@@ -70,7 +72,12 @@ export function RecurrenceEditor(props: RecurrenceEditorProps) {
   );
 }
 
-function RecurrenceForm({ onChange, start, value }: RecurrenceEditorProps) {
+function RecurrenceForm({
+  error,
+  onChange,
+  start,
+  value,
+}: RecurrenceEditorProps) {
   const [untilOpen, setUntilOpen] = useState(false);
   // Its own while the panel is open: a rule keeps only its own kind's fields,
   // so the days would be gone after a look at "Monthly".
@@ -183,6 +190,7 @@ function RecurrenceForm({ onChange, start, value }: RecurrenceEditorProps) {
               {count === 1 ? "time" : "times"}
             </div>
           ) : null}
+          {error ? <p className="text-destructive text-xs">{error}</p> : null}
         </div>
       ) : null}
     </>
