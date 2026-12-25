@@ -4,7 +4,8 @@ import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-options";
 import { useMutation } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
+import { SheetHandle } from "@/components/sheet-handle";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,24 +27,17 @@ export interface ScopeDialogSubject {
   when: string;
 }
 
+/** `value`, or while it's `kept`, as it was before that. */
+function useKept<T>(value: T, kept: boolean): T {
+  const [last, setLast] = useState(value);
+  if (!kept && last !== value) {
+    setLast(value);
+  }
+  return kept ? last : value;
+}
+
 /** Asks which occurrences a change applies to; `S` is the scopes offered. */
-export function RecurrenceScopeDialog<S extends RecurrenceScope>({
-  open,
-  onOpenChange,
-  title,
-  subject,
-  description,
-  value,
-  onValueChange,
-  confirmLabel = "Save",
-  pendingLabel = "Saving…",
-  cancelLabel = "Cancel",
-  onCancel,
-  onCloseAutoFocus,
-  onConfirm,
-  disabledScopes,
-  options,
-}: {
+export function RecurrenceScopeDialog<S extends RecurrenceScope>(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -68,13 +62,32 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   const pendingRef = useRef(false);
   const confirmation = useMutation({
     networkMode: "always",
-    mutationFn: async () => onConfirm(),
-    onSuccess: () => onOpenChange(false),
+    mutationFn: async () => props.onConfirm(),
+    onSuccess: () => props.onOpenChange(false),
     onSettled: () => {
       pendingRef.current = false;
     },
   });
-  const pending = confirmation.isPending;
+  const { open } = props;
+  // As it closes, which on a phone is a sheet that slides out, it stays as it
+  // was: the series isn't looked up any more. While it saves too, as that loads
+  // the series again.
+  const pending = useKept(confirmation.isPending, !open);
+  const {
+    onOpenChange,
+    title,
+    subject,
+    description,
+    value,
+    onValueChange,
+    confirmLabel = "Save",
+    pendingLabel = "Saving…",
+    cancelLabel = "Cancel",
+    onCancel,
+    onCloseAutoFocus,
+    disabledScopes,
+    options,
+  } = useKept(props, !open || pending);
   const chosenOff = Boolean(disabledScopes?.[value]);
   const confirm = () => {
     if (pendingRef.current || chosenOff) {
@@ -94,7 +107,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   return (
     <Dialog onOpenChange={requestOpenChange} open={open}>
       <DialogContent
-        className="sm:max-w-[420px]"
+        className="phone-sheet sm:max-w-[420px]"
         onCloseAutoFocus={onCloseAutoFocus}
         // Cmd+Enter confirms the choice, as it saves the editor behind.
         onKeyDown={(e) => {
@@ -105,10 +118,12 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
             }
           }
         }}
+        overlayClassName="phone-sheet-dim"
         // Its own close button, which shows it does nothing while a
         // confirm runs, as Cancel does.
         showCloseButton={false}
       >
+        <SheetHandle />
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {/* What's being saved, when the dialog opens away from its editor
@@ -184,7 +199,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
           })}
         </RadioGroup>
 
-        <DialogFooter>
+        <DialogFooter className="phone-sheet-actions phone:flex-row phone:justify-end">
           <Button
             aria-disabled={pending || undefined}
             className="aria-disabled:opacity-50"
@@ -215,7 +230,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
         </DialogFooter>
         <Button
           aria-disabled={pending || undefined}
-          className="absolute top-2 right-2 aria-disabled:opacity-50"
+          className="phone:hidden absolute top-2 right-2 aria-disabled:opacity-50"
           onClick={() => requestOpenChange(false)}
           size="icon-sm"
           type="button"

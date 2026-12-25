@@ -91,7 +91,6 @@ import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
-import { SheetHandle } from "@/components/sheet-handle";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1021,7 +1020,7 @@ export function EventEditPopover({
         )}
         <PopoverContent
           align={align}
-          className="phone-sheet max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
+          className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
           // Fits the space Radix measured and the window's width, scrolling
           // long notes rather than running off screen.
           collisionPadding={8}
@@ -1057,7 +1056,6 @@ export function EventEditPopover({
           ref={contentRef}
           side={side}
         >
-          <SheetHandle />
           <EventEditForm
             accountId={accountId}
             calendarId={calendarId}

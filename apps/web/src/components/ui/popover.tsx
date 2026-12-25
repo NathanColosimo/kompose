@@ -2,6 +2,7 @@ import { useAtomValue } from "jotai";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import type * as React from "react";
 
+import { SheetHandle } from "@/components/sheet-handle";
 import { cn } from "@/lib/utils";
 import { isPhoneAtom } from "@/state/sidebar";
 
@@ -18,6 +19,7 @@ function PopoverTrigger({
 }
 
 function PopoverContent({
+  children,
   className,
   align = "center",
   sideOffset = 4,
@@ -29,21 +31,32 @@ function PopoverContent({
       <PopoverPrimitive.Content
         align={align}
         className={cn(
-          "data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-4 rounded-lg bg-popover p-2.5 text-popover-foreground text-xs shadow-md outline-hidden ring-1 ring-foreground/10 duration-100 data-closed:animate-out data-open:animate-in phone:max-h-(--radix-popover-content-available-height) phone:overflow-y-auto",
+          "data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 flex w-72 origin-(--radix-popover-content-transform-origin) flex-col gap-4 rounded-lg bg-popover p-2.5 text-popover-foreground text-xs shadow-md outline-hidden ring-1 ring-foreground/10 duration-100 data-closed:animate-out data-open:animate-in phone:overflow-y-auto phone:pt-4 phone-sheet",
           className
         )}
         data-slot="popover-content"
         // A phone's sheet is gone only once its animation ends. If something
         // else opened meanwhile and has the focus, taking that back would
-        // close it.
+        // close it. A tap beside a picker leaves the focus on the page, and the
+        // editor under it would close at the next Tab.
         onCloseAutoFocus={(event) => {
-          if (isPhone && document.activeElement !== document.body) {
-            event.preventDefault();
+          if (!isPhone) {
+            return;
           }
+          if (document.activeElement !== document.body) {
+            event.preventDefault();
+            return;
+          }
+          [...document.querySelectorAll<HTMLElement>(".phone-sheet")]
+            .findLast((sheet) => sheet.dataset.state === "open")
+            ?.focus({ preventScroll: true });
         }}
         sideOffset={sideOffset}
         {...props}
-      />
+      >
+        <SheetHandle />
+        {children}
+      </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   );
 }
