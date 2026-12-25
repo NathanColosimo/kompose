@@ -3,7 +3,6 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskSearchDestination } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
-import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import {
   nowZonedDateTimeAtom,
   timezoneAtom,
@@ -41,7 +40,10 @@ import {
 } from "@/components/ui/command";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { formatPlainDate } from "@/lib/temporal-utils";
-import { applyCommandBarItemOpenRequestAtom } from "@/state/command-bar";
+import {
+  applyCommandBarItemOpenRequestAtom,
+  finishCommandBarAtom,
+} from "@/state/command-bar";
 
 interface CommandBarSearchTasksProps {
   search: string;
@@ -208,15 +210,15 @@ export function selectLocalTask(
     push("/dashboard");
   }
   store.set(applyCommandBarItemOpenRequestAtom, request);
+  store.set(finishCommandBarAtom);
 }
 
-/** From the desktop popup, which starts afresh the next time it's opened. */
 export async function selectInMainWindow(
   store: ReturnType<typeof useStore>,
   request: CommandBarItemOpenRequest
 ) {
   await desktopBridge().openTask(serializeCommandBarItemOpenRequest(request));
-  store.set(commandBarOpenAtom, false);
+  store.set(finishCommandBarAtom);
 }
 
 /**

@@ -1,11 +1,17 @@
 "use client";
 
+import { useAtom } from "jotai";
 import { useCallback, useRef, useState } from "react";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
+import { useMountEffect } from "@/hooks/use-mount-effect";
+import { commandBarSearchAtom } from "@/state/command-bar";
 import { CommandBarCreateTask } from "./command-bar-create-task";
 import { CommandBarRoot } from "./command-bar-root";
 import { CommandBarSearchEvents } from "./command-bar-search-events";
 import { CommandBarSearchTasks } from "./command-bar-search-tasks";
+
+/** How long the bar still opens with what was typed the last time. */
+const TEXT_KEPT_MS = 10 * 60 * 1000;
 
 export type CommandBarView =
   "root" | "search-tasks" | "search-events" | "create-task";
@@ -23,17 +29,35 @@ export function CommandBarContent({
   className,
 }: CommandBarContentProps) {
   const [view, setView] = useState<CommandBarView>("root");
-  const [search, setSearch] = useState("");
+  const [{ text, usedAt }, setKept] = useAtom(commandBarSearchAtom);
+  const [openedAt] = useState(() => Date.now());
+  const search = openedAt - usedAt < TEXT_KEPT_MS ? text : "";
+  const setSearch = useCallback(
+    (next: string) => setKept({ text: next, usedAt: Date.now() }),
+    [setKept]
+  );
 
   const inputRef = useRef<HTMLInputElement>(null);
+  useMountEffect(() => {
+    // Typing replaces what was left from the last time. Only as the bar opens:
+    // the field gets the focus again after an editor beside the bar closes.
+    inputRef.current?.select();
+    // The ten minutes start as the bar closes.
+    return () =>
+      setKept((kept) =>
+        openedAt - kept.usedAt < TEXT_KEPT_MS
+          ? { ...kept, usedAt: Date.now() }
+          : kept
+      );
+  });
   // The event whose editor has just closed, until the next key.
   const editedRef = useRef<string | null>(null);
   const navigateToView = useCallback(
-    (targetView: CommandBarView, text = "") => {
+    (targetView: CommandBarView, nextSearch = "") => {
       setView(targetView);
-      setSearch(text);
+      setSearch(nextSearch);
     },
-    []
+    [setSearch]
   );
 
   const handleKeyDown = useCallback(
@@ -50,7 +74,7 @@ export function CommandBarContent({
         if (view === "root") {
           onRequestClose();
         } else {
-          navigateToView("root");
+          setView("root");
         }
       } else if (e.key === "Tab" && value?.startsWith("tag:")) {
         e.preventDefault();
@@ -66,10 +90,10 @@ export function CommandBarContent({
       }
       editedRef.current = null;
     },
-    [navigateToView, onRequestClose, view]
+    [onRequestClose, view]
   );
 
-  const handleCreated = useCallback(() => setSearch(""), []);
+  const handleCreated = useCallback(() => setSearch(""), [setSearch]);
 
   let placeholder = "Search or add a task…";
   if (view === "search-tasks") {

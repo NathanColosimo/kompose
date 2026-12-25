@@ -8,6 +8,7 @@ import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { focusManager } from "@tanstack/react-query";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
+import { FocusScope } from "radix-ui/internal";
 import { useCallback, useEffect, useState } from "react";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
@@ -65,7 +66,10 @@ export default function DesktopCommandBarClient() {
       focusManager.setFocused(true);
       setOpen(true);
     };
-    const handleBlur = () => focusManager.setFocused(false);
+    const handleBlur = () => {
+      focusManager.setFocused(false);
+      setOpen(false);
+    };
     // The main window's choice of calendars, which is read only once.
     const handleStorage = ({ key, newValue }: StorageEvent) => {
       if (key === "visible-calendars" && newValue) {
@@ -87,9 +91,10 @@ export default function DesktopCommandBarClient() {
   });
 
   // Dismiss the command bar through the main process so the previous app is reactivated
-  // before the window hides, avoiding a flicker of the main Kompose window.
+  // before the window hides, avoiding a flicker of the main Kompose window. A window
+  // that has lost the focus is hidden already, and the app that took it should keep it.
   useEffect(() => {
-    if (!isDesktopRuntime() || open) {
+    if (!isDesktopRuntime() || open || !document.hasFocus()) {
       return;
     }
     desktopBridge()
@@ -99,14 +104,23 @@ export default function DesktopCommandBarClient() {
       });
   }, [open]);
 
-  // Loading/sign-in surfaces have no command input to handle Escape.
   useEffect(() => {
-    if (!open || view === "content") {
+    if (!open) {
       return;
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      // Loading/sign-in surfaces have no command input to handle Escape.
+      if (event.key === "Escape" && view !== "content") {
         setOpen(false);
+      }
+      // With the focus on neither the field nor a button, `loop` below doesn't
+      // keep Tab in the popup.
+      if (
+        event.key === "Tab" &&
+        !document.activeElement?.matches("input, button")
+      ) {
+        event.preventDefault();
+        document.querySelector<HTMLElement>("input, button")?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -143,14 +157,19 @@ export default function DesktopCommandBarClient() {
   }
 
   return (
-    <div
+    <FocusScope.Root
       className="inline-block"
       data-command-bar-surface
+      // Tab past the last button would leave the page. That counts as the window
+      // losing the focus, which empties the popup while it stays open.
+      loop
       ref={surfaceRef}
       style={{
         maxWidth: "100vw",
         width: "32rem",
       }}
+      // A click beside the field doesn't move the focus to the popup itself.
+      tabIndex={undefined}
     >
       {view === "content" ? (
         <CommandBarContent
@@ -176,6 +195,6 @@ export default function DesktopCommandBarClient() {
           )}
         </div>
       )}
-    </div>
+    </FocusScope.Root>
   );
 }

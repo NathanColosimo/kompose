@@ -8,6 +8,15 @@ import { atom } from "jotai";
 import { calendarViewAtom } from "./calendar-navigation";
 import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
 
+/** The bar's text, which outlives the bar when it closes with nothing picked. */
+export const commandBarSearchAtom = atom({ text: "", usedAt: 0 });
+
+/** Closes the bar after a pick, so that it opens empty the next time. */
+export const finishCommandBarAtom = atom(null, (_get, set) => {
+  set(commandBarSearchAtom, { text: "", usedAt: 0 });
+  set(commandBarOpenAtom, false);
+});
+
 /**
  * Shows the task's or event's day (in the hours grid, whose block opens it)
  * or the task's sidebar view, then asks its edit popover to open, which the

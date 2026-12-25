@@ -1,6 +1,5 @@
 "use client";
 
-import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useSetAtom } from "jotai";
 import {
   CalendarPlusIcon,
@@ -16,6 +15,7 @@ import {
 } from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
+import { finishCommandBarAtom } from "@/state/command-bar";
 import type { CommandBarView } from "./command-bar-content";
 import { Found } from "./command-bar-found";
 
@@ -45,7 +45,7 @@ export function CommandBarRoot({
   search,
   selectionMode,
 }: CommandBarRootProps) {
-  const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
+  const finishCommandBar = useSetAtom(finishCommandBarAtom);
   const requestCreateEvent = useRequestCreateEvent();
 
   const actions: Action[] = [
@@ -59,7 +59,7 @@ export function CommandBarRoot({
       label: "Create event",
       needsCalendar: true,
       onSelect: () => {
-        setCommandBarOpen(false);
+        finishCommandBar();
         requestCreateEvent();
       },
       shortcut: "C",
