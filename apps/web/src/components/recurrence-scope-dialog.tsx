@@ -5,6 +5,7 @@ import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-opti
 import { useMutation } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
 import { useId, useRef } from "react";
+import { SheetHandle } from "@/components/sheet-handle";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -94,7 +95,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   return (
     <Dialog onOpenChange={requestOpenChange} open={open}>
       <DialogContent
-        className="sm:max-w-[420px]"
+        className="phone-sheet sm:max-w-[420px]"
         onCloseAutoFocus={onCloseAutoFocus}
         // Cmd+Enter confirms the choice, as it saves the editor behind.
         onKeyDown={(e) => {
@@ -105,10 +106,12 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
             }
           }
         }}
+        overlayClassName="phone-sheet-dim"
         // Its own close button, which shows it does nothing while a
         // confirm runs, as Cancel does.
         showCloseButton={false}
       >
+        <SheetHandle />
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {/* What's being saved, when the dialog opens away from its editor
@@ -184,7 +187,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
           })}
         </RadioGroup>
 
-        <DialogFooter>
+        <DialogFooter className="phone-sheet-actions phone:flex-row phone:justify-end">
           <Button
             aria-disabled={pending || undefined}
             className="aria-disabled:opacity-50"
@@ -215,7 +218,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
         </DialogFooter>
         <Button
           aria-disabled={pending || undefined}
-          className="absolute top-2 right-2 aria-disabled:opacity-50"
+          className="phone:hidden absolute top-2 right-2 aria-disabled:opacity-50"
           onClick={() => requestOpenChange(false)}
           size="icon-sm"
           type="button"
