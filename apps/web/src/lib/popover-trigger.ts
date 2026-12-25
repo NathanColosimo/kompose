@@ -22,5 +22,8 @@ export function bringIntoView(item: HTMLElement | null) {
   const { height, top } = item.getBoundingClientRect();
   if (top < view.top || top + Math.min(height, 40) > view.bottom) {
     item.scrollIntoView({ block: height > view.height ? "start" : "center" });
+    // Its own scroll event comes a frame later. By then `DaysView` may have put
+    // the hours back.
+    list.dispatchEvent(new Event("scrolledtoitem"));
   }
 }
