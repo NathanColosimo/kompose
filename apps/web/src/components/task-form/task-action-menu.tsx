@@ -28,6 +28,7 @@ import {
 import { useToggleDone } from "@/hooks/use-toggle-done";
 import { toggleTaskSelectedAtom } from "@/state/task-selection";
 import { SelectedTaskMenu } from "../sidebar/selected-task-actions";
+import { TagSubmenu } from "../tags/tag-submenu";
 import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
@@ -62,6 +63,7 @@ export function TaskActionMenu({
   const canMove =
     surface === "sidebar" && !(isDone || task.seriesMasterId !== null);
   const tomorrow = today.add({ days: 1 });
+  const tagIds = task.tags.map(({ id }) => id);
   const update = (fields: TaskChanges) =>
     updateTaskOrAsk({
       id: task.id,
@@ -117,6 +119,16 @@ export function TaskActionMenu({
               Move to Inbox
             </ContextMenuItem>
           ) : null}
+          <TagSubmenu
+            isOn={(tagId) => tagIds.includes(tagId)}
+            onToggle={(tagId) =>
+              update({
+                tagIds: tagIds.includes(tagId)
+                  ? tagIds.filter((id) => id !== tagId)
+                  : [...tagIds, tagId],
+              })
+            }
+          />
           <ContextMenuSeparator />
           {surface === "sidebar" ? (
             <ContextMenuItem onSelect={() => toggleSelected(task.id)}>

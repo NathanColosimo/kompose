@@ -19,6 +19,7 @@ import { scheduleDays } from "@kompose/state/schedule-days";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import {
   CalendarClock,
+  CalendarDays,
   Check,
   Ellipsis,
   Inbox,
@@ -37,6 +38,7 @@ import type { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { hotkeyOptions } from "@/components/hotkeys/calendar-hotkeys";
 import { TagGlyph } from "@/components/tags/tag-glyph";
+import { TagSubmenu } from "@/components/tags/tag-submenu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -79,7 +81,7 @@ import { focusTaskList, listedTaskIds } from "@/hooks/use-list-keys";
 import { dropRowsAtom, keepRowsAtom } from "@/hooks/use-toggle-done";
 import { formatPlainDate, pickerDateToTemporal } from "@/lib/temporal-utils";
 import {
-  askDeleteSelectedAtom,
+  askSelectedAtom,
   selectedTaskIdsAtom,
   toggleTaskSelectedAtom,
 } from "@/state/task-selection";
@@ -296,45 +298,68 @@ function SelectedTaskMenuItems({
   afterClose: ReturnType<typeof useContextMenuActions>["afterClose"];
   taskId: string;
 }) {
-  const { isAllDone, schedule, todo, toggleDone } = useSelectedTaskActions();
+  const { isAllDone, isOnAll, schedule, todo, toggleDone, toggleTag } =
+    useSelectedTaskActions();
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
-  const days = [
-    { date: today, Icon: Sun, label: "Do today" },
-    { date: today.add({ days: 1 }), Icon: Sunrise, label: "Do tomorrow" },
-    { date: null, Icon: Inbox, label: "Move to Inbox" },
-  ];
-  const askDelete = useSetAtom(askDeleteSelectedAtom);
+  const ask = useSetAtom(askSelectedAtom);
   const toggleSelected = useSetAtom(toggleTaskSelectedAtom);
+  const canMoveTo = (date: Temporal.PlainDate | null) =>
+    todo.some(
+      (task) =>
+        String(task.startDate) !== String(date) ||
+        // Planned for today, with a time that's over.
+        (task.startTime &&
+          changesForDay(task, date, timeZone).startTime === null)
+    );
+  const moves = [
+    {
+      Icon: Sun,
+      isShown: canMoveTo(today),
+      label: "Do today",
+      onSelect: () => schedule(today),
+    },
+    {
+      Icon: Sunrise,
+      isShown: canMoveTo(today.add({ days: 1 })),
+      label: "Do tomorrow",
+      onSelect: () => schedule(today.add({ days: 1 })),
+    },
+    {
+      Icon: CalendarDays,
+      isShown: !isAllDone,
+      label: "Pick a date…",
+      onSelect: afterClose(() => ask("day")),
+    },
+    {
+      Icon: Inbox,
+      isShown: canMoveTo(null),
+      label: "Move to Inbox",
+      onSelect: () => schedule(null),
+    },
+  ];
   return (
     <>
       <ContextMenuItem onSelect={toggleDone}>
         {isAllDone ? <Undo2 /> : <Check />}
         {isAllDone ? "Mark as not done" : "Mark as done"}
       </ContextMenuItem>
-      {days
-        .filter(({ date }) =>
-          todo.some(
-            (task) =>
-              String(task.startDate) !== String(date) ||
-              // Planned for today, with a time that's over.
-              (task.startTime &&
-                changesForDay(task, date, timeZone).startTime === null)
-          )
-        )
-        .map(({ date, Icon, label }) => (
-          <ContextMenuItem key={label} onSelect={() => schedule(date)}>
+      {moves
+        .filter(({ isShown }) => isShown)
+        .map(({ Icon, label, onSelect }) => (
+          <ContextMenuItem key={label} onSelect={onSelect}>
             <Icon />
             {label}
           </ContextMenuItem>
         ))}
+      <TagSubmenu isOn={isOnAll} onToggle={toggleTag} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => toggleSelected(taskId)}>
         <ListChecks />
         Deselect
       </ContextMenuItem>
       <ContextMenuItem
-        onSelect={afterClose(() => askDelete(true))}
+        onSelect={afterClose(() => ask("delete"))}
         variant="destructive"
       >
         <Trash2 />
@@ -347,19 +372,39 @@ function SelectedTaskMenuItems({
 /** Near days by name, then the month. */
 function ScheduleContent({
   onPick,
-  ...props
 }: {
   onPick: (date: Temporal.PlainDate | null) => void;
-} & ComponentProps<typeof PopoverContent>) {
+}) {
   const today = useAtomValue(todayPlainDateAtom);
   return (
-    <PopoverContent align="end" className="w-auto gap-0 p-0" {...props}>
+    <PopoverContent
+      align="end"
+      className="w-auto gap-0 p-0"
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        // A click outside gives it to what it opens.
+        if (document.activeElement === document.body) {
+          focusTaskList({ preventScroll: true });
+        }
+      }}
+    >
       <div className="flex flex-col border-b p-1">
         {scheduleDays(today).map(({ date, label }) => (
           <Button
             className="justify-between font-normal"
             key={label}
             onClick={() => onPick(date)}
+            onKeyDown={(event) => {
+              // As in a menu, but Tab stops at each day, too.
+              const next = {
+                ArrowDown: event.currentTarget.nextElementSibling,
+                ArrowUp: event.currentTarget.previousElementSibling,
+              }[event.key];
+              if (next instanceof HTMLElement) {
+                event.preventDefault();
+                next.focus();
+              }
+            }}
             variant="ghost"
           >
             {label}
@@ -390,7 +435,7 @@ export function RescheduleButton({
   taskIds,
   ...props
 }: { taskIds: string[] } & ComponentProps<typeof Button>) {
-  const { focusList, schedule } = useSelectedTaskActions();
+  const { schedule } = useSelectedTaskActions();
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   /** While it's open, what was selected before. */
   const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
@@ -406,13 +451,6 @@ export function RescheduleButton({
         <Button {...props}>Reschedule</Button>
       </PopoverTrigger>
       <ScheduleContent
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          // A click outside gives it to what it opens.
-          if (document.activeElement === document.body) {
-            focusList();
-          }
-        }}
         onPick={(date) => {
           setBefore(null);
           schedule(date);
@@ -438,7 +476,7 @@ export function SelectedTaskActions() {
   } = useSelectedTaskActions();
   const { tagsQuery } = useTags();
   const setSelected = useSetAtom(selectedTaskIdsAtom);
-  const [isAskingDelete, setIsAskingDelete] = useAtom(askDeleteSelectedAtom);
+  const [asks, ask] = useAtom(askSelectedAtom);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const repeating = tasks.filter(({ seriesMasterId }) => seriesMasterId);
@@ -461,7 +499,10 @@ export function SelectedTaskActions() {
       >
         {isAllDone ? <Undo2 /> : <Check />}
       </Action>
-      <Popover>
+      <Popover
+        onOpenChange={(open) => ask(open ? "day" : null)}
+        open={asks === "day" && !isAllDone}
+      >
         <PopoverTrigger asChild>
           <Action disabled={isAllDone} label="Schedule">
             <CalendarClock />
@@ -507,7 +548,7 @@ export function SelectedTaskActions() {
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuItem
-            onSelect={afterClose(() => setIsAskingDelete(true))}
+            onSelect={afterClose(() => ask("delete"))}
             variant="destructive"
           >
             <Trash2 />
@@ -515,7 +556,10 @@ export function SelectedTaskActions() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <AlertDialog onOpenChange={setIsAskingDelete} open={isAskingDelete}>
+      <AlertDialog
+        onOpenChange={(open) => ask(open ? "delete" : null)}
+        open={asks === "delete"}
+      >
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -523,8 +567,12 @@ export function SelectedTaskActions() {
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Delete {tasks.length} {tasks.length === 1 ? "task" : "tasks"}?
+            <AlertDialogTitle className="wrap-anywhere">
+              Delete{" "}
+              {tasks.length === 1
+                ? `“${tasks[0].title || "(No title)"}”`
+                : `${tasks.length} tasks`}
+              ?
             </AlertDialogTitle>
             <AlertDialogDescription>
               {haveOtherSubtasks
