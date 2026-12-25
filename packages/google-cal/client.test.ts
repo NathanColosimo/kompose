@@ -514,7 +514,7 @@ describe("a weekly series from October, at eight in the evening", () => {
 
     test.each([
       "RRULE:FREQ=WEEKLY;BYDAY=MO,TH",
-      "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261229T010000Z",
+      "RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261229T045959Z",
       "RRULE:FREQ=MONTHLY;BYDAY=1MO",
     ])("leaves the days of %s alone", async (rule) => {
       const { patched } = await save("all", wednesday, monday, [rule]);
