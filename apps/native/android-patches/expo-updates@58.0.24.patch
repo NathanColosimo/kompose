@@ -1,0 +1,14 @@
+diff --git a/android/src/main/java/expo/modules/updates/errorrecovery/ErrorRecovery.kt b/android/src/main/java/expo/modules/updates/errorrecovery/ErrorRecovery.kt
+index c216e1c..95b5a0d 100644
+--- a/android/src/main/java/expo/modules/updates/errorrecovery/ErrorRecovery.kt
++++ b/android/src/main/java/expo/modules/updates/errorrecovery/ErrorRecovery.kt
+@@ -49,6 +49,9 @@ class ErrorRecovery(
+   internal fun onReactInstanceException(exception: Exception) {
+     if (shouldHandleReactInstanceException) {
+       handleException(exception)
++    } else {
++      // Kompose: or the app stays, on a blank page, until the person closes it.
++      throw exception
+     }
+   }
+ 

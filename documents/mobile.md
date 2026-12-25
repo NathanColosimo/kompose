@@ -378,10 +378,16 @@ The app isn't released on Android yet: CI builds and ships iOS only.
   as an enabled one. Make the patch again when you update the router:
   `lib/patches.test.ts` fails until you do. 59.0.6 fades a disabled button by
   itself.
+- **`apps/native/android-patches/expo-updates@58.0.24.patch`** closes the app
+  after an error React Native can't go on from, as React Native does by itself.
+  expo-updates drops every such error from ten seconds after the start, and
+  the app stayed on a blank page until you closed it.
 - **A patch only Android needs goes in `apps/native/android-patches/`:**
   `bun patch --commit <package> --patches-dir apps/native/android-patches`.
   Without the flag it lands in `patches/`, which costs the iPhone app a new
-  App Store build.
+  App Store build. Android's own fingerprint doesn't change with a patch: it
+  knows a package by its name and version. Nothing uses it yet; once Android
+  gets updates over the air, a changed Kotlin patch needs a new build.
 - **Judge it on a release build.** The debug build on an emulator took 3.4 s
   to show the Undo notice, about as long as the notice stays.
 - **To reach a local server,** run `adb reverse tcp:<port> tcp:<port>` after
