@@ -49,6 +49,8 @@ export const TASK_DELETE_SCOPE_OPTIONS: readonly RecurrenceScopeOption<DeleteSco
 export interface EventSaveChanges {
   calendarMoved: boolean;
   dateMoved?: boolean;
+  /** This and following puts later days back as the series is. */
+  laterDaysReset?: boolean;
   patternChanged: boolean;
   /** The repeat doesn't fall on the day it moved to. */
   patternLost?: boolean;
@@ -79,6 +81,14 @@ export function eventSaveDisabledScopes(
   };
 }
 
+/** Follows what the question says of the other scopes. */
+export const laterDaysNote = ({
+  laterDaysReset,
+}: Pick<EventSaveChanges, "laterDaysReset">) =>
+  laterDaysReset
+    ? " This and following resets later days changed on their own."
+    : "";
+
 export function eventSaveDescription(changes: EventSaveChanges): string {
   if (!changes.seriesRuleLoaded) {
     return changes.seriesRuleFailed
@@ -101,12 +111,14 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
     return "The repeat doesn't fit the new day, so only this occurrence can move there.";
   }
   if (changes.dateMoved) {
-    return "Entire series keeps the series' date, so it can't apply a move to another day.";
+    return `Entire series keeps the series' date, so it can't apply a move to another day.${laterDaysNote(changes)}`;
   }
   if (changes.patternChanged) {
-    return "A new repeat applies from this occurrence on, or to the entire series.";
+    return `A new repeat applies from this occurrence on, or to the entire series.${laterDaysNote(changes)}`;
   }
-  return SCOPE_DIALOG_COPY.saveEvent.description;
+  return (
+    laterDaysNote(changes).trim() || SCOPE_DIALOG_COPY.saveEvent.description
+  );
 }
 
 export function chosenScope(

@@ -52,20 +52,22 @@ const RULE_UNTIL = /UNTIL=(?<until>[^;]+)/u;
 /**
  * How a weekly series goes along when one of its meetings moves to another day.
  * Undefined when that would be a guess: it repeats on several days or by more
- * than one line, or an end date could cut off its last meeting.
+ * than one rule, or an end date could cut off its last meeting.
  */
 export function movedSeries(
   { recurrence = [], start }: Pick<Event, "recurrence" | "start">,
   meeting: Pick<Event, "originalStartTime" | "start">,
   changes: Pick<EventChanges, "recurrence" | "start">
 ) {
-  const [rule = ""] = recurrence;
+  const [rule = "", ...others] = recurrence.filter(
+    (line) => !line.startsWith("EXDATE")
+  );
   const to = changes.start;
   if (
     !to ||
     changes.recurrence !== undefined ||
     !to.date !== !start.date ||
-    recurrence.length !== 1 ||
+    others.length > 0 ||
     !rule.includes("FREQ=WEEKLY") ||
     RULE_END.test(rule)
   ) {
@@ -86,8 +88,66 @@ export function movedSeries(
   // Back on its own day, a meeting moved by hand leaves the series as it is.
   const { days } = from.until(day);
   return isOnItsDay && days !== 0 && !day.equals(dayIn(meeting.start, zone))
-    ? { days, repeat: { recurrence: [rule.replace(named, byDay(day))] } }
+    ? {
+        days,
+        recurrence: recurrence.map((line) =>
+          line === rule ? rule.replace(named, byDay(day)) : line
+        ),
+      }
     : undefined;
+}
+
+const moment = ({ date, dateTime }: EventTime) =>
+  date ?? Date.parse(dateTime ?? "");
+
+const LINE_ZONE = /TZID=(?<zone>[^;]+)/u;
+const LAST_COLON = /:(?=[^:]*$)/u;
+
+/** The line that leaves a meeting out of its series. */
+export function exceptionLine({ date, dateTime, timeZone }: EventTime) {
+  if (date) {
+    return `EXDATE;VALUE=DATE:${date.replaceAll("-", "")}`;
+  }
+  const zone = timeZone ?? "UTC";
+  const time = Temporal.Instant.from(dateTime ?? "")
+    .toZonedDateTimeISO(zone)
+    .toPlainDateTime()
+    .toString({ smallestUnit: "second" });
+  return `EXDATE;TZID=${zone}:${time.replaceAll(/[-:]/gu, "")}`;
+}
+
+/**
+ * A line of a series' recurrence for when its meetings go from `old` to `next`,
+ * `after` days on: deleted ones stay deleted. A day that names no meeting, or
+ * can't be read, stays as it is.
+ */
+function movedLine(
+  line: string,
+  old: Pick<Event, "end" | "start">,
+  next: Pick<Event, "end" | "start">,
+  after = 0
+): string[] {
+  // The name of its zone can have one too.
+  const [name = "", days = ""] = line.split(LAST_COLON);
+  if (!name.startsWith("EXDATE")) {
+    return [line];
+  }
+  const zone = LINE_ZONE.exec(name)?.[1] ?? old.start.timeZone ?? "UTC";
+  return days.split(",").map((day) => {
+    try {
+      const at = Temporal.ZonedDateTime.from(`${day}[${zone}]`);
+      const named = day.includes("T")
+        ? { dateTime: at.toInstant().toString() }
+        : { date: at.toPlainDate().toString() };
+      const { start } = startingOn(old, named);
+      if (moment(start) === moment(named)) {
+        return exceptionLine(startingOn(next, start, after).start);
+      }
+    } catch {
+      // One that can't be read, such as in a zone named by Windows.
+    }
+    return `${name}:${day}`;
+  });
 }
 
 /** Whether a rule's days include one: as "MO", "1MO" or "-1MO", or by its date. */
@@ -114,7 +174,8 @@ function hasDay(rule: string, day: Temporal.PlainDate) {
  * What a series, or the rest of one, gets from a save of one of its meetings.
  * From a meeting on, it starts on the day that one was put on, if its rule has
  * that day or the save sets a new rule. Otherwise it starts on the meeting's
- * own day in the series. "Entire series" keeps its day.
+ * own day in the series. "Entire series" keeps its day. The days left out of
+ * the series go along.
  */
 export function seriesChanges(
   master: Pick<Event, "end" | "recurrence" | "start">,
@@ -136,48 +197,52 @@ export function seriesChanges(
     scope === "following" &&
     (changes.recurrence || master.recurrence?.every((r) => hasDay(r, day)));
   const days = moved?.days ?? (follows ? dayIn(own, zone).until(day).days : 0);
-  // It ends on the day of the same meeting as before. An end from a new repeat
-  // stays, unless the meeting was put after it.
-  const recurrence = (changes.recurrence ?? master.recurrence)?.map((line) => {
-    const until = RULE_UNTIL.exec(line)?.[1];
-    if (!until) {
-      return line;
-    }
-    try {
-      const ends: EventTime = until.includes("T")
-        ? { dateTime: `${Temporal.Instant.from(until)}`, timeZone: zone }
-        : { date: `${Temporal.PlainDate.from(until)}` };
-      if (changes.recurrence && moment(ends) >= moment(start)) {
+  const { recurrence = moved?.recurrence ?? master.recurrence } = changes;
+  const lines = recurrence
+    // A week on, a weekly series has the same days as before.
+    ?.flatMap((line) =>
+      movedLine(line, master, { end, start }, (moved?.days ?? 0) % 7)
+    )
+    // Where the meeting was put, there is one again.
+    .filter((line) => line !== exceptionLine(start))
+    // It ends on the day of the same meeting as before. An end from a new repeat
+    // stays, unless the meeting was put after it.
+    .map((line) => {
+      const until = RULE_UNTIL.exec(line)?.[1];
+      if (!until) {
         return line;
       }
-      const last = startingOn(master, ends).start;
-      // Before that day's meeting, it ends with the day before.
-      const lastDay = dayIn(last, zone).add({
-        days: moment(last) > moment(ends) ? days - 1 : days,
-      });
-      return line.replace(
-        until,
-        (start.date
-          ? `${lastDay}`
-          : `${lastDay.toZonedDateTime({ plainTime: "23:59:59", timeZone: zone }).toInstant()}`
-        ).replaceAll(/[-:]/gu, "")
-      );
-    } catch {
-      // One that can't be read stays as it is.
-      return line;
-    }
-  });
+      try {
+        const ends: EventTime = until.includes("T")
+          ? { dateTime: `${Temporal.Instant.from(until)}`, timeZone: zone }
+          : { date: `${Temporal.PlainDate.from(until)}` };
+        if (changes.recurrence && moment(ends) >= moment(start)) {
+          return line;
+        }
+        const last = startingOn(master, ends).start;
+        // Before that day's meeting, it ends with the day before.
+        const lastDay = dayIn(last, zone).add({
+          days: moment(last) > moment(ends) ? days - 1 : days,
+        });
+        return line.replace(
+          until,
+          (start.date
+            ? `${lastDay}`
+            : `${lastDay.toZonedDateTime({ plainTime: "23:59:59", timeZone: zone }).toInstant()}`
+          ).replaceAll(/[-:]/gu, "")
+        );
+      } catch {
+        // One that can't be read stays as it is.
+        return line;
+      }
+    });
   return {
     ...changes,
-    ...(recurrence &&
-      String(recurrence) !== String(master.recurrence) && { recurrence }),
-    ...moved?.repeat,
+    ...(lines &&
+      String(lines) !== String(master.recurrence) && { recurrence: lines }),
     ...startingOn({ end, start }, scope === "all" ? master.start : own, days),
   };
 }
-
-const moment = ({ date, dateTime }: EventTime) =>
-  date ?? Date.parse(dateTime ?? "");
 
 /**
  * The changes in a save from an app older than `EventChanges`. It sends one

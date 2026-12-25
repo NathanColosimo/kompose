@@ -1,10 +1,13 @@
 "use client";
 
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useStateConfig } from "../config";
-import { getGoogleEventMastersByCalendarQueryKey } from "../google-calendar-query-keys";
+import {
+  getGoogleEventMastersByCalendarQueryKey,
+  getGoogleEventWindowsQueryKey,
+} from "../google-calendar-query-keys";
 
 function recurringEventMasterQueryKey(params: {
   accountId: string;
@@ -15,6 +18,23 @@ function recurringEventMasterQueryKey(params: {
     ...getGoogleEventMastersByCalendarQueryKey(params),
     params.recurringEventId,
   ] as const;
+}
+
+const moment = ({ date, dateTime }: GoogleEvent["start"]) =>
+  Date.parse(dateTime ?? date ?? "");
+
+const plannedMoment = ({ originalStartTime, start }: GoogleEvent) =>
+  moment(originalStartTime ?? start);
+
+/** Whether an occurrence has a text or a time of its own. */
+function isChangedAlone(event: GoogleEvent, series: GoogleEvent): boolean {
+  const texts = ["colorId", "description", "location", "summary"] as const;
+  const length = ({ end, start }: GoogleEvent) => moment(end) - moment(start);
+  return (
+    texts.some((text) => event[text] !== series[text]) ||
+    moment(event.start) !== plannedMoment(event) ||
+    length(event) !== length(series)
+  );
 }
 
 export function useRecurringEventMaster(params: {
@@ -65,17 +85,45 @@ export function useRecurringEventMaster(params: {
     queryKey,
     staleTime: 5 * 60 * 1000,
   });
+  const queryClient = useQueryClient();
   const ready = seriesRuleReady(query);
-  const { refetch } = query;
+  const { data: series, refetch } = query;
   // The same function every render: the calendar passes what it builds on
   // this to every day it draws.
   const retry = useCallback(() => {
     refetch().catch(() => undefined);
   }, [refetch]);
+  const from = params.event ? plannedMoment(params.event) : 0;
+  const { accountId, calendarId } = params;
+  /**
+   * Whether a later occurrence, in the months loaded, was changed on its own: a
+   * save from this one on makes a new series, without that. From the first one
+   * on it's the whole series, which keeps it. To ask when the save asks, as
+   * edits elsewhere don't render this again.
+   */
+  const laterDaysReset = useCallback(
+    () =>
+      series !== undefined &&
+      from > moment(series.start) &&
+      queryClient
+        .getQueriesData<GoogleEvent[]>({
+          queryKey: getGoogleEventWindowsQueryKey({ accountId, calendarId }),
+        })
+        .some(([, events]) =>
+          events?.some(
+            (event) =>
+              event.recurringEventId === series.id &&
+              plannedMoment(event) > from &&
+              isChangedAlone(event, series)
+          )
+        ),
+    [accountId, calendarId, from, queryClient, series]
+  );
   // Only the fields callers read: spreading the query would track (and
   // re-render on) every one of its fields.
   return {
-    data: query.data,
+    data: series,
+    laterDaysReset,
     ruleReady: ready,
     /**
      * An occurrence's series rule that can't be used now (loading, or its

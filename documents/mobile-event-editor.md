@@ -48,10 +48,11 @@ three scopes. The web asks from the same shared functions.
 - The repeat is sent only when the user changed it. The rows parse and
   build the primary rule and keep its unsupported parts and the other
   recurrence lines. Moving the start doesn't rewrite weekdays, month days,
-  UNTIL, COUNT or exception dates, with one exception: a weekly series on
+  UNTIL or COUNT, with one exception: a weekly series on
   one day, with no end, goes along to the new day (`movedSeries`). On
   several days, which of them should move would be a guess; with an end
-  date, a later day could cut off the last meeting.
+  date, a later day could cut off the last meeting. Exception dates take
+  the new time, or they would no longer name an event.
 - Entire series applies edited times to the series' first event, keeping
   its date unless the series goes along. This and following ends the old
   series and starts a new one, at the series' own day and time unless the

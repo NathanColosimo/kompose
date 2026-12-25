@@ -36,6 +36,7 @@ export const EventSchema = z.object({
   location: z.string().optional(),
   status: z.string().optional(),
   htmlLink: z.string().optional(),
+  iCalUID: z.string().optional(),
   colorId: z.string().optional(),
   eventType: z.string().optional(),
   locked: z.boolean().optional(),
@@ -154,6 +155,14 @@ export const EventSchema = z.object({
 
 export type Event = z.infer<typeof EventSchema>;
 
+/** What Google gives of one meeting of a series that was deleted alone. */
+export const DeletedMeetingSchema = EventSchema.pick({
+  originalStartTime: true,
+  recurringEventId: true,
+})
+  .required()
+  .extend({ status: z.literal("cancelled") });
+
 type GoogleEventEditabilityInput = Pick<
   Event,
   "description" | "eventType" | "locked"
@@ -190,6 +199,7 @@ export type RecurrenceScope = z.infer<typeof RecurrenceScopeSchema>;
 export const CreateEventInputSchema = EventSchema.omit({
   id: true,
   htmlLink: true,
+  iCalUID: true,
   organizer: true,
 });
 

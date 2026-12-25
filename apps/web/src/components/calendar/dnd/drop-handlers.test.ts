@@ -195,7 +195,12 @@ test("a recurring drop offers only scopes that can keep its new date and kind", 
     start: { dateTime: "2026-12-11T09:00:00Z" },
     end: { dateTime: "2026-12-11T10:00:00Z" },
   };
-  const series = { data: master, ruleReady: true, ruleFailed: false };
+  const series = {
+    data: master,
+    laterDaysReset: () => false,
+    ruleFailed: false,
+    ruleReady: true,
+  };
   const scopes = (event: GoogleEvent, change: GoogleEvent) =>
     googleDropScopes(event, change, series, "UTC").disabled;
   expect(scopes(occurrence, edited)).toEqual({ all: true, following: true });
@@ -222,7 +227,12 @@ test("moving within Sunday in LA can cross midnight for a New York series", () =
     recurringEventId: master.id,
     originalStartTime: master.start,
   };
-  const series = { data: master, ruleReady: true, ruleFailed: false };
+  const series = {
+    data: master,
+    laterDaysReset: () => false,
+    ruleFailed: false,
+    ruleReady: true,
+  };
   const scopes = (dateTime: string) =>
     googleDropScopes(
       first,
@@ -264,6 +274,7 @@ test("a split must not restart COUNT or keep a timed UNTIL on an all-day event",
           recurrence: [`RRULE:FREQ=DAILY;${end}`],
         },
         ruleReady: true,
+        laterDaysReset: () => false,
         ruleFailed: false,
       },
       "UTC"
@@ -299,6 +310,7 @@ test("a weekly series on one day goes along to the dropped day, others must incl
           recurrence,
         },
         ruleReady: true,
+        laterDaysReset: () => false,
         ruleFailed: false,
       },
       "UTC"
@@ -310,7 +322,7 @@ test("a weekly series on one day goes along to the dropped day, others must incl
   expect(disabled([`${monday},TU`])).toEqual({ all: true, following: false });
   expect(disabled(["EXDATE;VALUE=DATE:20261222", `${monday},TU`])).toEqual({
     all: true,
-    following: true,
+    following: false,
   });
   expect(disabled([monday, tuesday])).toEqual({ all: true, following: true });
 });

@@ -53,7 +53,7 @@ function saveFor(
   scope: string,
   edits: EventEdits,
   draft = initialDraft,
-  master: Partial<GoogleEvent> = { recurrence }
+  master: Partial<GoogleEvent> = { recurrence, start: event.start }
 ) {
   const client = new QueryClient();
   client.setQueryData(

@@ -7,6 +7,7 @@ import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-eve
 import {
   eventSaveDescription,
   eventSaveDisabledScopes,
+  laterDaysNote,
 } from "@kompose/state/recurrence-scope-options";
 import type { Temporal } from "temporal-polyfill";
 import { saveFacts } from "../events/event-edit-utils";
@@ -131,7 +132,12 @@ function toGoogleDateTime(dateTime: Temporal.ZonedDateTime): string {
 export function googleDropScopes(
   event: GoogleEvent,
   edited: GoogleEvent,
-  series: { data?: GoogleEvent; ruleReady: boolean; ruleFailed: boolean },
+  series: {
+    data?: GoogleEvent;
+    laterDaysReset: () => boolean;
+    ruleFailed: boolean;
+    ruleReady: boolean;
+  },
   timeZone: string
 ) {
   const master = series.data;
@@ -140,6 +146,7 @@ export function googleDropScopes(
   const changes = {
     dateMoved: dateMoved && !goesAlong,
     calendarMoved: false,
+    laterDaysReset: series.laterDaysReset(),
     patternChanged: false,
     seriesRuleFailed: series.ruleFailed,
     seriesRuleLoaded: series.ruleReady,
@@ -193,7 +200,7 @@ export function googleDropScopes(
     disabled: { all: true, following: keepsDay },
     description: keepsDay
       ? "Only this occurrence can change. Both series options keep the first event’s date and all-day setting."
-      : "Entire series keeps the original date and all-day setting.",
+      : `Entire series keeps the original date and all-day setting.${laterDaysNote(changes)}`,
   };
 }
 

@@ -23,11 +23,12 @@ export function useEventDrag(held: GoogleEventSource | null) {
   const {
     updateEvent: { mutate },
   } = useGoogleEventMutations();
-  const { data, retry, ruleFailed, ruleReady } = useRecurringEventMaster({
-    accountId: held?.accountId ?? "",
-    calendarId: held?.calendarId ?? "",
-    event: held?.event ?? null,
-  });
+  const { data, laterDaysReset, retry, ruleFailed, ruleReady } =
+    useRecurringEventMaster({
+      accountId: held?.accountId ?? "",
+      calendarId: held?.calendarId ?? "",
+      event: held?.event ?? null,
+    });
 
   return useCallback(
     (
@@ -64,6 +65,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
       askEventSaveScope(
         {
           calendarMoved: false,
+          laterDaysReset: laterDaysReset(),
           patternChanged: false,
           ...(dateMoved && seriesOnMove(data ?? event, event, times, timeZone)),
           seriesRuleFailed: ruleFailed,
@@ -73,6 +75,6 @@ export function useEventDrag(held: GoogleEventSource | null) {
         retry
       );
     },
-    [data, mutate, retry, ruleFailed, ruleReady, timeZone]
+    [data, laterDaysReset, mutate, retry, ruleFailed, ruleReady, timeZone]
   );
 }

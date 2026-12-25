@@ -1,4 +1,12 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { Effect, Exit } from "effect";
 import { ConflictError } from "./src/api-client";
 import { Events } from "./src/api-client/resources/calendars/events";
@@ -6,6 +14,12 @@ import { CalendarList } from "./src/api-client/resources/users/me/calendar-list"
 import { makeGoogleCalendarService } from "./src/client";
 import { movedSeries } from "./src/event-changes";
 import type { Event, EventChanges, NewEvent } from "./src/schema";
+
+beforeEach(() => {
+  // No day of a series was deleted alone. The API client's type of a list is
+  // merged with this class, so an answer doesn't fit it.
+  spyOn(Events.prototype, "list").mockResolvedValue({ items: [] } as never);
+});
 
 afterEach(() => {
   mock.restore();
