@@ -11,7 +11,7 @@ import {
 } from "@kompose/state/task-recurrence";
 import { CalendarIcon } from "lucide-react";
 import { useState } from "react";
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 import { VALUE } from "@/components/editor-row";
 import {
   CountField,
@@ -19,6 +19,7 @@ import {
   RepeatEndOptions,
   RepeatFrequencies,
   RepeatWeekdays,
+  repeatEnds,
 } from "@/components/repeat-fields";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -44,17 +45,26 @@ interface RecurrenceEditorProps {
 
 /** Each change is the form's at once, as in the event editor. */
 export function RecurrenceEditor(props: RecurrenceEditorProps) {
+  const ends = repeatEnds(
+    props.value?.count,
+    props.value?.until ? Temporal.PlainDate.from(props.value.until) : null
+  );
   return (
     <Popover onOpenChange={props.onOpenChange}>
       <PopoverTrigger asChild>
         <Button
-          className={cn(VALUE, !props.value && "text-muted-foreground")}
+          className={cn(
+            VALUE,
+            "gap-1",
+            !props.value && "text-muted-foreground"
+          )}
           type="button"
           variant="ghost"
         >
           <span className="truncate">
             {getTaskRecurrenceDisplayText(props.value)}
           </span>
+          {ends ? <span className="shrink-0">{ends}</span> : null}
         </Button>
       </PopoverTrigger>
       <PopoverContent
