@@ -3,7 +3,7 @@ import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { monthWindows, timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import {
   googleAccountsDataAtom,
@@ -16,6 +16,7 @@ import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { mergeEventEdits, readEventTitle } from "@kompose/state/event-reading";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
+import { getGoogleEventsQueryKey } from "@kompose/state/google-calendar-query-keys";
 import {
   calendarEventEditBlockReason,
   canWriteCalendar,
@@ -41,6 +42,7 @@ import {
   seriesEditFields,
 } from "@kompose/state/series-edit";
 import type { ParsedTask } from "@kompose/task-parser/parser";
+import { queryOptions, useQueries } from "@tanstack/react-query";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -138,6 +140,7 @@ export function draftFromEvent(
     eventId: event.id,
     location: event.location ?? "",
     mode: "edit",
+    readAt: Date.now(),
     recurrence: event.recurrence ?? [],
     sourceCalendar: calendar,
     sourceEvent: event,
@@ -178,6 +181,42 @@ export function draftFromEvent(
     startDate,
     startTime: null,
   };
+}
+
+/**
+ * `draft` as its event is now, which can change while its page is open. Read
+ * from the months already loaded, without a request. An event that's in none
+ * of them keeps `draft`.
+ */
+export function useLatestDraft(draft: EventDraft | null) {
+  const timeZone = useAtomValue(timezoneAtom);
+  const opened = draft?.mode === "edit" ? draft : null;
+  const event = useQueries({
+    // The newest copy, if it's newer than `draft`: a month that's no longer
+    // shown isn't read again, and can still list the event as it was.
+    combine: (months) =>
+      months
+        .filter(({ dataUpdatedAt }) => dataUpdatedAt >= (opened?.readAt ?? 0))
+        .sort((a, b) => b.dataUpdatedAt - a.dataUpdatedAt)
+        .flatMap(({ data = [] }) => data)
+        .find(({ id }) => id === opened?.eventId),
+    // The months around its own too, as it can move over a month's end.
+    queries: opened
+      ? monthWindows(
+          opened.startDate.subtract({ months: 1 }),
+          opened.endDate.add({ months: 1 }),
+          timeZone
+        ).map((window) =>
+          queryOptions<GoogleEvent[]>({
+            enabled: false,
+            queryKey: getGoogleEventsQueryKey(opened.sourceCalendar, window),
+          })
+        )
+      : [],
+  });
+  return opened && event && event !== opened.sourceEvent
+    ? draftFromEvent({ ...opened.sourceCalendar, event }, timeZone)
+    : draft;
 }
 
 export type EventTitleReading = Pick<TitleReading, "parse" | "resolve">;
@@ -245,10 +284,25 @@ export function useEventEditor({
   function updateDraft(updater: (previous: EventDraft) => EventDraft) {
     setEdits((current) => {
       const shown = withEventEdits(untouched, current);
-      const changed = changedFields(shown, withEventEdits(updater(shown)));
-      return shown.mode === "create"
-        ? mergeEventEdits(current, changed)
-        : { ...current, ...changed };
+      const next = withEventEdits(updater(shown));
+      if (shown.mode === "create") {
+        return mergeEventEdits(current, changedFields(shown, next));
+      }
+      // Against the event, so what's put back follows it again.
+      const changed = changedFields(
+        untouched,
+        // All day off and on again leaves times that nothing shows.
+        untouched.allDay && next.allDay
+          ? { ...next, endTime: null, startTime: null }
+          : next
+      );
+      // The time is one field: a start that moved elsewhere could come after
+      // an edited end.
+      const { allDay, endDate, endTime, startDate, startTime } = next;
+      const time = { allDay, endDate, endTime, startDate, startTime };
+      return Object.keys(time).some((field) => field in changed)
+        ? { ...changed, ...time }
+        : changed;
     });
   }
 
