@@ -43,6 +43,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { monthDate } from "@kompose/state/month-grid";
 import { questionBeforeUpdate } from "@kompose/state/subtasks";
 import {
   nearestSlotMinutes,
@@ -1154,10 +1155,9 @@ export default function CalendarTab() {
 
   const shows = {
     agenda: () => {
-      // With today in sight it starts there, else on the day chosen.
-      if (isWithin(today, shownDays())) {
-        setCurrentDate(today);
-      }
+      // With today in sight it starts there, else on the day picked in Month
+      // or the first day shown.
+      setCurrentDate(isWithin(today, shownDays()) ? today : firstShown);
       saveView({ view: "agenda" });
     },
     days: (days: number) => {
@@ -1184,7 +1184,9 @@ export default function CalendarTab() {
   const turn = (pages: 1 | -1) => {
     setChosenSlot(null);
     if (isMonth) {
-      setCurrentDate((day) => day.add({ months: pages }));
+      setCurrentDate((day) =>
+        monthDate(day.toPlainYearMonth().add({ months: pages }), today)
+      );
     } else {
       pager.page(pages);
     }
