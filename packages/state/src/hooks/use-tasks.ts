@@ -393,20 +393,22 @@ function useBlockWrite<Input extends BlockWrite>(
   });
 }
 
+/** Why a block write is refused, or null. */
+export function blockWriteError(task: Task, input: BlockWrite, parent?: Task) {
+  const plan = planBlockWrite(task, input);
+  if (typeof plan === "string") {
+    return plan;
+  }
+  return parent ? outsideParent({ ...task, ...plan.schedule }, parent) : null;
+}
+
 /** The block "Add time" is choosing, or null, and why it can't be saved. */
 export function useAddTime(task: Task, parent?: Task) {
   const { addBlock } = useTaskBlocks();
   const [input, setInput] = useState<AddBlockInput | null>(null);
-  const plan = input && planBlockWrite(task, input);
-  let error: string | null = null;
-  if (typeof plan === "string") {
-    error = plan;
-  } else if (plan && parent) {
-    error = outsideParent({ ...task, ...plan.schedule }, parent);
-  }
   return {
     block: input?.block ?? null,
-    error,
+    error: input && blockWriteError(task, input, parent),
     setBlock: (block: BlockSlot | null) =>
       setInput(
         block && {
