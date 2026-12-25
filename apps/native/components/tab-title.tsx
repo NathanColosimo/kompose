@@ -2,7 +2,7 @@ import { lostConnectionTextAtom } from "@kompose/state/atoms/connection";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import type { ReactElement } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Text } from "@/components/ui/text";
 import {
@@ -121,7 +121,6 @@ export function TabTitle({
   // In the workspace, once: over the calendar.
   const saysLost = !pane || pane.role === "main";
   const lostConnection = useAtomValue(lostConnectionTextAtom);
-  const isRaised = saysLost && lostConnection !== null && children !== "";
   // A card's and the sidebar's bars have a narrower margin than a screen's:
   // the title is moved in to line up with what is under it.
   const inset = pane && pane.role !== "main" && !sidebarButton ? 8 : 0;
@@ -140,9 +139,20 @@ export function TabTitle({
             <View>
               <View style={{ maxWidth: titleWidth, paddingLeft: inset }}>
                 <Animated.View
-                  // Android's bar has no room under a title in its middle.
-                  className={isRaised ? "android:-translate-y-2" : undefined}
+                  // Not a class: a transition only sees what is in `style`.
                   style={{
+                    transform: [
+                      {
+                        // Android's bar has no room under a title in its
+                        // middle.
+                        translateY:
+                          Platform.OS === "android" &&
+                          saysLost &&
+                          lostConnection
+                            ? -8
+                            : 0,
+                      },
+                    ],
                     transitionDuration: 200,
                     transitionProperty: "transform",
                   }}
