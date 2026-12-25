@@ -27,12 +27,13 @@ A test is there to fail when a change breaks something a user does.
 
 A logic test's folder must be named `test`: Turbo leaves those out of what
 the app is built from (`turbo.json`), so a change to one runs that package's
-tests again and not the app's.
+tests again and not the app's. A package needs a `test` script (`bun test`)
+of its own: Turbo skips a package without one, and says nothing.
 
 `tests/` is a package of its own because Turbo decides what to run again from
 the package graph. It depends on `web` and on the sandbox, so a change to the
 app, to anything the app is built from, to the sandbox or to these tests runs
-them again, and no other change does.
+them again.
 
 ## Running
 
