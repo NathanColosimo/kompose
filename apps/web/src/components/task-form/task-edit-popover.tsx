@@ -51,16 +51,7 @@ import {
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import {
-  CalendarCheck,
-  CalendarClock,
-  Check,
-  Link2,
-  Loader2,
-  Trash2,
-  Undo2,
-  XCircle,
-} from "lucide-react";
+import { Check, Link2, Loader2, Trash2, Undo2, XCircle } from "lucide-react";
 import Image from "next/image";
 import type { ReactElement, ReactNode, Ref, RefObject } from "react";
 import {
@@ -109,7 +100,6 @@ import {
   useToggleDone,
 } from "@/hooks/use-toggle-done";
 import {
-  formatPlainDate,
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
@@ -1054,7 +1044,6 @@ function TaskFields({
   subtasks?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
-  const titleNoteId = useId();
   const today = useAtomValue(todayPlainDateAtom);
   const [startIsRepeats, setStartIsRepeats] = useState(false);
   const setDescription = (next: string) => setField("description", next);
@@ -1069,23 +1058,16 @@ function TaskFields({
   } = values;
   return (
     <>
-      <div>
-        <TitleField
-          aria-describedby={savedTitle === undefined ? undefined : titleNoteId}
-          onValueChange={(title) => setField("title", title)}
-          placeholder="Task title"
-          value={values.title}
-        />
-        {savedTitle !== undefined && (
-          <p
-            className="text-muted-foreground h-5 truncate pt-1 text-xs"
-            id={titleNoteId}
-            title={savedTitle}
-          >
-            {titleNote(values.title.trim(), savedTitle)}
-          </p>
-        )}
-      </div>
+      <TitleField
+        note={
+          savedTitle === undefined
+            ? undefined
+            : titleNote(values.title.trim(), savedTitle)
+        }
+        onValueChange={(title) => setField("title", title)}
+        placeholder="Task title"
+        value={values.title}
+      />
       <TaskChecklist
         description={description}
         onArrange={onArrangeChecklist ?? setDescription}
@@ -1108,6 +1090,7 @@ function TaskFields({
       <div className="@container">
         <div className="phone:flex phone:flex-wrap phone:*:flex-auto grid grid-cols-[2fr_1fr_1fr] gap-2 @max-[18rem]:grid-cols-2 @max-[18rem]:*:first:col-span-2">
           <DatePicker
+            label="Start date"
             onClear={() => {
               setField("startDate", null);
               setField("startTime", null);
@@ -1129,19 +1112,9 @@ function TaskFields({
               }
             }}
             value={startDate}
-          >
-            <CalendarClock className="size-4 shrink-0" />
-            <span className="truncate">
-              {startDate
-                ? `Start: ${formatPlainDate(startDate, {
-                    day: "numeric",
-                    month: "short",
-                  })}`
-                : "Schedule"}
-            </span>
-          </DatePicker>
-
+          />
           <TimePicker
+            label="Time"
             onChange={(time) =>
               setField("startTime", time ? Temporal.PlainTime.from(time) : null)
             }
@@ -1157,19 +1130,13 @@ function TaskFields({
       {/* Row 2: Due date and Recurrence */}
       <div className="phone:flex phone:flex-wrap phone:*:flex-[1_1_8rem] grid grid-cols-2 gap-2">
         <DatePicker
+          before="Due "
           from={startDate}
+          label="Due date"
           onClear={() => setField("dueDate", null)}
           onPick={(due) => setField("dueDate", due)}
           value={dueDate}
-        >
-          <CalendarCheck className="size-4 shrink-0" />
-          {dueDate
-            ? `Due: ${formatPlainDate(dueDate, {
-                day: "numeric",
-                month: "short",
-              })}`
-            : "Due date"}
-        </DatePicker>
+        />
 
         {canRepeat ? (
           <RecurrenceEditor

@@ -6,15 +6,21 @@ import {
   isInvitation,
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import { Mail } from "lucide-react";
+import { EditorRow, TEXT } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-/** In a box of its own: an answer saves at once, the fields wait for Save. */
+/** Saves at once; the fields around it wait for Save. */
 export function InvitationAnswer({
   event,
+  isChanged,
   onAnswer,
   ownCalendar,
 }: {
   event: GoogleEvent | undefined;
+  /** Whether a field around it was edited. */
+  isChanged: boolean;
   onAnswer: ((answer: EventAnswer) => void) | undefined;
   /** On a shared calendar the invitation is its owner's to answer. */
   ownCalendar: boolean;
@@ -24,32 +30,45 @@ export function InvitationAnswer({
   }
   const reply = eventReply(event);
   const organizer = event.organizer?.displayName ?? event.organizer?.email;
+  // Google saves a guest's changes on their own copy of the event.
+  const isOwnCopy = isChanged && !event.guestsCanModify;
   return (
-    <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-xs">
+    <EditorRow icon={<Mail />}>
       {/* At large text the answers go under it: beside them it would be one
           letter wide. */}
-      <div className="min-w-0 grow basis-20">
-        <p className="font-medium">Going?</p>
-        {organizer ? (
-          <p className="text-muted-foreground wrap-anywhere">
-            Invited by {organizer}
-          </p>
-        ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className={cn(TEXT, "w-auto grow basis-20")}>
+          Going?
+          {/* One over the other, with room for the longer: an address can take
+              two lines, and the first change would move the form. */}
+          <span className="text-muted-foreground grid text-xs *:col-start-1 *:row-start-1">
+            {organizer ? (
+              <span className={cn(isOwnCopy && "invisible")}>
+                Invited by {organizer}
+              </span>
+            ) : null}
+            {event.guestsCanModify ? null : (
+              <span className={cn(isOwnCopy || "invisible")}>
+                Only you see your changes
+              </span>
+            )}
+          </span>
+        </p>
+        <fieldset aria-label="Your answer" className="flex flex-wrap gap-1">
+          {EVENT_ANSWERS.map((answer) => (
+            <Button
+              aria-pressed={reply === answer}
+              className="min-w-13"
+              key={answer}
+              onClick={() => onAnswer(answer)}
+              type="button"
+              variant={reply === answer ? "default" : "outline"}
+            >
+              {ANSWER_WORDS[answer]}
+            </Button>
+          ))}
+        </fieldset>
       </div>
-      <fieldset aria-label="Your answer" className="flex flex-wrap gap-1.5">
-        {EVENT_ANSWERS.map((answer) => (
-          <Button
-            aria-pressed={reply === answer}
-            className="h-8 min-w-13"
-            key={answer}
-            onClick={() => onAnswer(answer)}
-            type="button"
-            variant={reply === answer ? "default" : "outline"}
-          >
-            {ANSWER_WORDS[answer]}
-          </Button>
-        ))}
-      </fieldset>
-    </div>
+    </EditorRow>
   );
 }

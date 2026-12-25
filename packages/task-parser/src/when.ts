@@ -88,6 +88,28 @@ function hasNumberLeft({ phrase, tokens }: ReturnType<typeof readWhen>) {
   return numbers.length > (phrase.time?.minuteOffset ? 2 : 1);
 }
 
+/**
+ * The day typed into a day field ("mar 18", "next fri", "in 3 days"), or null.
+ * A date without a year is the first one since a month ago: "dec 20" is still
+ * five days back on Dec 25, and "aug 3" is next year's.
+ */
+export function readDay(
+  text: string,
+  today: Temporal.PlainDate
+): Temporal.PlainDate | null {
+  const { phrase } = readWhen(text);
+  const isDate = phrase.day?.type === "date";
+  const when = resolveWhen(phrase, {
+    now: today.subtract({ months: isDate ? 1 : 0 }).toZonedDateTime("UTC"),
+  });
+  // A month or a week is no day.
+  return when &&
+    phrase.day?.type !== "period" &&
+    !(phrase.unread || phrase.repeat || when.time || when.lastDay)
+    ? when.date
+    : null;
+}
+
 /** "until 5" from `start`, in minutes: to the first such time after it. */
 export function untilMinutes(text: string, start: Temporal.PlainTime) {
   const time = readWhen(text).phrase.time;

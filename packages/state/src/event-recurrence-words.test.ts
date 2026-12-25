@@ -54,14 +54,14 @@ describe("repeat descriptions", () => {
       rules: ["RRULE:FREQ=YEARLY;BYMONTHDAY=1"],
       start,
     });
-    expect(monthDay).toContain("1st day");
+    expect(monthDay).toContain("on the 1st");
     expect(monthDay).not.toContain("November");
     const yearDay = describeEventRecurrence({
       rules: ["RRULE:FREQ=YEARLY;BYYEARDAY=100"],
       start,
     });
     expect(yearDay).not.toContain("November");
-    expect(yearDay).not.toContain("1st day of the month");
+    expect(yearDay).not.toContain("on the 1st");
   });
 
   test("marks additional rules and dates as custom", () => {

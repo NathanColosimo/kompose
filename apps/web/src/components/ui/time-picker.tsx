@@ -2,9 +2,9 @@
 
 import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import { readTime } from "@kompose/task-parser/when";
-import { Clock3 } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Temporal } from "temporal-polyfill";
+import { VALUE } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,11 +24,8 @@ interface TimePickerProps {
   onChange: (value: string) => void;
   /** Interval in minutes between options (default: 15) */
   step?: number;
-  disabled?: boolean;
-  placeholder?: string;
-  className?: string;
-  icon?: React.ReactNode;
-  align?: "start" | "center" | "end";
+  /** What the time is, and what the button says without one. */
+  label: string;
 }
 
 function generateTimeSlots(step: number): string[] {
@@ -173,52 +170,48 @@ function TimeOptions({
   );
 }
 
+/**
+ * On a touch screen the keyboard would cover what there is to pick, so there
+ * it waits for a tap on the field.
+ */
+export function keepKeyboardDown(event: Event) {
+  if (
+    event.currentTarget instanceof HTMLElement &&
+    window.matchMedia("(pointer: coarse)").matches
+  ) {
+    event.preventDefault();
+    event.currentTarget.focus();
+  }
+}
+
 export function TimePicker({
   id,
   after = "",
   value,
   onChange,
   step = 15,
-  disabled = false,
-  placeholder = "Time",
-  className,
-  icon,
-  align = "start",
+  label,
 }: TimePickerProps) {
   const [open, setOpen] = useState(false);
-  const contentRef = useRef<HTMLDivElement>(null);
   const displayValue = value ? formatTimeDisplay(value) : null;
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
         <Button
-          className={cn(
-            "justify-start gap-2 text-left font-medium text-xs",
-            !displayValue && "text-muted-foreground",
-            className
-          )}
-          disabled={disabled}
+          aria-label={displayValue ? `${label}: ${displayValue}` : label}
+          className={cn(VALUE, !displayValue && "text-muted-foreground")}
           id={id}
           type="button"
-          variant="outline"
+          variant="ghost"
         >
-          {icon ?? <Clock3 className="size-4 shrink-0" />}
-          <span className="truncate">{displayValue ?? placeholder}</span>
+          {displayValue ?? label}
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align={align}
+        align="start"
         className="w-45 gap-0 p-0"
-        onOpenAutoFocus={(e) => {
-          // On a touch screen the keyboard would cover the list, so there
-          // it waits for a tap on the field.
-          if (window.matchMedia("(pointer: coarse)").matches) {
-            e.preventDefault();
-            contentRef.current?.focus();
-          }
-        }}
-        ref={contentRef}
+        onOpenAutoFocus={keepKeyboardDown}
       >
         <TimeOptions
           after={after}

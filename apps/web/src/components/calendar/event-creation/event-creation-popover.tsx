@@ -8,7 +8,7 @@ import { useAtomValue } from "jotai";
 import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
-import { Button } from "@/components/ui/button";
+import { EditorActions } from "@/components/editor-row";
 import {
   Popover,
   PopoverAnchor,
@@ -21,7 +21,6 @@ import {
   pickerDateToTemporal,
   zonedDateTimeToDate,
 } from "@/lib/temporal-utils";
-import { cn } from "@/lib/utils";
 import { isPhoneAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
@@ -224,6 +223,13 @@ function CreationChooser({
     if (isSaving || eventBlocked || isPicking) {
       return;
     }
+    // The browser points at what's missing, such as the title.
+    const form = contentRef.current?.querySelector<HTMLFormElement>(
+      '[role="tabpanel"][data-state="active"] form'
+    );
+    if (form?.reportValidity() === false) {
+      return;
+    }
     if (shownMode === "task") {
       const result = taskSubmitRef.current?.() ?? true;
       if (result === true) {
@@ -238,12 +244,8 @@ function CreationChooser({
       const request = eventCloseSaveRequestRef.current?.() ?? {
         type: "none",
       };
-      if (request.type === "invalid") {
-        // The form says why ("Ends before it starts.").
-        return;
-      }
       if (request.type !== "create") {
-        actions.closePopover();
+        // The form says why ("Ends before it starts.").
         return;
       }
       let sendUpdates: SendUpdates | undefined;
@@ -285,7 +287,8 @@ function CreationChooser({
       )
       // On open, Popper hasn't placed the content yet; scrolling to it then
       // would jump the page.
-      ?.focus({ preventScroll: true });
+      // The caret is enough of a sign there; a ring is for one who tabs.
+      ?.focus({ focusVisible: false, preventScroll: true });
 
   useHotkeys(
     "mod+enter",
@@ -309,7 +312,7 @@ function CreationChooser({
         {...content}
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
-        className="max-h-(--radix-popover-content-available-height) w-105 max-w-(--radix-popover-content-available-width) overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-100 max-w-(--radix-popover-content-available-width) scroll-pb-16 overflow-y-auto p-4"
         data-editor="new-event"
         onEscapeKeyDown={onLeave}
         onInteractOutside={onLeave}
@@ -333,41 +336,15 @@ function CreationChooser({
             onValueChange={handleModeChange}
             value={isPicking ? PICK : shownMode}
           >
-            {/* Wraps the buttons under the choices on a phone. */}
-            <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
-              {/* A click focuses its tab, after the panel's own focus. */}
-              <TabsList
-                className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
-                onClick={focusFirstField}
-              >
-                <TabsTrigger value="event">Event</TabsTrigger>
-                <TabsTrigger value="task">Task</TabsTrigger>
-                <TabsTrigger value={PICK}>Pick a task</TabsTrigger>
-              </TabsList>
-              <div className="ml-auto flex gap-2">
-                <Button
-                  onClick={handleCancel}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Cancel
-                </Button>
-                {/* On a phone it keeps its place while hidden, or Cancel and
-                    the tabs would move. */}
-                <Button
-                  className={cn(
-                    isPicking && "phone:invisible phone:inline-flex hidden"
-                  )}
-                  disabled={eventBlocked}
-                  onClick={handleSave}
-                  size="sm"
-                  type="button"
-                >
-                  {isSaving ? "Saving…" : "Save"}
-                </Button>
-              </div>
-            </div>
+            {/* A click focuses its tab, after the panel's own focus. */}
+            <TabsList
+              className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
+              onClick={focusFirstField}
+            >
+              <TabsTrigger value="event">Event</TabsTrigger>
+              <TabsTrigger value="task">Task</TabsTrigger>
+              <TabsTrigger value={PICK}>Pick a task</TabsTrigger>
+            </TabsList>
 
             {/* Keep both forms mounted so tab switches can transfer values in-place. */}
             <TabsContent
@@ -418,6 +395,12 @@ function CreationChooser({
               />
             </TabsContent>
           </Tabs>
+          <EditorActions
+            onCancel={handleCancel}
+            onSave={handleSave}
+            saveDisabled={eventBlocked || isPicking}
+            saveLabel={isSaving ? "Saving…" : "Add"}
+          />
         </SavingFields>
         {question}
         {sendQuestion}

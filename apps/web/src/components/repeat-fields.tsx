@@ -2,8 +2,10 @@
 
 import { ToggleGroup } from "radix-ui";
 import { useState } from "react";
+import type { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { formatPlainDate } from "@/lib/temporal-utils";
 
 /**
  * The panel's size. On a phone it has room for every row from the start: a
@@ -206,4 +208,15 @@ export function RepeatEndOptions({
       />
     </>
   );
+}
+
+/** When a repeat ends, for an editor's row, or "" when it doesn't. */
+export function repeatEnds(
+  count: number | null | undefined,
+  until: Temporal.PlainDate | null | undefined
+) {
+  if (until) {
+    return `until ${formatPlainDate(until, { day: "numeric", month: "short", year: "numeric" })}`;
+  }
+  return count ? `· ${count === 1 ? "once" : `${count} times`}` : "";
 }

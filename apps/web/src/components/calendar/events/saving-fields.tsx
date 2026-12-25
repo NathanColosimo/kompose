@@ -22,7 +22,10 @@ export function SavingFields({
   return (
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: only notes which field has the focus
     <fieldset
-      className="min-w-0"
+      // Grey for half a second is a flicker, and "Saving…" says it. What's
+      // disabled by itself stays grey. (So a button that shows on hover hides
+      // its icon, not itself.)
+      className="min-w-0 [&_:disabled:not([disabled])]:opacity-100"
       disabled={isSaving}
       onFocus={(event) => {
         focused.current = event.target;

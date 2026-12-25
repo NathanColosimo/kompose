@@ -4,38 +4,18 @@ import {
   Autocomplete as AutocompletePrimitive,
   Combobox as ComboboxPrimitive,
 } from "@base-ui/react";
-import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
+import { CheckIcon, XIcon } from "lucide-react";
 import * as React from "react";
+import { FIELD } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { InputGroupButton } from "@/components/ui/input-group";
+import { usePickerPlace } from "@/hooks/use-editor-place";
 import { cn } from "@/lib/utils";
 
 const Autocomplete = AutocompletePrimitive.Root;
 
 function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
   return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />;
-}
-
-function ComboboxTrigger({
-  className,
-  children,
-  ...props
-}: ComboboxPrimitive.Trigger.Props) {
-  return (
-    <ComboboxPrimitive.Trigger
-      className={cn("[&_svg:not([class*='size-'])]:size-3.5", className)}
-      data-slot="combobox-trigger"
-      {...props}
-    >
-      {children}
-      <ChevronDownIcon className="pointer-events-none size-3.5 text-muted-foreground" />
-    </ComboboxPrimitive.Trigger>
-  );
 }
 
 function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
@@ -51,49 +31,35 @@ function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
   );
 }
 
+/** Reads as text, with a way to empty it while it's in use. */
 function ComboboxInput({
-  className,
-  children,
-  disabled = false,
   label,
-  showTrigger = true,
-  showClear = false,
+  showClear,
   ...props
-}: ComboboxPrimitive.Input.Props & {
-  /** What the field holds, in the names of its buttons: "Clear location". */
+}: Omit<ComboboxPrimitive.Input.Props, "className"> & {
+  /** What the field holds, in the name of its button: "Clear location". */
   label: string;
-  showTrigger?: boolean;
-  showClear?: boolean;
+  showClear: boolean;
 }) {
   return (
-    <InputGroup className={cn("w-auto", className)}>
+    <div className="group relative min-w-0 flex-1">
       <ComboboxPrimitive.Input
-        render={<InputGroupInput disabled={disabled} />}
+        className={cn(FIELD, "phone:h-11 h-7", showClear && "phone:pr-11 pr-8")}
         {...props}
       />
-      <InputGroupAddon align="inline-end">
-        {showTrigger && (
-          <InputGroupButton
-            asChild
-            className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
-            data-slot="input-group-button"
-            disabled={disabled}
-            size="icon-xs"
-            variant="ghost"
-          >
-            <ComboboxTrigger aria-label={`Show ${label} suggestions`} />
-          </InputGroupButton>
-        )}
-        {showClear && (
-          <ComboboxClear aria-label={`Clear ${label}`} disabled={disabled} />
-        )}
-      </InputGroupAddon>
-      {children}
-    </InputGroup>
+      {showClear && (
+        <ComboboxClear
+          aria-label={`Clear ${label}`}
+          className="absolute top-1/2 right-0.5 -translate-y-1/2 *:opacity-0 group-focus-within:*:opacity-100 group-hover:*:opacity-100 pointer-coarse:*:opacity-100"
+          tabIndex={0}
+        />
+      )}
+    </div>
   );
 }
 
 function ComboboxContent({
+  children,
   className,
   side = "bottom",
   sideOffset = 6,
@@ -106,6 +72,7 @@ function ComboboxContent({
     ComboboxPrimitive.Positioner.Props,
     "side" | "align" | "sideOffset" | "alignOffset" | "anchor"
   >) {
+  const { findPlace, place } = usePickerPlace();
   return (
     <ComboboxPrimitive.Portal>
       <ComboboxPrimitive.Positioner
@@ -115,16 +82,24 @@ function ComboboxContent({
         className="isolate z-50"
         side={side}
         sideOffset={sideOffset}
+        sticky={Boolean(place?.side)}
+        {...place}
       >
         <ComboboxPrimitive.Popup
           className={cn(
+            // Its width isn't known yet as it looks for its place.
+            "data-measuring:w-91",
             "data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 group/combobox-content relative max-h-(--available-height) w-(--anchor-width) min-w-[calc(var(--anchor-width)+--spacing(7))] max-w-(--available-width) origin-(--transform-origin) overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[chips=true]:min-w-(--anchor-width) data-closed:animate-out data-open:animate-in *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-7 *:data-[slot=input-group]:border-none *:data-[slot=input-group]:bg-input/20 *:data-[slot=input-group]:shadow-none dark:bg-popover",
             className
           )}
           data-chips={!!anchor}
+          data-measuring={place ? undefined : ""}
           data-slot="combobox-content"
           {...props}
-        />
+        >
+          <span hidden ref={findPlace} />
+          {children}
+        </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
     </ComboboxPrimitive.Portal>
   );
@@ -303,7 +278,6 @@ export {
   ComboboxChips,
   ComboboxChip,
   ComboboxChipsInput,
-  ComboboxTrigger,
   ComboboxValue,
   useComboboxAnchor,
 };

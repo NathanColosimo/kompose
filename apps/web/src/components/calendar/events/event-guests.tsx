@@ -6,10 +6,11 @@ import {
   readGuestEmails,
 } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import { XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { Users, XIcon } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { EditorRow, FIELD, TEXT } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 const ENDS_ADDRESS = /[,;]\s*$/u;
@@ -40,6 +41,7 @@ export function EventGuests({
   ownCalendar: boolean;
 }) {
   const problemId = useId();
+  const fieldRef = useRef<HTMLInputElement>(null);
   // Not while an address is still being typed.
   const [checked, setChecked] = useState(false);
   const change = event && !event.organizer?.self ? undefined : onEdit;
@@ -52,73 +54,20 @@ export function EventGuests({
   }
   const problem = checked ? problemWith(edit.text) : "";
   const enter = (text: string) => {
-    change?.(enterGuests(edit, text, event?.attendees));
-    setChecked(true);
+    flushSync(() => {
+      change?.(enterGuests(edit, text, event?.attendees));
+      setChecked(true);
+    });
+    // The new row pushes the field down, in a long form under its last row.
+    fieldRef.current?.scrollIntoView({ block: "nearest" });
   };
   return (
-    <section className="space-y-2 text-xs">
-      {/* The problem goes beside the title: under the field it would move
-          Save away from the click that shows it. */}
-      <div className="flex justify-between gap-3">
-        <h3 className="text-muted-foreground shrink-0 font-medium">
-          Guests{count > 1 && ` · ${count}`}
-        </h3>
-        <p className="text-destructive truncate" id={problemId} role="alert">
-          {problem}
-        </p>
-      </div>
-      {change ? (
-        <Input
-          aria-describedby={problemId}
-          aria-invalid={Boolean(problem)}
-          aria-label="Add guests by email"
-          autoCapitalize="none"
-          autoComplete="off"
-          inputMode="email"
-          onBlur={() => setChecked(true)}
-          onChange={(e) => {
-            const text = e.target.value;
-            if (ENDS_ADDRESS.test(text)) {
-              enter(text);
-              return;
-            }
-            change({ ...edit, text });
-            setChecked(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              enter(edit.text);
-            }
-          }}
-          onPaste={(e) => {
-            const pasted = e.clipboardData.getData("text").trim();
-            // The field itself would run a column's lines together.
-            if (SEVERAL_WORDS.test(pasted)) {
-              e.preventDefault();
-              enter(`${edit.text}\n${pasted}`);
-            }
-          }}
-          placeholder="Add guests by email"
-          spellCheck={false}
-          value={edit.text}
-        />
-      ) : null}
-      {count ? (
-        <ul className="space-y-2">
-          {edit.add.map((email) => (
-            <GuestRow
-              answer="New"
-              key={email}
-              name={email}
-              onRemove={() =>
-                change?.({
-                  ...edit,
-                  add: edit.add.filter((added) => added !== email),
-                })
-              }
-            />
-          ))}
+    <EditorRow icon={<Users />}>
+      <section aria-label="Guests">
+        {count > 1 ? (
+          <p className={cn(TEXT, "text-muted-foreground")}>{count} guests</p>
+        ) : null}
+        <ul>
           {people.map((guest) => {
             const { displayName, email } = guest;
             const name = displayName ?? email ?? "Guest";
@@ -137,9 +86,74 @@ export function EventGuests({
               />
             );
           })}
+          {edit.add.map((email) => (
+            <GuestRow
+              answer="New"
+              key={email}
+              name={email}
+              onRemove={() =>
+                change?.({
+                  ...edit,
+                  add: edit.add.filter((added) => added !== email),
+                })
+              }
+              spaced
+            />
+          ))}
         </ul>
-      ) : null}
-    </section>
+        {change ? (
+          // The problem goes beside the address: under it, it would move Save
+          // away from the click that shows it.
+          <div className="flex items-center gap-2">
+            <input
+              aria-describedby={problemId}
+              aria-invalid={Boolean(problem)}
+              aria-label="Add guests by email"
+              autoCapitalize="none"
+              autoComplete="off"
+              className={FIELD}
+              inputMode="email"
+              onBlur={() => setChecked(true)}
+              onChange={(e) => {
+                const text = e.target.value;
+                if (ENDS_ADDRESS.test(text)) {
+                  enter(text);
+                  return;
+                }
+                change({ ...edit, text });
+                setChecked(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  enter(edit.text);
+                }
+              }}
+              onPaste={(e) => {
+                const pasted = e.clipboardData.getData("text").trim();
+                // The field itself would run a column's lines together.
+                if (SEVERAL_WORDS.test(pasted)) {
+                  e.preventDefault();
+                  enter(`${edit.text}\n${pasted}`);
+                }
+              }}
+              placeholder={count ? "Add guests" : "Add guests by email"}
+              ref={fieldRef}
+              spellCheck={false}
+              value={edit.text}
+            />
+            <p
+              className="text-destructive max-w-3/5 shrink-0 truncate text-xs"
+              id={problemId}
+              role="alert"
+              title={problem}
+            >
+              {problem}
+            </p>
+          </div>
+        ) : null}
+      </section>
+    </EditorRow>
   );
 }
 
@@ -166,44 +180,45 @@ function GuestRow({
   detail?: string;
   name: string;
   onRemove?: () => void;
-  /** Keeps a row without the button in line with those that have it. */
-  spaced?: boolean;
+  /** With room for the ×, so the answers of a list that has some stand in line. */
+  spaced: boolean;
 }) {
   return (
-    <li className="flex items-start justify-between gap-3 pointer-coarse:items-center">
-      <div className="min-w-0 wrap-anywhere">
-        <p>{name}</p>
-        {detail && <p className="text-muted-foreground">{detail}</p>}
-      </div>
-      <span
-        className={cn(
-          "text-muted-foreground flex shrink-0 items-center gap-1",
-          spaced && !onRemove && "pr-7 pointer-coarse:pr-9.5"
+    <li className="group phone:min-h-11 phone:flex-wrap phone:gap-y-0 phone:py-1 flex items-center gap-2">
+      <p className={cn(TEXT, "phone:w-auto phone:grow phone:py-0")}>
+        {name}
+        {detail && (
+          <span className="phone:block phone:text-sm text-muted-foreground">
+            {" "}
+            {detail}
+          </span>
         )}
-      >
+      </p>
+      <span className="phone:pl-1.5 text-muted-foreground flex shrink-0 items-center text-xs">
         {answer}
-        {onRemove ? (
-          <Button
-            aria-label={`Remove ${name}`}
-            // A finger needs 44px, and the next one starts where it ends.
-            className="-my-1 pointer-coarse:-mr-2.5 pointer-coarse:size-11"
-            onClick={(e) => {
-              onRemove();
-              focusBeside(e.currentTarget);
-            }}
-            // A held Enter would take the next guests too.
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && e.repeat) {
-                e.preventDefault();
-              }
-            }}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <XIcon />
-          </Button>
-        ) : null}
+        <span className={cn("flex justify-center", spaced && "phone:w-11 w-7")}>
+          {onRemove ? (
+            <Button
+              aria-label={`Remove ${name}`}
+              className="phone:-my-1 *:opacity-0 group-hover:*:opacity-100 focus-visible:*:opacity-100 pointer-coarse:*:opacity-100"
+              onClick={(e) => {
+                onRemove();
+                focusBeside(e.currentTarget);
+              }}
+              // A held Enter would take the next guests too.
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.repeat) {
+                  e.preventDefault();
+                }
+              }}
+              size="icon-sm"
+              type="button"
+              variant="ghost"
+            >
+              <XIcon />
+            </Button>
+          ) : null}
+        </span>
       </span>
     </li>
   );

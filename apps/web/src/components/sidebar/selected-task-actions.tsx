@@ -69,6 +69,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { keepKeyboardDown } from "@/components/ui/time-picker";
 import {
   Tooltip,
   TooltipContent,
@@ -388,7 +389,11 @@ export function SelectedTaskActions() {
             <CalendarClock />
           </Action>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-auto gap-0 p-0">
+        <PopoverContent
+          align="end"
+          className="w-60 gap-0 p-0"
+          onOpenAutoFocus={keepKeyboardDown}
+        >
           <DayChoices
             days={scheduleDays(today)}
             onPick={schedule}
