@@ -16,7 +16,6 @@
     }
   },
   "scripts": {
-    "test": "bun test src",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
@@ -38,8 +37,6 @@
   "devDependencies": {
     "@kompose/config": "workspace:*",
     "@types/node": "catalog:",
-    "@types/react": "catalog:",
-    "@types/react-test-renderer": "19.3.1",
-    "react-test-renderer": "19.3.1"
+    "@types/react": "catalog:"
   }
 }

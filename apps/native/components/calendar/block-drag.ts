@@ -145,7 +145,7 @@ function snappedSlot(from: number, travelMinutes: number): number | null {
  * How many minutes later a dragged block starts. Under half a slot of
  * travel keeps the time as it was.
  */
-export function snapBlockMove({
+function snapBlockMove({
   startMinutes,
   travelMinutes,
 }: {

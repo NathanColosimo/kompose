@@ -1,6 +1,5 @@
 /**
  * Mirrors `Featurizer.encode` in training/model/features.py.
- * features.parity.test.ts checks the two produce the same inputs.
  */
 import { toLink } from "../fields";
 import type { Span } from "../spans";

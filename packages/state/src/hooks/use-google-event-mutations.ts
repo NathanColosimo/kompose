@@ -155,7 +155,7 @@ function eventWithRecurrenceEnd<T extends Pick<Event, "recurrence" | "start">>(
  * A create: a one-off event shows in the grid at once, under a
  * stand-in id the server's copy replaces. Failures use the app's error toast.
  */
-export function createGoogleEventMutationOptions(
+function createGoogleEventMutationOptions(
   queryClient: QueryClient,
   { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
 ) {
@@ -231,7 +231,7 @@ export function createGoogleEventMutationOptions(
  * and on failure each list's old copy comes back where the edit still
  * shows. Failures use the app's error toast.
  */
-export function updateGoogleEventMutationOptions(
+function updateGoogleEventMutationOptions(
   queryClient: QueryClient,
   { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
 ) {
@@ -310,7 +310,7 @@ export function updateGoogleEventMutationOptions(
  * comes back to those it left (only it: what a refetch brought meanwhile
  * stays). Failures use the app's error toast.
  */
-export function deleteGoogleEventMutationOptions(
+function deleteGoogleEventMutationOptions(
   queryClient: QueryClient,
   { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
 ) {

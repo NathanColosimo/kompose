@@ -210,7 +210,7 @@ interface PinnedRow {
  * The sections with each pinned row where it was, whatever its task's day or
  * status is now, so nothing moves under an open editor or the pointer.
  */
-export function sectionsWithPins(
+function sectionsWithPins(
   sections: TaskSection[],
   pins: PinnedRow[],
   tasks: Task[]
