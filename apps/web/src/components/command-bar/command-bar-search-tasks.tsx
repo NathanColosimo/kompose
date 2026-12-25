@@ -20,14 +20,7 @@ import {
 } from "@kompose/state/task-search-routing";
 import { formatPlannedDay } from "@kompose/state/temporal-utils";
 import { useAtomValue, useStore } from "jotai";
-import {
-  CalendarClockIcon,
-  CalendarIcon,
-  CircleCheckIcon,
-  CircleDotIcon,
-  CircleIcon,
-  InboxIcon,
-} from "lucide-react";
+import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
@@ -55,45 +48,21 @@ function getStatusIcon(status: "todo" | "in_progress" | "done") {
   }
 }
 
-function TaskLocationIndicator({
-  destination,
-  task,
-  today,
-}: {
-  destination: TaskSearchDestination;
-  task: Task;
-  today: Temporal.PlainDate;
-}) {
+/** The day it's opened at, or its list. */
+function placeOf(
+  task: Task,
+  destination: TaskSearchDestination,
+  today: Temporal.PlainDate
+) {
   if (destination.kind === "calendar") {
-    return (
-      <span className="text-muted-foreground flex items-center gap-1 text-sm">
-        <CalendarIcon className="size-3.5" />
-        {formatPlannedDay(destination.date, today)}
-      </span>
-    );
+    return formatPlannedDay(destination.date, today);
   }
-
   if (destination.kind === "sidebar" && destination.view === "today") {
     // An overdue task opens in Today, whatever day it was planned for.
     const date = task.status === "done" ? destination.date : task.startDate;
-    const label = date ? formatPlannedDay(date, today) : "Today";
-
-    return (
-      <span className="text-muted-foreground flex items-center gap-1 text-sm">
-        <CalendarClockIcon className="size-3.5" />
-        {label}
-      </span>
-    );
+    return formatPlannedDay(date ?? today, today);
   }
-
-  return (
-    <span className="text-muted-foreground flex items-center gap-1 text-sm">
-      <InboxIcon className="size-3.5" />
-      {destination.kind === "sidebar" && destination.view === "inbox"
-        ? "Inbox"
-        : "Task"}
-    </span>
-  );
+  return destination.kind === "sidebar" ? "Inbox" : "Task";
 }
 
 function highlight(text: string, search: string) {
@@ -165,11 +134,9 @@ function TaskSearchResult({
           {progress.done}/{progress.total}
         </span>
       )}
-      <TaskLocationIndicator
-        destination={destination}
-        task={task}
-        today={today}
-      />
+      <span className="text-muted-foreground text-xs tabular-nums">
+        {placeOf(task, destination, today)}
+      </span>
     </CommandItem>
   );
 }
