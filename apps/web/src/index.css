@@ -232,9 +232,8 @@
 }
 
 /*
- * A block's title, held at the top as the rest scrolls away under it, which
- * it covers. A browser that can tell when it's held shows a fade below it
- * instead of half a line.
+ * A block's title, held at the top as the rest scrolls away under it. It covers
+ * that where goes-under-title can't cut it (Firefox before 159).
  */
 @utility held-title {
   position: sticky;
@@ -247,22 +246,36 @@
     z-index: -1;
     content: "";
     background-color: var(--block-fill, var(--card));
-  }
 
-  @supports (container-type: scroll-state) {
-    container-type: scroll-state;
-
-    &::before {
-      @container scroll-state(stuck: top) {
-        inset-block: -0.25rem -0.75rem;
-        mask-image: linear-gradient(black calc(100% - 0.75rem), transparent);
-      }
-
-      /* So the now line shows beside its words. */
-      @container scroll-state(stuck: none) {
-        display: none;
-      }
+    @supports (view-timeline: --block-words) {
+      display: none;
     }
+  }
+}
+
+/*
+ * What scrolls away under a held title: each line goes as a whole when the
+ * title gets to its letters. It has --lines at most, and past them the browser
+ * has nothing left to do.
+ */
+@utility goes-under-title {
+  @supports (view-timeline: --block-words) {
+    /* A line is 14px (META in BlockContent). */
+    animation: goes-under-title steps(var(--lines), jump-start) forwards;
+    animation-timeline: --block-words;
+    /* Once 1px between the two and 2px over the letters are gone, from the
+       title's `top`. --above is what else there is between the two. */
+    animation-range: exit-crossing calc(3px - 0.25rem + var(--above, 0px))
+      exit-crossing
+      calc(var(--lines) * 14px + 3px - 0.25rem + var(--above, 0px));
+  }
+}
+@keyframes goes-under-title {
+  from {
+    clip-path: inset(0);
+  }
+  to {
+    clip-path: inset(calc(var(--lines) * 14px) 0 0);
   }
 }
 
