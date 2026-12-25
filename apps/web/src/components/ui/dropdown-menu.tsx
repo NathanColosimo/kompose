@@ -63,7 +63,7 @@ function DropdownMenuContent({
         ref={(menu) => {
           if (menu) {
             hadRing.current = document.activeElement?.matches(
-              "[data-slot=dropdown-menu-trigger]:focus-visible"
+              ":root:not([data-last-input=pointer]) [data-slot=dropdown-menu-trigger]:focus-visible"
             );
           }
         }}
