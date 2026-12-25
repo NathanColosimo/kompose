@@ -1,6 +1,8 @@
 "use client";
 
 import { atom, useAtom } from "jotai";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import type { ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -13,9 +15,10 @@ import { SHORTCUTS } from "./shortcuts";
 
 export const shortcutsOpenAtom = atom(false);
 
-const KEY_NAMES: Record<string, string> = {
-  arrowleft: "←",
-  arrowright: "→",
+// Icons, as the font has no signs for left and right.
+const KEY_NAMES: Record<string, ReactNode> = {
+  arrowleft: <ArrowLeft aria-label="Left arrow" role="img" />,
+  arrowright: <ArrowRight aria-label="Right arrow" role="img" />,
   backspace: "Backspace",
   delete: "Delete",
   enter: "Enter",
@@ -24,7 +27,7 @@ const KEY_NAMES: Record<string, string> = {
   shift: "Shift",
   space: "Space",
 };
-const MAC_KEY_NAMES: Record<string, string> = {
+const MAC_KEY_NAMES: Record<string, ReactNode> = {
   ...KEY_NAMES,
   backspace: "⌫",
   enter: "↩",
