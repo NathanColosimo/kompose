@@ -242,7 +242,7 @@
 @utility block-title {
   /* The lines that fit: tan(atan2()) divides two lengths. The last one may
      use most of the padding under it. */
-  --lines: tan(atan2(100cqh + 0.3rem - var(--title-top, 0px), 1rem));
+  --lines: tan(atan2(100cqh + 0.3rem, 1rem));
 
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -265,21 +265,20 @@
     white-space: nowrap;
   }
 
-  /* After a task's checkbox. The narrowest has no room beside it: under it,
-     where two lines fit (30 minutes, 45 with larger text). */
-  @container task (width < 5.5rem) {
-    text-indent: 1.25rem;
-  }
-  @container task (width <= 4rem) {
-    /* Of what's in view: a later item can cover the rest of the task. */
-    @container (height >= 1.6rem) {
-      --title-top: 1rem;
-      padding-top: 1rem;
-      text-indent: 0;
-    }
-    @container (height < 2.7rem) {
-      display: block;
-      white-space: nowrap;
+  /* A narrow task's checkbox stands in the first line. The first word goes
+     beside it, or on the next line if it has no room there, so the title
+     gets a third line where one fits. The narrowest have no checkbox. */
+  @container task (2.75rem <= width < 5.5rem) {
+    -webkit-line-clamp: round(
+      down,
+      max(clamp(1, var(--lines), 3), var(--lines) - 0.94),
+      1
+    );
+
+    &::before {
+      display: inline-block;
+      width: 1.25rem;
+      content: "";
     }
   }
 }

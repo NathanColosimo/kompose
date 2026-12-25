@@ -67,8 +67,8 @@ test("a five-minute item stays in overflow if the first free lane is at its end"
 test("touching overflow targets share a button that fits above midnight", () => {
   const items = googleEventsByDay(
     [
-      event("busy", "23:30", "23:59"),
-      event("late", "23:30", "23:59"),
+      event("busy", "23:44", "23:59"),
+      event("late", "23:44", "23:59"),
       event("last", "23:55", "23:59"),
     ],
     [],
@@ -80,7 +80,7 @@ test("touching overflow targets share a button that fits above midnight", () => 
   }));
   const { overflow } = layoutBlocks(rows, 1);
   expect(overflow.map((group) => [group.start, group.rows.length])).toEqual([
-    [1410, 2],
+    [1424, 2],
   ]);
   expect(layoutBlocks([rows[0], rows[2]], 1).overflow[0].start).toBe(1425);
 });
@@ -102,5 +102,25 @@ test("visible and overflow editors follow a reschedule across days without movin
   expect(visible[0].row.item.segmentStart).toBe(pinned[0].item.segmentStart);
   expect(overflow[0].rows[0].item.start.toPlainDate().toString()).toBe(
     tomorrow
+  );
+});
+
+test("every block of a deep pile keeps its left edge in view", () => {
+  const items = googleEventsByDay(
+    [0, 1, 2, 3, 4, 5, 6].map((n) => event(`${n}`, `1${n}:00`, "20:00")),
+    [],
+    "UTC"
+  );
+  const rows = (items.timed.get(date) ?? []).map((item) => ({
+    type: "event" as const,
+    item,
+  }));
+  const { visible } = layoutBlocks(rows, 4);
+  expect(
+    visible.map(({ layout, row }) => blockStyle(layout, row.item, 9).left)
+  ).toEqual(
+    [1, 10, 19, 28, 37, 41, 45].map((left) =>
+      expect.stringContaining(` + ${left}px)`)
+    )
   );
 });

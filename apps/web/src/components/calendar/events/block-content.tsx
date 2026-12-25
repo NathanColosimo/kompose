@@ -3,6 +3,7 @@ import {
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { LucideIcon } from "lucide-react";
+import { Repeat } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { formatTime } from "@/lib/temporal-utils";
@@ -23,6 +24,8 @@ const META = "text-[11px]/[14px] text-foreground/80 dark:text-foreground/70";
 
 export interface BlockDetail {
   icon: LucideIcon;
+  /** Beside the time or not at all, and without the label. */
+  iconOnly?: boolean;
   label: string;
   /**
    * Show only with the whole label: the icon alone says nothing (a due
@@ -32,6 +35,12 @@ export interface BlockDetail {
   /** Prefix of the label to keep with the icon, such as a strain score. */
   short?: string;
 }
+
+export const REPEATS: BlockDetail = {
+  icon: Repeat,
+  iconOnly: true,
+  label: "Repeats",
+};
 
 /** Two details can read alike ("0/1" checked and "0/1" subtasks), never with one icon. */
 export function detailKey({
@@ -71,7 +80,16 @@ interface BlockContentProps {
  * not at all. Once something drops, everything after it drops too, so
  * nothing leaves a gap.
  */
-function InlineDetail({ icon: Icon, label, needsLabel, short }: BlockDetail) {
+function InlineDetail({
+  icon: Icon,
+  iconOnly,
+  label,
+  needsLabel,
+  short,
+}: BlockDetail) {
+  if (iconOnly) {
+    return <Icon aria-label={label} className="size-3 shrink-0" role="img" />;
+  }
   const icon = <Icon aria-hidden className="size-3 shrink-0" />;
   if (short) {
     // Let the unit wrap away whole. Cancel the line gap so the label's
@@ -145,13 +163,16 @@ export function BlockContent({
         <div
           className={cn(
             "flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden in-data-dragged:flex-nowrap",
-            isCovered ? "sticky top-1 mt-px self-start" : "self-center"
+            // Centered in the 15 minutes that show at least, at any text size.
+            isCovered
+              ? "sticky top-1 mt-[calc((18px-1rem)/2)] self-start"
+              : "self-center"
           )}
         >
           <span
             className={cn(
               titleClass,
-              "max-w-full truncate @max-[5.5rem]/task:pl-5"
+              "max-w-full truncate @min-[2.75rem]/task:@max-[5.5rem]/task:pl-5"
             )}
           >
             {title}
@@ -172,7 +193,16 @@ export function BlockContent({
     shownStart ?? start,
     shownEnd ?? end
   ).split(" – ");
-  const detailRows = details.map(({ icon: Icon, label }) => (
+  const marks = details
+    .filter(({ iconOnly }) => iconOnly)
+    .map((detail) => (
+      // No height, so the line it wraps onto is hidden in a tall block too.
+      <span className="relative top-px h-0 self-start" key={detailKey(detail)}>
+        <InlineDetail {...detail} />
+      </span>
+    ));
+  const rows = details.filter(({ iconOnly }) => !iconOnly);
+  const detailRows = rows.map(({ icon: Icon, label }) => (
     <span
       className="flex min-w-0 items-center gap-1"
       key={detailKey({ icon: Icon, label })}
@@ -209,8 +239,8 @@ export function BlockContent({
             have room for that line ("11:00 AM" / "– 12:15 PM"). */}
         <span
           className={cn(
-            "flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 tabular-nums @max-[5.5rem]:hidden",
-            isTall ? null : "h-[14px] overflow-hidden",
+            "flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 overflow-hidden tabular-nums @max-[5.5rem]:hidden",
+            isTall ? null : "h-[14px]",
             META
           )}
         >
@@ -224,7 +254,7 @@ export function BlockContent({
             <span className="whitespace-nowrap">{rangeStart}</span>{" "}
             <span className="whitespace-nowrap">– {rangeEnd}</span>
           </span>
-          {isTall ? null : detailsInline}
+          {isTall ? marks : detailsInline}
         </span>
         {/* A narrow block's start time ("10:25"; the hour labels give AM or
             PM), once there's room for all of it under the title. */}

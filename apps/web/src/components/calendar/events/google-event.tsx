@@ -11,6 +11,7 @@ import type {
   PositionedGoogleEvent,
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import { useAtomValue } from "jotai";
 import { Lock, MapPin, Video } from "lucide-react";
 import { memo, useMemo } from "react";
@@ -26,17 +27,23 @@ import { ownPresses } from "../dnd/helpers";
 import { googleItemKey, useIsItemMoving } from "../dnd/moving-item";
 import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
-import { BlockContent, eventColor } from "./block-content";
+import { BlockContent, eventColor, REPEATS } from "./block-content";
 import { EventEditPopover } from "./event-edit-popover";
 
-/** The meeting provider, or else the place, shown under an event's time. */
+/** The meeting provider, or else the place, and whether the event repeats. */
 function eventDetails(event: GoogleEvent): BlockDetail[] {
+  const details: BlockDetail[] = [];
   const meeting = extractMeetingLink(event);
-  if (meeting) {
-    return [{ icon: Video, label: meeting.label }];
-  }
   const place = event.location?.trim();
-  return place ? [{ icon: MapPin, label: place }] : [];
+  if (meeting) {
+    details.push({ icon: Video, label: meeting.label });
+  } else if (place) {
+    details.push({ icon: MapPin, label: place });
+  }
+  if (isRecurringGoogleEvent({ event })) {
+    details.push(REPEATS);
+  }
+  return details;
 }
 
 export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
@@ -155,7 +162,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     >
       <div
         className={cn(
-          "event-surface h-full overflow-clip rounded-[5px] pr-1.5 pl-2",
+          "event-surface h-full overflow-clip rounded-[5px] pr-0.5 pl-2",
           Math.min(durationMinutes, uncoveredMinutes) < 30 ? "py-0" : "py-1",
           isEditable ? "" : "pr-5"
         )}
@@ -250,7 +257,7 @@ export function GoogleCalendarEventPreview({
     <div className="h-full pt-px">
       <div
         className={cn(
-          "event-surface h-full overflow-clip rounded-[5px] pr-1.5 pl-2",
+          "event-surface h-full overflow-clip rounded-[5px] pr-0.5 pl-2",
           isShort ? "py-0" : "py-1"
         )}
         style={eventColor(backgroundColor)}

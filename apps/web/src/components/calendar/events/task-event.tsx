@@ -28,7 +28,7 @@ import { ownPresses } from "../dnd/helpers";
 import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
 import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
-import { BlockContent, eventColor } from "./block-content";
+import { BlockContent, eventColor, REPEATS } from "./block-content";
 
 export function taskMarkSwatch(task: Task) {
   return taskTagSwatch(task.tags) ?? tagColors.sky.swatch;
@@ -50,15 +50,15 @@ function taskSurface(task: Task) {
 }
 
 /**
- * A subtask's parent, the task's first tag plus a count of the rest, its due
- * date, checklist and subtasks.
+ * Whether it repeats, a subtask's parent, the task's first tag plus a count of
+ * the rest, its due date, checklist and subtasks.
  */
 export function taskDetails(
   task: Task,
   checklist: ChecklistItem[],
   subtasks: SubtaskFacts | undefined
 ): BlockDetail[] {
-  const details: BlockDetail[] = [];
+  const details: BlockDetail[] = task.seriesMasterId ? [REPEATS] : [];
   if (subtasks?.parentTitle !== undefined) {
     details.push({
       icon: CornerDownRight,
@@ -101,10 +101,12 @@ export function taskDetails(
  * The checkbox's place, beside the title. In a narrow block it lies over the
  * title's first line, which starts after it (`/task` in BlockContent). There
  * Safari on an iPhone can paint the title's background over it, unless it has a
- * layer of its own.
+ * layer of its own. With no room for a word beside it, the title has its place;
+ * the editor and the block's menu still mark the task done. Large text doesn't
+ * make it higher than a block of 15 minutes, which stays 18px.
  */
 const CHECKBOX =
-  "relative z-10 flex shrink-0 @max-[5.5rem]/task:-mr-5 @max-[5.5rem]/task:supports-[-webkit-touch-callout:none]:will-change-transform";
+  "relative z-10 flex shrink-0 [@container_task_(height<24px)]:[--spacing:min(0.25rem,4px)] @max-[2.75rem]/task:hidden @max-[5.5rem]/task:-mr-[1.25rem] @max-[5.5rem]/task:supports-[-webkit-touch-callout:none]:will-change-transform";
 
 export const TaskEvent = memo(function TaskEventInner({
   task,
@@ -212,7 +214,7 @@ export const TaskEvent = memo(function TaskEventInner({
       >
         <div
           className={cn(
-            "relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5 [container:task/size]",
+            "relative flex h-full gap-1.5 overflow-clip rounded-[5px] pr-0.5 [container:task/size]",
             surface.className,
             isShort ? "items-center py-0" : "items-start py-1"
           )}
@@ -224,16 +226,21 @@ export const TaskEvent = memo(function TaskEventInner({
               isShort ? "" : "mt-px",
               // Beside its title, not under what covers the rest of the block.
               isShort && uncoveredMinutes < segmentDurationMinutes
-                ? "mt-0.5 self-start"
+                ? "mt-[calc((18px-var(--spacing)*3.5)/2)] self-start [--spacing:min(0.25rem,4px)]"
                 : ""
             )}
           >
             <Checkbox
               aria-label={`Done: ${task.title}`}
               checked={isDone}
-              // Easy to hit, but in a narrow block not over the edge that
-              // resizes it.
-              className="border-foreground/60 size-3.5 cursor-pointer pointer-fine:@max-[5.5rem]/task:after:inset-x-0"
+              // Easy to hit: 44px high for a finger, unless the title goes on
+              // under it. Not over a narrow block's edge, which resizes it.
+              className={cn(
+                "border-foreground/60 size-3.5 cursor-pointer pointer-fine:@max-[5.5rem]/task:after:inset-x-0",
+                isShort
+                  ? ""
+                  : "pointer-coarse:@min-[5.5rem]/task:after:inset-[-8px_-8px_-25px_-12px]"
+              )}
               onClick={handleStatusToggle}
             />
           </span>
@@ -308,7 +315,7 @@ export function TaskEventPreview({
     <div className="h-full pt-px">
       <div
         className={cn(
-          "flex h-full gap-1.5 overflow-clip rounded-[5px] pr-1.5 [container:task/size]",
+          "flex h-full gap-1.5 overflow-clip rounded-[5px] pr-0.5 [container:task/size]",
           surface.className,
           isShort ? "items-center py-0" : "items-start py-1"
         )}

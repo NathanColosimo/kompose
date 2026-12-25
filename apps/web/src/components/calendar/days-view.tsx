@@ -35,6 +35,7 @@ import {
 } from "@/state/calendar-navigation";
 import { AllDayRow } from "./all-day-row";
 import { PIXELS_PER_HOUR } from "./constants";
+import { DragPreview } from "./dnd/drag-preview";
 import { CreationPreview } from "./event-creation/creation-preview";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
 import {
@@ -343,6 +344,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
                       pinned={pinned}
                     />
                   </GridEditContext>
+                  <DragPreview day={day} items={items} timeZone={timeZone} />
                 </DayColumn>
               );
             })}
