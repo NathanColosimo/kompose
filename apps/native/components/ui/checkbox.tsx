@@ -73,6 +73,8 @@ export function Checkbox({
   const tap = useTapGesture({
     enabled: !(disabled || inert),
     hitSlop,
+    // Android goes on with the tap as a list scrolls: a flick ticked a circle.
+    maxDistance: 10,
     onActivate: () => {
       "worklet";
       const next = !shown.get();
