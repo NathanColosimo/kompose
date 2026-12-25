@@ -141,8 +141,16 @@ function whenLabel(
 export function quoted(title: string | null | undefined) {
   const letters = [...(title || "(No title)")];
   return letters.length > 30
-    ? `“${letters.slice(0, 29).join("")}…”`
+    ? `“${letters.slice(0, 29).join("").trimEnd()}…”`
     : `“${letters.join("")}”`;
+}
+
+/** Two long titles can be the same once they're cut. */
+function describeRename(before: string | null | undefined, after: string) {
+  const old = quoted(before);
+  return {
+    message: old === after ? `Renamed ${after}` : `Renamed ${old} to ${after}`,
+  };
 }
 
 /** The tags `task` has and `other` hasn't. */
@@ -201,7 +209,7 @@ function describeChange(
     return describeMove(after, what, isEdit(changes), today);
   }
   if (changes.join() === "title") {
-    return { message: `Renamed ${quoted(before.title)} to ${what}` };
+    return describeRename(before.title, what);
   }
   if (isEdit(changes)) {
     return { message: `Edited ${what}` };
@@ -434,9 +442,7 @@ export function describeEventChange(
     pointOf(after.start) !== pointOf(before.start) &&
     pointOf(after.end) !== pointOf(before.end);
   if (changed.join() === "summary" && !newStart) {
-    return {
-      message: `Renamed ${quoted(before.summary)} to ${what}`,
-    };
+    return describeRename(before.summary, what);
   }
   if (changed.length > 0 && !isMove) {
     return { message: `Edited ${what}` };
