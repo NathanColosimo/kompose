@@ -22,7 +22,11 @@ import { FormItem, FormSection } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
-import { useKeptCaret, useKeptState } from "@/hooks/use-kept-state";
+import {
+  useHoldsWords,
+  useKeptCaret,
+  useStoredState,
+} from "@/hooks/use-kept-state";
 import type { TaskDraft } from "@/hooks/use-task-editor";
 import { spokenDuration } from "@/lib/time-format";
 
@@ -104,7 +108,8 @@ export function TaskLinkRows({
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
 }) {
   const { parseLink } = useTaskMutations();
-  const [input, setInput] = useKeptState("link", "");
+  const [input, setInput] = useStoredState("link", "");
+  useHoldsWords("link", input !== "");
   const field = React.useRef<TextInputInstance>(null);
   const caret = useKeptCaret("link", field, { onBlur: () => addLink(input) });
   const placeholderColor = useColor("textMuted");

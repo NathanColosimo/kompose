@@ -20,7 +20,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
-import { useKeptCaret, useKeptState } from "@/hooks/use-kept-state";
+import { useKeptCaret, useStoredState } from "@/hooks/use-kept-state";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
 import { endPagePress } from "@/lib/page-prefetch";
@@ -58,7 +58,7 @@ export function pageSlid() {
 export function useComposer() {
   const field = React.useRef<TextInputInstance>(null);
   // Built again open, the card is in its place from the first drawing.
-  const [isOpen, setIsOpen] = useKeptState("is open", false);
+  const [isOpen, setIsOpen] = useStoredState("is open", false);
   const [isHandedOff, setIsHandedOff] = React.useState(false);
   // From ⤢ until the page has slid over the card (`handOff`).
   const isHandingOff = React.useRef(false);
@@ -71,7 +71,7 @@ export function useComposer() {
   const lift = useSharedValue(isOpen ? lastKeyboardHeight : 0);
   // The first open of a launch has no height to go ahead to: the card rides
   // the keyboard up, its height read on the UI thread each frame.
-  const rides = useSharedValue(false);
+  const rides = useSharedValue(isOpen && lastKeyboardHeight === 0);
   const keyboard = useAnimatedKeyboard();
   useAnimatedReaction(
     () => rides.get() && keyboard.state.get() === KeyboardState.OPEN,

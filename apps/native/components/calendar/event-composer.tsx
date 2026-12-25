@@ -34,7 +34,7 @@ import {
   newEventDraft,
   useEventEditor,
 } from "@/hooks/use-event-editor";
-import { useKeptState } from "@/hooks/use-kept-state";
+import { useHoldsWords, useStoredState } from "@/hooks/use-kept-state";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { impactHaptic } from "@/lib/haptics";
 import { prefetchPage } from "@/lib/page-prefetch";
@@ -85,14 +85,14 @@ export function EventComposer({
   const composer = useComposer();
   const added = useUndoNotice<Added>();
 
-  const [start, setStart] = useKeptState<{
+  const [start, setStart] = useStoredState<{
     day: Temporal.PlainDate;
     minutes: number;
   } | null>("start", null);
-  const editsState = useKeptState<EventEdits>("edits", {});
+  const editsState = useStoredState<EventEdits>("edits", {});
   const [edits, setEdits] = editsState;
   const { summary = "" } = edits;
-  const [without, setWithout] = useKeptState<ReadonlySet<string>>(
+  const [without, setWithout] = useStoredState<ReadonlySet<string>>(
     "without",
     new Set()
   );
@@ -100,14 +100,19 @@ export function EventComposer({
   // The event just added stays in the card as it goes down, and is cleared
   // at the next open: emptied at once, the card showed the placeholder
   // leaving.
-  const [isAdded, setIsAdded] = useKeptState("is added", false);
+  const [isAdded, setIsAdded] = useStoredState("is added", false);
   // `at` is the slot the card's text belongs to, or null for +. The text of
   // the one not showing waits in `parked`.
-  const [at, setAt] = useKeptState<string | null>("at", null);
-  const [parked, setParked] = useKeptState<{
+  const [at, setAt] = useStoredState<string | null>("at", null);
+  const [parked, setParked] = useStoredState<{
     plus: Draft;
     slot: (Draft & { at: string }) | null;
   }>("parked", { plus: EMPTY_DRAFT, slot: null });
+  const unshown = at === null ? parked.slot : parked.plus;
+  useHoldsWords(
+    "card",
+    Boolean((!isAdded && summary) || unshown?.edits.summary)
+  );
 
   const startDay = start?.day ?? today;
   const initialDraft = newEventDraft(calendar, startDay, start?.minutes ?? 0);

@@ -43,7 +43,11 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { EventTitleReading } from "@/hooks/use-event-editor";
 import { calendarKey, useEventEditor } from "@/hooks/use-event-editor";
-import { useKeptState } from "@/hooks/use-kept-state";
+import {
+  useHoldsWords,
+  useKeptState,
+  useStoredState,
+} from "@/hooks/use-kept-state";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { cn } from "@/lib/utils";
 
@@ -214,7 +218,7 @@ export function EventEditor({
 }) {
   return (
     <EventForm
-      editsState={useKeptState<EventEdits>("edits", {})}
+      editsState={useStoredState<EventEdits>("edits", {})}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}
@@ -231,7 +235,7 @@ export function NewEventEditor({
   title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = useKeptState<EventEdits>(
+  const editsState = useStoredState<EventEdits>(
     "edits",
     title ? { summary: title } : {}
   );
@@ -283,6 +287,7 @@ function EventForm({
     reading,
   });
   const leave = useLeaveGuard(hasChanges);
+  useHoldsWords("form", hasChanges);
 
   const [openPicker, setOpenPicker] = useKeptState<EventPicker | null>(
     "picker",

@@ -2,11 +2,24 @@ import { useRoute } from "expo-router";
 import type { PrimitiveAtom } from "jotai";
 import { atom, useAtom, useAtomValue, useStore } from "jotai";
 import type { ComponentProps, RefObject } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { TextInput, TextInputInstance } from "react-native";
 
 /** In the store, so it goes when the person signs out. */
-const keptAtom = atom(() => new Map<string, PrimitiveAtom<unknown>>());
+export const keptAtom = atom(() => new Map<string, PrimitiveAtom<unknown>>());
+
+/** What `lib/unsaved-words.ts` writes down as the app leaves the screen. */
+export const wordsAtom = atom(() => ({
+  /** The kept values that go with the words, by place (`useStoredState`). */
+  stored: new Map<string, PrimitiveAtom<unknown>>(),
+  /** The parts of pages with something not saved (`useHoldsWords`). */
+  unsaved: new Set<string>(),
+}));
+
+function usePlace(name: string) {
+  const { key, params } = useRoute();
+  return JSON.stringify([key, params, name]);
+}
 
 /**
  * `useState` that a window crossing 700 pt doesn't take away. The page is
@@ -17,12 +30,14 @@ const keptAtom = atom(() => new Map<string, PrimitiveAtom<unknown>>());
  * pushed with other params (`prefetchPage`), so they count too.
  */
 function useKeptAtom<T>(name: string, initial: T | (() => T)) {
-  const { key, params } = useRoute();
+  const place = usePlace(name);
+  const screen = useRoute().name;
   const kept = useAtomValue(keptAtom);
-  const place = JSON.stringify([key, params, name]);
   const [own] = useState(
     () =>
       kept.get(place) ??
+      // Back after a start by a link (`lib/unsaved-words.ts`).
+      kept.get(JSON.stringify([screen, name])) ??
       atom<unknown>(initial instanceof Function ? initial() : initial)
   );
   // Each time, as a tab takes its link's params away once it has read them.
@@ -32,6 +47,33 @@ function useKeptAtom<T>(name: string, initial: T | (() => T)) {
 
 export function useKeptState<T>(name: string, initial: T | (() => T)) {
   return useAtom(useKeptAtom(name, initial));
+}
+
+/**
+ * `useKeptState` that iOS and Android closing the app doesn't take away
+ * either: while its page holds words (`useHoldsWords`), it is written to the
+ * device. So only for what the person typed or chose, never server data.
+ */
+export function useStoredState<T>(name: string, initial: T | (() => T)) {
+  const own = useKeptAtom(name, initial);
+  useAtomValue(wordsAtom).stored.set(
+    usePlace(name),
+    own as PrimitiveAtom<unknown>
+  );
+  return useAtom(own);
+}
+
+/** Says whether a part of the page has something typed and not saved. */
+export function useHoldsWords(name: string, holds: boolean) {
+  const part = JSON.stringify([useRoute().key, name]);
+  const { unsaved } = useAtomValue(wordsAtom);
+  useEffect(() => {
+    if (holds) {
+      unsaved.add(part);
+    } else {
+      unsaved.delete(part);
+    }
+  }, [holds, part, unsaved]);
 }
 
 type FieldProps = ComponentProps<typeof TextInput>;

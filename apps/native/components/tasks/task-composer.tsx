@@ -35,7 +35,7 @@ import type { NewTaskGiven } from "@/components/tasks/new-task-link";
 import { newTaskForList } from "@/components/tasks/new-task-link";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { useKeptState } from "@/hooks/use-kept-state";
+import { useHoldsWords, useStoredState } from "@/hooks/use-kept-state";
 import { useTitleReading } from "@/hooks/use-magic-task";
 import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
 import { newTaskDraft, useTaskEditor } from "@/hooks/use-task-editor";
@@ -146,17 +146,18 @@ export function TaskComposer({
   const { deleteTask } = useTaskMutations();
   const composer = useComposer();
 
-  const [linkedGiven, setLinkedGiven] = useKeptState<NewTaskGiven | null>(
+  const [linkedGiven, setLinkedGiven] = useStoredState<NewTaskGiven | null>(
     "given",
     null
   );
   const given = linkedGiven ?? newTaskForList(list, today);
 
   // What is typed stays for the next open, until it is added.
-  const editsState = useKeptState<TaskEdits>("edits", {});
+  const editsState = useStoredState<TaskEdits>("edits", {});
   const [{ title = "" }, setEdits] = editsState;
+  useHoldsWords("card", title !== "");
   /** The chips tapped off: parts of the reading, and tags by ID. */
-  const [without, setWithout] = useKeptState<ReadonlySet<string>>(
+  const [without, setWithout] = useStoredState<ReadonlySet<string>>(
     "without",
     new Set()
   );

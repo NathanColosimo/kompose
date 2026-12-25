@@ -38,6 +38,7 @@ import {
 } from "@/lib/stack-options";
 import { storage } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
+import { useUnsavedWords } from "@/lib/unsaved-words";
 import { createQueryClient, orpc } from "@/utils/orpc";
 
 SplashScreen.preventAutoHideAsync();
@@ -111,6 +112,8 @@ function RootLayoutContent({
   useNativeRealtimeSync(sessionUser?.id);
   usePagePrefetch();
   useWidgetSync();
+  const isSignedOut = !(sessionUser || sessionError || isSessionPending);
+  const areWordsBack = useUnsavedWords(isSignedOut ? null : sessionUser?.id);
   // Better Auth clears the error and reports pending while it checks again,
   // so this is what keeps the failed screen up during a retry.
   const [isRetryingSession, startSessionRetry] = React.useTransition();
@@ -124,6 +127,10 @@ function RootLayoutContent({
   const RootStack = isWorkspace ? InspectorStack : Stack;
   const pageOptions = usePageScreenOptions();
   const shortSheetOptions = useShortSheetScreenOptions();
+
+  if (!areWordsBack) {
+    return null;
+  }
 
   // A session saved on the phone shows the app at once, while the check with
   // the server is still running and after one fails.
