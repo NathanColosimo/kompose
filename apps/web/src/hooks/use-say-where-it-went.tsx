@@ -14,10 +14,7 @@ import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { eventKey } from "@kompose/state/day-items";
 import { getGoogleEventWindowsQueryKey } from "@kompose/state/google-calendar-query-keys";
 import { createCommandBarItemOpenRequest } from "@kompose/state/task-search-routing";
-import {
-  formatDayLabel,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import { useRouter } from "next/navigation";
@@ -25,6 +22,7 @@ import { toast } from "sonner";
 import { Temporal } from "temporal-polyfill";
 import { selectLocalTask } from "@/components/command-bar/command-bar-search-tasks";
 import { Button } from "@/components/ui/button";
+import { formatTime } from "@/lib/temporal-utils";
 
 /**
  * How long a new item gets to be drawn once its list has it. In frames, as a
@@ -119,7 +117,7 @@ export function useSayWhereItWent() {
       where =
         start instanceof Temporal.PlainDate
           ? formatDayLabel(start, today)
-          : formatScheduledAt(start, today);
+          : `${formatDayLabel(start.toPlainDate(), today)}, ${formatTime(start)}`;
     }
     const id = toast(`Added “${title}”`, {
       action:
