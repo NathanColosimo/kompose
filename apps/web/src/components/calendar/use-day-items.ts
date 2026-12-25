@@ -22,7 +22,7 @@ import { Temporal } from "temporal-polyfill";
 // Avoid expanding the whole task history into zoned segments on every page
 // of the hours grid. Allow an extra day for a clock change during a task.
 // A task with blocks is drawn by them, not by the slot its row copies.
-export function mayTouchDays(
+function mayTouchDays(
   task: Pick<Task, "blocks" | "durationMinutes" | "startDate" | "startTime">,
   first: Temporal.PlainDate,
   last: Temporal.PlainDate

@@ -23,7 +23,7 @@ export function eventReply(
   );
 }
 
-export function isInvitation(
+function isInvitation(
   event: Pick<GoogleEvent, "attendees" | "organizer">
 ): boolean {
   // Google leaves `self` out of the organizer unless it is true.

@@ -86,7 +86,7 @@ function taskSummary(parsed: TaskDraft, linkMetaMap: Record<string, LinkMeta>) {
   };
 }
 
-export function buildTaskDataFromParsed(
+function buildTaskDataFromParsed(
   parsed: TaskDraft,
   linkMetaMap: Record<string, LinkMeta>
 ): CreateTaskInput {

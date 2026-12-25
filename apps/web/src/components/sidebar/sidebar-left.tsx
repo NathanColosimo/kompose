@@ -209,7 +209,7 @@ interface EditingRow {
 
 // Moving between sections keeps the keyed row. If the task leaves this
 // view entirely, keep its live row in the old position until dismissal.
-export function sectionsWithEditor(
+function sectionsWithEditor(
   sections: TaskSection[],
   editing?: EditingRow,
   task?: Task

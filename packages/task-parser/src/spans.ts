@@ -11,7 +11,7 @@ export interface Span {
   text: string;
 }
 
-export class MarkupError extends Error {}
+class MarkupError extends Error {}
 
 const LABEL_SET = new Set<string>(LABELS);
 
@@ -55,15 +55,4 @@ export function parseMarkup(marked: string): { spans: Span[]; text: string } {
     index = close + 1;
   }
   return { spans, text };
-}
-
-/** Inverse of parseMarkup. Spans must be sorted and not overlap. */
-export function toMarkup(text: string, spans: Span[]): string {
-  let result = "";
-  let index = 0;
-  for (const span of spans) {
-    result += `${text.slice(index, span.start)}[${span.label}:${text.slice(span.start, span.end)}]`;
-    index = span.end;
-  }
-  return result + text.slice(index);
 }

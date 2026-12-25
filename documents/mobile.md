@@ -259,7 +259,7 @@ thread, and React draws the next neighbours only once it has landed.
 ### Blocks
 
 `calendar-blocks.tsx` draws a block, and `block-fit.ts` decides what fits
-it; its tests hold the cases.
+it.
 
 - **A title keeps its words whole** (`BlockTitle`). Left to itself iOS
   cuts the last line mid-word and breaks a long word anywhere, with no

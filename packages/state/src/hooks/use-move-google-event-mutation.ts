@@ -20,7 +20,7 @@ export function useMoveGoogleEventMutation() {
  * either way, both calendars' events and series are refetched. A failure
  * is reported through the app's error toast.
  */
-export function moveGoogleEventMutationOptions(
+function moveGoogleEventMutationOptions(
   queryClient: QueryClient,
   { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
 ) {

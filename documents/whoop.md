@@ -27,7 +27,6 @@ every plugin account's tokens under a row lock, so two requests can't spend the
 same one; see [Tokens in `plugins.md`](./plugins.md#tokens). A WHOOP refresh
 must also ask for `scope=offline` to get a new refresh token, which is
 `refreshTokenParams` on the WHOOP provider in `packages/auth/src/index.ts`.
-`oauth-tokens.test.ts` covers the lock against Postgres when `DATABASE_URL` is set.
 
 ## API client
 

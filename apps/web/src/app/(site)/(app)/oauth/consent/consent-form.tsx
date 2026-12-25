@@ -23,7 +23,7 @@ interface ConsentFormProps {
 
 const RETRY_MESSAGE = "Something went wrong. Try again.";
 
-export function consentOptions(submit: typeof authClient.oauth2.consent) {
+function consentOptions(submit: typeof authClient.oauth2.consent) {
   return mutationOptions({
     networkMode: "always",
     mutationFn: async (accept: boolean) => {
