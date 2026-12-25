@@ -30,6 +30,7 @@ import {
   getProviderLabel,
   URL_REGEX,
 } from "@kompose/state/link-meta-utils";
+import { readNotes } from "@kompose/state/notes";
 import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
@@ -86,6 +87,7 @@ import {
   FIELD,
   MARK,
 } from "@/components/editor-row";
+import { NotesField } from "@/components/notes-field";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { TitleField } from "@/components/title-field";
@@ -108,7 +110,6 @@ import {
   restartWaitAtom,
   useToggleDone,
 } from "@/hooks/use-toggle-done";
-import { rowsOf } from "@/lib/one-line-field";
 import {
   pickerDateToTemporal,
   temporalToPickerDate,
@@ -1205,14 +1206,9 @@ function TaskFields({
         }
       />
       <EditorRow icon={<AlignLeft />}>
-        <textarea
-          aria-label="Notes"
-          className={FIELD}
-          onChange={(e) =>
-            setDescription(withNotes(description, e.target.value))
-          }
-          placeholder="Add notes"
-          rows={rowsOf(notes, 42)}
+        <NotesField
+          onChange={(next) => setDescription(withNotes(description, next))}
+          parts={readNotes(notes)}
           value={notes}
         />
       </EditorRow>

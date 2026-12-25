@@ -57,6 +57,7 @@ import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { getMapsSearchUrl } from "@kompose/state/locations";
 import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
+import { notesText, readEventNotes } from "@kompose/state/notes";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   ANSWER_SCOPE_OPTIONS,
@@ -104,10 +105,10 @@ import {
   EditorDeleteButton,
   EditorLastRow,
   EditorRow,
-  FIELD,
   TEXT,
   VALUE,
 } from "@/components/editor-row";
+import { NotesField, NotesText } from "@/components/notes-field";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import {
@@ -154,7 +155,6 @@ import {
 import { TimePicker } from "@/components/ui/time-picker";
 import { useDiscardQuestion } from "@/hooks/use-discard-question";
 import { useEditorPlace } from "@/hooks/use-editor-place";
-import { rowsOf } from "@/lib/one-line-field";
 import {
   formatPlainDate,
   formatTimeString,
@@ -1916,7 +1916,7 @@ function ReadOnlyEventDetails({
   const calendarName =
     event.eventType === "birthday" ? "Birthdays" : calendarLabel;
   const place = location?.trim();
-  const notes = description?.trim();
+  const notes = readEventNotes(description?.trim() ?? "");
   return (
     <div className="space-y-1">
       <EditorRow
@@ -1964,9 +1964,9 @@ function ReadOnlyEventDetails({
         </EditorRow>
       ) : null}
       {guests}
-      {notes ? (
+      {notes.length > 0 ? (
         <EditorRow icon={<AlignLeft />}>
-          <p className={cn(TEXT, "whitespace-pre-wrap")}>{notes}</p>
+          <NotesText parts={notes} />
         </EditorRow>
       ) : null}
       {reason ? (
@@ -2646,6 +2646,11 @@ export function EventEditForm({
       ownCalendar={ownCalendar}
     />
   );
+  // Google's HTML stays in the form until somebody edits the notes: read as
+  // text and saved, they'd lose their bold words and lists. (As the form
+  // opened with it: newer notes from Google don't change an open form.)
+  const [savedDescription] = useState(event?.description ?? "");
+  const savedNotes = readEventNotes(savedDescription);
   if (readOnly && event) {
     return (
       <ReadOnlyEventDetails
@@ -2845,16 +2850,21 @@ export function EventEditForm({
         )}
       />
       <EditorRow icon={<AlignLeft />}>
-        <textarea
-          aria-label="Notes"
-          className={FIELD}
-          onChange={(e) => {
+        <NotesField
+          onChange={(notes) => {
             hasUserEditedRef.current = true;
-            setValue("description", e.target.value, { shouldDirty: true });
+            setValue(
+              "description",
+              notes === notesText(savedNotes) ? savedDescription : notes,
+              { shouldDirty: true }
+            );
           }}
-          placeholder="Add notes"
-          rows={rowsOf(watchedValues.description, 42)}
-          value={watchedValues.description}
+          parts={savedNotes}
+          value={
+            watchedValues.description === savedDescription
+              ? notesText(savedNotes)
+              : watchedValues.description
+          }
         />
       </EditorRow>
       {onCancel ? (
