@@ -420,7 +420,8 @@
     [data-slot="combobox-content"],
     [data-slot="command"],
     [data-slot="select-content"],
-    [data-slot$="menu-content"]
+    [data-slot$="menu-content"],
+    [data-slot$="menu-sub-content"]
   )
   :is(
     button,
