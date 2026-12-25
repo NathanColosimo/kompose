@@ -617,6 +617,10 @@ export function Agenda({
         onViewableItemsChanged={followTop}
         ref={listRef}
         refreshControl={refreshControl}
+        // On Android it is on until the first sticky heading comes. Turning it
+        // off then drops the rows added at the same time, and the next ones
+        // end the app on a blank page (react/react-native#53258).
+        removeClippedSubviews={false}
         renderItem={renderRow}
         StickyHeaderComponent={StickyHeading}
         stickyHeaderIndices={headings}
