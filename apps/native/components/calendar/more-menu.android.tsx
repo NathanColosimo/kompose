@@ -1,15 +1,15 @@
 import checkBox from "@expo/material-symbols/check_box.xml";
 import checkBoxBlank from "@expo/material-symbols/check_box_outline_blank.xml";
-import circle from "@expo/material-symbols/circle.xml";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuPopup,
   Host,
   Icon,
+  Shape,
   Text,
 } from "@expo/ui/jetpack-compose";
-import { verticalScroll } from "@expo/ui/jetpack-compose/modifiers";
+import { size, verticalScroll } from "@expo/ui/jetpack-compose/modifiers";
 import { Children, createContext, use, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useColorScheme } from "@/lib/color-scheme-context";
@@ -17,7 +17,6 @@ import type * as Ios from "./more-menu";
 
 const MARKS = {
   "checkmark.square.fill": checkBox,
-  "circle.fill": circle,
   square: checkBoxBlank,
 } as const;
 
@@ -44,7 +43,12 @@ export const MoreRow: typeof Ios.MoreRow = ({
       shape={shape}
     >
       <DropdownMenuItem.LeadingIcon>
-        <Icon size={20} source={MARKS[systemImage]} tint={color} />
+        {systemImage === "circle.fill" ? (
+          // Material's circle icon is a ring.
+          <Shape.Circle color={color} modifiers={[size(20, 20)]} radius={0.8} />
+        ) : (
+          <Icon size={20} source={MARKS[systemImage]} tint={color} />
+        )}
       </DropdownMenuItem.LeadingIcon>
       <DropdownMenuItem.Text>
         <Text>{title}</Text>
