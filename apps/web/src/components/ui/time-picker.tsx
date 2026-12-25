@@ -105,10 +105,16 @@ function TimeOptions({
           autoComplete="off"
           enterKeyHint="done"
           // A click elsewhere takes a typed time. The popover closes only
-          // after that click, too late for "Save".
+          // after that click, too late for "Save". Another browser tab takes
+          // nothing: the field keeps the focus, and "3" may be half typed.
           onBlur={(e) => {
             const popover = e.target.closest("[data-slot=popover-content]");
-            if (typed && active && !popover?.contains(e.relatedTarget)) {
+            if (
+              typed &&
+              active &&
+              e.target !== document.activeElement &&
+              !popover?.contains(e.relatedTarget)
+            ) {
               onChange(active);
             }
           }}
