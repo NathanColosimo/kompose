@@ -1137,6 +1137,7 @@ export function EventEditPopover({
 }
 
 function buildCreatePayload(
+  id: string,
   values: EventFormValues,
   clampToStartIfNeeded: (
     s: Date | null,
@@ -1166,7 +1167,7 @@ function buildCreatePayload(
         conferenceData: conferenceData ?? undefined,
         description: values.description?.trim() || undefined,
         end: temporalPayload.endPayload,
-        id: newGoogleEventId(),
+        id,
         location: values.location?.trim() || undefined,
         recurrence: values.recurrence?.length ? values.recurrence : undefined,
         start: temporalPayload.startPayload,
@@ -2328,6 +2329,8 @@ export function EventEditForm({
       setValue("recurrence", recurrenceSource);
     }
   }, [recurrenceSource, setValue]);
+  // One for the draft: saved again after a lost answer, it stays one event.
+  const [newId] = useState(newGoogleEventId);
   const [pendingConference, setPendingConference] = useState<
     GoogleEvent["conferenceData"] | null
   >(null);
@@ -2528,6 +2531,7 @@ export function EventEditForm({
         pendingConferenceRef.current ?? pendingConference;
       if (isCreateMode) {
         return buildCreatePayload(
+          newId,
           { ...values, summary: savedTitle(values.summary) },
           clampToStartIfNeeded,
           resolvedConference,
@@ -2556,6 +2560,7 @@ export function EventEditForm({
       isCreateMode,
       calendar?.calendar.timeZone,
       masterQuery.data,
+      newId,
       pendingConference,
       savedTitle,
     ]
