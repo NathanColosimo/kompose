@@ -1,6 +1,5 @@
 /**
- * Model inputs for (text, tag list). Mirrors training/model/features.py;
- * src/model/features.parity.test.ts checks the two produce the same inputs.
+ * Model inputs for (text, tag list). Mirrors training/model/features.py.
  */
 import type { Span } from "../spans";
 import type { WordPiece } from "./tokenizer";

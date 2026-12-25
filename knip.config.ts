@@ -38,9 +38,10 @@ const config: KnipConfig = {
     "packages/google-cal": {
       ignore: ["src/api-client/**"],
     },
-    // build-kernel.ts is run by hand to regenerate src/model/kernel-wasm.ts.
+    // build-kernel.ts is run by hand to regenerate src/model/kernel-wasm.ts,
+    // and the scripts in training/gen are run by hand too.
     "packages/task-parser": {
-      entry: ["scripts/build-kernel.ts"],
+      entry: ["scripts/build-kernel.ts", "training/gen/*.ts"],
       ignore: ["training/**"],
     },
   },

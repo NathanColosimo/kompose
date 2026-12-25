@@ -168,7 +168,7 @@ export const sidebarLeftViewSelectionAtom =
   );
 
 // The right sidebar has no content yet, so it starts closed.
-export const sidebarRightDockRequestedAtom = atomWithStorage<boolean>(
+const sidebarRightDockRequestedAtom = atomWithStorage<boolean>(
   "sidebar-right-open",
   false,
   undefined,

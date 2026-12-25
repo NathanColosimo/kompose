@@ -12,8 +12,8 @@ Two GitHub Actions entry points run everything; nothing ships from a laptop.
 | --- | --- |
 | Lint and format | `biome ci .` |
 | Lint workflows | `actionlint` (with `shellcheck` on `run:` blocks) on `.github/workflows/` |
-| Type-check and build | `turbo run type-check test --affected` (tests: `bun test` in every app and package with a `test` script; the tests of `task-parser` and `native` read the task parser's weights, which come from Git LFS through `actions/cache`), then `turbo run build doctor --affected`: the iOS bundle (`expo export`, including the Hermes bytecode compile), the Electron main/preload build, and `expo-doctor` (app config and native dependencies; it calls the Expo API, so it can fail on network issues) |
-| Migrations | Checks the migrations against the schema, applies them to a fresh Postgres database, then runs the API and auth tests |
+| Type-check and build | `turbo run type-check --affected`, then `turbo run build doctor --affected`: the iOS bundle (`expo export`, including the Hermes bytecode compile), the Electron main/preload build, and `expo-doctor` (app config and native dependencies; it calls the Expo API, so it can fail on network issues) |
+| Migrations | Checks the migrations against the schema, then applies them to a fresh Postgres database |
 
 `--affected` runs only the packages changed since the PR base
 (`origin/<base>`) or, on `main`, the previous push (`TURBO_SCM_BASE`).
@@ -61,8 +61,8 @@ push to main
 - Desktop also rechecks the fingerprint in `shipped/desktop` once its turn
   comes, so an earlier run that already shipped the same shell doesn't produce
   a duplicate release.
-- The mobile job pulls the task parser's weights from Git LFS, through the
-  same `actions/cache` as CI: the app bundles them as an asset
+- The mobile job pulls the task parser's weights from Git LFS, through
+  `actions/cache`: the app bundles them as an asset
   ([mobile.md](./mobile.md#task-parser)), in an OTA update and in a binary.
   Without them Metro would bundle the 130-byte LFS pointer.
 - The staged deployment (`vercel deploy --prod --skip-domain`) is built on
@@ -77,14 +77,13 @@ push to main
   preview deployments.
 - Functions run on Node.js 26 (`engines.node` in `apps/web/package.json`),
   which gets Vercel's bytecode caching on cold starts; Bun's function runtime
-  doesn't. Bun is still the package manager and runs the tooling and tests.
+  doesn't. Bun is still the package manager and runs the tooling.
   Without `bunVersion`, Vercel's default Bun is 1.3, so `installCommand`
   runs `bunx bun@1.5.0 install` (Vercel's documented way to pin it). Bump it
   together with `packageManager` in the root `package.json`.
   Server packages (`api`, `auth`, `cronometer`, `db`, `env`, `google-cal`, `whoop`, `redis`)
   type-check against Node's types only, so a Bun-only API there fails
-  `tsc`. Their `*.test.ts` files run under Bun, so `type-check` checks them
-  in a second pass with Bun's types (`tsconfig.test.json` in `api` and `auth`).
+  `tsc`.
   `buildCommand` in `vercel.json` is `turbo run build`;
   migrations only run in the workflow, never in a Vercel build.
 

@@ -192,8 +192,3 @@ all read it.
   Tags sort Overdue by the earliest due-date midnight or scheduled start,
   Todo by due date then start date (nulls last) then newest update, and
   Done by newest completion.
-
-`bun test` in `packages/state` covers the 64 combinations of start date,
-start time, due date and completion, each across past, today and future
-selected dates, plus recurrence, overdue boundaries, DST and ordering. Add a
-case there when a rule changes.

@@ -56,10 +56,8 @@ function instantiate(base64: string): KernelModule | null {
 }
 
 /** kernel.c as WebAssembly, with relaxed SIMD's int8 dot product if it runs. */
-export function wasmKernel({ relaxed = true } = {}) {
-  const module =
-    (relaxed ? instantiate(KERNEL_RELAXED_WASM) : null) ??
-    instantiate(KERNEL_WASM);
+function wasmKernel() {
+  const module = instantiate(KERNEL_RELAXED_WASM) ?? instantiate(KERNEL_WASM);
   if (!module) {
     throw new Error("The task parser needs WebAssembly SIMD");
   }

@@ -11,13 +11,11 @@ export interface Span {
   text: string;
 }
 
-export class MarkupError extends Error {}
-
 const LABEL_SET = new Set<string>(LABELS);
 
 /**
  * Parse inline markup ("[F:remind me to] [T:call mom] [S:tmrw]") into the
- * plain text and its spans. Throws MarkupError on malformed markup.
+ * plain text and its spans. Throws on malformed markup.
  */
 export function parseMarkup(marked: string): { spans: Span[]; text: string } {
   let text = "";
@@ -26,7 +24,7 @@ export function parseMarkup(marked: string): { spans: Span[]; text: string } {
   while (index < marked.length) {
     const char = marked[index];
     if (char === "]") {
-      throw new MarkupError(`Unmatched "]" at ${index}`);
+      throw new Error(`Unmatched "]" at ${index}`);
     }
     if (char !== "[") {
       text += char;
@@ -35,15 +33,15 @@ export function parseMarkup(marked: string): { spans: Span[]; text: string } {
     }
     const label = marked[index + 1] ?? "";
     if (!LABEL_SET.has(label) || marked[index + 2] !== ":") {
-      throw new MarkupError(`Bad span opening at ${index}`);
+      throw new Error(`Bad span opening at ${index}`);
     }
     const close = marked.indexOf("]", index + 3);
     const inner = marked.slice(index + 3, close);
     if (close === -1 || inner.includes("[")) {
-      throw new MarkupError(`Unclosed or nested span at ${index}`);
+      throw new Error(`Unclosed or nested span at ${index}`);
     }
     if (!inner.trim() || inner !== inner.trim()) {
-      throw new MarkupError(`Empty or padded span "${inner}"`);
+      throw new Error(`Empty or padded span "${inner}"`);
     }
     spans.push({
       end: text.length + inner.length,
@@ -55,15 +53,4 @@ export function parseMarkup(marked: string): { spans: Span[]; text: string } {
     index = close + 1;
   }
   return { spans, text };
-}
-
-/** Inverse of parseMarkup. Spans must be sorted and not overlap. */
-export function toMarkup(text: string, spans: Span[]): string {
-  let result = "";
-  let index = 0;
-  for (const span of spans) {
-    result += `${text.slice(index, span.start)}[${span.label}:${text.slice(span.start, span.end)}]`;
-    index = span.end;
-  }
-  return result + text.slice(index);
 }
