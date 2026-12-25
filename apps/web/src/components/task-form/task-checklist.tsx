@@ -44,7 +44,7 @@ function rowsFor(items: ChecklistItem[]): Row[] {
 
 const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
-const FIELD =
+export const FIELD =
   "min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground";
 
 /**

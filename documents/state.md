@@ -139,6 +139,9 @@ notes (`checklist.ts`), with no dates or status of their own.
   inclusive, and an end the parent leaves unset doesn't bound. The rule is in
   `@kompose/api/routers/task/subtasks`, which the server and both apps
   import, so an editor can refuse what the server would.
+- **A new subtask gets a day only if its parent has a start day, or if one is
+  typed.** The steps of a task that waits in the Inbox would otherwise fill
+  Today without it.
 - **A write never moves or completes subtasks unless it asks.** A parent's
   new dates that leave subtasks outside are refused unless the update sends
   `moveSubtasksInside: true`, and `completeOpenSubtasks: true` on an update

@@ -79,10 +79,10 @@ test("dates outside the parent's name the parent and the ends it has", () => {
   const late = { dueDate: null, startDate: day("2026-12-21") };
   expect(outsideParent(call, project)).toBeNull();
   expect(outsideParent(late, project)).toBe(
-    "Outside English project 4 range: start Dec 10 - due Dec 20"
+    "“English project 4” runs from Dec 10 to Dec 20"
   );
   expect(outsideParent(late, { ...project, startDate: null })).toBe(
-    "Outside English project 4 range: due Dec 20"
+    "“English project 4” is due Dec 20"
   );
 });
 
