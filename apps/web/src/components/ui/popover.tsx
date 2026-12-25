@@ -76,7 +76,9 @@ function PopoverContent({
         sticky={place?.side ? "always" : props.sticky}
       >
         <SheetHandle />
-        <span hidden ref={findPlace} />
+        {/* One that says its side has its place, and may hang on more than its
+            button. */}
+        {props.side ? null : <span hidden ref={findPlace} />}
         {children}
       </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
