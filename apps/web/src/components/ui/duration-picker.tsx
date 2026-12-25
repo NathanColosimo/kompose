@@ -96,7 +96,7 @@ export function DurationPicker({
               const isSelected = value === preset.value;
               return (
                 <Button
-                  className="h-8 px-2 text-xs"
+                  className="h-8 px-2 text-xs phone:text-base"
                   key={preset.value}
                   onClick={() => handlePreset(preset.value)}
                   size="sm"
@@ -130,7 +130,7 @@ export function DurationPicker({
               value={customInput}
             />
             <Button
-              className="h-7 px-2 text-xs"
+              className="h-7 px-2 text-xs phone:text-base"
               disabled={!customInput}
               onClick={handleCustomSubmit}
               size="sm"
