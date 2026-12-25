@@ -28,6 +28,7 @@ const state = path.join(root, ".sandbox");
 export const files = {
   port: path.join(state, "port"),
   daemonLog: path.join(state, "daemon.log"),
+  google: path.join(state, "google.json"),
   serverLog: path.join(state, "server.log"),
   state,
 };
@@ -178,8 +179,14 @@ export const buildEnv = {
   SKIP_ENV_VALIDATION: "",
 };
 
-export const serverEnv = (ports: { database: number; redis: number }) => ({
+export const serverEnv = (at: {
+  database: number;
+  /** Each emulated third party's address, by the host it stands in for. */
+  emulators: Record<string, string>;
+  redis: number;
+}) => ({
   ...settings,
-  DATABASE_URL: `postgres://postgres:sandbox@127.0.0.1:${ports.database}/postgres`,
-  REDIS_URL: `redis://127.0.0.1:${ports.redis}`,
+  DATABASE_URL: `postgres://postgres:sandbox@127.0.0.1:${at.database}/postgres`,
+  REDIS_URL: `redis://127.0.0.1:${at.redis}`,
+  SANDBOX_EMULATORS: JSON.stringify(at.emulators),
 });

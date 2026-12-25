@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@kompose/config": "workspace:*",
-    "@types/node": "catalog:"
+    "@types/node": "catalog:",
+    "emulate": "0.15.0"
   }
 }

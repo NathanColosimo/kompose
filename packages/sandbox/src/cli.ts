@@ -98,6 +98,7 @@ const commands: Record<string, () => Promise<void>> = {
     await stopDaemon();
     await startDaemon();
     console.log(`\nSandbox ready at ${url}`);
+    console.log(`Signed in: ${url}/__sandbox/sign-in?email=demo@kompose.test`);
   },
 
   /** Stop everything and delete this sandbox's data. */

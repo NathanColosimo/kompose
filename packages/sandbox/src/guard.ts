@@ -9,6 +9,26 @@ import net from "node:net";
 // it skips them. It is not a documented option: check it when upgrading Next.
 process.env.__NEXT_PROCESSED_ENV = "true";
 
+// The server's calls to a third party go to the sandbox's emulator of it
+// instead, by host. That covers fetch, which is what calls them. Anything
+// else is refused below, as every call from a build is.
+const emulators: Record<string, string> = JSON.parse(
+  process.env.SANDBOX_EMULATORS ?? "{}"
+);
+const realFetch = globalThis.fetch;
+globalThis.fetch = (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  const emulator = emulators[url.host];
+  if (!emulator) {
+    return realFetch(input, init);
+  }
+  const target = emulator + url.pathname + url.search;
+  return realFetch(
+    input instanceof Request ? new Request(target, input) : target,
+    init
+  );
+};
+
 const THIS_MACHINE = /^(?:localhost|.*\.localhost|127(?:\.\d+){3}|::1)$/u;
 
 const connect = net.Socket.prototype.connect;
