@@ -456,6 +456,17 @@
     font-size: clamp(0.75rem, 5.4vw, 1rem);
   }
 }
+/* A menu opens beside a finger or a held block, so there it can have less room
+   than its words need in one line. */
+:is(
+  [data-slot="context-menu-content"],
+  [data-slot="context-menu-sub-content"]
+) {
+  @variant phone {
+    min-width: 0;
+    max-width: min(15rem, var(--radix-context-menu-content-available-width));
+  }
+}
 
 /*
  * A timed block on the calendar: a tint of its color (--event), with the
