@@ -44,4 +44,4 @@ captured value is unnecessary. Preserve capture indices, backreferences, and
 replacement callbacks when changing existing patterns.
 
 Keep exceptions narrow and document their reason. Review preset changes when
-upgrading the tools, then run lint, type checks, tests, and the affected builds.
+upgrading the tools, then run lint, type checks, and the affected builds.
