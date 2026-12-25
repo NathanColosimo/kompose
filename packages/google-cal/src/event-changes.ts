@@ -47,6 +47,7 @@ export function startingOn(
 const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 const RULE_DAYS = /BYDAY=[^;]+/u;
 const RULE_END = /UNTIL=|COUNT=/u;
+const RULE_UNTIL = /UNTIL=(?<date>\d{8})(?<time>T\d{6}Z)?/u;
 
 /**
  * How a weekly series goes along when one of its meetings moves to another day.
@@ -135,8 +136,24 @@ export function seriesChanges(
     scope === "following" &&
     (changes.recurrence || master.recurrence?.every((r) => hasDay(r, day)));
   const days = moved?.days ?? (follows ? dayIn(own, zone).until(day).days : 0);
+  // Put after the series' end, it takes the end along, or none would be left.
+  const recurrence = (changes.recurrence ?? master.recurrence)?.map((line) =>
+    line.replace(RULE_UNTIL, (part, date, time) => {
+      const until = Temporal.Instant.from(date + (time ?? "T000000Z"));
+      const later = until
+        .toZonedDateTimeISO(time ? zone : "UTC")
+        .add({ days })
+        .toInstant();
+      return until.epochMilliseconds <
+        Date.parse(start.dateTime ?? start.date ?? "")
+        ? `UNTIL=${later}`.replaceAll(/[-:]/gu, "").slice(0, part.length)
+        : part;
+    })
+  );
   return {
     ...changes,
+    ...(recurrence &&
+      String(recurrence) !== String(master.recurrence) && { recurrence }),
     ...moved?.repeat,
     ...startingOn({ end, start }, scope === "all" ? master.start : own, days),
   };
