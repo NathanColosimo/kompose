@@ -74,6 +74,8 @@ function TimeOptions({
   const listId = useId();
   const [text, setText] = useState("");
   const [arrowed, setArrowed] = useState<string | null>(null);
+  // Half a time isn't wrong yet: only Enter says so, until the next letter.
+  const [refused, setRefused] = useState(false);
   const [now] = useState(() => Temporal.Now.plainTimeISO());
 
   const slots = generateTimeSlots(step);
@@ -121,6 +123,7 @@ function TimeOptions({
           onChange={(e) => {
             setText(e.target.value);
             setArrowed(null);
+            setRefused(false);
           }}
           onKeyDown={(e) => {
             const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -134,6 +137,8 @@ function TimeOptions({
               setArrowed(options[options.indexOf(active) + by] ?? active);
             } else if (active) {
               onPick(active);
+            } else {
+              setRefused(true);
             }
           }}
           placeholder="Type a time"
@@ -171,7 +176,9 @@ function TimeOptions({
           </div>
         ) : (
           <p className="text-muted-foreground p-3 text-xs" role="alert">
-            Not a time. Try 3:10pm or 15:10.
+            <span aria-hidden={!refused}>
+              {refused && "Not a time. "}Try 3:10pm or 15:10.
+            </span>
           </p>
         )}
       </ScrollArea>
