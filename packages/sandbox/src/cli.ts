@@ -140,66 +140,42 @@ async function tidy() {
   );
 }
 
-/** Turbo with a sandbox's settings, so every run agrees on what the build is. */
-const turbo = (...args: string[]) =>
-  spawnSync(path.join(root, "node_modules/.bin/turbo"), ["run", ...args], {
-    cwd: root,
-    env: { ...process.env, ...buildEnv },
-    stdio: "inherit",
-  }).status;
-
-/** Serve the build that is there. */
-async function serve() {
-  await tidy();
-  oneAtATime();
-  // A new daemon each time, so it runs this checkout's code as it is now.
-  // Between the two, this command looks after the sandbox, or another
-  // checkout's command would take its containers for abandoned.
-  const old = keeper();
-  if (old) {
-    writeFileSync(files.daemon, JSON.stringify({ ...old, pid: process.pid }));
-  }
-  await stopDaemon();
-  await startDaemon();
-  console.log(`\nSandbox ready at ${url}`);
-  console.log(`Signed in: ${url}/__sandbox/sign-in?email=demo@kompose.test`);
-}
-
-const commands: Record<string, () => Promise<void> | void> = {
+const commands: Record<string, () => Promise<void>> = {
   /** Build this checkout and serve the build. Run it again after a change. */
   async up() {
-    // A build prints errors for the database and Redis it can't reach.
-    if (turbo("build", "--filter=web", "--output-logs=errors-only") !== 0) {
+    oneAtATime();
+    const build = spawnSync(
+      path.join(root, "node_modules/.bin/turbo"),
+      // A build prints errors for the database and Redis it can't reach.
+      ["run", "build", "--filter=web", "--output-logs=errors-only"],
+      { cwd: root, env: { ...process.env, ...buildEnv }, stdio: "inherit" }
+    );
+    if (build.status !== 0) {
       throw new Error("The build failed.");
     }
-    await serve();
+    // A new daemon each time, so it runs this checkout's code as it is now.
+    // Between the two, this command looks after the sandbox, or another
+    // checkout's command would take its containers for abandoned.
+    const old = keeper();
+    if (old) {
+      writeFileSync(files.daemon, JSON.stringify({ ...old, pid: process.pid }));
+    }
+    await stopDaemon();
+    await startDaemon();
+    console.log(`\nSandbox ready at ${url}`);
+    console.log(`Signed in: ${url}/__sandbox/sign-in?email=demo@kompose.test`);
   },
-
-  serve,
 
   /** Stop everything and delete this sandbox's data. */
   async down() {
-    await tidy();
     oneAtATime();
     await stopDaemon();
     await remove(name);
     rmSync(files.state, { force: true, recursive: true });
   },
 
-  /**
-   * Run the tests, with any arguments going to `turbo run test`. Turbo skips
-   * a package whose tests passed on the same code. The tests that call the
-   * sandbox build the app first and then `serve` it, in their own script.
-   */
-  test() {
-    // The build's log is replayed from the cache on every run otherwise.
-    const args = ["--output-logs=new-only", ...process.argv.slice(3)];
-    process.exitCode = turbo("test", ...args) ?? 1;
-  },
-
   /** List the sandboxes on this machine. */
   async ls() {
-    await tidy();
     for (const sandbox of await sandboxes()) {
       // Nothing wakes a sandbox whose daemon is gone, as after a reboot.
       const state = isKept(sandbox.checkout) ? sandbox.state : "stopped";
@@ -214,6 +190,7 @@ if (!command) {
   process.exit(2);
 }
 try {
+  await tidy();
   await command();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

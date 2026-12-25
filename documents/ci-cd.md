@@ -22,7 +22,7 @@ Turbo uses the Vercel remote cache when `TURBO_TOKEN`/`TURBO_TEAM` are set, so
 work done in CI, on Vercel, or locally (if logged in) is not repeated.
 `SKIP_ENV_VALIDATION=1` lets type-checks and the web build run without secrets.
 Vercel builds web again with the production env vars, and that build fails if
-one is missing.
+one is missing. The Tests job builds web with the sandbox's settings.
 
 The native `doctor` script sets `EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK`.
 That check compares packages with the newest SDK patch releases, so every
