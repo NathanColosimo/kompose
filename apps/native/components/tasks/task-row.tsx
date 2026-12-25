@@ -1,7 +1,8 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
-import { checklistProgress } from "@kompose/state/checklist";
+import { checklistProgress, readChecklist } from "@kompose/state/checklist";
+import { lineWith } from "@kompose/state/match-parts";
 import { blockTotalLabel } from "@kompose/state/task-blocks";
 import { matchedNotes } from "@kompose/state/task-search";
 import { formatScheduledAt } from "@kompose/state/temporal-utils";
@@ -234,7 +235,9 @@ function TaskDetails({
   task: Task;
   today: Temporal.PlainDate;
 }) {
-  const checklist = checklistProgress(task.description);
+  const checklist = checklistProgress(
+    readChecklist(task.description ?? "").items
+  );
   const size = useRowSize();
   return (
     <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
@@ -296,16 +299,17 @@ function TaskDetails({
 /** The notes line a search matched, when the title has no match itself. */
 function MatchedNotes({ search, task }: { search: string; task: Task }) {
   const size = useRowSize();
-  if (!search || matchedNotes(task.title, search)) {
+  if (!search || lineWith(task.title, search)) {
     return null;
   }
-  const notes = matchedNotes(task.description, search);
-  return notes ? (
+  const { items, notes } = readChecklist(task.description ?? "");
+  const line = matchedNotes({ checklist: items, description: notes }, search);
+  return line ? (
     <Text
       className={cn("text-muted-foreground", size.detail)}
       numberOfLines={1}
     >
-      <MatchText search={search} text={notes} />
+      <MatchText search={search} text={line} />
     </Text>
   ) : null;
 }

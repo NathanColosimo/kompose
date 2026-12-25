@@ -1,4 +1,6 @@
+import { haveSameTexts } from "@kompose/api/routers/task/checklist";
 import type {
+  ChecklistItem,
   TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
@@ -292,6 +294,7 @@ function temporalChanged<T extends { equals: (other: T) => boolean }>(
 }
 
 export interface TaskScopeComparableFields {
+  checklist: readonly ChecklistItem[];
   description: string | null | undefined;
   dueDate: Temporal.PlainDate | null;
   durationMinutes: number | null | undefined;
@@ -313,6 +316,11 @@ export function haveTaskCoreFieldsChanged(params: {
   const previousDescription = normalizeText(params.previous.description);
   const nextDescription = normalizeText(params.next.description);
   if (previousDescription !== nextDescription) {
+    return true;
+  }
+
+  // Ticks belong to one occurrence, so they never ask how far they go.
+  if (!haveSameTexts(params.previous.checklist, params.next.checklist)) {
     return true;
   }
 

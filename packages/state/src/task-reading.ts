@@ -1,4 +1,5 @@
 import type {
+  ChecklistItem,
   LinkMeta,
   TaskRecurrence,
 } from "@kompose/api/routers/task/contract";
@@ -7,6 +8,7 @@ import type { Temporal } from "temporal-polyfill";
 import { dedupeLinks, getLinkDurationMinutes } from "./link-meta-utils";
 
 export interface TaskFormValues {
+  checklist: ChecklistItem[];
   description: string;
   dueDate: Temporal.PlainDate | null;
   durationMinutes: number;

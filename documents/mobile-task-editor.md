@@ -38,9 +38,7 @@ how ⤢ hands the draft to the page.
 
 The task page still keeps a checklist as the Markdown task items that the
 notes (`description`) start with (`packages/state/src/checklist.ts`), not in
-the task's `checklist` column. The web's task editors read and write them
-the same way, and whatever else writes `description` writes the checklist
-with it.
+the task's `checklist` column.
 
 ```
 - [x] Renew passport

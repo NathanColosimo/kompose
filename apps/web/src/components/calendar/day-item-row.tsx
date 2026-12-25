@@ -4,7 +4,6 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
-import { readChecklist } from "@kompose/state/checklist";
 import type {
   DayItem,
   PositionedWorkout,
@@ -209,11 +208,7 @@ function TaskItem({
                       unmarked: CircleDashed,
                       worked: CircleCheck,
                     }),
-                    ...taskDetails(
-                      task,
-                      readChecklist(task.description ?? "").items,
-                      subtasks
-                    ),
+                    ...taskDetails(task, subtasks),
                   ]}
                 />
               }

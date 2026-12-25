@@ -6,6 +6,7 @@ import {
   oneLine,
   readChecklist,
   sameItems,
+  savesAtOnce,
   writeChecklist,
   writtenItems,
 } from "./checklist";
@@ -93,12 +94,11 @@ test("a box with no text, or with no space after it, stays in the notes", () => 
 });
 
 test("progress counts the ticked items, and is null with no checklist", () => {
-  expect(checklistProgress("- [ ] a\n- [x] b\n- [x] c\n\nnotes")).toEqual({
+  expect(checklistProgress([flights, passport, passport])).toEqual({
     done: 2,
     total: 3,
   });
-  expect(checklistProgress("Just notes")).toBeNull();
-  expect(checklistProgress(null)).toBeNull();
+  expect(checklistProgress([])).toBeNull();
 });
 
 test("items written in another order take their lines with them, tick and all", () => {
@@ -121,7 +121,7 @@ test("items written in another order take their lines with them, tick and all", 
 
 test("an editor writes the item being added, and not a row whose text was cleared", () => {
   const cleared = { done: true, text: "  " };
-  expect(writtenItems([flights, cleared], "Pack")).toEqual([
+  expect(writtenItems([flights, cleared], "Pack ")).toEqual([
     flights,
     { done: false, text: "Pack" },
   ]);
@@ -139,4 +139,21 @@ test("the same items are the same text, ticks and order", () => {
   expect(sameItems([flights, passport], [passport, flights])).toBe(false);
   expect(sameItems([flights], [{ ...flights, done: true }])).toBe(false);
   expect(sameItems([flights], [])).toBe(false);
+});
+
+test("a tick saves at once unless other items are unsaved, and a repeating task's new order waits for Save", () => {
+  const task = { checklist: [flights, passport], seriesMasterId: null };
+  const repeating = { ...task, seriesMasterId: "first" };
+  const ticked = [{ ...flights, done: true }, passport];
+  const moved = [passport, flights];
+
+  expect(savesAtOnce(task, task.checklist, ticked)).toBe(true);
+  expect(savesAtOnce(task, task.checklist, moved)).toBe(true);
+  expect(savesAtOnce(repeating, task.checklist, ticked)).toBe(true);
+  expect(savesAtOnce(repeating, task.checklist, moved)).toBe(false);
+
+  const pack = { done: false, text: "Pack" };
+  expect(savesAtOnce(task, [...task.checklist, pack], [...ticked, pack])).toBe(
+    false
+  );
 });

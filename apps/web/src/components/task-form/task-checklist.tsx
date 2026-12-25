@@ -14,14 +14,8 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import type { ChecklistItem } from "@kompose/state/checklist";
-import {
-  oneLine,
-  readChecklist,
-  sameItems,
-  writeChecklist,
-  writtenItems,
-} from "@kompose/state/checklist";
+import type { ChecklistItem } from "@kompose/api/routers/task/contract";
+import { oneLine, sameItems, writtenItems } from "@kompose/state/checklist";
 import { GripVertical, ListTree, Plus, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
@@ -47,24 +41,20 @@ const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 const FIELD =
   "min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground";
 
-/**
- * The checklist a task's notes start with (`@kompose/state/checklist`), as
- * rows to tick, edit, remove and drag, above the notes field.
- */
+/** A task's checklist, as rows to tick, edit, remove and drag. */
 export function TaskChecklist({
-  description,
+  items,
   onArrange,
   onChange,
   onMakeSubtask,
 }: {
-  description: string;
+  items: ChecklistItem[];
   /** As `onChange`, for an item ticked or moved to another place. */
-  onArrange: (description: string) => void;
-  onChange: (description: string) => void;
+  onArrange: (items: ChecklistItem[]) => void;
+  onChange: (items: ChecklistItem[]) => void;
   /** Make a subtask titled as an item, which then leaves the checklist. */
   onMakeSubtask?: (item: ChecklistItem) => void;
 }) {
-  const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
   const [adding, setAdding] = useState("");
   const addRef = useRef<HTMLInputElement>(null);
@@ -75,18 +65,11 @@ export function TaskChecklist({
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } })
   );
 
-  // The checklist changed from outside the editor: a save on another device,
-  // or the create popover's other tab handing its notes over.
-  if (!sameItems(items, writtenItems(rows, adding))) {
-    setRows(rowsFor(items));
-    setAdding("");
-  }
-
   function change(nextRows: Row[], nextAdding: string, tell = onChange) {
     setRows(nextRows);
     setAdding(nextAdding);
-    const next = writeChecklist(writtenItems(nextRows, nextAdding), notes);
-    if (next !== description) {
+    const next = writtenItems(nextRows, nextAdding);
+    if (!sameItems(next, items)) {
       tell(next);
     }
   }

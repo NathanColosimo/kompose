@@ -72,7 +72,8 @@ recurrence back (best effort).
 - **Switching tabs keeps** the title, description, start date and time, and
   duration. Everything else goes back to the target form's defaults
   (location, colour, repeat, all-day and meeting on the event; tags, links,
-  due date and repeat on the task).
+  due date and repeat on the task), except the task's checklist, which waits
+  in the Task tab.
 - An event needs a title to save.
 - **The Event tab reads its title** with the command bar's parser
   ([command-bar.md](./command-bar.md#create-task)): "Lunch Friday 1pm",

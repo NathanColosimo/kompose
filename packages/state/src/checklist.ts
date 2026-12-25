@@ -1,7 +1,5 @@
-export interface ChecklistItem {
-  done: boolean;
-  text: string;
-}
+import { haveSameTexts } from "@kompose/api/routers/task/checklist";
+import type { ChecklistItem, Task } from "@kompose/api/routers/task/contract";
 
 /**
  * A Markdown task item: "- [ ] Book flights". The text after the box's one
@@ -61,10 +59,10 @@ export function writeChecklist(
   return [...lines, ...(isParted ? [""] : []), notes].join("\n");
 }
 
+/** "2/5" on a row or a calendar block, or null with no checklist. */
 export function checklistProgress(
-  description: string | null
+  items: readonly ChecklistItem[]
 ): { done: number; total: number } | null {
-  const { items } = readChecklist(description ?? "");
   if (items.length === 0) {
     return null;
   }
@@ -92,10 +90,10 @@ export function writtenItems(
   rows: readonly ChecklistItem[],
   adding: string
 ): ChecklistItem[] {
-  const items = adding.trim() ? [...rows, { done: false, text: adding }] : rows;
-  return items.flatMap(({ done, text }) =>
-    text.trim() ? [{ done, text }] : []
-  );
+  return [...rows, { done: false, text: adding }].flatMap((item) => {
+    const text = item.text.trim();
+    return text ? [{ done: item.done, text }] : [];
+  });
 }
 
 export function sameItems(
@@ -103,10 +101,23 @@ export function sameItems(
   b: readonly ChecklistItem[]
 ): boolean {
   return (
-    a.length === b.length &&
-    a.every(
-      (item, index) =>
-        item.text === b[index]?.text && item.done === b[index]?.done
-    )
+    haveSameTexts(a, b) &&
+    a.every((item, index) => item.done === b[index]?.done)
+  );
+}
+
+/**
+ * Whether a tick or a move saves at once, as a task's own checkbox does. Over
+ * unsaved items it waits for Save with them, and so does a move on a
+ * repeating task, where Save asks how far it goes.
+ */
+export function savesAtOnce(
+  task: Pick<Task, "checklist" | "seriesMasterId">,
+  shown: readonly ChecklistItem[],
+  next: readonly ChecklistItem[]
+): boolean {
+  return (
+    sameItems(shown, task.checklist) &&
+    (task.seriesMasterId === null || haveSameTexts(next, task.checklist))
   );
 }

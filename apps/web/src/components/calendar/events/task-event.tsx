@@ -10,8 +10,7 @@ import {
 } from "@kompose/state/atoms/current-date";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
-import type { ChecklistItem } from "@kompose/state/checklist";
-import { readChecklist } from "@kompose/state/checklist";
+import { checklistProgress } from "@kompose/state/checklist";
 import type { TaskSegment } from "@kompose/state/day-items";
 import {
   useTaskBlocks,
@@ -85,7 +84,6 @@ export function opensFromSearch({
  */
 export function taskDetails(
   task: Task,
-  checklist: ChecklistItem[],
   subtasks: SubtaskFacts | undefined
 ): BlockDetail[] {
   const details: BlockDetail[] = [];
@@ -109,11 +107,11 @@ export function taskDetails(
       needsLabel: true,
     });
   }
-  if (checklist.length > 0) {
-    const done = checklist.filter((item) => item.done).length;
+  const checklist = checklistProgress(task.checklist);
+  if (checklist) {
     details.push({
       icon: ListChecks,
-      label: `${done}/${checklist.length}`,
+      label: `${checklist.done}/${checklist.total}`,
       needsLabel: true,
     });
   }
@@ -267,7 +265,6 @@ export const TaskEvent = memo(function TaskEventInner({
     segmentEnd.since(segmentStart).total({ unit: "minutes" })
   );
   const isDone = task.status === "done";
-  const checklist = readChecklist(task.description ?? "");
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   // Under 30 minutes visible, the block is one centered line.
   const visibleMinutes = Math.min(segmentDurationMinutes, uncoveredMinutes);
@@ -337,8 +334,8 @@ export const TaskEvent = memo(function TaskEventInner({
               onClickCapture={onClickCapture}
             >
               <BlockContent
-                description={checklist.notes}
-                details={taskDetails(task, checklist.items, subtasks)}
+                description={task.description}
+                details={taskDetails(task, subtasks)}
                 end={segmentEnd}
                 shownEnd={taskEnd}
                 shownStart={taskStart}

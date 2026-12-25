@@ -173,7 +173,7 @@ export function useTaskMutations() {
 
   const updateTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
-    // Sent one at a time, in order: each sends a whole description.
+    // Sent one at a time, in order: each sends a whole checklist.
     scope: { id: "task-edit" },
     onError: undo,
     onSettled,

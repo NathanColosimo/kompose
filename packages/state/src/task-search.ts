@@ -1,8 +1,10 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import { readChecklist } from "./checklist";
 import { fold, lineWith } from "./match-parts";
 
-type SearchableTask = Pick<Task, "description" | "status" | "title"> & {
+type SearchableTask = Pick<
+  Task,
+  "checklist" | "description" | "status" | "title"
+> & {
   tags: readonly { name: string }[];
 };
 
@@ -19,6 +21,7 @@ export function searchTasks<T extends SearchableTask>(
     const texts = [
       task.title,
       task.description ?? "",
+      ...task.checklist.map((item) => item.text),
       ...task.tags.map((tag) => tag.name),
     ];
     if (texts.some((each) => fold(each).includes(wanted))) {
@@ -28,11 +31,13 @@ export function searchTasks<T extends SearchableTask>(
   return found;
 }
 
-/** Search the checklist items and notes without the checkbox markup. */
+/** The checklist and notes as one line, from just before what matched. */
 export function matchedNotes(
-  description: string | null,
+  { checklist, description }: Pick<Task, "checklist" | "description">,
   text: string
 ): string | null {
-  const { items, notes } = readChecklist(description ?? "");
-  return lineWith([...items.map((item) => item.text), notes].join(" "), text);
+  return lineWith(
+    [...checklist.map((item) => item.text), description].join(" "),
+    text
+  );
 }

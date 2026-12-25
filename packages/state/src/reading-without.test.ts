@@ -107,6 +107,7 @@ test("a reading adds tags to the initial tag and preserves the chosen slot time"
   const read = reading("[T:Call Sam] [S:tomorrow] [G:#work]");
   const draft = withReading(
     {
+      checklist: [],
       description: "",
       dueDate: null,
       durationMinutes: 45,
