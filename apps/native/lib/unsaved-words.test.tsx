@@ -14,8 +14,10 @@ mock.module("expo-secure-store", () => ({
 let appState: (next: string) => void;
 mock.module("react-native", () => ({
   AppState: {
-    addEventListener: (_: string, listener: typeof appState) => {
-      appState = listener;
+    addEventListener: (event: string, listener: typeof appState) => {
+      if (event === "change") {
+        appState = listener;
+      }
       return { remove: mock() };
     },
   },

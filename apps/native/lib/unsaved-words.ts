@@ -169,14 +169,21 @@ export function useUnsavedWords(userId: string | null | undefined) {
     if (!userId) {
       return;
     }
-    const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active") {
-        forget();
-      } else {
-        save(store, navigation.getRootState(), userId);
+    const leave = () => save(store, navigation.getRootState(), userId);
+    const subscriptions = [
+      AppState.addEventListener("change", (next) =>
+        next === "active" ? forget() : leave()
+      ),
+      // Android only. Its list of recent apps leaves the app "active", and
+      // swiping it away there ends it before a write can finish.
+      AppState.addEventListener("blur", leave),
+      AppState.addEventListener("focus", forget),
+    ];
+    return () => {
+      for (const subscription of subscriptions) {
+        subscription.remove();
       }
-    });
-    return () => subscription.remove();
+    };
   }, [navigation, store, userId]);
   return isBack;
 }
