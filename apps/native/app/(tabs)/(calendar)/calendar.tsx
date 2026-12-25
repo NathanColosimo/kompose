@@ -136,7 +136,12 @@ import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
 import type { TrayGrid } from "@/components/calendar/task-tray";
 import { TaskTray } from "@/components/calendar/task-tray";
-import { nowScrollTop, TimeGrid } from "@/components/calendar/time-grid";
+import {
+  DEFAULT_SCROLL_HOUR,
+  HOUR_LABEL_CLEARANCE_PX,
+  nowScrollTop,
+  TimeGrid,
+} from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
 import { useOpeningOffset } from "@/components/calendar/use-opening-offset";
@@ -171,10 +176,8 @@ import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
 const NO_ITEMS: never[] = [];
-const DEFAULT_SCROLL_HOUR = 7;
 /** Past the Month view's list opening (260 ms), so drawing the day's page doesn't stop it. */
 const PICK_SETTLE_MS = 400;
-const HOUR_LABEL_CLEARANCE_PX = 10;
 /**
  * From this wide, the workspace's bar names the view shown in a button of
  * its own, which lists the views, as Apple's Calendar has it; narrower,
@@ -903,8 +906,8 @@ export default function CalendarTab() {
     viewportHeight: gridViewportHeight,
   });
   /**
-   * Now goes to the middle of the hours in view: with a glide, or in the frame
-   * of the day set with it, which a scroll command could miss by one.
+   * To `nowScrollTop`: with a glide, or in the frame of the day set with it,
+   * which a scroll command could miss by one.
    */
   const scrollToNow = (glides: boolean) => {
     const height = gridViewportHeight.get();
@@ -919,8 +922,9 @@ export default function CalendarTab() {
     if (glides) {
       scrollRef.current?.scrollTo({ animated: true, y });
     } else {
-      // Early and late, `y` is held at the day's end, so it can be the offset
-      // last set, which does nothing again. This differs by under a pixel.
+      // In the morning and late, `y` stays the same as now moves on, so it can
+      // be the offset last set, which does nothing again. This differs by
+      // under a pixel.
       setGridOffset(y + now / 1000);
     }
   };

@@ -38,7 +38,15 @@ export function furthestScrollTop(
   return Math.max(0, 24 * hourHeight - viewportHeight + tabBarHeight);
 }
 
-/** `now`, in hours, in the middle of the hours in view, as far as the day's ends let it. */
+/** The hours open here on days without today. */
+export const DEFAULT_SCROLL_HOUR = 7;
+export const HOUR_LABEL_CLEARANCE_PX = 10;
+
+/**
+ * `now`, in hours, in the middle of the hours in view, as far as the day's ends
+ * let it. Until about noon that would show the night above it, so the hours
+ * start at 7 AM, or at now if that's earlier.
+ */
 export function nowScrollTop(
   now: number,
   hourHeight: number,
@@ -47,7 +55,9 @@ export function nowScrollTop(
 ): number {
   const middle = now * hourHeight - (viewportHeight - tabBarHeight) / 2;
   const end = furthestScrollTop(hourHeight, viewportHeight, tabBarHeight);
-  return Math.min(Math.max(middle, 0), end);
+  const start =
+    Math.min(now, DEFAULT_SCROLL_HOUR) * hourHeight - HOUR_LABEL_CLEARANCE_PX;
+  return Math.min(Math.max(middle, start, 0), end);
 }
 
 /** A pinch takes an hour's height between these, in points. */
