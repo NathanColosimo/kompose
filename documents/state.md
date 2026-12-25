@@ -115,8 +115,8 @@ Both grids cap simultaneous starts at four columns and use fewer in narrow days.
 
 ## Today and now
 
-`todayPlainDateAtom` and `nowZonedDateTimeAtom` refresh every 60 seconds and
-on window focus or visibility (`use-today-tick.ts`, mounted in
+`todayPlainDateAtom` and `nowZonedDateTimeAtom` refresh on the minute and on
+window focus or visibility (`use-today-tick.ts`, mounted in
 `StateProvider`). Read them, not `Temporal.Now`, for anything that must
 change at midnight or as time passes (overdue, the now line).
 
