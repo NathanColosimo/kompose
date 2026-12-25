@@ -16,10 +16,6 @@ const PAGES_AROUND = 2;
 /** The first page's place in the strip: further back than anyone swipes. */
 const FIRST_SLOT = 500;
 
-/** How far apart the pages are: they can overlap (index.css). */
-const pageStep = (strip: HTMLElement) =>
-  (strip.firstElementChild ?? strip).getBoundingClientRect().width;
-
 /**
  * On a phone the days are pages of a strip that the browser scrolls and snaps.
  * A page keeps its place in it, so turning one never sets the scroll, which
@@ -58,8 +54,8 @@ export function useDayPager(days: Temporal.PlainDate[]) {
 
   const placedWidth = useRef(0);
   const isGliding = useRef(false);
-  const placeStrip = useEffectEvent((strip: HTMLDivElement) => {
-    strip.scrollLeft = slot * pageStep(strip);
+  const placeStrip = useEffectEvent((strip: HTMLDivElement, width: number) => {
+    strip.scrollLeft = slot * width;
   });
   useLayoutEffect(() => {
     const strip = stripRef.current;
@@ -83,7 +79,7 @@ export function useDayPager(days: Temporal.PlainDate[]) {
         strip.style.display = "";
       }
       placedWidth.current = width;
-      placeStrip(strip);
+      placeStrip(strip, width);
     };
     place();
     const observer = new ResizeObserver(place);
@@ -98,18 +94,17 @@ export function useDayPager(days: Temporal.PlainDate[]) {
     if (width !== placedWidth.current) {
       return;
     }
-    const step = pageStep(strip);
-    const reached = Math.round(strip.scrollLeft / step);
+    const reached = Math.round(strip.scrollLeft / width);
     const firstDay = days[0]?.add({ days: (reached - slot) * days.length });
     if (firstDay && reached !== slot) {
       setSlot(reached);
       setDate(firstDay);
     }
-    const distance = Math.abs(strip.scrollLeft - reached * step);
+    const distance = Math.abs(strip.scrollLeft - reached * width);
     isGliding.current = distance >= 1;
     // A hard flick flies past in Chromium, and would land on no page.
     const isPagesEnd = Math.abs(reached - nearSlot) >= PAGES_AROUND;
-    if (isPagesEnd || distance < step / 6) {
+    if (isPagesEnd || distance < width / 6) {
       setNearSlot(reached);
     }
     if (distance < 1) {
