@@ -9,7 +9,7 @@ export interface NotePart {
  * address counts only as a whole word: half of one is somebody else's.
  */
 const ADDRESS =
-  /\b(?:https?:\/\/|mailto:|tel:)(?:\([^\s<>"()]*\)|[^\s<>"()])*(?:\([^\s<>"()]*\)|[^\s<>"().,;:!?'\]])|(?<=^|[\s<("[,;:])\w[\w.%+'-]*@(?:[\w-]+\.)+[a-z]{2,}/giu;
+  /\b(?:https?:\/\/|mailto:|tel:)(?:\([^\s<>"()]*\)|[^\s<>"()])*(?:\([^\s<>"()]*\)|[^\s<>"().,;:!?'\]])|(?<=^|[\s<("[,;:])\w[\w.%+'-]*@(?:[\w-]+\.)+[a-z]{2,}(?![\p{L}\p{N}_@-]|\.[\p{L}\p{N}])/giu;
 
 /** Plain notes, their addresses as links. */
 export function readNotes(notes: string): NotePart[] {
