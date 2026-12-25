@@ -4,7 +4,7 @@ import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-options";
 import { useMutation } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { SheetHandle } from "@/components/sheet-handle";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,24 +27,17 @@ export interface ScopeDialogSubject {
   when: string;
 }
 
+/** `value`, or while it's `kept`, as it was before that. */
+function useKept<T>(value: T, kept: boolean): T {
+  const [last, setLast] = useState(value);
+  if (!kept && last !== value) {
+    setLast(value);
+  }
+  return kept ? last : value;
+}
+
 /** Asks which occurrences a change applies to; `S` is the scopes offered. */
-export function RecurrenceScopeDialog<S extends RecurrenceScope>({
-  open,
-  onOpenChange,
-  title,
-  subject,
-  description,
-  value,
-  onValueChange,
-  confirmLabel = "Save",
-  pendingLabel = "Saving…",
-  cancelLabel = "Cancel",
-  onCancel,
-  onCloseAutoFocus,
-  onConfirm,
-  disabledScopes,
-  options,
-}: {
+export function RecurrenceScopeDialog<S extends RecurrenceScope>(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -69,13 +62,32 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   const pendingRef = useRef(false);
   const confirmation = useMutation({
     networkMode: "always",
-    mutationFn: async () => onConfirm(),
-    onSuccess: () => onOpenChange(false),
+    mutationFn: async () => props.onConfirm(),
+    onSuccess: () => props.onOpenChange(false),
     onSettled: () => {
       pendingRef.current = false;
     },
   });
-  const pending = confirmation.isPending;
+  const { open } = props;
+  // As it closes, which on a phone is a sheet that slides out, it stays as it
+  // was: the series isn't looked up any more. While it saves too, as that loads
+  // the series again.
+  const pending = useKept(confirmation.isPending, !open);
+  const {
+    onOpenChange,
+    title,
+    subject,
+    description,
+    value,
+    onValueChange,
+    confirmLabel = "Save",
+    pendingLabel = "Saving…",
+    cancelLabel = "Cancel",
+    onCancel,
+    onCloseAutoFocus,
+    disabledScopes,
+    options,
+  } = useKept(props, !open || pending);
   const chosenOff = Boolean(disabledScopes?.[value]);
   const confirm = () => {
     if (pendingRef.current || chosenOff) {
