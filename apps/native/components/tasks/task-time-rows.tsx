@@ -350,17 +350,19 @@ function SlotFields({
           </>
         }
       >
+        {/* The wheel first: moved by a calendar opening above it, a wheel still
+            turning says nothing more. */}
+        <FormDrawer open={picker === "time"}>
+          <FormTimePicker
+            onChange={(startTime) => onChange({ startTime })}
+            value={block.startTime}
+          />
+        </FormDrawer>
         <FormDrawer open={picker === "day"}>
           <DayPicker
             onChange={(startDate) => onChange({ startDate })}
             today={today}
             value={block.startDate}
-          />
-        </FormDrawer>
-        <FormDrawer open={picker === "time"}>
-          <FormTimePicker
-            onChange={(startTime) => onChange({ startTime })}
-            value={block.startTime}
           />
         </FormDrawer>
         {error ? (
