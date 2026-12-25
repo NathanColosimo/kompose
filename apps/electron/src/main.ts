@@ -210,7 +210,15 @@ app.on("web-contents-created", (_event, contents) => {
     "context-menu",
     (
       _menuEvent,
-      { dictionarySuggestions, editFlags, isEditable, linkURL, selectionText }
+      {
+        dictionarySuggestions,
+        editFlags,
+        isEditable,
+        linkURL,
+        selectionText,
+        x,
+        y,
+      }
     ) => {
       const items: MenuItemConstructorOptions[] = dictionarySuggestions.map(
         (word) => ({
@@ -239,7 +247,7 @@ app.on("web-contents-created", (_event, contents) => {
         items.push({ role: "copy" });
       }
       if (items.length > 0) {
-        Menu.buildFromTemplate(items).popup();
+        Menu.buildFromTemplate(items).popup({ x, y });
       }
     }
   );
