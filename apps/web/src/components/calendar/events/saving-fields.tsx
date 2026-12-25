@@ -15,7 +15,12 @@ export function SavingFields({
 }) {
   const focused = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!isSaving && document.activeElement === document.body) {
+    if (
+      !isSaving &&
+      document.activeElement === document.body &&
+      // Saved, it's closing: an iPhone's keyboard would come up again.
+      !focused.current?.closest('[data-state="closed"]')
+    ) {
       focused.current?.focus({ preventScroll: true });
     }
   }, [isSaving]);
