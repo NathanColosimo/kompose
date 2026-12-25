@@ -114,7 +114,7 @@ function AccountCalendarsSection({
         onSelect={(event) => event.preventDefault()}
       >
         <span
-          className="mr-2 inline-block size-3 rounded-sm border"
+          className="mr-2 inline-block size-3 shrink-0 rounded-sm border"
           style={swatchStyle}
         />
         <span className="truncate">{calendar.summary}</span>
