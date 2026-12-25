@@ -108,7 +108,7 @@ export const TaskItem = memo(function TaskItemInner({
         <Checkbox
           aria-label={`Done: ${task.title}`}
           checked={isDone}
-          className="border-muted-foreground group-hover:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
+          className="border-muted-foreground group-hover:border-foreground pointer-coarse:group-data-[selected=true]:border-primary pointer-coarse:group-data-[selected=true]:bg-primary z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
           onClick={() => toggleDone(task)}
           tabIndex={-1}
         />
