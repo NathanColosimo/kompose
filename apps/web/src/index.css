@@ -263,11 +263,11 @@
     /* Below 0 when what's left can't also hold a row of buttons. Above its
        keyboard an iPhone leaves 139px upright with the page at 200%, which
        can, and 90px on its side, which can't. */
-    --room: calc(10 * (var(--visible) - 8rem));
-    /* How far the row of buttons slides off, with little left. */
-    --slid: min(0px, calc(var(--visible) - 12rem));
-    /* How much of one end that row covers. */
-    --covered: clamp(0px, var(--room), 8rem + var(--slid));
+    --room: calc(99 * (var(--visible) - 8rem));
+    /* How far a second line of buttons goes under the edge, with little left. */
+    --slid: clamp(-2.75rem, var(--visible) - 11.5rem, 0px);
+    /* How much of one end the buttons cover. */
+    --covered: clamp(0px, var(--room), 7.1rem + var(--slid));
     --sheet-end: max(1rem, env(safe-area-inset-bottom) - var(--keyboard));
     --sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
     /* Or Safari bounces the form under a finger that pulls the sheet. */
@@ -388,14 +388,16 @@
 }
 
 /* A sheet's buttons stay in sight at its bottom as the form scrolls. With little
-   left above the keyboard they slide off, and in two lines the one with Save goes
-   last. */
+   left above the keyboard a second line of them makes way, and then all of them,
+   but Save never shows in part. */
 .phone-sheet-actions {
   @variant phone {
     position: sticky;
-    bottom: calc(var(--slid) - var(--sheet-end));
+    /* A bit lower, or the trash icon's top shows under Save. */
+    bottom: calc(min(-0.2rem, var(--room)) - var(--sheet-end));
     z-index: 1;
     flex-wrap: wrap-reverse;
+    gap: 0 0.5rem;
     padding: 0.5rem 1rem var(--sheet-end);
     margin: 0 -1rem calc(-1 * var(--sheet-end));
     background: var(--popover);
@@ -403,6 +405,11 @@
 
     & button {
       font-size: 0.875rem;
+    }
+    /* The trash icon under Save. Beside it, this moves nothing. */
+    & > button:first-child {
+      align-self: flex-end;
+      margin-bottom: var(--slid);
     }
   }
 }
