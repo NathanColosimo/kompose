@@ -112,6 +112,7 @@ export const TaskItem = memo(function TaskItemInner({
           // Hide original when dragging - DragOverlay shows the preview
           isDragging ? "opacity-0" : ""
         )}
+        data-item={task.id}
         ref={setNodeRef}
         {...ownPresses(listeners)}
       >

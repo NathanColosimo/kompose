@@ -69,6 +69,7 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     return (
       <div
         className="pointer-events-auto absolute z-(--block-z) rounded-md has-[:focus-visible]:z-(--front-z) has-[[aria-expanded=true]]:z-(--front-z) has-[[data-state=open]]:z-(--front-z)"
+        data-item={id}
         key={id}
         style={blockStyle(layout, row.item, front)}
       >
