@@ -46,7 +46,7 @@ function TaskChoice({
     <CommandItem onSelect={() => onPick(task)} value={task.id}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm">{task.title}</span>
-        <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
+        <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs/relaxed tabular-nums">
           <span className="flex items-center gap-1">
             <Clock className="size-3" />
             {formatDuration(task.durationMinutes)}
