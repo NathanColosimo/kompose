@@ -47,6 +47,7 @@ export function startingOn(
 const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 const RULE_DAYS = /BYDAY=[^;]+/u;
 const RULE_END = /UNTIL=|COUNT=/u;
+const RULE_UNTIL = /UNTIL=(?<until>[^;]+)/u;
 
 /**
  * How a weekly series goes along when one of its meetings moves to another day.
@@ -203,7 +204,42 @@ export function seriesChanges(
       movedLine(line, master, { end, start }, (moved?.days ?? 0) % 7)
     )
     // Where the meeting was put, there is one again.
-    .filter((line) => line !== exceptionLine(start));
+    .filter((line) => line !== exceptionLine(start))
+    // It ends with the same meeting as before, at that one's new time. An end
+    // from a new repeat stays, unless the meeting was put after it.
+    .map((line) => {
+      const until = RULE_UNTIL.exec(line)?.[1];
+      if (!until) {
+        return line;
+      }
+      try {
+        const ends: EventTime = until.includes("T")
+          ? { dateTime: `${Temporal.Instant.from(until)}`, timeZone: zone }
+          : { date: `${Temporal.PlainDate.from(until)}` };
+        if (changes.recurrence && moment(ends) >= moment(start)) {
+          return line;
+        }
+        const last = startingOn(master, ends).start;
+        // Before that day's meeting, it ends with the day before.
+        const after = moment(last) > moment(ends) ? days - 1 : days;
+        const to = startingOn({ end, start }, last, after).start;
+        // It still does. At that meeting's very hour, a new repeat with a
+        // later one would cut it off.
+        if (after === 0 && moment(to) <= moment(ends)) {
+          return line;
+        }
+        return line.replace(
+          until,
+          (to.date ?? `${Temporal.Instant.from(to.dateTime ?? "")}`).replaceAll(
+            /[-:]/gu,
+            ""
+          )
+        );
+      } catch {
+        // One that can't be read stays as it is.
+        return line;
+      }
+    });
   return {
     ...changes,
     ...(lines &&
