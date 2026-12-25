@@ -1154,8 +1154,11 @@ export default function CalendarTab() {
 
   const shows = {
     agenda: () => {
+      // With today in sight it starts there, else on the day chosen.
+      if (isWithin(today, shownDays())) {
+        setCurrentDate(today);
+      }
       saveView({ view: "agenda" });
-      setCurrentDate(today);
     },
     days: (days: number) => {
       setChosenSlot(null);
