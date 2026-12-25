@@ -57,9 +57,8 @@ async function saveFollowing(
     occurrence("third", "2026-11-12", "done"),
   ];
   const matching = (condition: SQL) => {
-    const [id, userId, date, isException] = new PgDialect().sqlToQuery(
-      condition
-    ).params;
+    const [id, userId, date, isException, exceptId] =
+      new PgDialect().sqlToQuery(condition).params;
     return rows.filter(
       (row) =>
         row.userId === userId &&
@@ -68,7 +67,8 @@ async function saveFollowing(
           : row.seriesMasterId === id &&
             row.startDate !== null &&
             Temporal.PlainDate.compare(row.startDate, String(date)) >= 0 &&
-            (isException === undefined || row.isException === isException))
+            (isException === undefined || row.isException === isException) &&
+            row.id !== exceptId)
     );
   };
   const db = {
@@ -165,7 +165,7 @@ test("Mark done with following edits changes only the selected occurrence's stat
   expect(completedAt(rows)).toEqual([today, null, "2026-11-12"]);
 });
 
-test("Mark done with a new pattern completes only the selected replacement", async () => {
+test("Mark done with a new pattern completes only the selected occurrence", async () => {
   const rows = await saveFollowing({ freq: "DAILY", interval: 2, count: 3 });
   expect(rows.map((row) => row.startDate?.toString())).toEqual([
     "2026-11-10",

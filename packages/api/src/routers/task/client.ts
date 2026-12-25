@@ -9,7 +9,7 @@ import type {
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
 import { taskBlockTable } from "@kompose/db/schema/task-block";
-import { and, asc, EmptyFilter, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, EmptyFilter, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
@@ -205,7 +205,8 @@ const dbDeleteBySeriesFrom = (
 const dbDeleteNonExceptionsBySeriesFrom = (
   userId: string,
   seriesMasterId: string,
-  fromDate: Temporal.PlainDate
+  fromDate: Temporal.PlainDate,
+  exceptTaskId: string
 ) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -216,7 +217,8 @@ const dbDeleteNonExceptionsBySeriesFrom = (
           eq(taskTable.seriesMasterId, seriesMasterId),
           eq(taskTable.userId, userId),
           gte(taskTable.startDate, fromDate),
-          eq(taskTable.isException, false)
+          eq(taskTable.isException, false),
+          ne(taskTable.id, exceptTaskId)
         )
       )
       .pipe(Effect.orDie);
@@ -622,39 +624,32 @@ function buildRecurringTaskRows(
 }
 
 /**
- * Insert rows for occurrences of a series built from an edited task. Each
- * field takes the edit's value, else the task's, and due dates keep the
- * series' start-to-due offset.
+ * Insert rows for more occurrences of the series `master` leads, copied from
+ * it as saved. Due dates keep its start-to-due offset.
  */
-function buildOccurrenceRowsFromTask(params: {
-  input: TaskUpdateInput;
-  occurrenceDates: Temporal.PlainDate[];
-  seriesMasterId: string;
-  seriesStartDate: Temporal.PlainDate;
-  task: TaskSelect;
-  userId: string;
-}): TaskInsertRow[] {
-  const { input, task } = params;
-  const baseDueDate = input.dueDate ?? task.dueDate;
-
-  return params.occurrenceDates.map((date) => ({
-    description: input.description ?? task.description,
+function buildOccurrenceRows(
+  master: TaskSelect,
+  masterStartDate: Temporal.PlainDate,
+  occurrenceDates: Temporal.PlainDate[]
+): TaskInsertRow[] {
+  return occurrenceDates.map((date) => ({
+    description: master.description,
     dueDate: getDueDateForOccurrence({
-      baseDueDate,
-      baseStartDate: params.seriesStartDate,
+      baseDueDate: master.dueDate,
+      baseStartDate: masterStartDate,
       occurrenceDate: date,
     }),
-    durationMinutes: input.durationMinutes ?? task.durationMinutes,
+    durationMinutes: master.durationMinutes,
     id: uuidv7(),
     isException: false,
-    links: input.links ?? task.links,
+    links: master.links,
     recurrence: null,
-    seriesMasterId: params.seriesMasterId,
+    seriesMasterId: master.id,
     startDate: date,
-    startTime: input.startTime ?? task.startTime,
+    startTime: master.startTime,
     status: "todo",
-    title: input.title ?? task.title,
-    userId: params.userId,
+    title: master.title,
+    userId: master.userId,
   }));
 }
 
@@ -668,7 +663,12 @@ function isDatedSeriesTask(task: TaskSelect): task is DatedSeriesTask {
   return Boolean(task.seriesMasterId && task.startDate);
 }
 
-/** Replace this and later non-exception occurrences with a new recurrence pattern. */
+/**
+ * Repeat `task` on a new pattern, or no longer, in place of it and the later
+ * occurrences. It leads the new series, from the pattern's first day unless it
+ * was changed on its own. Those changed on their own stay on their day, as part
+ * of that series, and get no second occurrence beside them.
+ */
 const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
   userId: string,
   task: DatedSeriesTask,
@@ -677,29 +677,51 @@ const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
   yield* dbDeleteNonExceptionsBySeriesFrom(
     userId,
     task.seriesMasterId,
+    task.startDate,
+    task.id
+  );
+  const later = yield* dbSelectBySeriesFrom(
+    userId,
+    task.seriesMasterId,
     task.startDate
   );
-
-  // If recurrence is being removed, we're done
-  if (!input.recurrence) {
-    return [] as TaskSelect[];
+  const kept = later.filter(({ id }) => id !== task.id);
+  const seriesMasterId = input.recurrence ? task.id : null;
+  for (const { id } of kept) {
+    // An editor saves the old pattern on an occurrence changed on its own.
+    yield* dbUpdate(userId, id, { recurrence: null, seriesMasterId });
   }
 
-  // The first new occurrence is the new series master.
-  const seriesMasterId = uuidv7();
-  const taskRows = buildOccurrenceRowsFromTask({
-    input,
-    occurrenceDates: generateOccurrences(input.recurrence, task.startDate),
+  const dates = input.recurrence
+    ? generateOccurrences(input.recurrence, task.startDate).filter(
+        (date) =>
+          date.equals(task.startDate) ||
+          !kept.some((row) => row.startDate?.equals(date))
+      )
+    : [];
+  const startDate = task.isException
+    ? task.startDate
+    : (dates[0] ?? task.startDate);
+  const edited = yield* dbUpdate(userId, task.id, {
+    ...input,
+    dueDate: getDueDateForOccurrence({
+      baseDueDate: input.dueDate === undefined ? task.dueDate : input.dueDate,
+      baseStartDate: task.startDate,
+      occurrenceDate: startDate,
+    }),
     seriesMasterId,
-    seriesStartDate: task.startDate,
-    task,
-    userId,
-  }).map((row, index) =>
-    index === 0
-      ? { ...row, id: seriesMasterId, recurrence: input.recurrence }
-      : row
+    startDate,
+  });
+  const taskRows = edited.flatMap((master) =>
+    buildOccurrenceRows(
+      master,
+      startDate,
+      dates.filter((date) => !date.equals(startDate))
+    )
   );
-  return yield* dbInsert(taskRows);
+  return taskRows.length > 0
+    ? [...edited, ...(yield* dbInsert(taskRows))]
+    : edited;
 });
 
 /** Update a recurring series by scaling date/time offsets across occurrences. */
@@ -783,14 +805,9 @@ const convertToRecurring = Effect.fn("convertToRecurring")(function* (
   }
 
   // Build additional occurrence rows (skip first since that's the master)
-  const additionalRows = buildOccurrenceRowsFromTask({
-    input,
-    occurrenceDates: occurrenceDates.slice(1),
-    seriesMasterId: task.id,
-    seriesStartDate,
-    task,
-    userId,
-  });
+  const additionalRows = updatedMaster.flatMap((master) =>
+    buildOccurrenceRows(master, seriesStartDate, occurrenceDates.slice(1))
+  );
 
   const insertedOccurrences = yield* dbInsert(additionalRows);
   return [...updatedMaster, ...insertedOccurrences];
@@ -809,25 +826,20 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
   }
 
   // Completion belongs to the selected occurrence, even when its edits
-  // apply to the series. A regenerated first row replaces that occurrence.
+  // apply to the series.
   const { completedAt, status, ...seriesInput } = input;
-  const updatedTasks = recurrenceChanged
-    ? yield* regenerateOccurrences(userId, task, seriesInput)
-    : yield* updateSeriesWithScaledDates(userId, task, seriesInput);
-  const selected =
-    updatedTasks.find((row) => row.id === task.id) ??
-    (task.isException ? task : updatedTasks[0]);
-  const selectedStatus = status ?? task.status;
-  if (selected && selected.status !== selectedStatus) {
-    yield* dbUpdate(userId, selected.id, {
-      completedAt: completedAt === undefined ? task.completedAt : completedAt,
-      status: selectedStatus,
+  let selected = task;
+  if (status && status !== task.status) {
+    selected = { ...task, isException: true };
+    yield* dbUpdate(userId, task.id, {
+      completedAt,
+      isException: true,
+      status,
     });
-    if (!updatedTasks.some((row) => row.id === selected.id)) {
-      updatedTasks.push(selected);
-    }
   }
-  return updatedTasks;
+  return recurrenceChanged
+    ? yield* regenerateOccurrences(userId, selected, seriesInput)
+    : yield* updateSeriesWithScaledDates(userId, selected, seriesInput);
 });
 
 const getTask = Effect.fn("TaskService.getTask")(function* (
@@ -1102,7 +1114,6 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           })
         );
       }
-      const hasDbUpdates = Object.keys(dbInput).length > 0;
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const recurrenceChanged =
         scope === "following" &&
@@ -1125,15 +1136,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       } else if (!task.seriesMasterId && dbInput.recurrence) {
         updatedTasks = yield* convertToRecurring(userId, task, dbInput);
-      } else if (hasDbUpdates) {
+      } else {
         // Edit this task alone, marked as an exception to its series.
         updatedTasks = yield* dbUpdate(userId, taskId, {
           ...dbInput,
           updatedAt: dbInput.updatedAt ?? now,
           isException: true,
         });
-      } else {
-        updatedTasks = [task];
       }
 
       // Regenerating a series replaces its rows, which keep this task's tags
