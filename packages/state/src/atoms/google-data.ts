@@ -2,11 +2,7 @@ import type {
   Calendar,
   Event as GoogleEvent,
 } from "@kompose/google-cal/schema";
-import {
-  keepPreviousData,
-  queryOptions,
-  replaceEqualDeep,
-} from "@tanstack/react-query";
+import { queryOptions, replaceEqualDeep } from "@tanstack/react-query";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
@@ -96,7 +92,6 @@ export function googleCalendarsQuery(
     // Events wait for this list, so it can't leave memory before them. Theirs
     // outlast the usual five minutes while a refetch waits for the network.
     gcTime: Number.POSITIVE_INFINITY,
-    placeholderData: keepPreviousData,
     queryFn: async () => {
       const calendars = await orpc.googleCal.calendars.list({
         accountId,
