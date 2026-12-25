@@ -34,9 +34,11 @@ function ruleIndex(hostname: string): number {
   return index === -1 ? OTHER_MEETING : index;
 }
 
-// In HTML, the matching quote ends the href. A bare URL can contain apostrophes.
+// In HTML, the matching quote ends the href. A bare URL can contain
+// apostrophes. It ends before the punctuation after it, but keeps the "(b)" of
+// "…/a_(b)".
 const URL_REGEX =
-  /\bhref\s*=\s*(?<quote>["'])\s*(?<href>https?:\/\/[^\s<>]+?)\s*\k<quote>|https?:\/\/[^\s<>"]+/giu;
+  /\bhref\s*=\s*(?<quote>["'])\s*(?<href>https?:\/\/[^\s<>]+?)\s*\k<quote>|https?:\/\/(?:\([^\s<>"()]*\)|[^\s<>"()])*(?:\([^\s<>"()]*\)|[^\s<>"().,;:!?'\]])/giu;
 const HTML_AMPERSAND = /&(?:amp|#0*38|#x0*26);/giu;
 
 function* meetingUrls(event: Partial<GoogleEvent>) {
