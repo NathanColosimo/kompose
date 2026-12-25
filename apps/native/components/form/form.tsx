@@ -359,9 +359,7 @@ export function FormTextArea({
         selectionColor={textColor}
         style={{ color: textColor }}
         {...props}
-        autoFocus={caret.props.autoFocus}
         onBlur={caret.props.onBlur}
-        onFocus={caret.props.onFocus}
         onSelectionChange={caret.props.onSelectionChange}
       />
     </View>

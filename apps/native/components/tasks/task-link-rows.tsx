@@ -179,12 +179,10 @@ export function TaskLinkRows({
           accessibilityLabel="Add link"
           autoCapitalize="none"
           autoCorrect={false}
-          autoFocus={caret.props.autoFocus}
           className="flex-1 py-3 font-sans text-base"
           keyboardType="url"
           onBlur={caret.props.onBlur}
           onChangeText={setInput}
-          onFocus={caret.props.onFocus}
           onSelectionChange={caret.props.onSelectionChange}
           onSubmitEditing={() => addLink(input)}
           placeholder="Add a link"

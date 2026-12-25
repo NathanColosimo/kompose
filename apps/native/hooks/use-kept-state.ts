@@ -2,7 +2,7 @@ import { useRoute } from "expo-router";
 import type { PrimitiveAtom } from "jotai";
 import { atom, useAtom, useAtomValue, useStore } from "jotai";
 import type { ComponentProps, RefObject } from "react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type { TextInput, TextInputInstance } from "react-native";
 
 /** In the store, so it goes when the person signs out. */
@@ -43,31 +43,28 @@ type FieldProps = ComponentProps<typeof TextInput>;
 export function useKeptCaret(
   name: string,
   field: RefObject<TextInputInstance | null>,
-  { onBlur, onFocus }: Pick<FieldProps, "onBlur" | "onFocus">
+  { onBlur }: Pick<FieldProps, "onBlur">
 ) {
   const store = useStore();
   const caret = useKeptAtom<{ end: number; start: number } | null | undefined>(
     `caret ${name}`,
     undefined
   );
-  const [back, setBack] = useState(() => store.get(caret));
+  const [back] = useState(() => store.get(caret));
+  useLayoutEffect(() => {
+    // The caret first, so not `autoFocus`: iOS scrolls the page to the caret as
+    // the field gets the keyboard, and it was still at the text's end then.
+    if (back) {
+      field.current?.setSelection(back.start, back.end);
+      field.current?.focus();
+    }
+  }, [back, field]);
   return {
     isNew: back === undefined,
     props: {
-      autoFocus: Boolean(back),
       onBlur: (event) => {
         store.set(caret, null);
         onBlur?.(event);
-      },
-      onFocus: (event) => {
-        // Only once, after the field was built again. Android reports the
-        // caret's old place just before each focus, so putting it back every
-        // time would move it away from where the person tapped.
-        if (back) {
-          field.current?.setSelection(back.start, back.end);
-          setBack(null);
-        }
-        onFocus?.(event);
       },
       onSelectionChange: (event) =>
         store.set(caret, event.nativeEvent.selection),
