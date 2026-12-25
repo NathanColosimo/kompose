@@ -154,7 +154,10 @@ export function searchRows({
 
 export const RECENT_DAYS = 7;
 
-/** What started today or in the seven days before, the latest day first. */
+/**
+ * What was on today or in the seven days before, the latest day first. An
+ * event over several days comes with each of them: `eventsFound` keeps one.
+ */
 export function recentRows(
   byDay: Pick<ItemsByDay, "allDay" | "timed">,
   today: Temporal.PlainDate
@@ -169,10 +172,7 @@ export function recentRows(
   for (let ago = 0; ago <= RECENT_DAYS; ago += 1) {
     const day = today.subtract({ days: ago });
     for (const row of dayItemsInOrder(day.toString(), items)) {
-      if (
-        (row.type === "allDay" || row.type === "event") &&
-        startsOn(row, day)
-      ) {
+      if (row.type === "allDay" || row.type === "event") {
         rows.push({ ...row, key: eventKey(row.item.source) });
       }
     }
