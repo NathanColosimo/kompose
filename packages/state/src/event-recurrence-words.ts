@@ -36,6 +36,7 @@ function addImplicitDays(
   options.byMonthDay = [start.day];
 }
 
+const OF_THE_MONTH = /(?<nth>\d(?:st|nd|rd|th)) day of the month\b/gu;
 const DAY_NAMES = /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/gu;
 
 /** Describes a rule without expanding occurrences or contacting Google. */
@@ -83,7 +84,9 @@ export function describeEventRecurrence(params: {
       ) ||
       (params.rules ?? []).filter((line) => line.startsWith("RRULE:")).length >
         1;
-    const words = toText(described, "en", { excludeTzAbbreviation: true });
+    const words = toText(described, "en", {
+      excludeTzAbbreviation: true,
+    }).replace(OF_THE_MONTH, "$<nth>");
     // "Mon, Wed and Fri": in full, several days don't fit on a phone's line.
     return `Repeats ${options.byDay?.[1] ? words.replace(DAY_NAMES, (day) => day.slice(0, 3)) : words}${custom ? " (custom)" : ""}`;
   } catch {
