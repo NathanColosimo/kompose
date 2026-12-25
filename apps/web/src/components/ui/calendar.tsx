@@ -1,3 +1,4 @@
+import { useAtomValue } from "jotai";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -11,6 +12,7 @@ import {
 } from "react-day-picker";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { firstDayAtom } from "@/state/week";
 
 function CalendarRoot({
   className: rootClassName,
@@ -90,9 +92,12 @@ function Calendar({
   buttonVariant?: ComponentProps<typeof Button>["variant"];
 }) {
   const defaultClassNames = getDefaultClassNames();
+  // It counts from Sunday, 0 to 6.
+  const weekStartsOn = (useAtomValue(firstDayAtom) % 7) as 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
   return (
     <DayPicker
+      weekStartsOn={weekStartsOn}
       captionLayout={captionLayout}
       className={cn(
         "group/calendar bg-background in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent p-3 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(6)]",

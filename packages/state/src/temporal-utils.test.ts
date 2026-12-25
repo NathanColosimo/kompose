@@ -375,10 +375,14 @@ describe("moveEventStart", () => {
   });
 });
 
-test("a week starts on its Sunday", () => {
-  const weekOfDay = (date: string) =>
-    weekOf(Temporal.PlainDate.from(date)).toString();
+test("a week starts on its Sunday, or the day asked for", () => {
+  const weekOfDay = (date: string, firstDay?: number) =>
+    weekOf(Temporal.PlainDate.from(date), firstDay).toString();
   expect(weekOfDay("2026-12-09")).toBe("2026-12-06");
   expect(weekOfDay("2026-12-06")).toBe("2026-12-06");
   expect(weekOfDay("2026-12-12")).toBe("2026-12-06");
+  expect(weekOfDay("2026-12-06", 1)).toBe("2026-11-30");
+  expect(weekOfDay("2026-12-07", 1)).toBe("2026-12-07");
+  expect(weekOfDay("2026-12-11", 6)).toBe("2026-12-05");
+  expect(weekOfDay("2026-12-12", 6)).toBe("2026-12-12");
 });

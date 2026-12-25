@@ -14,6 +14,7 @@ import {
   dashboardResponsiveLayoutAtom,
   sidebarLeftNarrowOpenAtom,
 } from "./sidebar";
+import { firstDayAtom } from "./week";
 
 /**
  * What fills the calendar area: the hours grid over `visibleDaysAtom`, the
@@ -22,12 +23,12 @@ import {
  */
 export const calendarViewAtom = atom<"agenda" | "days" | "month">("days");
 
-/** The day count that means Week, Sunday to Saturday (`7` and `w`). */
+/** The day count that means Week (`7` and `w`). */
 export const WEEK_DAYS = 7;
 
 /**
  * The days the calendar draws. The selected date stays the selected date
- * (the sidebar's day); Week draws the Sunday to Saturday around it, and
+ * (the sidebar's day); Week draws the week around it, and
  * other counts start from it. A window without room for the chosen count
  * shows as many days as fit, from the selected date, and the week comes
  * back when there is room again. The toolbar's title, its arrows, the arrow
@@ -40,7 +41,8 @@ export const visibleDaysAtom = atom((get) => {
     1,
     Math.min(chosen, get(dashboardResponsiveLayoutAtom).maxDaysForCurrentLayout)
   );
-  const first = count === WEEK_DAYS ? weekOf(selected) : selected;
+  const first =
+    count === WEEK_DAYS ? weekOf(selected, get(firstDayAtom)) : selected;
   return Array.from({ length: count }, (_, i) => first.add({ days: i }));
 });
 
