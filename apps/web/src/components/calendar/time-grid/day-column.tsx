@@ -6,7 +6,6 @@ import { useAtomValue } from "jotai";
 import { memo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { PIXELS_PER_HOUR } from "../constants";
-import { DragPreview } from "../dnd/drag-preview";
 import type { DayColumnDropData } from "../dnd/types";
 import { getHoursRange, SLOT_MINUTES } from "./slot-utils";
 import { TimeSlot } from "./time-slot";
@@ -78,7 +77,8 @@ export const DayColumn = memo(function DayColumnInner({
           title; its dot stays on top at the column's edge. */}
       <CurrentTimeIndicator date={date} part="line" />
       <div
-        className="pointer-events-none absolute inset-y-0 left-0 isolate"
+        // The hand stays closed over the items that lie on a held one.
+        className="pointer-events-none absolute inset-y-0 left-0 isolate has-data-dragged:[&_:not([data-dragged],[data-dragged]_*)]:pointer-events-none"
         style={{ right: COLUMN_FREE_STRIP }}
       >
         {children}
@@ -88,7 +88,6 @@ export const DayColumn = memo(function DayColumnInner({
         style={{ right: COLUMN_FREE_STRIP }}
       >
         {overlay}
-        <DragPreview day={date} timeZone={timeZone} />
       </div>
       <CurrentTimeIndicator date={date} part="dot" />
     </div>

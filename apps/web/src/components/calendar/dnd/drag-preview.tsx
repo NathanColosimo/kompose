@@ -1,4 +1,9 @@
-import { daySegment, segmentEndMinutes } from "@kompose/state/day-items";
+import type { ItemsByDay } from "@kompose/state/day-items";
+import {
+  dayItemsInOrder,
+  daySegment,
+  segmentEndMinutes,
+} from "@kompose/state/day-items";
 import { formatAllDayWhen } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { Temporal } from "temporal-polyfill";
@@ -8,14 +13,17 @@ import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
 import { GoogleCalendarEventPreview } from "../events/google-event";
 import { TaskEventPreview } from "../events/task-event";
 import { allDayDates } from "./drop-handlers";
+import { MINUTES_STEP } from "./helpers";
 import { dragAtom } from "./moving-item";
 
 /** A day's part of the dragged item, drawn as it would be if let go now. */
 export function DragPreview({
   day,
+  items,
   timeZone,
 }: {
   day: Temporal.PlainDate;
+  items: ItemsByDay;
   timeZone: string;
 }) {
   const drag = useAtomValue(dragAtom);
@@ -43,6 +51,13 @@ export function DragPreview({
       style={{
         height: Math.max(height, SLOT_HEIGHT),
         top: (top * PIXELS_PER_HOUR) / 60,
+        // What starts later lies over it, as it will once this is let go. Not
+        // what would stand beside it, or its own title would be gone.
+        zIndex: dayItemsInOrder(day.toString(), items).filter(
+          ({ item }) =>
+            "segmentStart" in item &&
+            minutesFromMidnight(item.segmentStart) < top + MINUTES_STEP
+        ).length,
       }}
     >
       {"task" in data ? (
