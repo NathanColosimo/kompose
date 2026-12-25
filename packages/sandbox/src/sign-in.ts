@@ -13,8 +13,9 @@ export async function signIn(email: string) {
     throw new Error("This checkout has no sandbox. Run `bun sandbox up`.");
   }
   const daemon = `http://127.0.0.1:${port}`;
-  // Each sign-in comes from its own address, as different people's do: the
-  // app allows one address three sign-ins in ten seconds.
+  // Each account comes from its own address, as different people do: the app
+  // allows one address three sign-ins in ten seconds, and a hundred calls a
+  // minute to any other sign-in route.
   const from = { "x-forwarded-for": `10.${randomBytes(3).join(".")}` };
   const started = await fetch(`${daemon}/api/auth/sign-in/social`, {
     body: JSON.stringify({ callbackURL: "/", provider: "google" }),
@@ -58,7 +59,7 @@ export async function signIn(email: string) {
     /** Where to send the account's requests: the daemon, over plain HTTP. */
     address: daemon,
     /** What makes a request the account's. */
-    headers: { cookie: pair, origin: url },
+    headers: { ...from, cookie: pair, origin: url },
     /** The same session, as the `Set-Cookie` value a browser takes. */
     setCookie: session,
   };
