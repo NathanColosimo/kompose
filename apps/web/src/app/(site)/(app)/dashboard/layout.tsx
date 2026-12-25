@@ -135,11 +135,12 @@ export default function DashboardLayout({
       }
     };
     // Safari tells the new height only once its keyboard is gone. What stands on
-    // it goes down as the field loses the focus, but a frame later, or a button
-    // would leave from under the finger that taps it. A field that gets the
-    // focus meanwhile needs the height again, or it stays under the keyboard.
+    // it goes down as the field loses the focus, but after the click, or a button
+    // would leave from under the finger that taps it. Not a frame later: a save
+    // refused at once has its notice up by then, in mid-screen. A field that gets
+    // the focus meanwhile needs the height again, or it stays under the keyboard.
     const followFocus = () =>
-      requestAnimationFrame(() => {
+      setTimeout(() => {
         if (document.activeElement?.matches("input, textarea")) {
           setHeight();
         } else {

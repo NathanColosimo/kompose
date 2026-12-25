@@ -318,7 +318,8 @@
       transform: translateY(100%);
     }
     &[data-state="closed"] {
-      transform: translateY(100%);
+      /* Return closes it with the keyboard still up. */
+      transform: translateY(calc(100% + var(--keyboard)));
       /* From its start: 33ms in, half of the sheet is gone in one frame. */
       transition: transform 200ms var(--sheet-ease);
       animation: stays 200ms;
