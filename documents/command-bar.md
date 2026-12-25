@@ -98,7 +98,9 @@ Type the task as you'd say it: "call mom tomorrow at 4 for 30m #family",
 "pay rent every month on the 1st", "standup notes https://… due fri".
 A small model (`packages/task-parser`) reads the title, description, start
 and due dates, time, duration, repeat, links and tags, and a preview of the
-fields updates as you type. Typing `#` suggests your tags.
+fields updates as you type. Typing `#` suggests your tags. A tag nobody typed
+is a guess (`confidence` below 1) and can be taken off its chip. It then stays
+off until the text is emptied or replaced; typed as `#tag` it counts again.
 
 Words that matter stay in the task: names, account or ticket numbers,
 conditions like "on the way home", and a named event a deadline hangs on

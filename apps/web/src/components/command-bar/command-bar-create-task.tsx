@@ -16,7 +16,8 @@ import {
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import type { TaskFields } from "@kompose/task-parser/fields";
-import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
+import type { ParsedTask } from "@kompose/task-parser/parser";
+import { useAtom } from "jotai";
 import {
   CalendarIcon,
   ClockIcon,
@@ -25,6 +26,7 @@ import {
   PlayCircleIcon,
   PlusCircleIcon,
   RepeatIcon,
+  XIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useMemo, useTransition } from "react";
@@ -40,6 +42,7 @@ import { formatPlainDate } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
+import { commandBarSearchAtom } from "@/state/command-bar";
 
 const TAG_QUERY_PATTERN = /#(?<tagQuery>[^#]*)$/u;
 const URL_PATTERN = /https?:\/\/\S+/gu;
@@ -54,13 +57,25 @@ function fallbackTitle(link: string): string {
 }
 
 interface TaskDraft extends TaskFields {
-  tags: TagOption[];
+  tags: ParsedTask["tags"];
 }
 
-/** The model's parse, or the plain text (links apart) until there is one. */
-function draft(text: string, task: ParsedTask | null): TaskDraft {
+/**
+ * The model's parse, or the plain text (links apart) until there is one.
+ * `offTags` were taken off as wrong guesses; typed ones (`confidence` 1) stay.
+ */
+function draft(
+  text: string,
+  task: ParsedTask | null,
+  offTags: string[]
+): TaskDraft {
   if (task) {
-    return task;
+    return {
+      ...task,
+      tags: task.tags.filter(
+        ({ confidence, id }) => confidence === 1 || !offTags.includes(id)
+      ),
+    };
   }
   return {
     allDay: false,
@@ -127,17 +142,49 @@ const TIME_FORMAT: Intl.DateTimeFormatOptions = {
 function PreviewBadge({
   children,
   className,
+  onRemove,
 }: {
   children: ReactNode;
   className?: string;
+  onRemove?: () => void;
 }) {
-  return (
+  const badge = (
     <Badge
       className={cn("h-6 gap-1.5 px-2 text-[11px] font-normal", className)}
       variant="secondary"
     >
       {children}
+      {onRemove && <XIcon className="text-muted-foreground size-3!" />}
     </Badge>
+  );
+  if (!onRemove) {
+    return badge;
+  }
+  return (
+    <button
+      // Not in its name, which the row's own name takes in.
+      aria-description="Remove"
+      // As high as the other chips; what's around it is for a finger.
+      className="focus-visible:ring-ring relative flex min-h-0! cursor-pointer rounded-full outline-none after:absolute after:-inset-2.5 focus-visible:ring-2"
+      onClick={(event) => {
+        // Around it is the row that adds the task.
+        event.stopPropagation();
+        // The button goes, and the focus would go with it.
+        event.currentTarget
+          .closest("[cmdk-root]")
+          ?.querySelector("input")
+          ?.focus();
+        onRemove();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.stopPropagation();
+        }
+      }}
+      type="button"
+    >
+      {badge}
+    </button>
   );
 }
 
@@ -178,7 +225,8 @@ export function CommandBarCreateTask({
   );
   const text = search.trim();
   const magic = useMagicTask(text, tagOptions);
-  const parsed = draft(text, magic.parse.task);
+  const [{ offTags }, setKept] = useAtom(commandBarSearchAtom);
+  const parsed = draft(text, magic.parse.task, offTags);
   const smartClassName = smartFieldClassName(magic.parse);
   const [resolving, startResolving] = useTransition();
 
@@ -236,7 +284,7 @@ export function CommandBarCreateTask({
     }
     // Enter can beat the parse (or the model download); wait for it.
     startResolving(async () => {
-      createFrom(draft(text, await magic.resolve()));
+      createFrom(draft(text, await magic.resolve(), offTags));
     });
   };
 
@@ -332,13 +380,25 @@ export function CommandBarCreateTask({
                   );
                 })}
 
-                {parsed.tags.map(({ id }) => {
+                {parsed.tags.map(({ confidence, id }) => {
                   const tag = tags.find((t) => t.id === id);
                   if (!tag) {
                     return null;
                   }
                   return (
-                    <PreviewBadge className={smartClassName} key={tag.id}>
+                    <PreviewBadge
+                      className={smartClassName}
+                      key={id}
+                      onRemove={
+                        confidence < 1
+                          ? () =>
+                              setKept((kept) => ({
+                                ...kept,
+                                offTags: [...kept.offTags, id],
+                              }))
+                          : undefined
+                      }
+                    >
                       <TagGlyph className="size-3.5" tag={tag} />
                       {tag.name}
                     </PreviewBadge>
