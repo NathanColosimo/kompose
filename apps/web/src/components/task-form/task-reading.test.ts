@@ -36,11 +36,11 @@ function newSubtask(markup: string, ...parentDates: Dates[]) {
   const now = Temporal.Now.zonedDateTimeISO();
   const { startDate, startTime, title } = readNewSubtask({
     linkMeta: {},
-    parentDates,
+    parentDates: parentDates.map((dates) => ({ ...dates, title: "" })),
     parsed: parsedTask(text, now, spans, [], [-9]),
     text,
     today: day("2026-12-22"),
-  });
+  }).values;
   setSystemTime();
   return [title, startDate?.toString(), startTime?.toString()];
 }
@@ -96,7 +96,7 @@ test("a new subtask gets the tags its line names, not a guessed one", () => {
       parsed: parsedTask(text, now, spans, [{ id: "e", name: "Errands" }], [9]),
       text,
       today: now.toPlainDate(),
-    }).tagIds;
+    }).values.tagIds;
   };
   expect(tagsOf("[T:Buy travel insurance]")).toEqual([]);
   expect(tagsOf("[T:Buy travel insurance] [G:#errands]")).toEqual(["e"]);

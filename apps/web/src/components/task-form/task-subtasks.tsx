@@ -57,7 +57,7 @@ export function useNewSubtask(
   const read = (parsed: ParsedTask | null) =>
     readNewSubtask({
       linkMeta,
-      parentDates: [parent, editedDates],
+      parentDates: [{ ...editedDates, title: parent.title }, parent],
       parsed,
       text,
       today,
@@ -69,7 +69,7 @@ export function useNewSubtask(
         return;
       }
       const create = (parsed: ParsedTask | null) => {
-        const values = read(parsed);
+        const { values } = read(parsed);
         createTask.mutate({
           ...values,
           description: values.description.trim() || null,
@@ -83,7 +83,7 @@ export function useNewSubtask(
       }
       setTyped("");
     },
-    /** What Enter would add. */
+    /** What Enter would add, and why it isn't on the day that was typed. */
     draft: text ? read(magic.parse.task) : null,
     setTyped,
     typed,
@@ -166,7 +166,7 @@ export function TaskSubtasks({
           </ul>
         </SortableContext>
       </DndContext>
-      <div className="flex items-center gap-2 px-1">
+      <div className="relative flex items-center gap-2 px-1">
         <Plus
           aria-hidden
           className="text-muted-foreground size-4 shrink-0"
@@ -174,7 +174,7 @@ export function TaskSubtasks({
         />
         <input
           aria-label="Add subtask"
-          className={FIELD}
+          className={cn("peer", FIELD)}
           onChange={(event) => newSubtask.setTyped(event.target.value)}
           onKeyDown={(event) => {
             if (
@@ -196,9 +196,17 @@ export function TaskSubtasks({
         />
         {draft ? (
           <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-            {subtaskWhen(draft, today, timeZone)}
+            {subtaskWhen(draft.values, today, timeZone)}
           </span>
         ) : null}
+        {/* Over the next row: one of its own would push the rest down in the
+            middle of a word. Not yet at "fri": "frida" isn't a day. */}
+        <p
+          className="bg-popover text-muted-foreground pointer-events-none absolute top-full left-7 z-1 mt-1 rounded-md border px-1.5 py-0.5 text-xs text-balance transition-opacity delay-300 duration-150 peer-not-focus:hidden empty:opacity-0 empty:transition-none"
+          role="status"
+        >
+          {draft?.refusal}
+        </p>
       </div>
     </section>
   );
