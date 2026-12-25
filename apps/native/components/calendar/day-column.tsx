@@ -355,20 +355,25 @@ export function MoreEventRow({
   return <MoreRow color={background} {...row} />;
 }
 
-/** A task's block on the grid; a split task's says whether it was worked. */
+/**
+ * A task's block on the grid; a split task's says whether it was worked,
+ * which a finished task no longer asks.
+ */
 function TaskSegmentBlock({
   block,
   ...rest
 }: ComponentProps<typeof TaskBlock> & { block: TaskSegment["block"] }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
+  const said = rest.done && !block?.done ? null : block;
   return (
     <TaskBlock
       {...rest}
       details={[
-        ...blockDetail(block, now, BLOCK_STATE_ICONS),
+        ...blockDetail(said, now, BLOCK_STATE_ICONS),
         ...(rest.details ?? []),
       ]}
-      unmarked={block !== null && blockState(block, now) === "unmarked"}
+      unmarked={said !== null && blockState(said, now) === "unmarked"}
+      worked={block?.done}
     />
   );
 }
@@ -915,7 +920,7 @@ export const DayColumn = memo(function DayColumnInner({
   /** A finger came down on an event: its page is built (`prefetchPage`). */
   onPrepareEvent: (source: GoogleEventSource) => void;
   sleeps: SleepSegment[];
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   tasks: TaskSegment[];
   timeZone: string;
   visibleDays: number;
@@ -1244,13 +1249,13 @@ export const DayColumn = memo(function DayColumnInner({
                 block.id,
                 segment,
                 (change, putBack) => onDragTask(segment, change, putBack),
-                { isBlock: segment.block !== null, task }
+                { block: segment.block, task }
               )}
               key={`${block.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
               onPress={() => onOpenTask(task)}
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
               onPressOut={endPagePress}
-              onToggleDone={() => onToggleTask(task)}
+              onToggleDone={() => onToggleTask(task, segment.block)}
               title={task.title}
               {...placeOf(block.id, segment)}
             />

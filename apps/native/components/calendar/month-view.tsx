@@ -10,6 +10,7 @@ import type {
   GoogleEventSource,
   ItemsByDay,
   PositionedWorkout,
+  TaskSegment,
 } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
 import type { WeekBar } from "@kompose/state/month-grid";
@@ -465,7 +466,7 @@ export function MonthView({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   /** Every task, for those with no day an empty day lists. */
   tasks: Task[] | undefined;
   today: Temporal.PlainDate;

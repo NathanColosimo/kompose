@@ -1447,6 +1447,8 @@ interface TaskCardProps extends CardProps, Pick<BlockTextProps, "description"> {
   onToggleDone: () => void;
   /** A split task's block that ended without being marked worked: drawn as a draft of the work. */
   unmarked?: boolean;
+  /** For a split task's block, what its checkbox says in place of `done`. */
+  worked?: boolean;
 }
 
 export function TaskCard({
@@ -1466,6 +1468,7 @@ export function TaskCard({
   top,
   unmarked,
   width,
+  worked,
   ...fit
 }: TaskCardProps) {
   const { drawn, text: textMinutes } = shownMinutes(minutes, fit);
@@ -1501,10 +1504,10 @@ export function TaskCard({
           {narrow ? null : (
             <TaskCheckbox
               compact={compact}
-              done={done}
+              done={worked ?? done}
               onToggle={onToggleDone}
               tight={tight}
-              title={title}
+              title={worked === undefined ? title : `Worked: ${title}`}
             />
           )}
           {/* VoiceOver's button for the task. A touch, and VoiceOver's

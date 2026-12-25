@@ -1,6 +1,6 @@
 import type { DeleteScope, Task } from "@kompose/api/routers/task/contract";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import type { GoogleEventSource } from "@kompose/state/day-items";
+import type { GoogleEventSource, TaskSegment } from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useCallback } from "react";
@@ -24,7 +24,9 @@ export interface BlockMenuSpec {
  * edge to drag), Resize lifts it there with its handles.
  */
 export type BlockMenuOf = (
-  what: { source: GoogleEventSource } | { task: Task },
+  what:
+    | { source: GoogleEventSource }
+    | { block?: TaskSegment["block"]; task: Task },
   resize?: { day: string; id: string }
 ) => BlockMenuSpec;
 
@@ -44,17 +46,20 @@ const DELETE: Omit<MenuAction, "run"> = {
  * The workspace calendar's block menus, which the phone doesn't have: there
  * a block let go where it was is lifted. Open; Mark as done for a task, or
  * Duplicate for an event; Resize; and Delete, asked first as the pages ask.
+ * A split task's block has its own Mark worked and Delete before the task's.
  */
 export function useBlockMenus({
   onOpenEvent,
   onOpenTask,
   onToggleTask,
+  removeBlock,
   removeTask,
   setLifted,
 }: {
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block?: TaskSegment["block"]) => void;
+  removeBlock: (variables: { blockId: string; taskId: string }) => void;
   removeTask: (variables: { id: string; scope: DeleteScope }) => void;
   /** The calendar's lifted block (`day` as YYYY-MM-DD), or none. */
   setLifted: (
@@ -84,20 +89,39 @@ export function useBlockMenus({
           ]
         : [];
       if ("task" in what) {
-        const { task } = what;
+        const { block, task } = what;
+        const isDone = task.status === "done";
+        const open = { ...OPEN, run: () => onOpenTask(task) };
+        const done = doneAction(isDone, () => onToggleTask(task));
+        const deletes = {
+          ...DELETE,
+          run: () =>
+            askDeleteTask(task, (scope) => removeTask({ id: task.id, scope })),
+        };
         return {
-          items: [
-            { ...OPEN, run: () => onOpenTask(task) },
-            doneAction(task.status === "done", () => onToggleTask(task)),
-            ...resizes,
-            {
-              ...DELETE,
-              run: () =>
-                askDeleteTask(task, (scope) =>
-                  removeTask({ id: task.id, scope })
-                ),
-            },
-          ],
+          items: block
+            ? [
+                open,
+                {
+                  ...doneAction(block.done, () => onToggleTask(task, block)),
+                  id: "worked",
+                  title: block.done ? "Mark not worked" : "Mark worked",
+                },
+                ...resizes,
+                {
+                  ...done,
+                  title: isDone ? "Mark task as not done" : "Mark task as done",
+                },
+                {
+                  ...DELETE,
+                  id: "delete-block",
+                  run: () =>
+                    removeBlock({ blockId: block.id, taskId: task.id }),
+                  title: "Delete block",
+                },
+                { ...deletes, title: "Delete task" },
+              ]
+            : [open, done, ...resizes, deletes],
           putDown,
           title: task.title,
         };
@@ -160,6 +184,7 @@ export function useBlockMenus({
       onOpenEvent,
       onOpenTask,
       onToggleTask,
+      removeBlock,
       removeEvent,
       removeTask,
       setLifted,

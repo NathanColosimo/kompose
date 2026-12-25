@@ -327,18 +327,24 @@ export function TaskRow({
   times,
 }: {
   onOpenTask: (task: Task) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   task: Task;
   times: TaskSegment | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const now = useAtomValue(nowZonedDateTimeAtom);
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
+  const block = times?.block ?? null;
+  const isDone = task.status === "done";
   const details: BlockDetail[] = [
-    ...blockDetail(times?.block ?? null, now, BLOCK_STATE_ICONS),
+    // A finished task's block isn't asked about.
+    ...blockDetail(
+      isDone && !block?.done ? null : block,
+      now,
+      BLOCK_STATE_ICONS
+    ),
     ...taskDetails(task, subtasks, today),
   ];
-  const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
   let timeLines: string[] = [];
   if (times) {
@@ -364,16 +370,18 @@ export function TaskRow({
       // each one thing to VoiceOver.
       mark={
         <Checkbox
-          accessibilityLabel={`Done: ${task.title}`}
+          accessibilityLabel={`${block ? "Worked" : "Done"}: ${task.title}`}
           // Finishing a parent with open subtasks asks first.
           asks={
-            !isDone && subtasks !== undefined && subtasks.done < subtasks.total
+            !(block || isDone) &&
+            subtasks !== undefined &&
+            subtasks.done < subtasks.total
           }
-          checked={isDone}
+          checked={block ? block.done : isDone}
           color={color}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
-          onCheckedChange={() => onToggleTask(task)}
+          onCheckedChange={() => onToggleTask(task, block)}
           style={{
             left:
               ROW_MARGIN_PT +
@@ -401,7 +409,7 @@ export function DayItemRow({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   row: DayItem;
 }) {
   const { isDarkColorScheme } = useColorScheme();
@@ -498,7 +506,7 @@ interface AgendaProps {
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onShownDays: (first: Temporal.PlainDate, last: Temporal.PlainDate) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   refreshControl: ReactElement<RefreshControlProps>;
   start: Temporal.PlainDate;
   today: Temporal.PlainDate;
