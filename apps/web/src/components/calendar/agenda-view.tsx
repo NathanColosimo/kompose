@@ -20,6 +20,13 @@ import {
   scrollToNowRequestedAtom,
 } from "@/state/calendar-navigation";
 import { DayItemRow } from "./day-item-row";
+import { EventCreationPopover } from "./event-creation/event-creation-popover";
+import { useCreateEventRequest } from "./event-creation/use-create-event-request";
+import {
+  EventCreationContext,
+  useEventCreation,
+  useEventCreationState,
+} from "./event-creation/use-event-creation";
 import { useDayItems } from "./use-day-items";
 
 type HeadingRow = Extract<AgendaRow, { type: "day" | "gap" }>;
@@ -44,7 +51,27 @@ function daySections(rows: AgendaRow[]) {
  */
 export function AgendaView() {
   const start = useAtomValue(currentDateAtom);
-  return <AgendaList key={start.toString()} start={start} />;
+  const eventCreation = useEventCreationState();
+  return (
+    <EventCreationContext.Provider value={eventCreation}>
+      <AgendaList key={start.toString()} start={start} />
+      <NewEvent />
+    </EventCreationContext.Provider>
+  );
+}
+
+/** Its editor opens beside the day on top, or the next once that's over. */
+function NewEvent() {
+  const topDay = useAtomValue(useAtomValue(agendaListAtom));
+  const { actions } = useEventCreation();
+  useCreateEventRequest([topDay, topDay.add({ days: 1 })], (start) => {
+    actions.setPreviewElement(
+      document.querySelector<HTMLElement>(
+        `[data-day="${start.toPlainDate()}"] h2`
+      )
+    );
+  });
+  return <EventCreationPopover />;
 }
 
 function AgendaList({ start }: { start: Temporal.PlainDate }) {

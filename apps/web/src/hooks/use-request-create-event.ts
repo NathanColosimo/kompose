@@ -1,28 +1,22 @@
 import { useSetAtom } from "jotai";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback } from "react";
-import {
-  calendarViewAtom,
-  createEventRequestedAtom,
-} from "@/state/calendar-navigation";
+import { createEventRequestedAtom } from "@/state/calendar-navigation";
 
 const CALENDAR_PATH = "/dashboard";
 
 /**
- * Open the new-event editor. The hours grid and Month handle the request, so
- * from another page (Settings) this goes back to the calendar first, and from
- * the agenda to the days it left.
+ * Open the new-event editor. The calendar's views handle the request, so from
+ * another page (Settings) this goes back there first.
  */
 export function useRequestCreateEvent() {
   const router = useRouter();
   const pathname = usePathname();
   const requestCreateEvent = useSetAtom(createEventRequestedAtom);
-  const setCalendarView = useSetAtom(calendarViewAtom);
   return useCallback(() => {
-    setCalendarView((view) => (view === "agenda" ? "days" : view));
     requestCreateEvent(Date.now());
     if (pathname !== CALENDAR_PATH) {
       router.push(CALENDAR_PATH);
     }
-  }, [pathname, requestCreateEvent, router, setCalendarView]);
+  }, [pathname, requestCreateEvent, router]);
 }
