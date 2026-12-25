@@ -93,13 +93,16 @@ export function useDiscardQuestion(close: Exit, inCommandBar = false) {
             // typed is a calendar shortcut.
             onCloseAutoFocus={(e) => {
               e.preventDefault();
+              const editor = openEditor();
               const field = fieldRef.current;
-              const next = field?.isConnected
+              // Not one that Discard is closing: an iPhone's keyboard would
+              // come up again.
+              const next = editor?.contains(field)
                 ? field
                 : // The command bar's, if the editor was opened from there. It
                   // can be over Create Task, which is an open editor, too.
                   (document.querySelector<HTMLElement>("[cmdk-input]") ??
-                  openEditor());
+                  editor);
               next?.focus();
             }}
           >
