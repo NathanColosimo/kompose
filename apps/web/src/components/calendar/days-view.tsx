@@ -197,6 +197,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     const strip = stripRef.current;
     const hours = scrollRef.current;
     if (!(strip && hours && pages.length > 1)) {
+      // A window that got wide in mid-swipe draws only the page it went to.
+      hours?.style.removeProperty("margin-top");
       return;
     }
     const { left, width } = strip.getBoundingClientRect();
