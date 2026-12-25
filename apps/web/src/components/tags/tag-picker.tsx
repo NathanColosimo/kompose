@@ -84,8 +84,20 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
             Add tags
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="p-0">
+        {/* Its room has the height of all tags (2.42rem each), so the field stays
+            put while typing, also over the button. The box in it is as tall as
+            the tags it shows. `pointerEvents` is inline, as over a modal popover
+            Radix sets this one's to "auto". */}
+        <PopoverContent
+          align="start"
+          className="overflow-visible bg-transparent p-0 shadow-none ring-0"
+          style={{
+            height: `min(18rem, ${5.25 + 2.42 * (tags.length || 2)}rem)`,
+            pointerEvents: "none",
+          }}
+        >
           <Command
+            className="ring-foreground/10 h-auto max-h-(--radix-popover-content-available-height) shrink-0 rounded-lg shadow-md ring-1"
             label="Tags"
             onKeyDown={(event) => {
               // ⌘Enter saves the task, from here too. It doesn't also pick a tag.
@@ -95,6 +107,7 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
             }}
             shouldFilter={false}
             size="lg"
+            style={{ pointerEvents: "auto" }}
           >
             <CommandInput
               onValueChange={setSearch}
@@ -102,8 +115,8 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
               ref={inputRef}
               value={search}
             />
-            {/* One height, or a list above its button would move with each letter. */}
-            <CommandList className="h-52 p-2" label="Tags">
+            {/* Ends in the middle of a tag, so one sees that there are more. */}
+            <CommandList className="max-h-55 p-2" label="Tags">
               {found.map((tag) => {
                 const isPicked = value.includes(tag.id);
                 return (
