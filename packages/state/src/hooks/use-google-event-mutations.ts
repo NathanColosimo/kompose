@@ -120,7 +120,7 @@ export function useGoogleEventMutations() {
   /** Saves changes, and offers to take them back, or says that they stay. */
   const saveWithUndo = (
     input: UpdateGoogleEventVariables,
-    isQuiet?: boolean
+    isFromEditor?: boolean
   ) => {
     const { recurrenceScope = "this" } = input;
     const update = { ...input, recurrenceScope };
@@ -129,10 +129,10 @@ export function useGoogleEventMutations() {
     const id = uuidv7();
     let isSaved = true;
     const save = updateEvent.mutateAsync(
-      isQuiet ? update : { ...update, failureMessage: null }
+      isFromEditor ? update : { ...update, failureMessage: null }
     );
     save.catch((error) => {
-      if (!(isQuiet || error instanceof NeverCreatedError)) {
+      if (!(isFromEditor || error instanceof NeverCreatedError)) {
         const name = `“${eventTitle(before ?? {})}”`;
         notifyError?.(error, {
           title: `Couldn't save ${name}`,
@@ -156,7 +156,7 @@ export function useGoogleEventMutations() {
         !canPutBack(update.changes) ||
         // Taking back what an editor saved could mail the guests a second time.
         // A drag can slip, and a wrong time for everyone would be worse.
-        (isQuiet && before.attendees?.length)
+        (isFromEditor && before.attendees?.length)
       ) {
         store.set(offerUndoStepAtom, lastingStep(id, after.summary));
         return;
@@ -203,7 +203,7 @@ export function useGoogleEventMutations() {
           store.set(withdrawUndoStepAtom, id);
         },
       };
-      store.set(offerUndoStepAtom, { ...step, isQuiet });
+      store.set(offerUndoStepAtom, step);
     };
     if (update.optimistic === false) {
       save.then(offer, () => undefined);

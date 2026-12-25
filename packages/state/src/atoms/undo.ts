@@ -7,7 +7,7 @@ import { todayPlainDateAtom } from "./current-date";
 type Step = UndoNotice & {
   changed?: UndoStep["changed"];
   id: string;
-  /** Waits for ⌘Z, without a notice unless it moved something. */
+  /** Waits for ⌘Z, without a notice. */
   isQuiet?: boolean;
 };
 
@@ -29,7 +29,7 @@ export const offerUndoStepAtom = atom(null, (get, set, step: Step) => {
       : [...steps, step]
   );
   // One of an older step's saves can fail after something else was done.
-  if ((step.isMove || !step.isQuiet) && (!old || old === steps.at(-1))) {
+  if (!step.isQuiet && (!old || old === steps.at(-1))) {
     getStateConfig(get).undoNotice?.show(step);
   }
 });
@@ -52,7 +52,6 @@ export interface ChangeUndoStep {
   /** Why its undo wasn't saved. */
   failure?: Error;
   id: string;
-  isQuiet?: boolean;
   undo: (step: UndoNotice & UndoStep) => void;
 }
 
@@ -62,7 +61,7 @@ export interface ChangeUndoStep {
  */
 export const changeUndoStepAtom = atom(
   null,
-  (get, set, { change, failure, id, isQuiet, undo }: ChangeUndoStep) => {
+  (get, set, { change, failure, id, undo }: ChangeUndoStep) => {
     const old = get(undoStepsAtom).find((each) => each.id === id);
     const changed = change(old?.changed ?? []);
     if (changed.length === 0) {
@@ -77,7 +76,6 @@ export const changeUndoStepAtom = atom(
     };
     set(offerUndoStepAtom, {
       ...step,
-      isQuiet,
       ...(failure && undoFailure(step, failure)),
     });
   }

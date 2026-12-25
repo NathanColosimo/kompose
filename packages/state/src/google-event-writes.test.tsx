@@ -410,11 +410,11 @@ const edit = (changes: EventChanges) =>
       .catch(() => undefined);
   });
 
-test("what an event's editor saved is undone without a notice before it, unless it moved the event", async () => {
+test("what an event's editor saved is said, and undone", async () => {
   const { notice, undo } = await renderLunch();
   await edit({ location: "Café", summary: "Brunch", ...at("12:00", "14:00") });
   expect(events).toMatchObject([{ location: "Café", summary: "Brunch" }]);
-  expect(notice()).toBeNull();
+  expect(notice()).toBe("Edited “Brunch”");
   await undo();
   expect(events).toMatchObject([{ ...lunch, location: undefined }]);
   expect(notice()).toBe("Undone: Edited “Brunch”");

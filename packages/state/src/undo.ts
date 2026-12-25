@@ -13,8 +13,6 @@ import { formatDayLabel, formatDuration } from "./temporal-utils";
 
 export interface UndoNotice {
   detail?: string;
-  /** Says where something went, so it shows after an editor's Save too. */
-  isMove?: boolean;
   /** "Moved “Buy milk” to tomorrow" */
   message: string;
   /** Unset where it's been undone, or can't be. */
@@ -254,7 +252,6 @@ function describeMove(
     detail: isStillToday
       ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
       : undefined,
-    isMove: true,
     message: isEdited
       ? `Saved ${what} ${startDate ? "for" : "to"} ${where}`
       : `Moved ${what} to ${where}`,
@@ -303,7 +300,6 @@ export function describeAction(
       : `And ${only ? "its" : "their"} ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`}`;
   return {
     detail: (only && first?.detail) ?? withSubtasks,
-    isMove: first?.isMove,
     message:
       first && others.every(({ message }) => message === first.message)
         ? first.message
@@ -459,7 +455,6 @@ export function describeEventChange(
   const day = start?.toPlainDate() ?? Temporal.PlainDate.from(date ?? "");
   const when = whenLabel(day, start?.toPlainTime() ?? null, today);
   return {
-    isMove,
     message:
       changed.length > 0
         ? `Saved ${what} for ${when}`

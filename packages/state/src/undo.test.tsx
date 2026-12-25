@@ -216,12 +216,11 @@ const saveEdits = (task: TaskChanges, scope: "following" | "this" = "this") =>
   update({
     failureMessage: "Couldn't save “Trip”",
     id: "trip",
-    isUndoQuiet: true,
     offersUndo: true,
     scope,
     task,
   });
-test("what an editor saved is undone without a notice before it, unless it moved the task", async () => {
+test("what an editor saved is said, and undone", async () => {
   const edits = {
     description: "Two seats",
     links: [
@@ -235,7 +234,7 @@ test("what an editor saved is undone without a notice before it, unless it moved
     title: "Voyage",
   };
   await settle(() => saveEdits(edits));
-  expect(notice).toBeNull();
+  expect(notice?.message).toBe("Edited “Voyage”");
   const [saved = expect.unreachable()] = list() ?? [];
   // The server sends a link's fields in its own order.
   const links = saved.links.map(({ url, ...link }) => ({ ...link, url }));

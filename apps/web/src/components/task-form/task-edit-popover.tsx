@@ -566,7 +566,6 @@ function TaskEditForm({
         updateTaskOrAsk({
           ...edited,
           id: task.id,
-          isUndoQuiet: true,
           offersUndo: true,
           scope,
           task: { ...edited.task, ...extra },

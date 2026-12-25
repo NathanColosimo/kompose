@@ -330,10 +330,7 @@ export function useTaskMutations() {
   /** Offers to take back what a write did: the tick, then the edits. */
   const offerUndo = (
     change: ListChange,
-    {
-      isUndoQuiet: isQuiet,
-      offersUndo,
-    }: Pick<TaskUpdateVariables, "isUndoQuiet" | "offersUndo">,
+    { offersUndo }: Pick<TaskUpdateVariables, "offersUndo">,
     onlyTick = false
   ) => {
     if (offersUndo) {
@@ -343,7 +340,6 @@ export function useTaskMutations() {
         {
           changed: onlyTick ? [] : edits,
           id: ticks.length > 0 ? uuidv7() : id,
-          isQuiet,
         },
         { changed: ticks, id },
       ].filter(({ changed }) => changed.length > 0);
@@ -384,7 +380,6 @@ export function useTaskMutations() {
     scope: IN_ORDER,
     mutationFn: async ({
       failureMessage: _failureMessage,
-      isUndoQuiet: _isUndoQuiet,
       offersUndo: _offersUndo,
       undoes,
       ...input
@@ -441,7 +436,6 @@ export function useTaskMutations() {
     onMutate: ({
       completeOpenSubtasks,
       id,
-      isUndoQuiet,
       moveSubtasksInside,
       offersUndo,
       task,
@@ -502,7 +496,6 @@ export function useTaskMutations() {
       return offerUndo(
         change,
         {
-          isUndoQuiet,
           // With another repeat the server makes this day again, under a new ID.
           offersUndo:
             (scope === "this" || task.recurrence === undefined) && offersUndo,
