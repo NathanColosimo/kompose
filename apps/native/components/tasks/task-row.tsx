@@ -54,6 +54,8 @@ export interface TaskRowActions {
   onDelete: (task: Task) => void;
   /** Moves the task to a day, or to the inbox with `null`. */
   onMoveTo: (task: Task, startDate: Temporal.PlainDate | null) => void;
+  /** Left out by a page over the tabs: the sheet for it is in the Tasks tab. */
+  onPickDate?: (task: Task) => void;
   /** A list with no select mode leaves it out, and the menu has no Select. */
   onSelect?: (task: Task) => void;
   onToggleDone: (task: Task) => void;
@@ -125,11 +127,19 @@ function rowMenu(
   if (canMove && !task.startDate?.equals(tomorrow)) {
     move("tomorrow", "Do tomorrow", "sunrise", tomorrow);
   }
+  const { onPickDate, onSelect } = actions;
+  if (canMove && onPickDate) {
+    days.push({
+      icon: "calendar.badge.plus",
+      id: "pick-date",
+      run: () => onPickDate(task),
+      title: "Pick a date…",
+    });
+  }
   if (canMove && task.startDate !== null) {
     move("inbox", "Move to Inbox", "tray", null);
   }
   const rest: MenuAction[] = [];
-  const { onSelect } = actions;
   if (onSelect) {
     rest.push({
       icon: "checklist",

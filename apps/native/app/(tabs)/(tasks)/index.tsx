@@ -815,6 +815,7 @@ export default function TasksScreen() {
     onDelete: (task) =>
       askDeleteTask(task, (scope) => remove({ id: task.id, scope })),
     onMoveTo: moveTo,
+    onPickDate: ({ id }) => navigation.push("pick-date", { id }),
     onSelect: (task) => {
       rowShowingButtons.current?.close();
       setSelected((current) => {
