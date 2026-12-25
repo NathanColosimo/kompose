@@ -219,19 +219,24 @@ function BlockRow({
         </Pressable>
       </FormItem>
       {wasOpened ? (
-        <FormDrawer open={open}>
-          {/* Out of the flow as it closes: a view 0 high squeezes its rows. */}
-          <View className={open ? undefined : "absolute inset-x-0"}>
-            <BlockFields
-              block={block}
-              close={toggle}
-              open={open}
-              parent={parent}
-              task={task}
-              today={now.toPlainDate()}
-            />
-          </View>
-        </FormDrawer>
+        // Closed, it lies below the row's clipped edge, at its full height: a
+        // view 0 high squeezes its rows.
+        <View
+          accessibilityElementsHidden={!open}
+          className={open ? undefined : "absolute inset-x-0 top-full"}
+          // Else it's made as the row closes, and a wheel still turning that
+          // moves into it is never saved.
+          collapsable={false}
+        >
+          <BlockFields
+            block={block}
+            close={toggle}
+            open={open}
+            parent={parent}
+            task={task}
+            today={now.toPlainDate()}
+          />
+        </View>
       ) : null}
     </View>
   );
