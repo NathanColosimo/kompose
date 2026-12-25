@@ -97,6 +97,10 @@ function listenToTouches(handle: HTMLElement | null) {
     sheet.style.transform = "";
     sheet.parentElement?.style.removeProperty("--pulled");
     if (isClosing && event.type === "touchend") {
+      // Or an iPhone's keyboard stays up until the sheet is gone.
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       document.body.dispatchEvent(
         new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })
       );
