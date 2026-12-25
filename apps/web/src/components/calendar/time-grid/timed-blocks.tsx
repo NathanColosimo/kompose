@@ -1,8 +1,9 @@
 import { itemKey } from "@kompose/state/agenda-rows";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import type { ItemsByDay } from "@kompose/state/day-items";
 import { dayItemsInOrder, minutesFromMidnight } from "@kompose/state/day-items";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import { memo, useMemo, useRef, useState } from "react";
 import {
   Popover,
@@ -56,6 +57,17 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     )
       ? request.taskId
       : undefined;
+  const nowTopAtom = useMemo(
+    () =>
+      atom((get) => {
+        const now = get(nowZonedDateTimeAtom);
+        return now.toPlainDate().toString() === day
+          ? (minutesFromMidnight(now) * PIXELS_PER_HOUR) / 60
+          : null;
+      }),
+    [day]
+  );
+  const nowTop = useAtomValue(nowTopAtom);
   return blocks.map((block) => {
     if ("rows" in block) {
       return (
@@ -69,11 +81,24 @@ export const TimedBlocks = memo(function TimedBlocksInner({
       );
     }
     const { id, layout, row } = block;
+    const style = blockStyle(layout, row.item, front);
+    const isOnNow =
+      nowTop !== null &&
+      nowTop >= style.top &&
+      nowTop <= style.top + style.height;
     return (
       <div
         className="pointer-events-auto absolute z-(--block-z) rounded-md has-[:focus-visible]:z-(--front-z) has-[[aria-expanded=true]]:z-(--front-z) has-[[data-state=open]]:z-(--front-z)"
+        data-on-now={isOnNow || undefined}
         key={id}
-        style={blockStyle(layout, row.item, front)}
+        style={
+          isOnNow
+            ? ({
+                ...style,
+                "--now-top": `${nowTop - style.top}px`,
+              } as typeof style)
+            : style
+        }
       >
         <TimedBlock
           from={layout.continuesFrom}

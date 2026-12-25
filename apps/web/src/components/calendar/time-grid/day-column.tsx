@@ -74,8 +74,8 @@ export const DayColumn = memo(function DayColumnInner({
           stacking order stays
           inside this layer (isolate), so a busy day's blocks never rise
           above the overlay, the now line, or the grid's header. */}
-      {/* The now line runs under the blocks, so it never strikes through a
-          title; its dot stays on top at the column's edge. */}
+      {/* The now line runs under the blocks, and TimedBlocks draws it in what's
+          on now; its dot stays on top at the column's edge. */}
       <CurrentTimeIndicator date={date} part="line" />
       <div
         className="pointer-events-none absolute inset-y-0 left-0 isolate"

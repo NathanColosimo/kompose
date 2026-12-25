@@ -97,7 +97,12 @@ export function blockStyle(
   layout: ItemLayout,
   segment: DaySegment,
   front: number
-): React.CSSProperties & { "--block-z": number; "--front-z": number } {
+): React.CSSProperties & {
+  "--block-z": number;
+  "--front-z": number;
+  height: number;
+  top: number;
+} {
   const { columnIndex, columnSpan, totalColumns, continuesFrom, stackDepth } =
     layout;
   const top = continuesFrom ?? minutesFromMidnight(segment.segmentStart);

@@ -278,6 +278,35 @@
   }
 }
 
+/*
+ * The now line in a block that's on now, --now-top below its top. It runs
+ * behind the text and stops short of each piece of it.
+ */
+@utility now-behind-words {
+  position: relative;
+  isolation: isolate;
+
+  & svg,
+  & span:not(:has(span)) {
+    background-color: var(--block-fill, var(--card));
+    box-shadow:
+      -3px 0 var(--block-fill, var(--card)),
+      3px 0 var(--block-fill, var(--card));
+  }
+
+  /* As wide as the block, which cuts it off. */
+  &::after {
+    position: absolute;
+    inset-inline: -3rem;
+    top: var(--now-top);
+    z-index: -1;
+    height: 2px;
+    content: "";
+    background-color: var(--now);
+    translate: 0 -50%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
