@@ -4,7 +4,6 @@ import type {
   DayItem,
   GoogleEventSource,
   PositionedWorkout,
-  TaskSegment,
 } from "@kompose/state/day-items";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { ChevronRight, Plus } from "lucide-react-native";
@@ -15,6 +14,7 @@ import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { formatLongDay, formatShortDate, plural } from "@/lib/time-format";
+import type { ToggleTask } from "./agenda";
 import { DayHeading, DayItemRow, TaskRow } from "./agenda";
 
 const CLOSE_PULL_PT = 48;
@@ -46,7 +46,7 @@ export function MonthDayList({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
+  onToggleTask: ToggleTask;
   /** For a day with nothing: the next days with something, and their items. */
   planned: { day: Temporal.PlainDate; rows: DayItem[] }[];
   /** The last day `planned` could come from: the last one loaded. */

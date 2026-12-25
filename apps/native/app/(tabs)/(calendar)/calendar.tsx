@@ -822,11 +822,13 @@ export default function CalendarTab() {
   // A tick on a block says that block was worked: the others may still be
   // ahead, so only the task's page and its row in Tasks finish the task.
   // Finishing a parent with open subtasks asks first (`TaskQuestionAlerts`).
+  // A list's circle passes its new state: at a second fast tap, `task` and
+  // `block` are still the ones from before the first.
   const toggleTaskDone = useCallback(
-    (task: Task, block?: TaskSegment["block"]) => {
+    (task: Task, block?: TaskSegment["block"], done?: boolean) => {
       if (block) {
         mutateBlock({
-          block: { done: !block.done },
+          block: { done: done ?? !block.done },
           blockId: block.id,
           taskId: task.id,
         });
@@ -835,7 +837,9 @@ export default function CalendarTab() {
       updateTaskOrAsk({
         id: task.id,
         scope: "this",
-        task: { status: task.status === "done" ? "todo" : "done" },
+        task: {
+          status: (done ?? task.status !== "done") ? "done" : "todo",
+        },
       });
     },
     [mutateBlock, updateTaskOrAsk]

@@ -320,6 +320,13 @@ export function EventRow({
   );
 }
 
+/** `done`: the state the tapped circle now shows. */
+export type ToggleTask = (
+  task: Task,
+  block: TaskSegment["block"],
+  done: boolean
+) => void;
+
 export function TaskRow({
   onOpenTask,
   onToggleTask,
@@ -327,7 +334,7 @@ export function TaskRow({
   times,
 }: {
   onOpenTask: (task: Task) => void;
-  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
+  onToggleTask: ToggleTask;
   task: Task;
   times: TaskSegment | null;
 }) {
@@ -381,7 +388,7 @@ export function TaskRow({
           color={color}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
-          onCheckedChange={() => onToggleTask(task, block)}
+          onCheckedChange={(done) => onToggleTask(task, block, done)}
           style={{
             left:
               ROW_MARGIN_PT +
@@ -409,7 +416,7 @@ export function DayItemRow({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
+  onToggleTask: ToggleTask;
   row: DayItem;
 }) {
   const { isDarkColorScheme } = useColorScheme();
@@ -506,7 +513,7 @@ interface AgendaProps {
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onShownDays: (first: Temporal.PlainDate, last: Temporal.PlainDate) => void;
-  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
+  onToggleTask: ToggleTask;
   refreshControl: ReactElement<RefreshControlProps>;
   start: Temporal.PlainDate;
   today: Temporal.PlainDate;

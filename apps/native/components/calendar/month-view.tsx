@@ -10,7 +10,6 @@ import type {
   GoogleEventSource,
   ItemsByDay,
   PositionedWorkout,
-  TaskSegment,
 } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
 import type { WeekBar } from "@kompose/state/month-grid";
@@ -56,6 +55,7 @@ import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { usePaneSize } from "@/lib/layout";
 import { formatLongDay, plural } from "@/lib/time-format";
+import type { ToggleTask } from "./agenda";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   TaskMark,
@@ -466,7 +466,7 @@ export function MonthView({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
+  onToggleTask: ToggleTask;
   /** Every task, for those with no day an empty day lists. */
   tasks: Task[] | undefined;
   today: Temporal.PlainDate;
