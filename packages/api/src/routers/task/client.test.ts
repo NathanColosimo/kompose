@@ -46,10 +46,10 @@ const occurrence = (
   userId: "user",
 });
 
-/** Edits the first occurrence and every later one; "unchanged" sends no status for a done first occurrence. */
+/** Edits the first occurrence and every later one. */
 async function saveFollowing(
   recurrence: TaskRecurrence | undefined,
-  status: "todo" | "done" | "unchanged" = "done"
+  status: "todo" | "done" = "done"
 ) {
   let rows = [
     occurrence("first", "2026-11-10", status === "done" ? "todo" : "done"),
@@ -57,8 +57,7 @@ async function saveFollowing(
     occurrence("third", "2026-11-12", "done"),
   ];
   const matching = (condition: SQL) => {
-    const [id, userId, date, isException, exceptId] =
-      new PgDialect().sqlToQuery(condition).params;
+    const [id, userId, date] = new PgDialect().sqlToQuery(condition).params;
     return rows.filter(
       (row) =>
         row.userId === userId &&
@@ -66,9 +65,7 @@ async function saveFollowing(
           ? row.id === id
           : row.seriesMasterId === id &&
             row.startDate !== null &&
-            Temporal.PlainDate.compare(row.startDate, String(date)) >= 0 &&
-            (isException === undefined || row.isException === isException) &&
-            row.id !== exceptId)
+            Temporal.PlainDate.compare(row.startDate, String(date)) >= 0)
     );
   };
   const db = {
@@ -92,22 +89,6 @@ async function saveFollowing(
               return rows.filter((row) => ids.has(row.id));
             }),
         }),
-      }),
-    }),
-    delete: () => ({
-      where: (condition: SQL) =>
-        Effect.sync(() => {
-          const ids = new Set(matching(condition).map((row) => row.id));
-          rows = rows.filter((row) => !ids.has(row.id));
-        }),
-    }),
-    insert: () => ({
-      values: (input: TaskSelect[]) => ({
-        returning: () =>
-          Effect.sync(() => {
-            rows.push(...input);
-            return input;
-          }),
       }),
     }),
     query: {
@@ -135,11 +116,7 @@ async function saveFollowing(
       yield* service.updateTask(
         "user",
         "first",
-        {
-          recurrence,
-          ...(status === "unchanged" ? {} : { status }),
-          title: "After",
-        },
+        { recurrence, status, title: "After" },
         "following",
         {}
       );
@@ -163,26 +140,6 @@ test("Mark done with following edits changes only the selected occurrence's stat
   expect(rows.map((row) => row.title)).toEqual(["After", "After", "After"]);
   expect(rows.map((row) => row.status)).toEqual(["done", "todo", "done"]);
   expect(completedAt(rows)).toEqual([today, null, "2026-11-12"]);
-});
-
-test("Mark done with a new pattern completes only the selected occurrence", async () => {
-  const rows = await saveFollowing({ freq: "DAILY", interval: 2, count: 3 });
-  expect(rows.map((row) => row.startDate?.toString())).toEqual([
-    "2026-11-10",
-    "2026-11-12",
-    "2026-11-14",
-  ]);
-  expect(rows.map((row) => row.status)).toEqual(["done", "todo", "todo"]);
-  expect(completedAt(rows)).toEqual([today, null, null]);
-});
-
-test("A new pattern keeps when the selected occurrence was done", async () => {
-  const rows = await saveFollowing(
-    { freq: "DAILY", interval: 2, count: 3 },
-    "unchanged"
-  );
-  expect(rows.map((row) => row.status)).toEqual(["done", "todo", "todo"]);
-  expect(completedAt(rows)).toEqual(["2026-11-10", null, null]);
 });
 
 test("Mark todo with following edits leaves future completed occurrences done", async () => {

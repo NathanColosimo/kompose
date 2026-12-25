@@ -5,27 +5,25 @@ import { newUser } from "./user-fixture.test";
 
 const daily = { count: 5, freq: "DAILY" as const, interval: 1 };
 
-/** A daily task from Dec 14 to 18. */
+/** A daily task from Dec 14 to 18, due the same day. */
 async function newSeries() {
   const api = await newUser();
   await api.create({
+    description: "Bring shoes",
+    dueDate: "2026-12-14",
     recurrence: daily,
     startDate: "2026-12-14",
+    startTime: "09:00",
     title: "Gym",
   });
   return {
-    addTag: async (name: string) => {
-      const [task] = await api.list({});
-      const { userId } = task ?? expect.unreachable();
-      const id = uuidv7();
-      await api.db.insert(tagTable).values({ icon: "Tag", id, name, userId });
-      return id;
-    },
     byDay: async () =>
       (await api.list({}))
         .map((task) => `${task.startDate} ${task.title} ${task.status}`)
         .sort(),
+    db: api.db,
     get: api.get,
+    list: () => api.list({}),
     on: async (day: string) =>
       (await api.list({})).find((task) => String(task.startDate) === day)?.id ??
       expect.unreachable(),
@@ -37,9 +35,11 @@ async function newSeries() {
 describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
   test("a new pattern keeps the days changed on their own, with one task a day", async () => {
     const { byDay, get, on, update } = await newSeries();
+    const first = await on("2026-12-14");
     const edited = await on("2026-12-15");
     const later = await on("2026-12-17");
     await update({ id: edited, scope: "this", task: { status: "done" } });
+    const { completedAt } = await get({ id: edited });
     // The editors send the pattern with every edit.
     await update({
       id: later,
@@ -50,7 +50,13 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     await update({
       id: edited,
       scope: "following",
-      task: { recurrence: { ...daily, interval: 2 }, title: "Gym legs" },
+      task: {
+        description: null,
+        dueDate: null,
+        recurrence: { ...daily, interval: 2 },
+        startTime: null,
+        title: "Gym legs",
+      },
     });
     expect(await byDay()).toEqual([
       "2026-12-14 Gym todo",
@@ -60,9 +66,19 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
       "2026-12-21 Gym legs todo",
       "2026-12-23 Gym legs todo",
     ]);
+    expect(await get({ id: first })).toMatchObject({
+      recurrence: daily,
+      seriesMasterId: first,
+    });
     expect(await get({ id: later })).toMatchObject({
       recurrence: null,
       seriesMasterId: edited,
+    });
+    expect(await get({ id: await on("2026-12-19") })).toMatchObject({
+      completedAt: null,
+      description: null,
+      dueDate: null,
+      startTime: null,
     });
 
     await update({
@@ -76,6 +92,9 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
       "2026-12-16 Gym legs todo",
       "2026-12-17 Swim todo",
     ]);
+    expect(String((await get({ id: edited })).completedAt)).toBe(
+      String(completedAt)
+    );
   });
 
   test("a new pattern keeps the edited task beside one moved onto its day", async () => {
@@ -101,7 +120,7 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
   });
 
   test("a day marked done as its pattern changes stays, and so on the next change", async () => {
-    const { byDay, on, update } = await newSeries();
+    const { byDay, list, on, update } = await newSeries();
     const wednesday = await on("2026-12-16");
     const weekly = { count: 2, freq: "WEEKLY" as const, interval: 1 };
     await update({
@@ -116,6 +135,8 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
       "2026-12-21 Gym todo",
       "2026-12-28 Gym todo",
     ]);
+    const completed = (await list()).filter((task) => task.completedAt);
+    expect(completed.map((task) => task.id)).toEqual([wednesday]);
 
     await update({
       id: wednesday,
@@ -155,17 +176,29 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     expect(String((await get({ id: edited })).dueDate)).toBe("2026-12-25");
   });
 
-  test("a new pattern keeps a tag added to one day", async () => {
-    const { addTag, get, on, update } = await newSeries();
-    const tagged = await on("2026-12-17");
-    const tagIds = [await addTag("Pool")];
-    await update({ id: tagged, scope: "this", task: { tagIds } });
+  test("days that were only tagged make way for a new pattern", async () => {
+    const { byDay, db, list, on, update } = await newSeries();
+    const days = await list();
+    const { userId } = days[0] ?? expect.unreachable();
+    const tag = { icon: "Tag", id: uuidv7(), name: "Fitness", userId };
+    await db.insert(tagTable).values(tag);
+    // Tagging selected tasks on the phone sends one save for each.
+    await Promise.all(
+      days.map(({ id }) =>
+        update({ id, scope: "this", task: { tagIds: [tag.id] } })
+      )
+    );
     await update({
-      id: await on("2026-12-15"),
+      id: await on("2026-12-14"),
       scope: "following",
-      task: { recurrence: { ...daily, interval: 2 } },
+      task: {
+        recurrence: { byDay: ["MO"], count: 2, freq: "WEEKLY", interval: 1 },
+      },
     });
-    expect((await get({ id: tagged })).tags).toMatchObject([{ name: "Pool" }]);
+    expect(await byDay()).toEqual([
+      "2026-12-14 Gym todo",
+      "2026-12-21 Gym todo",
+    ]);
   });
 
   test("turning the repeat off keeps the edited task and the days changed on their own", async () => {

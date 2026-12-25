@@ -224,6 +224,30 @@ const dbDeleteNonExceptionsBySeriesFrom = (
       .pipe(Effect.orDie);
   });
 
+const dbUpdateBySeriesFrom = (
+  userId: string,
+  seriesMasterId: string,
+  fromDate: Temporal.PlainDate,
+  exceptTaskId: string,
+  input: TaskUpdate
+) =>
+  Effect.gen(function* () {
+    const db = yield* Database;
+    return yield* db
+      .update(taskTable)
+      .set(input)
+      .where(
+        and(
+          eq(taskTable.seriesMasterId, seriesMasterId),
+          eq(taskTable.userId, userId),
+          gte(taskTable.startDate, fromDate),
+          ne(taskTable.id, exceptTaskId)
+        )
+      )
+      .returning()
+      .pipe(Effect.orDie);
+  });
+
 const dbInsertTaskTags = (values: TaskTagInsert[]) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -680,17 +704,15 @@ const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
     task.startDate,
     task.id
   );
-  const later = yield* dbSelectBySeriesFrom(
+  const seriesMasterId = input.recurrence ? task.id : null;
+  const kept = yield* dbUpdateBySeriesFrom(
     userId,
     task.seriesMasterId,
-    task.startDate
-  );
-  const kept = later.filter(({ id }) => id !== task.id);
-  const seriesMasterId = input.recurrence ? task.id : null;
-  for (const { id } of kept) {
+    task.startDate,
+    task.id,
     // An editor saves the old pattern on an occurrence changed on its own.
-    yield* dbUpdate(userId, id, { recurrence: null, seriesMasterId });
-  }
+    { recurrence: null, seriesMasterId }
+  );
 
   const dates = input.recurrence
     ? generateOccurrences(input.recurrence, task.startDate).filter(
@@ -1137,16 +1159,18 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       } else if (!task.seriesMasterId && dbInput.recurrence) {
         updatedTasks = yield* convertToRecurring(userId, task, dbInput);
       } else {
-        // Edit this task alone, marked as an exception to its series.
+        // Edit this task alone, marked as an exception to its series. Tags
+        // alone don't mark it: tagging every day of a series one by one must
+        // not keep them all when its pattern changes.
         updatedTasks = yield* dbUpdate(userId, taskId, {
           ...dbInput,
           updatedAt: dbInput.updatedAt ?? now,
-          isException: true,
+          ...(Object.keys(dbInput).length > 0 && { isException: true }),
         });
       }
 
-      // Regenerating a series replaces its rows, which keep this task's tags
-      // unless the edit sets them.
+      // The occurrences a new pattern adds get this task's tags, unless the
+      // edit sets them.
       const tagIdsToSet =
         normalizedTagIds ??
         (recurrenceChanged ? task.tags.map((tag) => tag.id) : undefined);
