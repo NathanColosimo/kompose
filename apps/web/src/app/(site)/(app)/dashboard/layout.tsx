@@ -142,8 +142,26 @@ export default function DashboardLayout({
         });
       }
     };
-    // An iPhone also points at the first field that keeps a form from being
-    // sent without scrolling to it. Each such field hears of it just before.
+    // Elsewhere a letter typed within that frame would scroll the sheet.
+    if (CSS.supports("-webkit-touch-callout", "none")) {
+      document.addEventListener("focusin", keepSheet);
+    }
+    viewport.addEventListener("resize", updateHeight);
+    viewport.addEventListener("scroll", holdPage);
+    return () => {
+      document.removeEventListener("focusin", keepSheet);
+      viewport.removeEventListener("resize", updateHeight);
+      viewport.removeEventListener("scroll", holdPage);
+      document.body.style.removeProperty("--visible-height");
+    };
+  }, [isPhone]);
+
+  // An iPhone or iPad points at the first field that keeps a form from being
+  // sent, but doesn't scroll to it. Each such field hears of it just before.
+  useMountEffect(() => {
+    if (!CSS.supports("-webkit-touch-callout", "none")) {
+      return;
+    }
     const showInvalid = ({ target }: Event) => {
       if (target instanceof Element) {
         target
@@ -152,23 +170,10 @@ export default function DashboardLayout({
           ?.scrollIntoView({ block: "center" });
       }
     };
-    // Elsewhere a letter typed within that frame would scroll the sheet, and
-    // the browser scrolls to the field by itself.
-    if (CSS.supports("-webkit-touch-callout", "none")) {
-      document.addEventListener("focusin", keepSheet);
-      // It doesn't bubble.
-      document.addEventListener("invalid", showInvalid, true);
-    }
-    viewport.addEventListener("resize", updateHeight);
-    viewport.addEventListener("scroll", holdPage);
-    return () => {
-      document.removeEventListener("focusin", keepSheet);
-      document.removeEventListener("invalid", showInvalid, true);
-      viewport.removeEventListener("resize", updateHeight);
-      viewport.removeEventListener("scroll", holdPage);
-      document.body.style.removeProperty("--visible-height");
-    };
-  }, [isPhone]);
+    // It doesn't bubble.
+    document.addEventListener("invalid", showInvalid, true);
+    return () => document.removeEventListener("invalid", showInvalid, true);
+  });
 
   const showsTaskList = useShowsTaskList();
 
