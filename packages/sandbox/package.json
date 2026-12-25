@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./sign-in": "./src/sign-in.ts"
+  },
   "scripts": {
     "type-check": "tsc --noEmit"
   },
