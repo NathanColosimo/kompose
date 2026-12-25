@@ -1125,9 +1125,14 @@ export default function CalendarTab() {
     };
   };
 
-  const createFromHeader = () => {
+  /** Today if it's in sight, else the first day shown, or the one picked in Month. */
+  const dayInSight = () => {
     const shown = shownDays();
-    const day = isWithin(today, shown) ? today : shown.first;
+    return isWithin(today, shown) ? today : shown.first;
+  };
+
+  const createFromHeader = () => {
+    const day = dayInSight();
     const minutes = nextHalfHourMinutes(timeZone);
     setChosenSlot(null);
     if (eventBlockedReason) {
@@ -1153,29 +1158,37 @@ export default function CalendarTab() {
     );
   };
 
+  /** Agenda hands the day in sight on to the view after it. */
+  const leaveView = () => {
+    setChosenSlot(null);
+    if (isAgenda) {
+      setCurrentDate(dayInSight());
+    }
+  };
   const shows = {
     agenda: () => {
-      // With today in sight it starts there, else on the day picked in Month
-      // or the first day shown.
-      setCurrentDate(isWithin(today, shownDays()) ? today : firstShown);
+      setCurrentDate(dayInSight());
       saveView({ view: "agenda" });
     },
     days: (days: number) => {
-      setChosenSlot(null);
+      leaveView();
       saveView({ isWeek: false, view: "days" });
       setFromWeek(false);
       setVisibleDaysCount(days);
     },
     month: () => {
-      setChosenSlot(null);
+      leaveView();
       // This month opens on today, with its list.
-      if (pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())) {
+      if (
+        !isAgenda &&
+        pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())
+      ) {
         setCurrentDate(today);
       }
       saveView({ view: "month" });
     },
     week: () => {
-      setChosenSlot(null);
+      leaveView();
       saveView({ isWeek: true, view: "days" });
       setFromWeek(false);
     },
