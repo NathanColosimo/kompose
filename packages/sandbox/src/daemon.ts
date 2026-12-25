@@ -140,6 +140,10 @@ const daemon = http.createServer(async (request, response) => {
     await inTurn(stopServer);
     // Frees the port for the daemon that `sandbox up` starts next.
     daemon.close();
+    // A caller that has already left never gets the answer.
+    if (response.destroyed) {
+      process.exit();
+    }
     response.end(() => process.exit());
     return;
   }
@@ -188,7 +192,8 @@ writeFileSync(files.port, `${daemonPort}`);
 try {
   await routeTo(daemonPort);
   await inTurn(wake);
-  process.send?.("");
+  // The callback takes the error of an `up` that was interrupted and is gone.
+  process.send?.("", () => undefined);
 } catch (error) {
   await compose(name, "stop").catch(() => undefined);
   process.send?.(`${error}`, () => process.exit(1));
@@ -206,6 +211,10 @@ setInterval(async () => {
   const onFile = existsSync(files.port) && readFileSync(files.port, "utf8");
   if (onFile !== `${daemonPort}`) {
     await inTurn(stopServer);
+    // The two registered their names in either order.
+    if (onFile) {
+      await routeTo(Number(onFile));
+    }
     process.exit();
   }
   if (server && openRequests === 0 && Date.now() - lastRequest > IDLE_MS) {
@@ -213,7 +222,5 @@ setInterval(async () => {
   }
 }, 60_000);
 
-// Sent when the machine shuts down.
-const quit = () => sleep().finally(() => process.exit());
-process.once("SIGTERM", quit);
-process.once("SIGINT", quit);
+// Sent when the machine shuts down, or by a plain `kill`.
+process.once("SIGTERM", () => sleep().finally(() => process.exit()));

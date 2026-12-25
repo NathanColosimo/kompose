@@ -17,6 +17,8 @@ const folder = path
   .basename(root)
   .toLowerCase()
   .replaceAll(/[^a-z0-9]+/gu, "-")
+  // A name can't start with a dash, as a folder like `.wt` would make it.
+  .replace(/^-/u, "")
   .slice(0, 40);
 const pathHash = createHash("sha256").update(root).digest("hex").slice(0, 4);
 export const name = `${folder}-${pathHash}`;
@@ -66,7 +68,7 @@ async function portless(...args: string[]) {
 }
 
 const alias = (sandbox: string) => `${sandbox}.kompose`;
-export const hostname = (sandbox: string) => `${alias(sandbox)}.localhost`;
+const hostname = (sandbox: string) => `${alias(sandbox)}.localhost`;
 
 /**
  * Without Portless the daemon's own address is the sandbox's, so its port is
@@ -77,16 +79,19 @@ export const DAEMON_PORT = 4747;
 export const hasPortless = (await portless("--version")) !== undefined;
 
 /**
- * The address people and tests use for this checkout's sandbox. The build has
- * it compiled in, so it is known before anything runs: Portless's proxy
- * serves HTTPS on port 443.
+ * The address people and tests use for a sandbox. The build has it compiled
+ * in, so it is known before anything runs: Portless's proxy serves HTTPS on
+ * port 443.
  */
-export const url = hasPortless
-  ? `https://${hostname(name)}`
-  : `http://localhost:${DAEMON_PORT}`;
+export const address = (sandbox: string) =>
+  hasPortless
+    ? `https://${hostname(sandbox)}`
+    : `http://localhost:${DAEMON_PORT}`;
+
+export const url = address(name);
 
 /** The address of each sandbox Portless knows, by hostname. */
-export async function urls() {
+async function urls() {
   const list = await portless("list", "--json");
   const routes: { hostname: string; url: string }[] = list
     ? JSON.parse(list).routes
@@ -168,6 +173,9 @@ export const buildEnv = {
   ...settings,
   DATABASE_URL: "postgres://not-used-by-a-build",
   REDIS_URL: "redis://not-used-by-a-build",
+  // CI and some shells set this for type-checks. A sandbox's build checks
+  // its variables like the one that ships.
+  SKIP_ENV_VALIDATION: "",
 };
 
 export const serverEnv = (ports: { database: number; redis: number }) => ({
