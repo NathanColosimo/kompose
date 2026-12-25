@@ -35,13 +35,15 @@ export function ResizeGrip({
     <div
       aria-hidden
       className={cn(
-        // A third of it is past the edge (`aim` in day-column-slots.ts).
+        // A third of it is past the edge (`aim` in day-column-slots.ts). A mouse
+        // doesn't get that third: it can lie on the block next to this one,
+        // whose own edge you'd miss there.
         "absolute inset-x-0 flex h-3 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100",
         "after:bg-foreground/45 after:h-1 after:w-6 after:rounded-full",
         "group-data-held:after:bg-foreground group-data-held:opacity-100 group-data-held:after:h-1.5 group-data-held:after:w-7",
         isStart
-          ? "-top-1 cursor-n-resize group-data-held:items-start"
-          : "-bottom-1 cursor-s-resize group-data-held:items-end"
+          ? "-top-1 cursor-n-resize not-group-data-held:[clip-path:inset(0.25rem_0_0)] group-data-held:items-start"
+          : "-bottom-1 cursor-s-resize not-group-data-held:[clip-path:inset(0_0_0.25rem)] group-data-held:items-end"
       )}
       onClick={onClick}
       ref={setNodeRef}
