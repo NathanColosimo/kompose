@@ -211,7 +211,14 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     observer.observe(grid);
-    return () => observer.disconnect();
+    // `bringIntoView` scrolls to an opened item as its events come in, and with
+    // them a higher all-day row. `measure` would scroll back to the hours before.
+    const keepItem = () => scrollHours(grid, grid.scrollTop);
+    grid.addEventListener("scrolledtoitem", keepItem);
+    return () => {
+      observer.disconnect();
+      grid.removeEventListener("scrolledtoitem", keepItem);
+    };
   }, []);
 
   const windows = useAtomValue(eventWindowsAtom);
