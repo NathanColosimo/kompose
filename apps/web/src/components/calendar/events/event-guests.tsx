@@ -184,8 +184,8 @@ function GuestRow({
   spaced: boolean;
 }) {
   return (
-    <li className="group phone:min-h-11 flex items-center gap-2">
-      <p className={cn(TEXT, "phone:py-1")}>
+    <li className="group phone:min-h-11 phone:flex-wrap flex items-center gap-2">
+      <p className={cn(TEXT, "phone:w-auto phone:grow phone:py-1")}>
         {name}
         {detail && (
           <span className="phone:block phone:text-sm text-muted-foreground">
@@ -194,7 +194,7 @@ function GuestRow({
           </span>
         )}
       </p>
-      <span className="text-muted-foreground flex shrink-0 items-center text-xs">
+      <span className="phone:pl-1.5 text-muted-foreground flex shrink-0 items-center text-xs">
         {answer}
         <span className={cn("flex justify-center", spaced && "phone:w-11 w-7")}>
           {onRemove ? (
