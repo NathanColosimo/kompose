@@ -29,7 +29,8 @@ export function FailedSaveNotice({
   };
   return (
     <div className="bg-popover text-popover-foreground flex w-full flex-col gap-3 rounded-lg border p-4 text-sm shadow-lg [-webkit-app-region:no-drag]">
-      <div className="flex max-h-40 flex-col gap-1 overflow-y-auto wrap-anywhere">
+      {/* The popup has less room, and its buttons stay in sight. */}
+      <div className="flex max-h-40 flex-col gap-1 overflow-y-auto wrap-anywhere in-data-command-bar-surface:max-h-16">
         <p className="font-medium">{failed.title}</p>
         <p className="text-muted-foreground">
           {hasChanged
