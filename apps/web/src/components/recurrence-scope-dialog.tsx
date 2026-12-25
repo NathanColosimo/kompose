@@ -222,6 +222,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
               page; `confirm` ignores a second press. */}
           <Button
             aria-disabled={pending || undefined}
+            // Fits "Deleting…", or it would push Cancel aside.
+            className="min-w-18"
             disabled={chosenOff}
             onClick={() => {
               confirm();

@@ -200,7 +200,7 @@ function GuestRow({
           {onRemove ? (
             <Button
               aria-label={`Remove ${name}`}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+              className="*:opacity-0 group-hover:*:opacity-100 focus-visible:*:opacity-100 pointer-coarse:*:opacity-100"
               onClick={(e) => {
                 onRemove();
                 focusBeside(e.currentTarget);

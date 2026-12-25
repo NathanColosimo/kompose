@@ -81,6 +81,9 @@ export function EditorActions({
           Cancel
         </Button>
         <Button
+          // Fits "Saving…", or it would push Cancel aside. With text at 200%, a
+          // phone needs that room for the trash icon.
+          className="phone:min-w-[min(--spacing(18),28vw)]! min-w-16"
           disabled={saveDisabled}
           onClick={onSave}
           type={onSave ? "button" : "submit"}

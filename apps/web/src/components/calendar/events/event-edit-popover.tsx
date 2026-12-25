@@ -116,6 +116,7 @@ import {
   RepeatEndOptions,
   RepeatFrequencies,
   RepeatWeekdays,
+  repeatEnds,
 } from "@/components/repeat-fields";
 import { TITLE, TitleField } from "@/components/title-field";
 import {
@@ -1498,6 +1499,11 @@ function RepeatControl({
 }) {
   const waiting = loading && !ruleLabel;
   const ruleText = waiting ? "Loading repeat…" : ruleLabel;
+  const { end } = parseGoogleEventRecurrenceRule(recurrenceRule);
+  const ends = repeatEnds(
+    end.type === "count" ? end.count : null,
+    end.type === "until" ? recurrenceEndDay(end.date, seriesTimeZone) : null
+  );
   // While the series' rule isn't usable (it's being fetched again), an
   // open editor closes and its changes are dropped: one then would keep
   // the old rule.
@@ -1513,15 +1519,18 @@ function RepeatControl({
         {/* Says how the event repeats, so the editor shows it's a series. */}
         <Button
           aria-label={
-            waiting ? "Loading repeat…" : `Repeat: ${ruleText ?? "Never"}`
+            waiting
+              ? "Loading repeat…"
+              : `Repeat: ${ruleText ?? "Never"} ${ends}`.trim()
           }
           // A long rule is cut short, not wider than the editor.
-          className={cn(VALUE, !ruleLabel && "text-muted-foreground")}
+          className={cn(VALUE, "gap-1", !ruleLabel && "text-muted-foreground")}
           disabled={disabled}
-          title={ruleText ?? "Repeat"}
+          title={`${ruleText ?? "Repeat"} ${ends}`.trim()}
           variant="ghost"
         >
           <span className="truncate">{ruleText ?? "Repeat"}</span>
+          {ends ? <span className="shrink-0">{ends}</span> : null}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -1772,7 +1781,9 @@ function EventLocationCombobox({
           side={isPhone ? "top" : "bottom"}
           sideOffset={6}
         >
-          <ComboboxList className="phone:max-h-[min(--spacing(63),var(--available-height))]">
+          {/* All its room but a pixel: with all of it, the list flips above the
+              field when the places come in. */}
+          <ComboboxList className="max-h-[min(--spacing(63),calc(var(--available-height)-1px))]">
             {suggestions.map((suggestion) => (
               <ComboboxItem
                 key={suggestion.placeId ?? suggestion.description}

@@ -3,6 +3,7 @@ import { Popover as PopoverPrimitive } from "radix-ui";
 import type * as React from "react";
 
 import { SheetHandle } from "@/components/sheet-handle";
+import { usePickerPlace } from "@/hooks/use-editor-place";
 import { cn } from "@/lib/utils";
 import { isPhoneAtom } from "@/state/sidebar";
 
@@ -40,6 +41,7 @@ function PopoverContent({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   const isPhone = useAtomValue(isPhoneAtom);
+  const { findPlace, place } = usePickerPlace();
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
@@ -48,6 +50,8 @@ function PopoverContent({
           "data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 flex max-h-(--radix-popover-content-available-height) w-72 max-w-[calc(100vw-16px)] origin-(--radix-popover-content-transform-origin) flex-col gap-4 overflow-y-auto rounded-lg bg-popover p-2.5 text-popover-foreground text-xs shadow-md outline-hidden ring-1 ring-foreground/10 duration-100 data-closed:animate-out data-open:animate-in phone:pt-4 phone-sheet",
           className
         )}
+        // For a picker that grows to claim its full size.
+        data-measuring={place ? undefined : ""}
         data-slot="popover-content"
         // A phone's sheet is gone only once its animation ends. If something
         // else opened meanwhile and has the focus, taking that back would
@@ -67,8 +71,14 @@ function PopoverContent({
         }}
         sideOffset={sideOffset}
         {...props}
+        {...place}
+        // Or a low one would be kept level with its button.
+        sticky={place?.side ? "always" : props.sticky}
       >
         <SheetHandle />
+        {/* One that says its side has its place, and may hang on more than its
+            button. */}
+        {props.side ? null : <span hidden ref={findPlace} />}
         {children}
       </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>

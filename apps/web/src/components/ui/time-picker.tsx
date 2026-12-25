@@ -2,7 +2,7 @@
 
 import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import { readTime } from "@kompose/task-parser/when";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { VALUE } from "@/components/editor-row";
 import { Button } from "@/components/ui/button";
@@ -170,6 +170,20 @@ function TimeOptions({
   );
 }
 
+/**
+ * On a touch screen the keyboard would cover what there is to pick, so there
+ * it waits for a tap on the field.
+ */
+export function keepKeyboardDown(event: Event) {
+  if (
+    event.currentTarget instanceof HTMLElement &&
+    window.matchMedia("(pointer: coarse)").matches
+  ) {
+    event.preventDefault();
+    event.currentTarget.focus();
+  }
+}
+
 export function TimePicker({
   id,
   after = "",
@@ -179,7 +193,6 @@ export function TimePicker({
   label,
 }: TimePickerProps) {
   const [open, setOpen] = useState(false);
-  const contentRef = useRef<HTMLDivElement>(null);
   const displayValue = value ? formatTimeDisplay(value) : null;
 
   return (
@@ -198,15 +211,7 @@ export function TimePicker({
       <PopoverContent
         align="start"
         className="w-45 gap-0 p-0"
-        onOpenAutoFocus={(e) => {
-          // On a touch screen the keyboard would cover the list, so there
-          // it waits for a tap on the field.
-          if (window.matchMedia("(pointer: coarse)").matches) {
-            e.preventDefault();
-            contentRef.current?.focus();
-          }
-        }}
-        ref={contentRef}
+        onOpenAutoFocus={keepKeyboardDown}
       >
         <TimeOptions
           after={after}
