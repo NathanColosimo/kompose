@@ -198,7 +198,7 @@ export function EventComposer({
         setEventEditorDraft(
           draftFromEvent({ ...from, event: created }, timeZone)
         );
-        router.push("/event");
+        router.push({ params: { id: created.id }, pathname: "/event" });
       }
     });
   }

@@ -1,4 +1,5 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import { isOwnCopy, OWN_COPY_ONLY } from "@kompose/google-cal/event-guests";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -13,6 +14,7 @@ import {
 } from "@kompose/state/atoms/google-data";
 import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars";
 import { isCalendarVisible } from "@kompose/state/atoms/visible-calendars";
+import { useStateConfig } from "@kompose/state/config";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { mergeEventEdits, readEventTitle } from "@kompose/state/event-reading";
 import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
@@ -60,7 +62,11 @@ import type { TitleReading } from "@/hooks/use-task-editor";
 import { useAskFailedAdd } from "@/lib/failed-add";
 import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 
-/** An event has no address of its own, so whoever opens `/event` sets this first. */
+/**
+ * The `/event` page reads its event from here, so whoever opens it sets this
+ * first. A saved event's `id` goes along only for a block's menu
+ * (`useBlockMenus`), which closes the page of an event it deletes.
+ */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
 
 export function calendarKey({ accountId, calendarId }: CalendarIdentifier) {
@@ -235,8 +241,10 @@ export function useEventEditor({
 }) {
   const appTimeZone = useAtomValue(timezoneAtom);
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
-  const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
+  const { createEvent, updateEvent, deleteEventWithUndo } =
+    useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
+  const { undoNotice } = useStateConfig();
   const askFailedAdd = useAskFailedAdd();
 
   const typedTitle = (edits.summary ?? initialDraft.summary).trim();
@@ -360,6 +368,10 @@ export function useEventEditor({
   function commitUpdate(current: EditEventDraft, scope: RecurrenceScope) {
     const { accountId, calendarId } = current.sourceCalendar;
     const payload = payloadOf(current);
+    const notice = {
+      detail: OWN_COPY_ONLY,
+      message: `Saved “${payload.summary}”`,
+    };
 
     function move(saved?: GoogleEvent) {
       moveEvent.mutate({
@@ -413,8 +425,11 @@ export function useEventEditor({
       })
       .then(calendarMoved ? move : undefined)
       // Each write reports its own failure.
-      .catch(() => null);
+      .catch(() => undoNotice?.hide(notice));
     onClose();
+    if (isOwnCopy(current.sourceEvent)) {
+      undoNotice?.show(notice);
+    }
   }
 
   function saveChanges(current: EditEventDraft): EventSaveChanges {
@@ -512,7 +527,7 @@ export function useEventEditor({
     }
     const { accountId, calendarId } = draft.sourceCalendar;
     const deleteIn = (scope: RecurrenceScope) => {
-      deleteEvent.mutate({
+      deleteEventWithUndo(draft.sourceEvent, {
         accountId,
         calendarId,
         eventId: draft.eventId,

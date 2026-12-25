@@ -355,7 +355,11 @@ function EventForm({
         rightButtons={draft.mode === "edit" ? 2 : 1}
         title={savedTitle}
       >
-        <EventReply event={sourceEvent} ownCalendar={ownCalendar} />
+        <EventReply
+          event={sourceEvent}
+          hasChanges={hasChanges}
+          ownCalendar={ownCalendar}
+        />
 
         <FormSection>
           <EventTimeRows

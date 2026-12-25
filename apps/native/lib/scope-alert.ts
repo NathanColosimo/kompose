@@ -125,8 +125,8 @@ function askDeleteTask(
 }
 
 /**
- * Asks before an event is deleted, because there is no undo: which
- * occurrences for a repeating one, a plain confirmation otherwise.
+ * Asks before an event is deleted: which occurrences for a repeating one, a
+ * plain confirmation otherwise.
  */
 export function askDeleteEvent(
   repeats: boolean,
@@ -142,7 +142,7 @@ export function askDeleteEvent(
     });
     return;
   }
-  Alert.alert("Delete event?", "This can't be undone.", [
+  Alert.alert("Delete event?", "You can undo this right after.", [
     { style: "cancel", text: "Cancel" },
     { onPress: () => onDelete("this"), style: "destructive", text: "Delete" },
   ]);

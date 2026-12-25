@@ -3,6 +3,7 @@ import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
 } from "@kompose/api/routers/task/subtasks";
+import { isOwnCopy, OWN_COPY_ONLY } from "@kompose/google-cal/event-guests";
 import type { Event } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import { errorMessage } from "./errors";
@@ -293,11 +294,13 @@ export function describeEventDrag(
   today: Temporal.PlainDate,
   timeZone: string
 ): Words {
-  const what = `“${after.summary || "(No title)"}”`;
+  // A change to a series carries only its times.
+  const what = `“${before.summary || "(No title)"}”`;
+  const detail = isOwnCopy(before) ? OWN_COPY_ONLY : undefined;
   const length = lengthInMinutes(after);
   const oldLength = lengthInMinutes(before);
   if (length && oldLength && length !== oldLength) {
-    return { message: `Made ${what} ${formatDuration(length)} long` };
+    return { detail, message: `Made ${what} ${formatDuration(length)} long` };
   }
   const { date, dateTime } = after.start;
   const start = dateTime
@@ -305,6 +308,7 @@ export function describeEventDrag(
     : null;
   const day = start?.toPlainDate() ?? Temporal.PlainDate.from(date ?? "");
   return {
+    detail,
     message: `Moved ${what} to ${whenLabel(day, start?.toPlainTime() ?? null, today)}`,
   };
 }

@@ -739,7 +739,7 @@ export default function CalendarTab() {
           ? prepared.draft
           : draftFromEvent(source, timeZone)
       );
-      router.push("/event");
+      router.push({ params: { id: source.event.id }, pathname: "/event" });
     },
     [router, setEventEditorDraft, timeZone]
   );

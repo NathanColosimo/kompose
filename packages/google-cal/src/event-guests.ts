@@ -23,6 +23,16 @@ export function eventReply(
   );
 }
 
+/** Google keeps a guest's change on their own calendar, and tells nobody. */
+export function isOwnCopy(
+  event: Pick<GoogleEvent, "attendees" | "guestsCanModify" | "organizer">
+): boolean {
+  return isInvitation(event) && !event.guestsCanModify;
+}
+
+/** What a notice says of a change to one. */
+export const OWN_COPY_ONLY = "Only on your calendar";
+
 export function isInvitation(
   event: Pick<GoogleEvent, "attendees" | "organizer">
 ): boolean {

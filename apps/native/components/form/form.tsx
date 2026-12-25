@@ -227,12 +227,15 @@ export function FormSection({
   children,
   footer,
   footerIsError = false,
+  otherFooter,
   title,
 }: {
   children: React.ReactNode;
   footer?: string;
   /** The footer says why the section's values can't be saved. */
   footerIsError?: boolean;
+  /** What the footer can change to. It has room for either, so nothing moves. */
+  otherFooter?: string;
   title?: string;
 }) {
   return (
@@ -251,14 +254,24 @@ export function FormSection({
         <View style={{ marginTop: -StyleSheet.hairlineWidth }}>{children}</View>
       </View>
       {footer ? (
-        <Text
-          className={cn(
-            "px-4 text-[13px] leading-snug",
-            footerIsError ? "text-destructive" : "text-muted-foreground"
-          )}
-        >
-          {footer}
-        </Text>
+        <View className="flex-row">
+          <Text
+            className={cn(
+              "w-full px-4 text-[13px] leading-snug",
+              footerIsError ? "text-destructive" : "text-muted-foreground"
+            )}
+          >
+            {footer}
+          </Text>
+          {otherFooter ? (
+            <Text
+              aria-hidden
+              className="ml-[-100%] w-full px-4 text-[13px] leading-snug opacity-0"
+            >
+              {otherFooter}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
