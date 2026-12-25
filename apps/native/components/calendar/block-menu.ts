@@ -43,16 +43,6 @@ const DELETE: Omit<MenuAction, "run"> = {
   title: "Delete",
 };
 
-/** A split task's block's `doneAction`, with the icons its state has. */
-function workedAction(isWorked: boolean, run: () => void): MenuAction {
-  return {
-    icon: isWorked ? "circle.dashed" : "checkmark.circle",
-    id: "worked",
-    run,
-    title: isWorked ? "Mark not worked" : "Mark worked",
-  };
-}
-
 /**
  * The workspace calendar's block menus, which the phone doesn't have: there
  * a block let go where it was is lifted. Open; Mark as done for a task, or
@@ -121,12 +111,22 @@ export function useBlockMenus({
           items: block
             ? [
                 open,
-                workedAction(block.done, () => onToggleTask(task, block)),
+                {
+                  id: "worked",
+                  run: () => onToggleTask(task, block),
+                  ...(block.done
+                    ? { icon: "circle.dashed", title: "Mark not worked" }
+                    : { icon: "checkmark.circle", title: "Mark worked" }),
+                },
                 ...resizes,
                 {
                   ...done,
-                  icon: isDone ? "arrow.uturn.backward" : "checkmark",
-                  title: isDone ? "Mark task as not done" : "Mark task as done",
+                  ...(isDone
+                    ? {
+                        icon: "arrow.uturn.backward",
+                        title: "Mark task as not done",
+                      }
+                    : { icon: "checkmark", title: "Mark task as done" }),
                 },
                 {
                   ...DELETE,
