@@ -210,7 +210,9 @@ setInterval(async () => {
   // on file. The other leaves, or it would stop the containers when idle.
   const onFile = existsSync(files.port) && readFileSync(files.port, "utf8");
   if (onFile !== `${daemonPort}`) {
-    await inTurn(stopServer);
+    // With no port on file, `.sandbox` was deleted and no daemon is left to
+    // stop the containers.
+    await (onFile ? inTurn(stopServer) : sleep());
     // The two registered their names in either order.
     if (onFile) {
       await routeTo(Number(onFile));
