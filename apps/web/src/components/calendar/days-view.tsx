@@ -132,11 +132,14 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       const now = Temporal.Now.zonedDateTimeISO(timeZone);
       const position = (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
       // Instant for both the toolbar and keyboard. Near the center, but not with
-      // the night above it: from 7 AM on, or from now if that's earlier.
+      // the night above it: from 7 AM on, or from an hour before now, which the
+      // all-day row can still take as it fills in.
       grid.scrollTop = Math.max(
         position - grid.clientHeight / 2,
-        Math.min(position, DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR) -
-          HOUR_LABEL_CLEARANCE
+        Math.min(
+          position - PIXELS_PER_HOUR,
+          DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR
+        ) - HOUR_LABEL_CLEARANCE
       );
     }
   }, [days, scrollToNowRequested, setScrollToNowRequested, timeZone, today]);
