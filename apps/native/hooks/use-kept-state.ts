@@ -57,6 +57,10 @@ export function useKeptCaret(
     if (back) {
       field.current?.setSelection(back.start, back.end);
       field.current?.focus();
+      // Again: iOS has by then put a one-line field's caret at its end.
+      requestAnimationFrame(() =>
+        field.current?.setSelection(back.start, back.end)
+      );
     }
   }, [back, field]);
   return {
