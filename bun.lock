@@ -230,7 +230,6 @@
       },
       "devDependencies": {
         "@kompose/config": "workspace:*",
-        "@opentelemetry/api": "catalog:",
         "@types/node": "catalog:",
       },
     },
