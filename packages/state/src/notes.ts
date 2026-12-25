@@ -90,8 +90,9 @@ export function readEventNotes(html: string): NotePart[] {
   let at = 0;
   for (const link of lines.matchAll(LINK)) {
     parts.push(...readNotes(plain(lines.slice(at, link.index))));
-    const href = plain(link.groups?.address ?? "").trim();
-    const text = plain(link.groups?.words ?? "") || href;
+    // By number: on the phone (Hermes), `matchAll` gives no `groups`.
+    const href = plain(link[2] ?? "").trim();
+    const text = plain(link[3] ?? "") || href;
     parts.push(LINKABLE.test(href) ? { href, text } : { text });
     at = link.index + link[0].length;
   }
