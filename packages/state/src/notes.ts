@@ -21,27 +21,39 @@ export function readNotes(notes: string): NotePart[] {
   return parts.filter(({ text }) => text);
 }
 
+// No part of a tag runs on into the next one, or hostile notes take a second.
 const NUMBERED_LIST = /<ol[\s>].*?<\/ol>/gisu;
-const ITEM = /<li(?:\s[^>]*)?>/giu;
+const ITEM = /<li(?:\s[^<>]*)?>/giu;
 const LINE_ENDS =
-  /(?:<(?:\/li|\/?(?:blockquote|div|h[1-6]|ol|p|table|tr|ul)(?:\s[^>]*)?)>\s*)+/giu;
+  /(?:<(?:\/li|\/?(?:blockquote|div|h[1-6]|ol|p|table|tr|ul)(?:\s[^<>]*)?)>\s*)+/giu;
 const LINE_BREAK = /<br\s*\/?>\n?/giu;
 const EMPTY_LINES = /\n{3,}/gu;
-/** Its parts can't run on into the next tag, or hostile notes take a second. */
 const LINK =
   /<a\s[^<>]*?href\s*=\s*(?<quote>["'])(?<address>(?:(?!\k<quote>)[^<>])*)\k<quote>[^<>]*>(?<words>.*?)<\/a>/gisu;
-/** Not "<sam@example.com>" or "<https://…>", which plain notes have. */
-const TAG = /<\/?[a-z][a-z\d]*(?:\s[^>]*)?\/?>/giu;
-const ENTITY =
-  /&(?:#(?<decimal>\d{1,6})|#x(?<hex>[\da-f]{1,5})|(?<name>[a-z]+));/giu;
+/** Real tags only: plain notes have "<TBD>" and "<sam@example.com>" too. */
+const TAG_NAMES =
+  "a|b|blockquote|br|div|em|font|h[1-6]|hr|html-blob|i|img|li|ol|p|s|script|span|strong|style|table|tbody|td|tfoot|th|thead|tr|u|ul";
+const TAG = new RegExp(`</?(?:${TAG_NAMES})(?:\\s[^<>]*)?/?>`, "giu");
+const TAG_START = new RegExp(`<(?=/?(?:${TAG_NAMES})[\\s/>])`, "giu");
 const ENTITIES: Record<string, string> = {
   amp: "&",
   apos: "'",
   gt: ">",
+  hellip: "…",
+  ldquo: "“",
+  lsquo: "‘",
   lt: "<",
+  mdash: "—",
   nbsp: " ",
+  ndash: "–",
   quot: '"',
+  rdquo: "”",
+  rsquo: "’",
 };
+const ENTITY = new RegExp(
+  `&(?:#(?<decimal>\\d{1,6})|#x(?<hex>[\\da-f]{1,5})|(?<name>${Object.keys(ENTITIES).join("|")}));`,
+  "giu"
+);
 const LINKABLE = /^(?:https?:\/\/|mailto:|tel:)/iu;
 
 const plain = (html: string) =>
@@ -85,6 +97,12 @@ export function readEventNotes(html: string): NotePart[] {
   }
   return [...parts, ...readNotes(plain(lines.slice(at)))];
 }
+
+/** Typed notes for Google: only what reads as HTML there and here is escaped. */
+export const writeEventNotes = (text: string) =>
+  text
+    .replace(ENTITY, (entity) => `&amp;${entity.slice(1)}`)
+    .replace(TAG_START, "&lt;");
 
 /** Notes as they're edited: a link's words are followed by its address. */
 export const notesText = (parts: NotePart[]) =>

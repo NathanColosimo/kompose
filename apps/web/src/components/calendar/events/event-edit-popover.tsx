@@ -57,7 +57,11 @@ import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { getMapsSearchUrl } from "@kompose/state/locations";
 import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
-import { notesText, readEventNotes } from "@kompose/state/notes";
+import {
+  notesText,
+  readEventNotes,
+  writeEventNotes,
+} from "@kompose/state/notes";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   ANSWER_SCOPE_OPTIONS,
@@ -268,7 +272,7 @@ function getSharedFieldsFromEventValues(
     }
   }
   return {
-    description: values.description,
+    description: notesText(readEventNotes(values.description)),
     durationMinutes,
     startDate,
     startTime: values.startTime,
@@ -2586,7 +2590,9 @@ export function EventEditForm({
       pendingConferenceRef.current = null;
       setPendingConference(null);
       setValue("summary", fields.title, { shouldDirty: true });
-      setValue("description", fields.description, { shouldDirty: true });
+      setValue("description", writeEventNotes(fields.description), {
+        shouldDirty: true,
+      });
       setValue("startDate", nextStartDate, { shouldDirty: true });
       setValue("endDate", nextEnd.endDate, { shouldDirty: true });
       setValue("startTime", nextStartTime, { shouldDirty: true });
@@ -2646,11 +2652,9 @@ export function EventEditForm({
       ownCalendar={ownCalendar}
     />
   );
-  // Google's HTML stays in the form until somebody edits the notes: read as
-  // text and saved, they'd lose their bold words and lists. (As the form
-  // opened with it: newer notes from Google don't change an open form.)
-  const [savedDescription] = useState(event?.description ?? "");
-  const savedNotes = readEventNotes(savedDescription);
+  // The form holds them as Google does, so notes nobody edits keep their
+  // bold words and lists.
+  const notes = readEventNotes(watchedValues.description);
   if (readOnly && event) {
     return (
       <ReadOnlyEventDetails
@@ -2851,20 +2855,20 @@ export function EventEditForm({
       />
       <EditorRow icon={<AlignLeft />}>
         <NotesField
-          onChange={(notes) => {
+          onChange={(typed) => {
             hasUserEditedRef.current = true;
+            // Put back by hand, Google's own stay, with their bold words.
+            const saved = event?.description ?? "";
             setValue(
               "description",
-              notes === notesText(savedNotes) ? savedDescription : notes,
+              typed === notesText(readEventNotes(saved))
+                ? saved
+                : writeEventNotes(typed),
               { shouldDirty: true }
             );
           }}
-          parts={savedNotes}
-          value={
-            watchedValues.description === savedDescription
-              ? notesText(savedNotes)
-              : watchedValues.description
-          }
+          parts={notes}
+          value={notesText(notes)}
         />
       </EditorRow>
       {onCancel ? (

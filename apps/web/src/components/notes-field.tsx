@@ -17,7 +17,7 @@ export function NotesText({
   // Each part is keyed by where it starts in the text.
   let start = 0;
   return (
-    <p className={cn(TEXT, "whitespace-pre-wrap", className)}>
+    <p className={cn(TEXT, "whitespace-pre-wrap", className)} dir="auto">
       {parts.map(({ href, text }) => {
         const key = start;
         start += text.length;
@@ -66,6 +66,7 @@ export function NotesField({
           FIELD,
           reading && "absolute inset-0 overflow-hidden opacity-0"
         )}
+        dir="auto"
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setReading(false)}
         placeholder="Add notes"
