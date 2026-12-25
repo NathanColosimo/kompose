@@ -211,14 +211,19 @@ export function useRowDrag({
     const typedIn = TextInput.State.currentlyFocusedInput();
     listener.current = {
       onDrop: (to) => {
-        // React Native moves a row up by taking it out of the page and putting
-        // it back. Android then gives its field's keyboard to the first field
-        // in view, where the next letter would be typed.
-        if (Platform.OS === "android") {
-          if (typedIn?.isConnected) {
+        // React Native reorders rows by taking some out of the page and putting
+        // them back. Android then gives the focus of a field in one to the
+        // first field in view, where the next letter would be typed.
+        if (
+          Platform.OS === "android" &&
+          TextInput.State.currentlyFocusedInput() !== typedIn
+        ) {
+          // Back closes the keyboard but leaves a field its focus: giving that
+          // back would open the keyboard again. And an empty checklist item
+          // is gone by now, removed as it lost the focus.
+          if (Keyboard.isVisible() && typedIn?.isConnected) {
             typedIn.focus();
           } else {
-            // An empty checklist item is removed when it loses the keyboard.
             Keyboard.dismiss();
           }
         }
