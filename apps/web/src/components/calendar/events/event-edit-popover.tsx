@@ -915,6 +915,7 @@ export function EventEditPopover({
 
   const hasChangesRef = useRef<(() => boolean) | null>(null);
   const { isAsking, onLeave, question } = useDiscardQuestion(
+    open,
     {
       discard: handleCancel,
       hasChanges: () => !isSaving && hasChangesRef.current?.(),

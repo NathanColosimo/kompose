@@ -219,7 +219,7 @@ export function TaskEditPopover({
   const taskChangedRef = useRef<(() => boolean) | null>(null);
   const overChangedRef = useRef<(() => boolean) | null>(null);
   const subtaskChangedRef = useRef<(() => boolean) | null>(null);
-  const { isAsking, leave, onLeave, question } = useDiscardQuestion({
+  const { isAsking, leave, onLeave, question } = useDiscardQuestion(open, {
     discard: handleCancel,
     hasChanges: () =>
       [taskChangedRef, overChangedRef, subtaskChangedRef].some((ref) =>
