@@ -29,6 +29,14 @@ export const dragAtom = atom<Drag | null>(null);
 export const draggedDataAtom = atom((get) => get(dragAtom)?.data);
 
 /**
+ * Whether the dragged item has left its place. A hold that opens the menu
+ * never does, and dnd-kit doesn't report the end of one let go at once.
+ */
+export const isCarryingAtom = atom(
+  (get) => get(dragAtom)?.landing !== undefined
+);
+
+/**
  * The item a finger held last (its key), which has its resize handles out
  * until the next press elsewhere. Its blocks are marked `data-held`.
  */
@@ -36,10 +44,11 @@ export const heldAtom = atom<string | null>(null);
 heldAtom.onMount = (setHeld) => {
   const letGo = (event: PointerEvent) => {
     const pressed = event.target as Element;
-    // With a menu open, a press outside it only closes that.
+    // With a menu open, a press outside it only closes that. A dialog can be
+    // asking which days of a repeat the drop was for.
     const keeps = document.querySelector("[role=menu]")
       ? !pressed.closest("[role=menu]")
-      : pressed.closest("[data-held]");
+      : pressed.closest("[data-held], [role=dialog]");
     if (!keeps) {
       setHeld(null);
     }
