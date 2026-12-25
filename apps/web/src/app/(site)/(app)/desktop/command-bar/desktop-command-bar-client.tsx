@@ -162,7 +162,8 @@ export default function DesktopCommandBarClient() {
       ref={surfaceRef}
       style={{
         // The field and a full list. One height, so that neither a letter nor
-        // a notice moves the window: a notice takes its room from the list.
+        // a notice moves the window. The notices take their room from the list:
+        // one with two lines fits, and the first result stays in sight.
         height: view === "content" ? "24.5rem" : undefined,
         maxWidth: "100vw",
         width: "32rem",
@@ -194,7 +195,7 @@ export default function DesktopCommandBarClient() {
       )}
       <div
         aria-live="polite"
-        className="max-h-1/2 overflow-y-auto [-webkit-app-region:no-drag]"
+        className="max-h-34 overflow-y-auto [-webkit-app-region:no-drag]"
       >
         {toasts.map(({ id, jsx }) => (
           <div
