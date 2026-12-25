@@ -205,8 +205,8 @@ export function seriesChanges(
     )
     // Where the meeting was put, there is one again.
     .filter((line) => line !== exceptionLine(start))
-    // It ends with the same meeting as before, at that one's new time. An end
-    // from a new repeat stays, unless the meeting was put after it.
+    // It ends on the day of the same meeting as before. An end from a new repeat
+    // stays, unless the meeting was put after it.
     .map((line) => {
       const until = RULE_UNTIL.exec(line)?.[1];
       if (!until) {
@@ -221,19 +221,15 @@ export function seriesChanges(
         }
         const last = startingOn(master, ends).start;
         // Before that day's meeting, it ends with the day before.
-        const after = moment(last) > moment(ends) ? days - 1 : days;
-        const to = startingOn({ end, start }, last, after).start;
-        // It still does. At that meeting's very hour, a new repeat with a
-        // later one would cut it off.
-        if (after === 0 && moment(to) <= moment(ends)) {
-          return line;
-        }
+        const lastDay = dayIn(last, zone).add({
+          days: moment(last) > moment(ends) ? days - 1 : days,
+        });
         return line.replace(
           until,
-          (to.date ?? `${Temporal.Instant.from(to.dateTime ?? "")}`).replaceAll(
-            /[-:]/gu,
-            ""
-          )
+          (start.date
+            ? `${lastDay}`
+            : `${lastDay.toZonedDateTime({ plainTime: "23:59:59", timeZone: zone }).toInstant()}`
+          ).replaceAll(/[-:]/gu, "")
         );
       } catch {
         // One that can't be read stays as it is.
