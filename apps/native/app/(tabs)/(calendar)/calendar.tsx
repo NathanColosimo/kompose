@@ -1184,7 +1184,7 @@ export default function CalendarTab() {
       // This month opens on today, with its list.
       if (
         !isAgenda &&
-        pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())
+        currentDate.toPlainYearMonth().equals(today.toPlainYearMonth())
       ) {
         setCurrentDate(today);
       }
