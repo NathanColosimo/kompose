@@ -7,7 +7,8 @@ and the task side of the calendar's create popover. It is
 - `TaskEditPopover` always has a task. The only tasks it creates are that
   task's subtasks, typed on a line under them; any other create goes through
   the create popover.
-- Words left on that line, or in the checklist's, go with Save and Mark done.
+- Words left on that line, or in the checklist's, go with Save and with **Mark
+  done**, the checkbox beside the title.
 - `TaskCreateForm` runs in the sidebar dialog. In the Task tab of
   `EventCreationPopover` it has no
   buttons of its own: the create popover's Add calls it through
@@ -69,7 +70,7 @@ and the task side of the calendar's create popover. It is
 - When the delete question closes, focus returns to the editor if Backspace
   opened it, or to the trash icon if the icon did.
 - Opened from command-bar search or the desktop app, the editor scrolls its
-  task into view as it opens, and follows it
+  task into view as it opens
   ([command-bar.md](./command-bar.md)).
 - The app-wide shortcuts are in [hotkeys.md](./hotkeys.md).
 

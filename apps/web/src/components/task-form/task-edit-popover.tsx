@@ -51,12 +51,22 @@ import {
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { Check, Link2, Loader2, Trash2, Undo2, XCircle } from "lucide-react";
+import {
+  AlignLeft,
+  CalendarCheck,
+  CircleDashed,
+  Clock,
+  Link2,
+  Loader2,
+  Repeat,
+  Tag,
+  XCircle,
+} from "lucide-react";
 import Image from "next/image";
 import type { ReactElement, ReactNode, Ref, RefObject } from "react";
 import {
   useCallback,
-  useId,
+  useEffectEvent,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -69,27 +79,26 @@ import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import { DatePicker } from "@/components/date-picker";
+import {
+  EditorActions,
+  EditorDeleteButton,
+  EditorRow,
+  FIELD,
+  MARK,
+} from "@/components/editor-row";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { TitleField } from "@/components/title-field";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DurationPicker } from "@/components/ui/duration-picker";
-import { Input } from "@/components/ui/input";
 import {
   Popover,
-  PopoverActions,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useDiscardQuestion } from "@/hooks/use-discard-question";
 import { useEditorPlace } from "@/hooks/use-editor-place";
 import { useMountEffect } from "@/hooks/use-mount-effect";
@@ -99,6 +108,7 @@ import {
   restartWaitAtom,
   useToggleDone,
 } from "@/hooks/use-toggle-done";
+import { rowsOf } from "@/lib/one-line-field";
 import {
   pickerDateToTemporal,
   temporalToPickerDate,
@@ -109,7 +119,6 @@ import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
 } from "../calendar/event-creation/create-form-shared";
-import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
@@ -220,7 +229,12 @@ export function TaskEditPopover({
     setOverId(id === task.id ? null : id);
   };
   const triggerRef = useRef<HTMLElement | null>(null);
-  const { content } = useEditorPlace(open, () => triggerRef.current);
+  const { block, content } = useEditorPlace(
+    open,
+    // The whole row or block, with its checkbox.
+    () =>
+      triggerRef.current?.closest("[data-slot=context-menu-trigger]") ?? null
+  );
   // Radix types the trigger as a button; the child here can be any element.
   const setTrigger = useCallback((element: HTMLElement | null) => {
     triggerRef.current = element;
@@ -231,11 +245,16 @@ export function TaskEditPopover({
       // the title: there Backspace would edit it instead of deleting the task.
       event.preventDefault();
       contentRef.current?.focus();
+      // The button is in a popover of its own, and names that one's content.
+      contentRef.current?.setAttribute(
+        "id",
+        triggerRef.current?.getAttribute("aria-controls") ?? ""
+      );
       if (!(matchesOpenRequest && openRequest)) {
         return;
       }
       // Opened from search, the task can be scrolled out of its list or
-      // the calendar's hours; the editor follows it, so bring it into view.
+      // the calendar's hours.
       triggerRef.current?.scrollIntoView({
         block: "center",
         inline: "nearest",
@@ -252,21 +271,39 @@ export function TaskEditPopover({
   );
 
   return (
-    <Popover
-      onOpenChange={(nextOpen) => {
-        if (nextOpen) {
-          setOpen(true);
-        }
-      }}
-      open={open || matchesOpenRequest}
-    >
-      <PopoverTrigger asChild ref={setTrigger}>
-        {children}
-      </PopoverTrigger>
+    <Popover open={open || matchesOpenRequest}>
+      {/* The button has its own: Radix builds it anew whenever an anchor comes
+          or goes beside it, and the list's Tab stop goes with it. */}
+      <Popover
+        onOpenChange={(nextOpen) => {
+          if (nextOpen) {
+            setOpen(true);
+          }
+        }}
+        open={open || matchesOpenRequest}
+      >
+        <PopoverTrigger asChild ref={setTrigger}>
+          {children}
+        </PopoverTrigger>
+      </Popover>
+      {/* Where its row was, as a row can move under an open editor. */}
+      {block ? (
+        <PopoverAnchor
+          virtualRef={{ current: { getBoundingClientRect: () => block } }}
+        />
+      ) : null}
       <PopoverContent
         {...content}
-        className="max-h-(--radix-popover-content-available-height) w-90 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-100 max-w-(--radix-popover-content-available-width) scroll-pb-16 space-y-3 overflow-y-auto p-4"
         data-editor=""
+        // As Radix does for a button in the editor's own popover, but without
+        // scrolling to it.
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          if (document.activeElement === document.body) {
+            triggerRef.current?.focus({ preventScroll: true });
+          }
+        }}
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
         onContextMenu={(e) => e.stopPropagation()}
@@ -282,6 +319,8 @@ export function TaskEditPopover({
         onInteractOutside={onLeave}
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
+        // A smaller window leaves the row's old place outside it.
+        sticky="always"
       >
         <TaskEditForm
           editorRef={contentRef}
@@ -307,54 +346,6 @@ export function TaskEditPopover({
         {question}
       </PopoverContent>
     </Popover>
-  );
-}
-
-/** Cancel and Save. */
-function TaskEditorCloseActions({
-  onCancel,
-  saveBlocked,
-  saveLabel,
-}: {
-  onCancel: () => void;
-  saveLabel: string;
-  /** The form can't be saved as is; the form says why. */
-  saveBlocked: boolean;
-}) {
-  return (
-    <div className="ml-auto flex gap-2">
-      <Button onClick={onCancel} size="sm" type="button" variant="ghost">
-        Cancel
-      </Button>
-      <Button disabled={saveBlocked} size="sm" type="submit">
-        {saveLabel}
-      </Button>
-    </div>
-  );
-}
-
-/** Done / Not done; narrow calendar blocks hide their checkbox, so it's here too. */
-function TaskDoneButton({
-  disabled,
-  isDone,
-  onClick,
-}: {
-  /** The repeat can't save. */
-  disabled: boolean;
-  isDone: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      disabled={disabled}
-      onClick={onClick}
-      size="sm"
-      type="button"
-      variant="outline"
-    >
-      {isDone ? <Undo2 className="size-3.5" /> : <Check className="size-3.5" />}
-      {isDone ? "Mark not done" : "Mark done"}
-    </Button>
   );
 }
 
@@ -486,7 +477,7 @@ function TaskEditForm({
   // here is already saved, and an edit put back is no change.
   useImperativeHandle(hasChangesRef, () => () => {
     const values = getValues();
-    if (newSubtask.typed.trim()) {
+    if (newSubtask.typed.trim() || formRef.current?.link.value.trim()) {
       return true;
     }
     return (
@@ -640,7 +631,9 @@ function TaskEditForm({
   // Mark done saves unsaved edits with it, so they're never dropped: in one
   // save where it can, through the scope dialog when the task repeats.
   const handleToggleDone = useCallback(() => {
-    if (committed.current) {
+    // As with Save, the browser points at a missing title, or at a link that
+    // isn't one yet, which would be lost.
+    if (committed.current || !formRef.current?.reportValidity()) {
       return;
     }
     const status = task.status === "done" ? "todo" : "done";
@@ -695,9 +688,11 @@ function TaskEditForm({
     [isAsking, open]
   );
 
+  const doneLabel = `Mark ${task.status === "done" ? "not done" : "done"} and close`;
+
   return (
     <form
-      className="space-y-3"
+      className="space-y-1"
       hidden={hidden}
       onSubmit={handleSubmit(submit)}
       ref={formRef}
@@ -706,12 +701,19 @@ function TaskEditForm({
         <SubtaskParentLink onOpen={onShowTask} parent={parent} />
       ) : null}
       <TaskFields
-        canRepeat={
-          !(task.parentTaskId || newSubtask.typed.trim()) &&
-          subtasks.length === 0
-        }
+        canRepeat={!task.parentTaskId && subtasks.length === 0}
         datesError={datesError}
         editForm={form}
+        mark={
+          <Checkbox
+            aria-label={doneLabel}
+            checked={task.status === "done"}
+            className={MARK}
+            disabled={isDeleted || saveBlocked}
+            onCheckedChange={handleToggleDone}
+            title={doneLabel}
+          />
+        }
         onArrangeChecklist={arrangeChecklist}
         onMakeSubtask={
           canHaveSubtasks && !isDeleted
@@ -729,6 +731,7 @@ function TaskEditForm({
         onRepeatOpenChange={(isOpen) =>
           setRepeatedBefore(isOpen ? recurrence !== null : null)
         }
+        repeatOff={newSubtask.typed.trim() !== ""}
         setField={(name, value) => setValue(name, value, { shouldDirty: true })}
         subtasks={
           canHaveSubtasks ? (
@@ -751,72 +754,45 @@ function TaskEditForm({
         values={form.watch()}
       />
 
-      <PopoverActions className="phone:contents space-y-3">
-        <Separator className="phone:hidden" />
-        {/* Wraps rather than clipping Save if the labels grow (larger text). */}
-        <div className="phone-sheet-actions flex flex-wrap items-center gap-2">
-          {isDeleted ? (
-            // In the space of the two buttons, so nothing moves under a hand
-            // that is typing.
-            <p className="text-destructive flex-1 text-xs" role="alert">
-              This task no longer exists
-            </p>
-          ) : (
-            <>
-              <AlertDialog
-                onOpenChange={setShowDeleteConfirm}
-                open={showDeleteConfirm}
-              >
-                {/* An icon, so Delete, Mark done, Cancel and Save fit one row
-                in the 360px editor. */}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <AlertDialogTrigger asChild>
-                      <Button
-                        aria-label="Delete task"
-                        className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                        size="icon-sm"
-                        type="button"
-                        variant="outline"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
-                    </AlertDialogTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent>Delete</TooltipContent>
-                </Tooltip>
-                <TaskDeleteQuestion
-                  isRecurring={isRecurring}
-                  // Opened with Backspace, focus goes back to the editor it came
-                  // from. (Radix would send it to the trash icon, whose tooltip
-                  // would then take the next Escape.) Opened from the icon, it
-                  // returns to the icon, as a dialog should.
-                  onCloseAutoFocus={(e) => {
-                    if (!deleteFromKeyRef.current) {
-                      return;
-                    }
-                    e.preventDefault();
-                    deleteFromKeyRef.current = false;
-                    editorRef.current?.focus();
-                  }}
-                  onDelete={confirmDelete}
-                  taskId={task.id}
-                />
-              </AlertDialog>
-              <TaskDoneButton
-                disabled={saveBlocked}
-                isDone={task.status === "done"}
-                onClick={handleToggleDone}
-              />
-            </>
-          )}
-          <TaskEditorCloseActions
-            onCancel={onClose}
-            saveBlocked={saveBlocked}
-            saveLabel={isDeleted ? "Save as new task" : "Save"}
-          />
-        </div>
-      </PopoverActions>
+      <EditorActions
+        onCancel={onClose}
+        saveDisabled={saveBlocked}
+        saveLabel={isDeleted ? "Save as new task" : "Save"}
+      >
+        {isDeleted ? (
+          // In the space of the button, so nothing moves under a hand that is
+          // typing.
+          <p className="text-destructive flex-1 text-xs" role="alert">
+            This task no longer exists
+          </p>
+        ) : (
+          <AlertDialog
+            onOpenChange={setShowDeleteConfirm}
+            open={showDeleteConfirm}
+          >
+            <AlertDialogTrigger asChild>
+              <EditorDeleteButton aria-label="Delete task" />
+            </AlertDialogTrigger>
+            <TaskDeleteQuestion
+              isRecurring={isRecurring}
+              // Opened with Backspace, focus goes back to the editor it came
+              // from. (Radix would send it to the trash icon, whose tooltip
+              // would then take the next Escape.) Opened from the icon, it
+              // returns to the icon, as a dialog should.
+              onCloseAutoFocus={(e) => {
+                if (!deleteFromKeyRef.current) {
+                  return;
+                }
+                e.preventDefault();
+                deleteFromKeyRef.current = false;
+                editorRef.current?.focus();
+              }}
+              onDelete={confirmDelete}
+              taskId={task.id}
+            />
+          </AlertDialog>
+        )}
+      </EditorActions>
 
       <RecurrenceScopeDialog
         confirmLabel="Apply"
@@ -849,6 +825,7 @@ export function TaskCreateForm({
   isAsking = false,
   isClosing = false,
   submitRef,
+  onCancel,
   onCreated,
   onSave,
 }: {
@@ -860,6 +837,7 @@ export function TaskCreateForm({
   /** Cancelled and sliding out: a late Enter must not create the task. */
   isClosing?: boolean;
   submitRef?: React.Ref<() => boolean>;
+  onCancel?: () => void;
   onCreated?: () => void;
   /** Save, where its button is outside the form. */
   onSave?: () => void;
@@ -906,7 +884,7 @@ export function TaskCreateForm({
       return false;
     }
     if (isClosing || !canCreate || submitted.current) {
-      return !blocked;
+      return canCreate;
     }
     submitted.current = true;
     function create(parsed: ParsedTask | null) {
@@ -941,8 +919,9 @@ export function TaskCreateForm({
   useImperativeHandle(
     hasChangesRef,
     () => () =>
+      Boolean(formRef.current?.link.value.trim()) ||
       JSON.stringify({ ...initial, ...edits }) !==
-      JSON.stringify(buildTaskCreateValues(initialValues))
+        JSON.stringify(buildTaskCreateValues(initialValues))
   );
   useImperativeHandle(createInteropRef, () => ({
     applySharedFields(fields: CalendarCreateSharedFields) {
@@ -966,7 +945,7 @@ export function TaskCreateForm({
 
   return (
     <form
-      className="space-y-3"
+      className="space-y-1"
       onSubmit={(e) => {
         e.preventDefault();
         (onSave ?? submit)();
@@ -986,12 +965,12 @@ export function TaskCreateForm({
         }
         values={values}
       />
-      {onCreated ? (
-        <div className="phone-sheet-actions flex justify-end">
-          <Button disabled={!canCreate} type="submit">
-            Create
-          </Button>
-        </div>
+      {onCancel ? (
+        <EditorActions
+          onCancel={onCancel}
+          saveDisabled={!canCreate}
+          saveLabel="Add"
+        />
       ) : (
         // Without a button of its own, a form ignores Enter.
         <input disabled={!canCreate} hidden type="submit" />
@@ -1014,9 +993,11 @@ function titleNote(typed: string, saved: string): string | null {
 function TaskFields({
   canRepeat = true,
   datesError,
+  mark,
   onArrangeChecklist,
   onMakeSubtask,
   onRepeatOpenChange,
+  repeatOff,
   values,
   setField,
   savedTitle,
@@ -1028,6 +1009,8 @@ function TaskFields({
   canRepeat?: boolean;
   /** Why the dates can't be saved, under them. */
   datesError?: string | null;
+  /** What ticks it, beside its title. */
+  mark?: ReactNode;
   values: TaskFormValues;
   setField: <K extends keyof TaskFormValues>(
     name: K,
@@ -1037,16 +1020,22 @@ function TaskFields({
   /** Make a subtask titled as a checklist item, which leaves the notes. */
   onMakeSubtask?: (item: ChecklistItem) => void;
   onRepeatOpenChange?: (isOpen: boolean) => void;
+  /**
+   * While a first subtask is typed. Repeat leaves once that's made: any sooner,
+   * and the line would move under the typing.
+   */
+  repeatOff?: boolean;
   savedTitle?: string;
   loadingLinks?: boolean;
   editForm?: UseFormReturn<TaskFormValues>;
-  /** The task's subtasks, under its notes. */
+  /** The task's subtasks, under its checklist. */
   subtasks?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
   const today = useAtomValue(todayPlainDateAtom);
   const [startIsRepeats, setStartIsRepeats] = useState(false);
   const setDescription = (next: string) => setField("description", next);
+  const { notes } = readChecklist(values.description);
   const {
     description,
     startDate,
@@ -1058,37 +1047,22 @@ function TaskFields({
   } = values;
   return (
     <>
-      <TitleField
-        note={
-          savedTitle === undefined
-            ? undefined
-            : titleNote(values.title.trim(), savedTitle)
-        }
-        onValueChange={(title) => setField("title", title)}
-        placeholder="Task title"
-        value={values.title}
-      />
-      <TaskChecklist
-        description={description}
-        onArrange={onArrangeChecklist ?? setDescription}
-        onChange={setDescription}
-        onMakeSubtask={onMakeSubtask}
-      />
-
-      <Textarea
-        aria-label="Notes"
-        onChange={(e) => setDescription(withNotes(description, e.target.value))}
-        placeholder="Add details..."
-        value={readChecklist(description).notes}
-      />
-      {subtasks}
-
-      <Separator />
-
-      {/* Row 1: Start date, time, duration (calendar scheduling), on two
-          lines where large text leaves too little room for one */}
-      <div className="@container">
-        <div className="phone:flex phone:flex-wrap phone:*:flex-auto grid grid-cols-[2fr_1fr_1fr] gap-2 @max-[18rem]:grid-cols-2 @max-[18rem]:*:first:col-span-2">
+      <EditorRow icon={mark ?? <CircleDashed />}>
+        <TitleField
+          note={
+            savedTitle === undefined
+              ? undefined
+              : titleNote(values.title.trim(), savedTitle)
+          }
+          onValueChange={(title) => setField("title", title)}
+          placeholder="Task title"
+          // A new task can take its title from its link.
+          required={savedTitle === undefined || links.length === 0}
+          value={values.title}
+        />
+      </EditorRow>
+      <EditorRow icon={<Clock />}>
+        <div className="flex flex-wrap">
           <DatePicker
             label="Start date"
             onClear={() => {
@@ -1125,10 +1099,8 @@ function TaskFields({
             value={durationMinutes}
           />
         </div>
-      </div>
-
-      {/* Row 2: Due date and Recurrence */}
-      <div className="phone:flex phone:flex-wrap phone:*:flex-[1_1_8rem] grid grid-cols-2 gap-2">
+      </EditorRow>
+      <EditorRow icon={<CalendarCheck />}>
         <DatePicker
           before="Due "
           from={startDate}
@@ -1137,39 +1109,52 @@ function TaskFields({
           onPick={(due) => setField("dueDate", due)}
           value={dueDate}
         />
-
-        {canRepeat ? (
-          <RecurrenceEditor
-            onChange={(value) => {
-              setField("recurrence", value);
-              // A repeat needs a day to count from; "Never" takes it back.
-              if (value && !startDate) {
-                setField("startDate", today);
-                setStartIsRepeats(true);
-              } else if (!value && startIsRepeats) {
-                setField("startDate", null);
-                setStartIsRepeats(false);
-              }
-            }}
-            onOpenChange={onRepeatOpenChange}
-            start={startDate ?? today}
-            value={recurrence}
-          />
-        ) : null}
-      </div>
+      </EditorRow>
+      {canRepeat ? (
+        <div className={repeatOff ? "opacity-50" : undefined} inert={repeatOff}>
+          <EditorRow icon={<Repeat />}>
+            <RecurrenceEditor
+              onChange={(value) => {
+                setField("recurrence", value);
+                // A repeat needs a day to count from; "Never" takes it back.
+                if (value && !startDate) {
+                  setField("startDate", today);
+                  setStartIsRepeats(true);
+                } else if (!value && startIsRepeats) {
+                  setField("startDate", null);
+                  setStartIsRepeats(false);
+                }
+              }}
+              onOpenChange={onRepeatOpenChange}
+              start={startDate ?? today}
+              value={recurrence}
+            />
+          </EditorRow>
+        </div>
+      ) : null}
       {recurrence && !startDate ? (
-        <p className="text-destructive text-xs">
+        <p className="text-destructive pl-7.5 text-xs">
           Pick a start date to repeat this task.
         </p>
       ) : null}
       {datesError ? (
-        <p className="text-destructive text-xs" role="alert">
+        <p className="text-destructive pl-7.5 text-xs" role="alert">
           {datesError}
         </p>
       ) : null}
-
-      <Separator />
-
+      <TaskChecklist
+        description={description}
+        onArrange={onArrangeChecklist ?? setDescription}
+        onChange={setDescription}
+        onMakeSubtask={onMakeSubtask}
+      />
+      {subtasks}
+      <EditorRow icon={<Tag />}>
+        <TagPicker
+          onChange={(ids) => setField("tagIds", ids)}
+          value={values.tagIds}
+        />
+      </EditorRow>
       <LinkListEditor
         isParsing={loadingLinks ?? parseLink.isPending}
         links={links}
@@ -1219,10 +1204,18 @@ function TaskFields({
           )
         }
       />
-      <TagPicker
-        onChange={(ids) => setField("tagIds", ids)}
-        value={values.tagIds}
-      />
+      <EditorRow icon={<AlignLeft />}>
+        <textarea
+          aria-label="Notes"
+          className={FIELD}
+          onChange={(e) =>
+            setDescription(withNotes(description, e.target.value))
+          }
+          placeholder="Add notes"
+          rows={rowsOf(notes, 42)}
+          value={notes}
+        />
+      </EditorRow>
     </>
   );
 }
@@ -1237,27 +1230,26 @@ function LinkMetaPreview({
   const label = getProviderLabel(meta.provider);
   const durationMinutes = getLinkDurationMinutes(meta);
   const wordCount = getLinkWordCount(meta);
+  const title = meta.title ?? "Untitled";
 
   return (
-    <div className="group bg-muted/50 flex items-start gap-2 rounded-md border p-2">
+    <div className="group hover:bg-muted flex items-center gap-2 rounded-md px-1.5 py-1">
       {meta.thumbnailUrl && (
         <Image
-          alt={meta.title ?? "Link thumbnail"}
-          className="size-10 shrink-0 rounded object-cover"
-          height={40}
+          alt=""
+          className="h-8 w-12 shrink-0 rounded object-cover"
+          height={32}
           src={meta.thumbnailUrl}
           unoptimized
-          width={40}
+          width={48}
         />
       )}
       <button
-        className="min-w-0 flex-1 cursor-pointer space-y-0.5 text-left"
+        className="focus-visible:ring-ring/50 min-w-0 flex-1 cursor-pointer rounded-sm text-left outline-none focus-visible:ring-2"
         onClick={() => window.open(meta.url, "_blank", "noopener,noreferrer")}
         type="button"
       >
-        <p className="truncate text-xs font-medium">
-          {meta.title ?? "Untitled"}
-        </p>
+        <p className="phone:text-base truncate text-sm">{title}</p>
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
           <span>{label}</span>
           {durationMinutes !== null && <span>{durationMinutes}m</span>}
@@ -1268,8 +1260,8 @@ function LinkMetaPreview({
       </button>
       {onRemove && (
         <button
-          aria-label={`Remove ${meta.title ?? "link"}`}
-          className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+          aria-label={`Remove ${title}`}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded p-0.5 opacity-0 transition-opacity outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
           onClick={onRemove}
           type="button"
         >
@@ -1291,8 +1283,8 @@ function LinkListEditor({
   onAddLink: (url: string) => void;
   onRemoveLink: (index: number) => void;
 }) {
-  const linkInputId = useId();
   const [linkInput, setLinkInput] = useState("");
+  const fieldRef = useRef<HTMLInputElement>(null);
 
   const submitUrl = (raw: string) => {
     const trimmed = raw.trim();
@@ -1310,15 +1302,20 @@ function LinkListEditor({
     setLinkInput("");
   };
 
-  return (
-    <div className="space-y-2">
-      <Label
-        className="text-muted-foreground text-xs font-medium"
-        htmlFor={linkInputId}
-      >
-        Links
-      </Label>
+  // Once the press that left the field is over, just before its click: a new
+  // row would move Save, or the title's checkbox, from under the press.
+  const addLeft = useEffectEvent(() => {
+    if (document.activeElement !== fieldRef.current) {
+      submitUrl(linkInput);
+    }
+  });
+  useMountEffect(() => {
+    window.addEventListener("mouseup", addLeft, true);
+    return () => window.removeEventListener("mouseup", addLeft, true);
+  });
 
+  return (
+    <EditorRow icon={<Link2 />}>
       {links.map((meta, index) => (
         <LinkMetaPreview
           key={meta.url}
@@ -1326,22 +1323,18 @@ function LinkListEditor({
           onRemove={() => onRemoveLink(index)}
         />
       ))}
-
       <div className="relative">
-        <span
-          aria-hidden
-          className="text-muted-foreground absolute top-1/2 left-2 -translate-y-1/2 rounded p-0.5"
-        >
-          <Link2 className="size-4" />
-        </span>
-        <Input
-          className="pl-8"
-          id={linkInputId}
-          onBlur={() => submitUrl(linkInput)}
+        <input
+          aria-label="Add a link"
+          className={FIELD}
+          // The forms ask for it by name before they close.
+          name="link"
           onChange={(e) => setLinkInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
+            }
+            if (e.key === "Enter" || e.key === "Tab") {
               submitUrl(linkInput);
             }
           }}
@@ -1352,7 +1345,11 @@ function LinkListEditor({
               submitUrl(pasted);
             }
           }}
-          placeholder="https://..."
+          // The browser alone takes "example.com:8080" for a whole address.
+          pattern="https?://\S+"
+          placeholder="Add a link"
+          ref={fieldRef}
+          title="A link that starts with https://"
           type="url"
           value={linkInput}
         />
@@ -1360,6 +1357,6 @@ function LinkListEditor({
           <Loader2 className="text-muted-foreground absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin" />
         )}
       </div>
-    </div>
+    </EditorRow>
   );
 }

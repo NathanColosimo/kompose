@@ -181,6 +181,9 @@ export function getTaskRecurrenceDisplayText(
       )
         .map((day) => day.label)
         .join(", ");
+      if (interval === 1 && days === "Mon, Tue, Wed, Thu, Fri") {
+        return "Every weekday";
+      }
       return interval > 1 ? `${prefix}weeks on ${days}` : `Weekly on ${days}`;
     }
     case "MONTHLY":

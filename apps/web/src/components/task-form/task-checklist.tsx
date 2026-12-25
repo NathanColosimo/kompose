@@ -26,6 +26,7 @@ import { GripVertical, ListTree, Plus, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { EditorRow, FIELD, MARK } from "@/components/editor-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { pasteOneLine, rowsOf } from "@/lib/one-line-field";
 import { cn } from "@/lib/utils";
@@ -44,11 +45,6 @@ function rowsFor(items: ChecklistItem[]): Row[] {
 }
 
 const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
-
-// A text area, so that a long item wraps; Enter and pasted line breaks never
-// break its one line.
-export const FIELD =
-  "field-sizing-content min-w-0 flex-1 resize-none wrap-anywhere bg-transparent py-1 phone:py-3 text-sm outline-none placeholder:text-muted-foreground";
 
 /**
  * The checklist a task's notes start with (`@kompose/state/checklist`), as
@@ -144,7 +140,7 @@ export function TaskChecklist({
     >
       {rows.length > 0 ? (
         <h3
-          className="text-muted-foreground mb-1 flex gap-1.5 text-xs font-medium"
+          className="text-muted-foreground mt-2 mb-1 flex gap-1.5 pl-7.5 text-xs font-medium"
           id={headingId}
         >
           Checklist
@@ -199,16 +195,10 @@ export function TaskChecklist({
           </ul>
         </SortableContext>
       </DndContext>
-      <div className="flex items-start gap-2 px-1">
-        <Plus
-          aria-hidden
-          className="text-muted-foreground mt-1.5 size-4 shrink-0"
-          strokeWidth={1.75}
-        />
+      <EditorRow icon={<Plus />}>
         <textarea
           aria-label="Add checklist item"
           className={FIELD}
-          onBlur={add}
           onChange={(event) => change(rows, oneLine(event.target.value))}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) {
@@ -216,7 +206,10 @@ export function TaskChecklist({
             }
             // Enter adds the item and leaves the field ready for the next.
             event.preventDefault();
-            add();
+            flushSync(add);
+            // The new row pushes the field down, in a long form under its last
+            // row.
+            addRef.current?.scrollIntoView({ block: "nearest" });
           }}
           onPaste={pasteOneLine}
           placeholder={rows.length > 0 ? "Add item" : "Add checklist item"}
@@ -224,7 +217,7 @@ export function TaskChecklist({
           rows={rowsOf(adding, 32)}
           value={adding}
         />
-      </div>
+      </EditorRow>
     </section>
   );
 }
@@ -274,8 +267,8 @@ function ChecklistRow({
   return (
     <li
       className={cn(
-        "group hover:bg-muted/50 focus-within:bg-muted/50 phone:flex-wrap phone:justify-end relative flex items-start gap-2 rounded-md px-1",
-        isDragging && "bg-muted hover:bg-muted focus-within:bg-muted z-10"
+        "group phone:flex-wrap phone:justify-end relative flex items-start gap-1 rounded-md px-1",
+        isDragging && "bg-muted z-10"
       )}
       ref={setNodeRef}
       style={{
@@ -288,14 +281,14 @@ function ChecklistRow({
       <Checkbox
         aria-label={`Done: ${row.text}`}
         checked={row.done}
-        className="phone:mt-3.5 mt-1.5 rounded-full"
+        className={cn(MARK, "phone:mt-3.5 mt-1.5")}
         onCheckedChange={(checked) => onDone(checked === true)}
       />
       <textarea
         aria-label="Checklist item"
         className={cn(
           FIELD,
-          "phone:basis-24",
+          "phone:basis-30 flex-1",
           row.done && "text-muted-foreground line-through"
         )}
         onBlur={onBlur}
@@ -312,13 +305,14 @@ function ChecklistRow({
         value={row.text}
       />
       {/* On a phone the first two are 36px wide, and the handle's 44 reach the
-          sheet's edge: the text keeps its room. Each says its width, as this
-          box is sized by them and can't count index.css's percentage. */}
+          sheet's edge: the text keeps its room. In pixels, as a finger doesn't
+          grow with the text. Each says its width, as this box is sized by them
+          and can't count index.css's percentage. */}
       <div className="phone:-mr-5 phone:-ml-2 phone:gap-0 phone:*:pl-2 phone:mt-0 mt-1.25 flex items-center gap-2">
         {onMakeSubtask ? (
           <button
             aria-label={`Make subtask: ${row.text}`}
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-9! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-[36px]! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
             data-make-subtask=""
             onClick={(event) => {
               // This row goes, and its focus with it. On to the next one's.
@@ -344,7 +338,7 @@ function ChecklistRow({
         ) : null}
         <button
           aria-label={`Remove ${row.text}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-9! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-[36px]! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
           onClick={onRemove}
           type="button"
         >
@@ -354,7 +348,7 @@ function ChecklistRow({
           {...listeners}
           aria-keyshortcuts="ArrowUp ArrowDown"
           aria-label={`Reorder ${row.text}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-11! shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-[44px]! shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
           onKeyDown={handleHandleKey}
           ref={setActivatorNodeRef}
           title="Drag, or press ↑ or ↓, to reorder"

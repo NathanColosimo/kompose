@@ -85,22 +85,6 @@ function PopoverContent({
   );
 }
 
-/**
- * The buttons at the end of a popover with `p-4`. They stay in view while a
- * long form scrolls; the padding is offset so nothing shows beneath them.
- */
-function PopoverActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      className={cn(
-        "bg-popover sticky -bottom-4 -mx-4 -mb-4 px-4 pb-4",
-        className
-      )}
-      {...props}
-    />
-  );
-}
-
 function PopoverAnchor({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
@@ -142,7 +126,6 @@ function PopoverDescription({
 
 export {
   Popover,
-  PopoverActions,
   PopoverAnchor,
   PopoverContent,
   PopoverDescription,

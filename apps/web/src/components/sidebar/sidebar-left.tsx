@@ -681,7 +681,7 @@ export function SidebarLeft() {
                 <CreateTaskForm
                   trigger={
                     <Button
-                      aria-label="Create Task"
+                      aria-label="New task"
                       className="phone:hidden size-8"
                       size="icon"
                       variant="ghost"

@@ -55,6 +55,7 @@ function newTaskDefaults(
 /** A new task for the open list. The trigger is a button that opens it. */
 export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
   const hasChangesRef = useRef<(() => boolean) | null>(null);
   const { isAsking, leave, question } = useDiscardQuestion({
     discard: () => setOpen(false),
@@ -76,13 +77,23 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
-        className="phone-sheet phone:grid-cols-1 max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-106"
+        // In the middle, or as far up as a tablet's keyboard asks.
+        className="phone-sheet phone:grid-cols-1 max-h-[calc(var(--visible-height,100dvh)-2rem)] translate-y-[min(-50%,var(--visible-height,100dvh)-50dvh-100%-1rem)] scroll-pb-16 overflow-y-auto sm:max-w-106"
         data-editor=""
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          contentRef.current
+            ?.querySelector("textarea")
+            ?.focus({ focusVisible: false });
+        }}
         overlayClassName="phone-sheet-dim"
+        ref={contentRef}
+        // Cancel is below.
+        showCloseButton={false}
       >
         <SheetHandle />
         <DialogHeader>
-          <DialogTitle>Create Task</DialogTitle>
+          <DialogTitle>New task</DialogTitle>
         </DialogHeader>
         <TaskCreateForm
           hasChangesRef={hasChangesRef}
@@ -98,6 +109,7 @@ export function CreateTaskForm({ trigger }: { trigger: ReactNode }) {
           }}
           isAsking={isAsking}
           isClosing={!open}
+          onCancel={() => setOpen(false)}
           onCreated={() => setOpen(false)}
         />
         {question}
