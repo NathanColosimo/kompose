@@ -26,7 +26,7 @@ import {
   FormTextArea,
   useFormScroll,
 } from "@/components/form/form";
-import { inDragOrder } from "@/components/reorder/row-slots";
+import { inDragOrder, movedTo } from "@/components/reorder/row-slots";
 import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
 import {
   FullSwipe,
@@ -230,13 +230,12 @@ export function TaskChecklist({
         const above = dropped
           .slice(0, dropped.indexOf(key))
           .findLast((each) => others.some((row) => row.key === each));
-        const at = others.findIndex((row) => row.key === above) + 1;
         change(
-          [
-            ...others.slice(0, at),
-            ...now.filter((row) => row.key === key),
-            ...others.slice(at),
-          ],
+          movedTo(
+            now,
+            now.findIndex((row) => row.key === key),
+            others.findIndex((row) => row.key === above) + 1
+          ),
           isOutdated ? "" : adding,
           onArrange
         );
