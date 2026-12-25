@@ -13,6 +13,7 @@ Two GitHub Actions entry points run everything; nothing ships from a laptop.
 | Lint and format | `biome ci .` |
 | Lint workflows | `actionlint` (with `shellcheck` on `run:` blocks) on `.github/workflows/` |
 | Type-check and build | `turbo run type-check --affected`, then `turbo run build doctor --affected`: the iOS bundle (`expo export`, including the Hermes bytecode compile), the Electron main/preload build, and `expo-doctor` (app config and native dependencies; it calls the Expo API, so it can fail on network issues) |
+| Tests | `bun run test --affected` on Node 26: the tests of the packages the change touches. When one of them calls the API, the job first builds the web app and starts a sandbox on the runner (see [testing.md](./testing.md)) |
 | Migrations | Checks the migrations against the schema, then applies them to a fresh Postgres database |
 
 `--affected` runs only the packages changed since the PR base

@@ -4,8 +4,7 @@ import { files, url } from "./sandbox.ts";
 
 /**
  * Sign in to this checkout's sandbox as a browser does, through the app's own
- * Google sign-in, with the sandbox's Google answering. Returns the cookies
- * the app set, as `Set-Cookie` values.
+ * Google sign-in, with the sandbox's Google answering.
  */
 export async function signIn(email: string) {
   // The daemon's own address is plain HTTP, so there is no certificate to
@@ -41,11 +40,23 @@ export async function signIn(email: string) {
     },
     redirect: "manual",
   });
-  const cookies = finished.headers.getSetCookie();
-  if (!cookies.some((cookie) => cookie.includes("session_token"))) {
+  // The answer also clears the cookies the sign-in itself used. Sent back as
+  // they are, those empty values would break the account's next sign-in.
+  const session = finished.headers
+    .getSetCookie()
+    .find((cookie) => cookie.includes("session_token"));
+  if (!session) {
     throw new Error(
       `Sign-in as ${email} failed: ${finished.headers.get("location")}`
     );
   }
-  return cookies;
+  const [pair = ""] = session.split(";");
+  return {
+    /** Where to send the account's requests: the daemon, over plain HTTP. */
+    address: daemon,
+    /** What makes a request the account's. */
+    headers: { cookie: pair, origin: url },
+    /** The same session, as the `Set-Cookie` value a browser takes. */
+    setCookie: session,
+  };
 }

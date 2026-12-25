@@ -383,6 +383,17 @@
         "@types/node": "catalog:",
       },
     },
+    "tests": {
+      "name": "@kompose/tests",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@kompose/api": "workspace:*",
+        "@kompose/config": "workspace:*",
+        "@kompose/sandbox": "workspace:*",
+        "@orpc/client": "catalog:",
+        "web": "workspace:*",
+      },
+    },
   },
   "trustedDependencies": [
     "electron",
@@ -913,6 +924,8 @@
     "@kompose/state": ["@kompose/state@workspace:packages/state"],
 
     "@kompose/task-parser": ["@kompose/task-parser@workspace:packages/task-parser"],
+
+    "@kompose/tests": ["@kompose/tests@workspace:tests"],
 
     "@kompose/whoop": ["@kompose/whoop@workspace:packages/whoop"],
 

@@ -1,0 +1,17 @@
+{
+  "name": "@kompose/tests",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "type-check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@kompose/api": "workspace:*",
+    "@kompose/config": "workspace:*",
+    "@kompose/sandbox": "workspace:*",
+    "@orpc/client": "catalog:",
+    "web": "workspace:*"
+  }
+}

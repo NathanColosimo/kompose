@@ -1,0 +1,9 @@
+{
+  "extends": "@kompose/config/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["bun"],
+    // @kompose/sandbox is run by Node as written, so its imports name .ts files.
+    "allowImportingTsExtensions": true
+  }
+}

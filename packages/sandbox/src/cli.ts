@@ -82,30 +82,73 @@ async function removeOrphans() {
   await Promise.allSettled(orphans.map((sandbox) => remove(sandbox.name)));
 }
 
+/** Turbo with a sandbox's settings, so every run agrees on what the build is. */
+const turbo = (args: string[], output: "inherit" | "pipe" = "inherit") =>
+  spawnSync(path.join(root, "node_modules/.bin/turbo"), args, {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, ...buildEnv },
+    stdio: ["inherit", output, output],
+  });
+
+/** Build this checkout and serve the build. Run it again after a change. */
+async function up() {
+  // A build prints errors for the database and Redis it can't reach.
+  const build = turbo([
+    "run",
+    "build",
+    "--filter=web",
+    "--output-logs=errors-only",
+  ]);
+  if (build.status !== 0) {
+    throw new Error("The build failed.");
+  }
+  // A new daemon each time, so it runs this checkout's code as it is now.
+  await stopDaemon();
+  await startDaemon();
+  console.log(`\nSandbox ready at ${url}`);
+  console.log(`Signed in: ${url}/__sandbox/sign-in?email=demo@kompose.test`);
+}
+
 const commands: Record<string, () => Promise<void>> = {
-  /** Build this checkout and serve the build. Run it again after a change. */
-  async up() {
-    const build = spawnSync(
-      path.join(root, "node_modules/.bin/turbo"),
-      // A build prints errors for the database and Redis it can't reach.
-      ["run", "build", "--filter=web", "--output-logs=errors-only"],
-      { cwd: root, env: { ...process.env, ...buildEnv }, stdio: "inherit" }
-    );
-    if (build.status !== 0) {
-      throw new Error("The build failed.");
-    }
-    // A new daemon each time, so it runs this checkout's code as it is now.
-    await stopDaemon();
-    await startDaemon();
-    console.log(`\nSandbox ready at ${url}`);
-    console.log(`Signed in: ${url}/__sandbox/sign-in?email=demo@kompose.test`);
-  },
+  up,
 
   /** Stop everything and delete this sandbox's data. */
   async down() {
     await stopDaemon();
     await remove(name);
     rmSync(files.state, { force: true, recursive: true });
+  },
+
+  /**
+   * Run the tests, with any arguments going to `turbo run test`. Turbo skips
+   * a package whose tests passed on the same code, so the sandbox is only
+   * started when a test that calls it has to run.
+   */
+  async test() {
+    // The build's log is replayed from the cache on every run otherwise.
+    const args = [
+      "run",
+      "test",
+      "--output-logs=new-only",
+      ...process.argv.slice(3),
+    ];
+    const dryRun = turbo([...args, "--dry=json"], "pipe");
+    if (dryRun.status === 0) {
+      const plan: {
+        tasks: { cache: { status: string }; dependencies: string[] }[];
+      } = JSON.parse(dryRun.stdout);
+      const callsTheSandbox = plan.tasks.some(
+        (task) =>
+          task.cache.status === "MISS" &&
+          task.dependencies.includes("web#build")
+      );
+      if (callsTheSandbox) {
+        await up();
+      }
+    }
+    // Turbo says what is wrong with arguments it couldn't plan for.
+    process.exitCode = turbo(args).status ?? 1;
   },
 
   /** List the sandboxes on this machine. */
