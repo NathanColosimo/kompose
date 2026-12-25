@@ -1125,7 +1125,10 @@ function useBlockDrag(
         menu.open();
       }
     },
-    onHold: () => drag?.onHold(),
+    onHold: () => {
+      menu.close();
+      drag?.onHold();
+    },
     take: (event) => {
       "worklet";
       return {
@@ -1232,7 +1235,7 @@ export function useCardMenu(spec: BlockMenuSpec | undefined) {
 /** A block's card in its menu (`useCardMenu`), which a secondary click opens too. */
 export function CardMenu({
   children,
-  menu: { close, ref, spec },
+  menu: { close, isOpen, ref, spec },
 }: {
   children: ReactElement;
   menu: ReturnType<typeof useCardMenu>;
@@ -1247,7 +1250,8 @@ export function CardMenu({
   return (
     <BlockMenu
       items={spec.items}
-      onDismiss={putDown}
+      // Not once the block is held again: iOS says so up to two seconds late.
+      onDismiss={isOpen ? putDown : undefined}
       onSelect={(id) => {
         putDown();
         spec.items.find((item) => item.id === id)?.run();
