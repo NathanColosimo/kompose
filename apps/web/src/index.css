@@ -348,6 +348,9 @@
 .days-page {
   @variant phone {
     @supports (view-timeline: --days-page inline) {
+      /* Longer than a page's way, so the pages beside rest inside it: from its
+         very end, Safari can start a fast swipe back one frame late. */
+      view-timeline-inset: -100%;
       animation: days-page-closer linear both;
       animation-timeline: --days-page;
     }
@@ -355,10 +358,10 @@
 }
 @keyframes days-page-closer {
   from {
-    transform: translateX(calc(1px - 3rem));
+    transform: translateX(calc(2px - 6rem));
   }
   to {
-    transform: translateX(calc(3rem - 1px));
+    transform: translateX(calc(6rem - 2px));
   }
 }
 .days-edge {
@@ -383,10 +386,10 @@
 }
 @keyframes hour-labels-stay {
   from {
-    transform: translateX(calc(3rem - 1px - 100cqw));
+    transform: translateX(calc(6rem - 2px - 200cqw));
   }
   to {
-    transform: translateX(calc(100cqw - 3rem + 1px));
+    transform: translateX(calc(200cqw - 6rem + 2px));
   }
 }
 /* The time now belongs to its own day, and the next days' labels would slice
@@ -406,25 +409,25 @@
 }
 @keyframes now-at-rest {
   0%,
-  45%,
-  55%,
+  47.5%,
+  52.5%,
   100% {
     opacity: 0;
   }
-  49%,
-  51% {
+  49.5%,
+  50.5% {
     opacity: 1;
   }
 }
 @keyframes hour-in-swipe {
   0%,
-  43%,
-  57%,
+  46.5%,
+  53.5%,
   100% {
     opacity: 1;
   }
-  45%,
-  55% {
+  47.5%,
+  52.5% {
     opacity: 0;
   }
 }
