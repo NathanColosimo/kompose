@@ -20,12 +20,14 @@ import { createAuthClient } from "better-auth/client";
 import Conf from "conf";
 import type {
   BrowserWindowConstructorOptions,
+  MenuItemConstructorOptions,
   Point,
   Rectangle,
 } from "electron";
 import {
   app,
   BrowserWindow,
+  clipboard,
   globalShortcut,
   ipcMain,
   Menu,
@@ -202,6 +204,45 @@ app.on("web-contents-created", (_event, contents) => {
     }
   });
   contents.on("will-attach-webview", (event) => event.preventDefault());
+  // Electron shows no menu for text by itself. Where the page has its own, such
+  // as a task's, this event isn't sent.
+  contents.on(
+    "context-menu",
+    (
+      _menuEvent,
+      { dictionarySuggestions, editFlags, isEditable, linkURL, selectionText }
+    ) => {
+      const items: MenuItemConstructorOptions[] = dictionarySuggestions.map(
+        (word) => ({
+          click: () => contents.replaceMisspelling(word),
+          label: word,
+        })
+      );
+      if (items.length > 0) {
+        items.push({ type: "separator" });
+      }
+      if (linkURL) {
+        items.push({
+          click: () => clipboard.writeText(linkURL),
+          label: "Copy Link",
+        });
+      }
+      if (isEditable) {
+        items.push(
+          { enabled: editFlags.canCut, role: "cut" },
+          { enabled: editFlags.canCopy, role: "copy" },
+          { enabled: editFlags.canPaste, role: "paste" },
+          { type: "separator" },
+          { role: "selectAll" }
+        );
+      } else if (selectionText.trim()) {
+        items.push({ role: "copy" });
+      }
+      if (items.length > 0) {
+        Menu.buildFromTemplate(items).popup();
+      }
+    }
+  );
   contents.on(
     "did-fail-load",
     (_loadEvent, code, description, url, isMainFrame) => {
