@@ -397,7 +397,11 @@ export function useDragSession({
     const changeUnder = (block: Held, last: BlockChange): BlockChange => {
       "worklet";
       if (isOverTrayWith(block)) {
-        return INTO_TRAY;
+        // The open tray says why it doesn't take an event or a block. Over
+        // the closed one's button, nothing would show where it is.
+        return block.toTray || sidebarRight || trayHeight.get() > 0
+          ? INTO_TRAY
+          : unmoved(block);
       }
       const { x, y } = finger.get();
       if (block.part !== "body") {

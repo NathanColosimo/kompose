@@ -162,7 +162,7 @@ function BlockRow({
           accessibilityLabel={`${when}, ${statusLabel}`}
           accessibilityRole="button"
           accessible
-          className="min-h-[52px] flex-row flex-wrap content-center items-center gap-x-3 px-4 py-2"
+          className="min-h-[52px] flex-row flex-wrap content-center items-center gap-x-3 px-4 py-1.5"
         >
           <Text className="grow text-[15px]">{when}</Text>
           <Text
