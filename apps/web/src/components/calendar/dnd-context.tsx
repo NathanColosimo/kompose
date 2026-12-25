@@ -38,7 +38,11 @@ import { Temporal } from "temporal-polyfill";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
-import { openContextMenu } from "@/components/ui/context-menu";
+import {
+  HELD_STILL_PX,
+  HOLD_MS,
+  openContextMenu,
+} from "@/components/ui/context-menu";
 import { preventClick } from "@/lib/prevent-click";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import {
@@ -138,9 +142,6 @@ function landingOn(
   return null;
 }
 
-/** A finger that has moved less than this is still holding, not dragging. */
-const HELD_STILL_PX = 8;
-
 /** Whether a drag began with a finger held on the item (TouchSensor). */
 function isHold(press: Event): press is TouchEvent {
   return "touches" in press;
@@ -212,7 +213,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     }),
     // A finger that moves sooner scrolls. As in the iPhone app (carry.ts).
     useSensor(TouchSensor, {
-      activationConstraint: { delay: 400, tolerance: HELD_STILL_PX },
+      activationConstraint: { delay: HOLD_MS, tolerance: HELD_STILL_PX },
     })
   );
 

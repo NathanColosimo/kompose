@@ -67,13 +67,62 @@ export function useContextMenuActions() {
   return { afterClose, onCloseAutoFocus };
 }
 
+/** How long a finger holds something before its menu opens, or it's lifted. */
+export const HOLD_MS = 400;
+/** A finger that has moved less than this is still holding. */
+export const HELD_STILL_PX = 8;
+
 function ContextMenuTrigger({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
+  const holdRef = React.useRef({ timer: 0, x: 0, y: 0 });
+
+  function endHold() {
+    window.clearTimeout(holdRef.current.timer);
+  }
+
+  function startHold(event: React.PointerEvent) {
+    // A second finger on it pinches: only the last timer could be ended.
+    endHold();
+    const { clientX: x, clientY: y, target } = event;
+    // A block's hold is dnd-kit's (ownPresses).
+    if (event.pointerType === "mouse" || event.defaultPrevented) {
+      return;
+    }
+    if (!(target instanceof Element && event.currentTarget.contains(target))) {
+      // In the editor, a portal whose events reach here through React's tree.
+      // Radix's hold would put the menu in its place. Only React's event is
+      // marked, or the browser would leave out part of the press.
+      event.defaultPrevented = true;
+      return;
+    }
+    // Turns off Radix's own hold, of 0.7 s. A tap still clicks.
+    event.preventDefault();
+    const timer = window.setTimeout(() => {
+      // Not if it left the page with the finger still on it.
+      if (target.isConnected) {
+        openContextMenu(target, x, y);
+        preventClick();
+      }
+    }, HOLD_MS);
+    holdRef.current = { timer, x, y };
+  }
+
+  function moveHold({ clientX, clientY }: React.PointerEvent) {
+    const { x, y } = holdRef.current;
+    if (Math.hypot(clientX - x, clientY - y) >= HELD_STILL_PX) {
+      endHold();
+    }
+  }
+
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       onKeyDown={openFromKeyboard}
+      onPointerCancel={endHold}
+      onPointerDown={startHold}
+      onPointerMove={moveHold}
+      onPointerUp={endHold}
       {...props}
       // Safari also sends a click when a Control-click has opened the menu.
       onClickCapture={(event) => {
