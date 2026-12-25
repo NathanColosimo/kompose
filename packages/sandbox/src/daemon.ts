@@ -184,7 +184,7 @@ const daemon = http.createServer(async (request, response) => {
       response
         .writeHead(302, {
           location: "/dashboard",
-          "set-cookie": await signIn(email),
+          "set-cookie": (await signIn(email)).setCookie,
         })
         .end();
     } catch (error) {
