@@ -12,10 +12,11 @@ import { Input } from "@/components/ui/input";
  * (Before Radix has measured that, it counts as no room at all, or the panel
  * would go above the button and grow upward too.) On a phone, where a sheet
  * grows upward, it's at its full height from the first pick on: a second quick
- * tap then lands on nothing.
+ * tap then lands on nothing. (That's more where the screen is narrow for its
+ * text, as the days then take a second row.)
  */
 export const REPEAT_PANEL =
-  "data-measuring:min-h-82 [--lift:min(0px,var(--radix-popover-content-available-height,0px)-min(20.5rem,100vh-1rem))] max-md:[--lift:0px] mt-(--lift) max-h-[calc(var(--radix-popover-content-available-height)-var(--lift))] w-90 max-w-[calc(100vw-1rem)] overflow-y-auto max-md:has-data-picked:min-h-[min(25rem,var(--radix-popover-content-available-height))]";
+  "data-measuring:min-h-82 [--lift:min(0px,var(--radix-popover-content-available-height,0px)-min(20.5rem,100vh-1rem))] max-md:[--lift:0px] mt-(--lift) max-h-[calc(var(--radix-popover-content-available-height)-var(--lift))] w-90 max-w-[calc(100vw-1rem)] overflow-y-auto max-md:has-data-picked:min-h-[min(max(25rem,40rem-60vw),var(--radix-popover-content-available-height))]";
 
 const NON_DIGITS = /\D/gu;
 
