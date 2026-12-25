@@ -100,6 +100,7 @@ const moment = ({ date, dateTime }: EventTime) =>
   date ?? Date.parse(dateTime ?? "");
 
 const LINE_ZONE = /TZID=(?<zone>[^;]+)/u;
+const LAST_COLON = /:(?=[^:]*$)/u;
 
 /** The line that leaves a meeting out of its series. */
 export function exceptionLine({ date, dateTime, timeZone }: EventTime) {
@@ -116,8 +117,8 @@ export function exceptionLine({ date, dateTime, timeZone }: EventTime) {
 
 /**
  * A line of a series' recurrence for when its meetings go from `old` to `next`,
- * `after` days on: deleted ones stay deleted. A day that names no meeting stays
- * as it is.
+ * `after` days on: deleted ones stay deleted. A day that names no meeting, or
+ * can't be read, stays as it is.
  */
 function movedLine(
   line: string,
@@ -125,20 +126,26 @@ function movedLine(
   next: Pick<Event, "end" | "start">,
   after = 0
 ): string[] {
-  const [name = "", days = ""] = line.split(":");
+  // The name of its zone can have one too.
+  const [name = "", days = ""] = line.split(LAST_COLON);
   if (!name.startsWith("EXDATE")) {
     return [line];
   }
   const zone = LINE_ZONE.exec(name)?.[1] ?? old.start.timeZone ?? "UTC";
   return days.split(",").map((day) => {
-    const at = Temporal.ZonedDateTime.from(`${day}[${zone}]`);
-    const named = day.includes("T")
-      ? { dateTime: at.toInstant().toString() }
-      : { date: at.toPlainDate().toString() };
-    const { start } = startingOn(old, named);
-    return moment(start) === moment(named)
-      ? exceptionLine(startingOn(next, start, after).start)
-      : `${name}:${day}`;
+    try {
+      const at = Temporal.ZonedDateTime.from(`${day}[${zone}]`);
+      const named = day.includes("T")
+        ? { dateTime: at.toInstant().toString() }
+        : { date: at.toPlainDate().toString() };
+      const { start } = startingOn(old, named);
+      if (moment(start) === moment(named)) {
+        return exceptionLine(startingOn(next, start, after).start);
+      }
+    } catch {
+      // One that can't be read, such as in a zone named by Windows.
+    }
+    return `${name}:${day}`;
   });
 }
 
