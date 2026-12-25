@@ -2,6 +2,7 @@
 
 import { ToggleGroup } from "radix-ui";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -135,14 +136,6 @@ function RepeatOptions<Value extends string>({
       aria-label={label}
       className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-1.5"
       data-picked={isPicked || undefined}
-      onValueChange={(next) => {
-        // Empty for a press on the lit one, which stays lit.
-        const picked = options.find((option) => option.value === next);
-        if (picked) {
-          setIsPicked(true);
-          onPick(picked.value);
-        }
-      }}
       type="single"
       value={value}
     >
@@ -151,6 +144,33 @@ function RepeatOptions<Value extends string>({
           <Button
             // On a phone 14px, less where "Monthly" would touch its border.
             className="h-8 px-0 text-xs max-md:text-[clamp(0.75rem,3.75vw,0.875rem)]"
+            onClick={({ currentTarget }) => {
+              if (option.value === value) {
+                return;
+              }
+              const { top } = currentTarget.getBoundingClientRect();
+              flushSync(() => {
+                setIsPicked(true);
+                onPick(option.value);
+              });
+              // Where the panel grew upward, it slides there with the options,
+              // or they'd be gone from under the finger at once.
+              if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                currentTarget.closest('[data-slot="popover-content"]')?.animate(
+                  {
+                    translate: [
+                      `0 ${top - currentTarget.getBoundingClientRect().top}px`,
+                      "0 0",
+                    ],
+                  },
+                  {
+                    composite: "add",
+                    duration: 200,
+                    easing: "cubic-bezier(0.32, 0.72, 0, 1)",
+                  }
+                );
+              }
+            }}
             size="sm"
             type="button"
             variant={value === option.value ? "default" : "outline"}
