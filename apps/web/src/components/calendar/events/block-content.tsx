@@ -191,7 +191,7 @@ export function BlockContent({
   // in the editor a click opens.
   return (
     <div className="@container flex h-full min-w-0">
-      <div className="flex min-w-0 flex-1 flex-col gap-px">
+      <div className="flex min-w-0 flex-1 flex-col gap-px [view-timeline:--block-words]">
         <span className="held-title grid shrink-0">
           <span
             className={cn(
@@ -219,7 +219,7 @@ export function BlockContent({
             at its dash ("11:00 AM –" / "12:15 PM") instead of cutting it. */}
         <span
           className={cn(
-            "flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 tabular-nums @max-[5.5rem]:hidden",
+            "goes-under-title flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 tabular-nums [--lines:2] @max-[5.5rem]:hidden",
             isTall ? null : "h-[14px] overflow-hidden",
             META
           )}
@@ -236,7 +236,7 @@ export function BlockContent({
         {hasTwoTitleLines ? (
           <span
             className={cn(
-              "hidden shrink-0 truncate tabular-nums @max-[5.5rem]:block",
+              "goes-under-title hidden shrink-0 truncate tabular-nums [--lines:1] @max-[5.5rem]:block",
               META
             )}
           >
@@ -249,7 +249,15 @@ export function BlockContent({
             half. A later item drawn over the block would hide the
             description. */}
         {isTall || description ? (
-          <span className="[container-type:size] min-h-0 flex-1 @max-[5.5rem]:hidden">
+          <span
+            className="goes-under-title [container-type:size] min-h-0 flex-1 [--above:15px] @max-[5.5rem]:hidden"
+            // At most: a note has no more lines than letters.
+            style={
+              {
+                "--lines": 1 + details.length + (description?.length ?? 0),
+              } as CSSProperties
+            }
+          >
             <span
               className={cn(
                 "flex max-h-[round(down,100cqh,14px)] min-w-0 flex-col overflow-hidden",
