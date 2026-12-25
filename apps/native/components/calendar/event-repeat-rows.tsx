@@ -104,7 +104,7 @@ function RepeatEndsRow({
 
   return (
     <FormRow
-      label="Ends"
+      label="Repeat ends"
       trailing={
         <>
           <FormMenu
