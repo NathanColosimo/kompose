@@ -53,6 +53,8 @@ export function slideFrom(places: ReadonlyMap<HTMLElement, DOMRect>) {
 }
 
 let awaited: MutationObserver | undefined;
+/** One for every call, as a list takes the same listener only once. */
+const stop = () => awaited?.disconnect();
 
 /**
  * Slides the rows to where the list's next change puts them. CSS can bring a
@@ -71,12 +73,11 @@ export function slideNextChange() {
       }
     });
     // Several tasks changed at once each ask for it.
-    awaited?.disconnect();
+    stop();
     awaited = changes;
     changes.observe(list, { childList: true, subtree: true });
     // A change to something else leaves the list as it is, and a tick its row.
-    const stop = () => changes.disconnect();
     list.addEventListener("scroll", stop, { once: true });
-    setTimeout(stop, CHANGE_MS);
+    setTimeout(() => changes.disconnect(), CHANGE_MS);
   }
 }
