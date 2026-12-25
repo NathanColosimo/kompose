@@ -13,7 +13,7 @@ const lookupSchema = z.object({
   results: z.array(z.object({ trackId: z.number() })),
 });
 
-export function desktopLinks(data: unknown): DownloadLinks {
+function desktopLinks(data: unknown): DownloadLinks {
   const { tag_name: tag, assets } = releaseSchema.parse(data);
   const links: DownloadLinks = {};
   const names = new Set(assets.map((asset) => asset.name));
@@ -31,7 +31,7 @@ export function desktopLinks(data: unknown): DownloadLinks {
   return links;
 }
 
-export function iPhoneLink(data: unknown) {
+function iPhoneLink(data: unknown) {
   if (lookupSchema.parse(data).results.some((app) => app.trackId === appId)) {
     return `https://apps.apple.com/app/id${appId}`;
   }

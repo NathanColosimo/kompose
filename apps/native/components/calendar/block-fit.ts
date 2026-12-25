@@ -269,7 +269,7 @@ const ADVANCES = new Map(
 /** A letter not in `ADVANCES`: a wide one, so a title is never thought to fit when it doesn't. */
 const OTHER_ADVANCE = 800;
 
-export function titleTextWidth(text: string, size: number): number {
+function titleTextWidth(text: string, size: number): number {
   let thousandths = 0;
   for (const letter of text) {
     thousandths += ADVANCES.get(letter) ?? OTHER_ADVANCE;

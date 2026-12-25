@@ -98,7 +98,7 @@ export function useRecurringEventMaster(params: {
  * Whether the series' rule can be used: loaded, and not a stale copy being
  * fetched again or one whose fetch failed (its old rule stays unusable).
  */
-export function seriesRuleReady(query: {
+function seriesRuleReady(query: {
   data?: unknown;
   isFetching: boolean;
   isPaused?: boolean;

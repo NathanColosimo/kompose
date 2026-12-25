@@ -22,7 +22,7 @@ export interface ResolverRequest {
  * public. It runs when the connection is made, on the addresses it connects
  * to, so a DNS answer can't change between the check and the connect.
  */
-export const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
+const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
   dns.lookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
     const [first] = addresses ?? [];
     if (error || !first) {

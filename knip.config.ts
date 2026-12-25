@@ -16,6 +16,13 @@ const config: KnipConfig = {
     "packages/api/src/routers/*/contract.ts": ["exports"],
     "packages/api/src/services/link-parser/providers/substack.ts": ["exports"],
     "packages/db/src/schema/*.ts": ["exports", "types"],
+    // Written by scripts/build-kernel.ts, which records the hash of the
+    // kernel.c it compiled.
+    "packages/task-parser/src/model/kernel-wasm.ts": ["exports"],
+    // The scripts in training/gen import from these two, and knip does not
+    // read that folder.
+    "packages/task-parser/src/parser.ts": ["exports"],
+    "packages/task-parser/src/spans.ts": ["exports"],
     "packages/whoop/src/schema.ts": ["exports"],
   },
   ignoreBinaries: ["portless", "jq", "uvx"],
