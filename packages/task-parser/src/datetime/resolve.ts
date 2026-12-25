@@ -293,7 +293,7 @@ function toRecurrence(
   date: Temporal.PlainDate,
   today: Temporal.PlainDate
 ): TaskRecurrence | null {
-  if (repeat.unsupported || repeat.monthRule) {
+  if (repeat.unsupported || repeat.monthRule || repeat.interval === 0) {
     return null;
   }
   const count =
