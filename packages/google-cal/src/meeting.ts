@@ -51,7 +51,8 @@ function* meetingUrls(event: Partial<GoogleEvent>) {
       continue;
     }
     for (const match of text.matchAll(URL_REGEX)) {
-      yield match.groups?.href?.replace(HTML_AMPERSAND, "&") ?? match[0];
+      // By number: on the phone (Hermes) `matchAll` gives no `groups`.
+      yield match[2]?.replace(HTML_AMPERSAND, "&") ?? match[0];
     }
   }
 }
