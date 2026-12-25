@@ -154,22 +154,24 @@ function RepeatOptions<Value extends string>({
                 onPick(option.value);
               });
               const grown = top - currentTarget.getBoundingClientRect().top;
-              if (!grown) {
-                return;
-              }
-              const panel = currentTarget.closest(
-                '[data-slot="popover-content"]'
-              );
-              // A double tap's second is on what has come under the finger.
-              panel?.addEventListener(
+              // A double click's second is on what has come under the pointer:
+              // another option, or a day in the calendar of "On date".
+              document.addEventListener(
                 "click",
-                (event) => event.stopPropagation(),
+                (event) => {
+                  if (grown || event.detail > 1) {
+                    event.stopPropagation();
+                  }
+                },
                 { capture: true, signal: AbortSignal.timeout(500) }
               );
               // It slides there with the options, or they'd be gone from under
               // the finger at once.
-              if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-                panel?.animate(
+              if (
+                grown &&
+                !matchMedia("(prefers-reduced-motion: reduce)").matches
+              ) {
+                currentTarget.closest('[data-slot="popover-content"]')?.animate(
                   { translate: [`0 ${grown}px`, "0 0"] },
                   {
                     composite: "add",
