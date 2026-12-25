@@ -3,6 +3,7 @@ import { eventTitle } from "@kompose/google-cal/event-title";
 import type { GoogleEventSource, TaskSegment } from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import type { Dispatch, SetStateAction } from "react";
 import { useCallback } from "react";
 import type { MenuAction } from "@/components/tasks/task-row";
 import { doneAction } from "@/components/tasks/task-row";
@@ -20,14 +21,14 @@ export interface BlockMenuSpec {
 }
 
 /**
- * The menu of `what`'s block. With `resize` (a block of the hours with an
- * edge to drag), Resize lifts it there with its handles.
+ * The menu of `what`'s block. Closing it puts `lift` (a block of the hours)
+ * down, and with an edge to drag, Resize lifts it there with its handles.
  */
 export type BlockMenuOf = (
   what:
     | { source: GoogleEventSource }
     | { block?: TaskSegment["block"]; task: Task },
-  resize?: { day: string; id: string }
+  lift?: { canResize: boolean; day: string; id: string }
 ) => BlockMenuSpec;
 
 const OPEN: Omit<MenuAction, "run"> = {
@@ -72,9 +73,13 @@ export function useBlockMenus({
   removeBlock: (variables: { blockId: string; taskId: string }) => void;
   removeTask: (variables: { id: string; scope: DeleteScope }) => void;
   /** The calendar's lifted block (`day` as YYYY-MM-DD), or none. */
-  setLifted: (
-    lifted: { day: string; event: GoogleEventSource | null; id: string } | null
-  ) => void;
+  setLifted: Dispatch<
+    SetStateAction<{
+      day: string;
+      event: GoogleEventSource | null;
+      id: string;
+    } | null>
+  >;
 }): BlockMenuOf | undefined {
   const {
     createEvent: { mutate: addEvent },
@@ -82,17 +87,21 @@ export function useBlockMenus({
   } = useGoogleEventMutations();
   const askDeleteTask = useAskDeleteTask();
   const menuOf = useCallback<BlockMenuOf>(
-    (what, resize) => {
-      const putDown = () => setLifted(null);
-      const resizes: MenuAction[] = resize
+    (what, lift) => {
+      // Another block can be the lifted one by then, and being carried: iOS
+      // says a menu has closed up to two seconds after the next hold.
+      const putDown = () =>
+        setLifted((lifted) => (lifted?.id === lift?.id ? null : lifted));
+      const resizes: MenuAction[] = lift?.canResize
         ? [
             {
               icon: "arrow.up.and.down",
               id: "resize",
               run: () =>
                 setLifted({
-                  ...resize,
+                  day: lift.day,
                   event: "source" in what ? what.source : null,
+                  id: lift.id,
                 }),
               title: "Resize",
             },

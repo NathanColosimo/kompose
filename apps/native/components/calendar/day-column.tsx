@@ -1108,7 +1108,11 @@ export const DayColumn = memo(function DayColumnInner({
       edges,
       endMinutes: segmentEndMinutes(segment),
       lifted: liftedId === id,
-      menu: menuOf?.(what, edges.length > 0 ? { day: dayKey, id } : undefined),
+      menu: menuOf?.(what, {
+        canResize: edges.length > 0,
+        day: dayKey,
+        id,
+      }),
       onEnd: (change, putBack) => {
         onBlockLetGo(change === null);
         if (change) {
