@@ -28,7 +28,7 @@ export function GoogleAccountsDropdown() {
   // Only offer to connect once the account list has actually loaded empty.
   if (accounts.length === 0 && accountsLoaded) {
     return (
-      <Button asChild size="lg" variant="outline">
+      <Button asChild className="phone:mr-1.5" size="lg" variant="outline">
         <Link href="/dashboard/settings">
           Connect
           <span className="sr-only @md:not-sr-only"> Google Calendar</span>
@@ -40,7 +40,8 @@ export function GoogleAccountsDropdown() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button className="gap-1.5" size="lg" variant="ghost">
+        {/* On a phone, over the edge of what a touch on the account hits. */}
+        <Button className="phone:z-1 gap-1.5" size="lg" variant="ghost">
           {/* A narrow toolbar (below @md) shows an icon, and a dot for hidden
               calendars, so neither moves what's beside it; screen readers
               still get the words. */}
@@ -113,7 +114,7 @@ function AccountCalendarsSection({
         onSelect={(event) => event.preventDefault()}
       >
         <span
-          className="mr-2 inline-block size-3 rounded-sm border"
+          className="mr-2 inline-block size-3 shrink-0 rounded-sm border"
           style={swatchStyle}
         />
         <span className="truncate">{calendar.summary}</span>

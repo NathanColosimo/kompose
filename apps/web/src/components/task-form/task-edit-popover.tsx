@@ -1013,7 +1013,7 @@ function TaskFields({
       <Separator />
 
       {/* Row 1: Start date, time, duration (calendar scheduling) */}
-      <div className="grid grid-cols-[2fr_1fr_1fr] gap-2">
+      <div className="phone:flex phone:flex-wrap phone:*:flex-auto grid grid-cols-[2fr_1fr_1fr] gap-2">
         <Popover>
           <PopoverTrigger asChild>
             <Button
@@ -1092,7 +1092,7 @@ function TaskFields({
       </div>
 
       {/* Row 2: Due date and Recurrence */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="phone:flex phone:flex-wrap phone:*:flex-[1_1_8rem] grid grid-cols-2 gap-2">
         <Popover>
           <PopoverTrigger asChild>
             <Button
@@ -1256,7 +1256,7 @@ function LinkMetaPreview({
       {onRemove && (
         <button
           aria-label={`Remove ${meta.title ?? "link"}`}
-          className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
           onClick={onRemove}
           type="button"
         >

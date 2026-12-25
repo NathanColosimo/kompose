@@ -269,7 +269,7 @@ function ChecklistRow({
   return (
     <li
       className={cn(
-        "group hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-center gap-2 rounded-md px-1",
+        "group hover:bg-muted/50 focus-within:bg-muted/50 phone:flex-wrap phone:justify-end relative flex items-center gap-2 rounded-md px-1",
         isDragging && "bg-muted z-10"
       )}
       ref={setNodeRef}
@@ -288,7 +288,11 @@ function ChecklistRow({
       />
       <input
         aria-label="Checklist item"
-        className={cn(FIELD, row.done && "text-muted-foreground line-through")}
+        className={cn(
+          FIELD,
+          "phone:basis-24",
+          row.done && "text-muted-foreground line-through"
+        )}
         onBlur={onBlur}
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => {
@@ -300,37 +304,42 @@ function ChecklistRow({
         }}
         value={row.text}
       />
-      {onMakeSubtask ? (
+      {/* On a phone the first two are 36px wide, and the handle's 44 reach the
+          sheet's edge: the text keeps its room. Each says its width, as this
+          box is sized by them and can't count index.css's percentage. */}
+      <div className="phone:-mr-5 phone:-ml-2 phone:gap-0 phone:*:pl-2 flex items-center gap-2">
+        {onMakeSubtask ? (
+          <button
+            aria-label={`Make subtask: ${row.text}`}
+            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-9! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
+            onClick={onMakeSubtask}
+            title="Make subtask"
+            type="button"
+          >
+            <ListTree className="size-3.5" />
+          </button>
+        ) : null}
         <button
-          aria-label={`Make subtask: ${row.text}`}
-          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
-          onClick={onMakeSubtask}
-          title="Make subtask"
+          aria-label={`Remove ${row.text}`}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-9! shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
+          onClick={onRemove}
           type="button"
         >
-          <ListTree className="size-3.5" />
+          <X className="size-3.5" />
         </button>
-      ) : null}
-      <button
-        aria-label={`Remove ${row.text}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 rounded-sm p-0.5 opacity-0 outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-2"
-        onClick={onRemove}
-        type="button"
-      >
-        <X className="size-3.5" />
-      </button>
-      <button
-        {...listeners}
-        aria-keyshortcuts="ArrowUp ArrowDown"
-        aria-label={`Reorder ${row.text}`}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
-        onKeyDown={handleHandleKey}
-        ref={setActivatorNodeRef}
-        title="Drag, or press ↑ or ↓, to reorder"
-        type="button"
-      >
-        <GripVertical className="size-3.5" />
-      </button>
+        <button
+          {...listeners}
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          aria-label={`Reorder ${row.text}`}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 phone:min-w-11! shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
+          onKeyDown={handleHandleKey}
+          ref={setActivatorNodeRef}
+          title="Drag, or press ↑ or ↓, to reorder"
+          type="button"
+        >
+          <GripVertical className="size-3.5" />
+        </button>
+      </div>
     </li>
   );
 }
