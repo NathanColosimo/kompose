@@ -10,6 +10,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
+import { Portal } from "radix-ui";
 import { DismissableLayer } from "radix-ui/internal";
 import { useMemo } from "react";
 import { toast } from "sonner";
@@ -75,29 +76,40 @@ export default function AppProviders({
     () => ({
       notifyError: (error: Error, failed?: FailedSave) => {
         if (failed) {
-          toast.custom(
-            (id) => (
-              <FailedSaveNotice
-                error={error}
-                failed={failed}
-                onClose={() => {
-                  toast.dismiss(id);
-                  // Elsewhere Sonner hands it back.
-                  if (isCommandBarRoute) {
-                    document
-                      .querySelector<HTMLInputElement>("[cmdk-input]")
-                      ?.focus();
-                  }
-                }}
-              />
-            ),
-            // Not even a swipe drops it: it holds what was typed.
-            {
-              className: "w-(--width)",
-              dismissible: false,
-              duration: Number.POSITIVE_INFINITY,
-            }
-          );
+          const show = (stays = false, shownId?: number | string) =>
+            toast.custom(
+              (id) => (
+                <FailedSaveNotice
+                  error={error}
+                  failed={failed}
+                  isWhole={isCommandBarRoute}
+                  onClose={() => {
+                    toast.dismiss(id);
+                    // Elsewhere Sonner hands it back.
+                    if (isCommandBarRoute) {
+                      document
+                        .querySelector<HTMLInputElement>("[cmdk-input]")
+                        ?.focus();
+                    }
+                  }}
+                  // Sonner measures a notice only when it's handed one, and
+                  // places the others by that.
+                  onShowAgain={(nowStays) => show(nowStays, id)}
+                />
+              ),
+              {
+                // Not even a swipe drops what was typed. A tick, a move or a
+                // delete is soon done another way, so its notice goes, once
+                // it has been seen.
+                dismissible: !failed.holdsWords,
+                duration:
+                  failed.holdsWords || stays
+                    ? Number.POSITIVE_INFINITY
+                    : 10_000,
+                id: shownId,
+              }
+            );
+          show();
         } else if (!isCommandBarRoute) {
           toast.error(errorMessage(error));
         }
@@ -123,11 +135,13 @@ export default function AppProviders({
       {showReactQueryDevtools ? <ReactQueryDevtools /> : null}
       {isCommandBarRoute ? null : (
         // Radix would take a press on a toast for one outside an open editor
-        // and close it, and would ignore one while the command bar is open.
-        <DismissableLayer.Branch className="pointer-events-auto">
-          {/* All of them, one under another: none may cover a notice's words. */}
-          <Toaster expand visibleToasts={Number.POSITIVE_INFINITY} />
-        </DismissableLayer.Branch>
+        // and close it, and would ignore one while the command bar is open. Not
+        // with the class, which is turned off then.
+        <Portal.Root asChild data-notices>
+          <DismissableLayer.Branch style={{ pointerEvents: "auto" }}>
+            <Toaster />
+          </DismissableLayer.Branch>
+        </Portal.Root>
       )}
     </QueryClientProvider>
   );

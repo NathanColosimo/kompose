@@ -71,6 +71,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { EDITOR_PADDING } from "@/components/calendar/constants";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
@@ -265,7 +266,7 @@ export function TaskEditPopover({
       <PopoverContent
         align={align}
         className="phone-sheet max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] space-y-3 overflow-y-auto p-4"
-        collisionPadding={8}
+        collisionPadding={EDITOR_PADDING}
         data-editor=""
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.

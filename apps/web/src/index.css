@@ -374,6 +374,77 @@
   }
 }
 
+/* A phone's open sheet reaches the place of the notices. What was there before
+   it is about something else, and waits until it closes: such a notice keeps
+   `hidden`, as the change to `visible` is put off for longer than any sheet is
+   open. What comes meanwhile, such as a save of the editor's own that failed, is
+   seen just above the sheet's row of buttons. Without such a row it goes to the
+   top, over the dimmed page.
+   Their wrapper asks for a sheet beside it: with `:has()` on the body or the
+   app, each new notice restyles the whole page. */
+[data-sonner-toast] {
+  --over-a-sheet: hidden;
+}
+[data-notices]:has(
+  ~ .phone-sheet:not([data-state="closed"]),
+  ~ * > .phone-sheet:not([data-state="closed"])
+) {
+  @variant phone {
+    /* One line of buttons. With larger text a task's take a second below
+       19.5rem of width, and a third below 10.5rem. */
+    --sheet-buttons: calc(
+      --spacing(14) +
+      clamp(0px, 99 * (19.5rem - 100vw), 3.25rem) +
+      clamp(0px, 99 * (10.5rem - 100vw), 3.25rem)
+    );
+    & [data-sonner-toast] {
+      --over-a-sheet: visible;
+      visibility: var(--over-a-sheet);
+      transition:
+        opacity 200ms,
+        --over-a-sheet 0s 9999999s allow-discrete !important;
+    }
+    /* One that's sliding away has no buttons to stand on any more. */
+    &:not(
+      :has(
+        ~ .phone-sheet:not([data-state="closed"]) .phone-sheet-actions,
+        ~ * > .phone-sheet:not([data-state="closed"]) .phone-sheet-actions
+      )
+    ) {
+      & [data-sonner-toaster] {
+        top: max(1px, env(safe-area-inset-top)) !important;
+        bottom: auto !important;
+      }
+      & [data-sonner-toast] {
+        --lift: 1 !important;
+        top: 0;
+        bottom: auto !important;
+      }
+    }
+  }
+}
+
+/* An upright phone's notices lie on the end of the search's list, so it can be
+   scrolled on until its last result is clear of them. Always, or the list would
+   jump as a notice goes, and not by padding, which would make a short list
+   higher. */
+@media (width < 48rem) and (orientation: portrait) {
+  [data-slot="dialog-content"] [data-slot="command-list"] {
+    scroll-padding-bottom: 4rem;
+
+    & [cmdk-list-sizer] {
+      position: relative;
+      &::after {
+        position: absolute;
+        top: 100%;
+        width: 1px;
+        height: 4rem;
+        content: "";
+      }
+    }
+  }
+}
+
 /* A sheet's buttons stay in sight as the form scrolls: at the top when they
    come first, otherwise at the bottom. With little left above the keyboard they
    slide off, and in two lines the one with Save goes last. */

@@ -62,6 +62,7 @@ let store: ReturnType<typeof createStore>;
 let update: ReturnType<typeof useTaskMutations>["updateTask"]["mutate"];
 let notice: UndoNotice | null;
 let errors: string[];
+let tryAgain: (() => void) | undefined;
 let sent: { id: string; scope: string; task: TaskChanges }[];
 /** Answers the server's saves from now on; by default at once. */
 let answer: () => Promise<unknown>;
@@ -80,7 +81,10 @@ beforeEach(async () => {
   client.setQueryData<Task[]>(TASKS_QUERY_KEY, [trip, pack, packed]);
   store = createStore();
   store.set(stateConfigAtom, {
-    notifyError: ({ message }) => errors.push(message),
+    notifyError: ({ message }, failed) => {
+      errors.push(failed?.title ?? message);
+      tryAgain = failed?.tryAgain;
+    },
     orpc: createORPCClient<AppRouterClient>({
       call(_path, input) {
         sent.push(input as (typeof sent)[number]);
@@ -266,7 +270,18 @@ test("when an undo isn't saved for one of the tasks, that one can be undone agai
   answer = () => Promise.resolve([]);
   await settle(undoLast);
   expect(list()).toEqual([trip, pack, packed]);
-  expect(errors).toEqual(["offline"]);
+  expect(errors).toEqual(["Couldn't save “Pack”"]);
+});
+
+test("an undo sent again from its notice isn't offered a second time", async () => {
+  await settle(finishAll);
+  answer = () => Promise.reject(new Error("offline"));
+  await settle(undoLast);
+  answer = () => Promise.resolve([]);
+  await settle(() => tryAgain?.());
+  errors = [];
+  await settle(undoLast);
+  expect(errors).toEqual([]);
 });
 
 test("an undo the server refuses doesn't stand before the older ones", async () => {
@@ -355,4 +370,16 @@ test("the notice says where a task went, and why an overdue one is still in Toda
   expect(say({ status: "todo" }, { status: "done" })).toBe(
     "Marked “Trip” as not done"
   );
+});
+
+test("a second press of the same Undo does nothing", async () => {
+  await settle(finishAll);
+  const first = notice;
+  await settle(() => {
+    first?.undo?.();
+    first?.undo?.();
+  });
+  expect(sent.filter(({ task }) => task.status === "todo")).toHaveLength(2);
+  expect(notice?.message).toBe("Undone: Completed “Trip”");
+  expect(errors).toEqual([]);
 });

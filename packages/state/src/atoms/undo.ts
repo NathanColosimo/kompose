@@ -37,7 +37,12 @@ export const changeUndoStepAtom = atom(
         ...describeAction([on, ...subtasks], get(todayPlainDateAtom)),
         changed,
         id,
-        undo: () => undo(step),
+        // Its notice can still be there, on its way out, for a second press.
+        undo: () => {
+          if (get(undoStepsAtom).includes(step)) {
+            undo(step);
+          }
+        },
       };
       set(undoStepsAtom, [...others, step]);
       undoNotice?.show(step);
