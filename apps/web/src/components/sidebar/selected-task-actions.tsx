@@ -567,8 +567,12 @@ export function SelectedTaskActions() {
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Delete {tasks.length} {tasks.length === 1 ? "task" : "tasks"}?
+            <AlertDialogTitle className="wrap-anywhere">
+              Delete{" "}
+              {tasks.length === 1
+                ? `“${tasks[0].title || "(No title)"}”`
+                : `${tasks.length} tasks`}
+              ?
             </AlertDialogTitle>
             <AlertDialogDescription>
               {haveOtherSubtasks

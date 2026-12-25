@@ -503,7 +503,7 @@ export function SidebarLeft() {
         target instanceof Element &&
         // Not a section's heading, whose buttons are further in.
         target.closest<HTMLElement>("[data-list-row]:has(> button)");
-      if (row && !isSelecting) {
+      if (row && selectedCount < 2) {
         setSelected([row.dataset.listRow ?? ""]);
       }
       ask(hotkey === "s" ? "day" : "delete");
