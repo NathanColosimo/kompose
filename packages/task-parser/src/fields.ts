@@ -669,7 +669,7 @@ function lunchUntil(spans: Span[], now: Temporal.ZonedDateTime, text: string) {
     // Not "until friday at 1", nor "fridays until march at 1".
     !readWhen(range).phrase.end ||
     parsePhrase(readWhen(until).tokens, true).repeat?.until ||
-    (resolveWhen(end, { now })?.time?.hour ?? 0) < 12 ||
+    (resolveWhen(end, { now })?.time?.toString() ?? "") <= "12:00:00" ||
     words.some(
       (each) => readWhen(each.replace(LUNCH_END_PATTERN, "")).phrase.time
     ) ||
