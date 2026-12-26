@@ -75,6 +75,8 @@ interface Frame {
 }
 
 export interface Grab {
+  /** The gesture that takes it, by its `useId`: as it unmounts, it lets go. */
+  by: string;
   /** Minutes from midnight to the block's bottom on its day. */
   endMinutes: number;
   /** Whether it was taken from the all-day row: a bar, with days and no time. */
@@ -635,6 +637,20 @@ export function useDragSession({
     () => ({
       carriedStyle,
       grab: session.grab,
+      /**
+       * The gesture `by` unmounts, and lets go of its block if it holds one:
+       * Gesture Handler cancels it too, but only after Reanimated has stopped
+       * listening. Asked on the UI thread, as a block can go before the JS
+       * thread has heard of its hold.
+       */
+      leave: (by: string) =>
+        scheduleOnUI(() => {
+          "worklet";
+          const block = held.get();
+          if (block?.by === by) {
+            session.release(block.part, true);
+          }
+        }),
       listen: session.listen,
       /** The finger that has `part` moved to `at`, in window points. */
       move: (part: Grab["part"], at: Point) => {
