@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { isTypedOn } from "@/lib/keyboard";
+import { isPlainEnter, isTypedOn } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 
 /** A moved event and its new time: "Retro" → "Mon, Nov 9 · 4 – 4:45 PM". */
@@ -43,6 +43,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   onCloseAutoFocus,
   onConfirm,
   disabledScopes,
+  needsPlainEnter,
   options,
 }: {
   open: boolean;
@@ -61,6 +62,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void | Promise<void>;
   disabledScopes?: Partial<Record<S, boolean>>;
+  /** For a delete: the shortcut that saves doesn't confirm it. */
+  needsPlainEnter?: boolean;
   options: readonly RecurrenceScopeOption<S>[];
 }) {
   const idBase = useId();
@@ -97,11 +100,15 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
       <DialogContent
         className="sm:max-w-[420px]"
         onCloseAutoFocus={onCloseAutoFocus}
-        // Enter on a choice confirms it, and so does Cmd+Enter anywhere, as
-        // it saves the editor behind.
+        // Enter on a choice confirms it. So does Cmd+Enter anywhere, as it
+        // saves the editor behind, but not a delete.
         onKeyDown={(e) => {
           const isOnChoice = (e.target as HTMLElement).role === "radio";
-          const isAnswer = !(isTypedOn(e) || e.repeat);
+          const isAnswer = !(
+            isTypedOn(e) ||
+            e.repeat ||
+            (needsPlainEnter && !isPlainEnter(e))
+          );
           if (e.key === "Enter" && (isOnChoice || e.metaKey || e.ctrlKey)) {
             e.preventDefault();
             if (isAnswer) {
