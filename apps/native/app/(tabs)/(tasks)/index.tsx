@@ -19,7 +19,13 @@ import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import React from "react";
 import type { LayoutChangeEvent, ScrollViewInstance } from "react-native";
-import { Alert, RefreshControl, ScrollView, View } from "react-native";
+import {
+  Alert,
+  RefreshControl,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { SharedValue } from "react-native-reanimated";
@@ -70,8 +76,8 @@ interface TaskSection {
 }
 
 const KEPT_ROWS = 30;
-/** A screenful. */
-const FIRST_ROWS = 12;
+/** The least height of a row, in points. */
+const ROW_PT = 56;
 
 // Beside the screen, where `removeClippedSubviews` takes a hidden list's rows
 // out of the window but keeps them built (`display: none` takes them down).
@@ -445,6 +451,7 @@ function TaskList({
   onShowButtons,
   press,
   rows,
+  screenful,
   search = "",
   selected,
 }: {
@@ -458,6 +465,8 @@ function TaskList({
   onShowButtons: (row: SwipeableMethods) => void;
   press: SharedValue<ChipPress | null>;
   rows: number;
+  /** The rows it draws first when it shows. */
+  screenful: number;
   search?: string;
   /** Null when not selecting. */
   selected: ReadonlySet<string> | null;
@@ -510,7 +519,7 @@ function TaskList({
           items={source}
           // At once from finger down: the tap shows it, built or not.
           limit={
-            isShown || isStaged ? Math.max(laterRows, FIRST_ROWS) : laterRows
+            isShown || isStaged ? Math.max(laterRows, screenful) : laterRows
           }
           onShowButtons={onShowButtons}
           search={search}
@@ -682,11 +691,12 @@ export default function TasksScreen() {
   const moreRows = grown.list === list ? grown.rows : 0;
   /** The height of the rows when the list on screen last drew more. */
   const grewAt = React.useRef(0);
-  // The hidden lists are built one per timer, in two rounds: `FIRST_ROWS`
+  // The hidden lists are built one per timer, in two rounds: a screenful
   // each, then the rest of `KEPT_ROWS`. Idle callbacks run back to back in
   // React Native, with no timer let in, and TanStack Query hands out answers
   // in one: the calendar's events waited for every list.
   const [drawnLists, setDrawnLists] = React.useState(0);
+  const screenful = Math.ceil(useWindowDimensions().height / ROW_PT);
   const isLoaded = tasksQuery.data !== undefined;
   const pane = useWorkspacePane();
   // In a workspace drawn as the window resizes, not until its buttons have
@@ -963,6 +973,7 @@ export default function TasksScreen() {
             onShowButtons={showRowButtons}
             press={press}
             rows={KEPT_ROWS + moreRows}
+            screenful={screenful}
             search={search}
             selected={selected}
           />
@@ -971,11 +982,13 @@ export default function TasksScreen() {
           const isShown = !search && each === list;
           let rows = 0;
           if (isShown) {
-            rows = KEPT_ROWS + moreRows;
+            // They go up as the tasks come, and `TaskList` defers that: it
+            // draws a screenful first and the rest right after.
+            rows = isLoaded ? KEPT_ROWS + moreRows : 0;
           } else if (index + lists.length < drawnLists) {
             rows = KEPT_ROWS;
           } else if (index < drawnLists) {
-            rows = FIRST_ROWS;
+            rows = screenful;
           }
           return (
             <TaskList
@@ -988,6 +1001,7 @@ export default function TasksScreen() {
               onShowButtons={showRowButtons}
               press={press}
               rows={rows}
+              screenful={screenful}
               selected={selected}
             />
           );
