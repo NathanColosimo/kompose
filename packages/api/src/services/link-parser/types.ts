@@ -62,7 +62,8 @@ export function decodeHtmlEntities(value: string): string {
 }
 
 function decodeOptionalString(value: string | undefined): string | undefined {
-  return value ? decodeHtmlEntities(value) : value;
+  // Half an emoji becomes "�", since Postgres can't store it in `task.links`.
+  return value ? decodeHtmlEntities(value).toWellFormed() : value;
 }
 
 export function normalizeLinkMetaText<T extends LinkMeta>(meta: T): T {
