@@ -2,7 +2,7 @@ import { usePathname } from "expo-router";
 import React from "react";
 
 /** Where the editors of a task, a tag and an event open. */
-const EDITORS = ["task", "tag", "event", "failed-add"];
+const EDITORS = ["task", "tag", "event", "failed-save"];
 
 let isEditorOpen = false;
 

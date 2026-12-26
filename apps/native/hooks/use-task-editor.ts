@@ -21,7 +21,7 @@ import {
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
-import { useAskFailedAdd } from "@/lib/failed-add";
+import { useAskFailedSave } from "@/lib/failed-save";
 import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 
 export interface TaskDraft extends TaskFormValues {
@@ -154,7 +154,7 @@ export function useTaskEditor({
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
     useTaskMutations();
   const askDeleteTask = useAskDeleteTask();
-  const askFailedAdd = useAskFailedAdd();
+  const askFailedSave = useAskFailedSave();
   const read = reading?.parse.task ?? null;
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
@@ -255,17 +255,17 @@ export function useTaskEditor({
       if (isTakenBack) {
         return;
       }
-      askFailedAdd({
+      askFailedSave({
         error,
         onRetry: () => create(finalRead),
         title: fields.title,
-        typed: {
+        typed: () => ({
           edits,
           initialDraft,
           kind: "task",
           parentTaskId,
           without: reading?.without ?? new Set(),
-        },
+        }),
       });
     });
     onCreate?.(final, created, () => {

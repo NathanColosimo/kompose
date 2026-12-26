@@ -6,10 +6,15 @@ import React from "react";
 import { ActivityIndicator, View } from "react-native";
 import { TaskEditor } from "@/components/tasks/task-editor";
 import { Text } from "@/components/ui/text";
+import type { TaskEdits } from "@/hooks/use-task-editor";
 import { draftFromTask } from "@/hooks/use-task-editor";
 
 export default function EditTaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <EditTask id={id} />;
+}
+
+export function EditTask({ edits, id }: { edits?: TaskEdits; id: string }) {
   const tasksQuery = useTasksQuery();
   const tasks = tasksQuery.data ?? [];
   const found = tasks.find((candidate) => candidate.id === id);
@@ -43,6 +48,7 @@ export default function EditTaskScreen() {
   // starts again from the other's draft.
   return (
     <TaskEditor
+      edits={edits}
       initialDraft={draftFromTask(editing)}
       key={task.id}
       task={editing}

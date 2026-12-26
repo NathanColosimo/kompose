@@ -21,6 +21,11 @@ let user: string | null;
 const browser = Promise.withResolvers<{ error: null }>();
 mock.module("@/lib/auth-client", () => ({
   authClient: {
+    $store: {
+      atoms: {
+        session: { get: () => ({ data: user && { session: { id: user } } }) },
+      },
+    },
     useSession: () => ({ data: user && { user: { id: user } } }),
     getCookie: () => "",
     getLastUsedLoginMethod: () => null,
@@ -67,6 +72,7 @@ mock.module("react-native", () => ({
   ActivityIndicator: mock(),
   Alert: { alert: mock() },
   AppState: { addEventListener: () => ({ remove: mock() }) },
+  Keyboard: {},
   Platform: { OS: "ios" },
   ScrollView: childrenOnly,
   StyleSheet: { absoluteFill: {} },

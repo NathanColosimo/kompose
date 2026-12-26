@@ -336,15 +336,18 @@ function TaskScheduleRows({
 }
 
 export function TaskEditor({
+  edits = {},
   initialDraft,
   task,
 }: {
+  /** What the page opens with already changed. */
+  edits?: TaskEdits;
   initialDraft: TaskDraft;
   task: Task;
 }) {
   return (
     <TaskForm
-      editsState={React.useState<TaskEdits>({})}
+      editsState={React.useState(edits)}
       initialDraft={initialDraft}
       opensTyping={false}
       parentTaskId={task.parentTaskId}

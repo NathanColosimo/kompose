@@ -16,6 +16,11 @@ const render: (tree: ReactElement) => string =
   require("react-dom/server").renderToStaticMarkup;
 
 const alert = mock<typeof Alert.alert>();
+mock.module("@/lib/auth-client", () => ({
+  authClient: {
+    $store: { atoms: { session: { get: () => ({ data: null }) } } },
+  },
+}));
 mock.module("react-native", () => ({ Alert: { alert }, Keyboard: {} }));
 mock.module("expo-router", () => ({
   router: {},
