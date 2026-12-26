@@ -366,6 +366,67 @@ describe("whole days and ranges", () => {
   });
 });
 
+test.each([
+  [
+    "[S:Lunch tomorrow] [T:with Ann]",
+    "Lunch with Ann",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  ["[R:every friday lunch]", "Lunch", "2026-10-23", "12:00:00", null],
+  ["[S:in 2 days lunch]", "Lunch", "2026-10-25", "12:00:00", null],
+  ["[S:Lunch tomorrow 1pm]", "Lunch", "2026-10-24", "13:00:00", null],
+  ["[S:Lunch tomorrow until 2pm]", "Lunch", "2026-10-24", "12:00:00", 120],
+  ["[S:tomorrow lunch 1]", "Lunch", "2026-10-24", "13:00:00", null],
+  [
+    "[S:tomorrow lunch] & [T:learn]",
+    "Lunch & learn",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  // Only a time.
+  [
+    "[S:tomorrow at lunch] [T:call Bob]",
+    "Call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  [
+    "[S:tomorrow around lunch] [T:call Bob]",
+    "Call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  [
+    "[T:Take pills] [R:every day with dinner]",
+    "Take pills",
+    "2026-10-23",
+    null,
+    null,
+  ],
+  [
+    "[T:Call Bob] [S:lunch tomorrow]",
+    "Call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+])(
+  "a meal in a start is the title: %s",
+  (marked, title, startDate, startTime, durationMinutes) => {
+    expect(fields(marked)).toMatchObject({
+      durationMinutes,
+      startDate,
+      startTime,
+      title,
+    });
+  }
+);
+
 describe("clock context across field boundaries", () => {
   test("cues identify approximate clocks, deadlines and zero-padded ranges", () => {
     expect(fields("[T:call] around [S:7.03]").startTime).toBe("19:03:00");
