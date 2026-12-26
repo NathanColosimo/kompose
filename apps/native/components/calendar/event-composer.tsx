@@ -108,8 +108,9 @@ export function EventComposer({
   const startDay = start?.day ?? today;
   const initialDraft = newEventDraft(calendar, startDay, start?.minutes ?? 0);
   const reading = useEventTitleReading({
-    // The model loads with the first open, not with the calendar.
-    isWanted: composer.isOpen,
+    // The model loads with the first open, not with the calendar. The box
+    // keeps its chips on its way out, so it doesn't shrink there.
+    isWanted: composer.isOpen || summary !== "",
     slot: initialDraft,
     title: summary,
     without,

@@ -171,17 +171,19 @@ export function TaskComposer({
     return () => clearTimeout(timer);
   }, [added]);
 
-  const reading = useTitleReading({
-    // The model loads with the first open, not with the Tasks screen.
-    isWanted: composer.isOpen,
-    title,
-    without,
-  });
   const initialDraft = newTaskDraft({
     dueDate: null,
     startDate: without.has("start") ? null : given.startDate,
     startTime: without.has("start") ? null : given.startTime,
     tagIds: given.tagIds.filter((id) => !without.has(id)),
+  });
+  const reading = useTitleReading({
+    day: initialDraft.startDate ?? undefined,
+    // The model loads with the first open, not with the Tasks screen. The box
+    // keeps its chips on its way out, so it doesn't shrink there.
+    isWanted: composer.isOpen || title !== "",
+    title,
+    without,
   });
   const { canSave, draft, save, savedTitle } = useTaskEditor({
     editsState,
