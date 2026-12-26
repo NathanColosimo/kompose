@@ -64,7 +64,8 @@ const DOTTED_CUE_PATTERN = new RegExp(
   "iu"
 );
 const RANGE_CUE_PATTERN = /(?:^|\s)(?<cue>from|between)\s+$/iu;
-const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till|through|[-–—])\s*$/iu;
+const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till?|through|[-–—])\s*$/iu;
+const RANGE_LEAD_PATTERN = /^(?:until|till?|through|thru)\s/iu;
 const HOUR_DASH_RANGE = /^\d{2}[-–—]\d{2}$/u;
 const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
@@ -276,24 +277,53 @@ export function oneOffRepeat(spans: Span[]) {
   return when.phrase.repeat ? null : when;
 }
 
+/** Says that a day repeats. A "monthly" one isn't every friday. */
+const REPEATS_PATTERN =
+  /\b(?:recurring|repeat(?:s|ing)?|ongoing|weekly|per week|most weeks|all (?:semester|term))\b/iu;
+const UNTIL_PATTERN = /^.*\b(?:until|till?)\s+(?<end>.+)$/iu;
+
 /**
- * Repeat spans that name one stretch of time and no repeat ("10:30pm til
- * 1am fri", "fri 6pm through sun 6pm") are a start: the model reads some
- * ranges across midnight or days as repeats.
+ * One day with a time as its end and no word for a repeat happens once:
+ * "friday till 2pm", "10:30pm til 1am fri", "fri 6pm through sun 6pm". The
+ * model reads it as a repeat, or only its end ("[S:friday 10pm] [R:till 1am]").
  */
-function onceNotRepeat(spans: Span[]) {
+function onceNotRepeat(spans: Span[], typed: string) {
   const when = oneOffRepeat(spans);
-  const day = when?.phrase.day;
-  if (!day) {
+  if (
+    !when ||
+    // "Our weekly meeting friday 10pm till 1am" is still one night.
+    (!(
+      when.phrase.day &&
+      (when.phrase.lastDay || crossesMidnight(when.phrase))
+    ) &&
+      REPEATS_PATTERN.test(typed))
+  ) {
     return spans;
   }
-  const { phrase, tokens } = when;
-  const { lastDay } = phrase;
-  // "fri 7am through dec 18" still repeats until the 18th.
-  const stretch = lastDay
-    ? lastDay.type === day.type
-    : crossesMidnight(phrase) && !hasWeekdayList(tokens);
-  return stretch
+  const words = spans.flatMap((span) =>
+    span.label === "S" || span.label === "R" ? [span.text] : []
+  );
+  const parts = words.map(readWhen);
+  const { phrase, tokens, text } = readWhen(words.join(" "));
+  const { day, lastDay } = phrase;
+  const { repeat } = parsePhrase(tokens, true);
+  const end = UNTIL_PATTERN.exec(text)?.groups?.end;
+  // "fri 7am through dec 18" and "fri 1-3 for 6 weeks" still repeat.
+  const once = lastDay
+    ? // "9-5 sat to sun until march 5" does too.
+      (repeat?.until ?? lastDay).type === day?.type &&
+      // "1 to 3" and "mon - fri" are a time, and the days it repeats on.
+      (parts.length === 1 || !(repeat?.byDay && repeat.byDay.length > 1))
+    : (end ? readWhen(end).phrase.time : phrase.end) &&
+      parts.filter((part) => part.phrase.day).length === 1 &&
+      !(
+        repeat?.until ||
+        repeat?.count ||
+        repeat?.span ||
+        hasWeekdayList(tokens) ||
+        PLURAL_DAY_PATTERN.test(text)
+      );
+  return once
     ? spans.map(
         (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
       )
@@ -304,7 +334,7 @@ function onceNotRepeat(spans: Span[]) {
 const RANGE_GAP_PATTERN = /^\s*(?:[-–]|to|through|thru|till|til|until)\s*$/iu;
 
 /** Whether `text` reads as one stretch of time, not a list or a repeat. */
-function isOneStretch(text: string, label: "S" | "U") {
+function isOneStretch(text: string, label: Span["label"]) {
   const { phrase } = readWhen(text);
   return (
     !phrase.repeat && Boolean(phrase.end || (label === "U" && phrase.lastDay))
@@ -314,20 +344,32 @@ function isOneStretch(text: string, label: "S" | "U") {
 /**
  * "[S:fri 6pm] - [U:sun 6pm]": a start and a deadline joined only by a range
  * word are one range, so its end keeps its time. The second half may
- * also be another start ("[S:7am] — [S:8am tomorrow]").
+ * also be another start ("[S:7am] — [S:8am tomorrow]"), or the rest of the
+ * days it repeats on ("[S:monday] [R:through thursday 9-5]").
  */
 function joinRanges(spans: Span[], text: string) {
   const joined: Span[] = [];
   for (const span of spans) {
     const previous = joined.at(-1);
-    const gap = previous && text.slice(previous.end, span.start);
+    const gap =
+      previous &&
+      text.slice(previous.end, span.start) +
+        (RANGE_LEAD_PATTERN.exec(span.text)?.[0] ?? "");
     const range = previous && text.slice(previous.start, span.end);
     if (
       previous?.label === "S" &&
       gap !== undefined &&
-      ((span.label === "U" && RANGE_GAP_PATTERN.test(gap)) ||
-        (span.label === "S" && RANGE_JOINER_PATTERN.test(gap))) &&
       range &&
+      ((span.label === "U" && RANGE_GAP_PATTERN.test(gap)) ||
+        ((span.label === "S" ||
+          (span.label === "R" &&
+            hasWeekdayList(readWhen(range).tokens) &&
+            !(
+              readWhen(previous.text).phrase.time &&
+              readWhen(span.text).phrase.time
+            ) &&
+            !hasWeekdayList(readWhen(previous.text).tokens))) &&
+          RANGE_JOINER_PATTERN.test(gap))) &&
       isOneStretch(range, span.label)
     ) {
       joined[joined.length - 1] = {
@@ -356,7 +398,7 @@ export function prepareSpans(original: Span[], text: string) {
     ? original.toSorted((a, b) => a.start - b.start)
     : original;
   // joinRanges owns the array. Replacing a span here leaves the model output intact.
-  const spans = joinRanges(onceNotRepeat(ordered), text);
+  const spans = joinRanges(onceNotRepeat(ordered, text), text);
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
     if (span && isTitleNumber(spans, i, text)) {

@@ -345,7 +345,9 @@ describe("whole days and ranges", () => {
     ["[T:hackathon] [S:fri 6pm - sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm] - [U:sun 6pm]", "18:00:00", 2880],
     ["[T:party] [S:fri 9pm-12]", "21:00:00", 180],
-  ])("%s happens once, across midnight", (marked, time, minutes) => {
+    ["[T:party] [R:friday till 2pm]", "14:00:00", null],
+    ["[T:party] [S:friday 10pm] [R:till 1am]", "22:00:00", 180],
+  ])("%s happens once", (marked, time, minutes) => {
     const result = fields(marked);
     expect([
       result.startDate,
@@ -353,6 +355,24 @@ describe("whole days and ranges", () => {
       result.durationMinutes,
       result.recurrence,
     ]).toEqual(["2026-10-23", time, minutes, null]);
+  });
+
+  test.each([
+    "[T:gym] [R:fri 7am through dec 18]",
+    "[T:gym] [R:fri 7-8am until march]",
+    "[T:gym] [S:fri 7-8am] [R:for 6 weeks]",
+    "[T:gym] [S:friday mornings from 7] [R:till 8]",
+    "[T:gym] [R:recurring friday till 2pm]",
+  ])("%s repeats without saying how often", (marked) => {
+    expect(fields(marked).recurrence).toMatchObject({ byDay: ["FR"] });
+  });
+
+  test("a time and a range of days repeat on those days", () => {
+    const result = fields("[T:gym] from [S:1 to 3] [R:mon - fri]");
+    expect(result.recurrence).toMatchObject({
+      byDay: ["MO", "TU", "WE", "TH", "FR"],
+    });
+    expect(result.durationMinutes).toBe(120);
   });
 
   test("a start and a deadline on two days stay a start and a deadline", () => {
