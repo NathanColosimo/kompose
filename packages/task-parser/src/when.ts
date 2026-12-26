@@ -68,6 +68,7 @@ export function readTime(
     !(phrase.time && isClockOnly(phrase)) ||
     phrase.end ||
     phrase.zone ||
+    phrase.unread ||
     hasNumberLeft(when)
   ) {
     return null;
