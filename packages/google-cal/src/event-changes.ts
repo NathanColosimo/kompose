@@ -16,7 +16,7 @@ export function withChanges(event: Event, changes: EventChanges): Event {
   return { ...event, ...Object.fromEntries(changed) };
 }
 
-/** The same clock times and length, starting on the day `on` is. */
+/** The same start time and length, on the day `on` is. */
 export function startingOn(
   { start, end }: { end: EventTime; start: EventTime },
   on: EventTime
@@ -29,12 +29,16 @@ export function startingOn(
       ? local(dateTime).toPlainDate()
       : Temporal.PlainDate.from(date ?? "");
   const days = day(start).until(day(on));
+  // In hours, so an end over a clock change keeps the length.
+  const shift = start.dateTime
+    ? local(start.dateTime).until(local(start.dateTime).add(days))
+    : days;
   const move = (time: EventTime): EventTime =>
     time.dateTime
       ? {
           ...time,
           dateTime: local(time.dateTime)
-            .add(days)
+            .add(shift)
             .toString({ timeZoneName: "never" }),
         }
       : { ...time, date: day(time).add(days).toString() };
