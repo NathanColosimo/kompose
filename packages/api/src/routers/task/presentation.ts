@@ -132,3 +132,12 @@ export function deriveTaskPresentation(
     section,
   };
 }
+
+/** Planned's order. A task with no time comes first. */
+export const byStartTime = (
+  a: Pick<Task, "startTime">,
+  b: Pick<Task, "startTime">
+): number =>
+  a.startTime && b.startTime
+    ? Temporal.PlainTime.compare(a.startTime, b.startTime)
+    : Number(a.startTime !== null) - Number(b.startTime !== null);
