@@ -19,6 +19,18 @@ async function failure(promise: Promise<unknown>) {
 const byId = <T extends { id: string }>(tasks: T[], id: string) =>
   tasks.find((task) => task.id === id) ?? expect.unreachable();
 
+function waitForBlockedWrite(
+  sql: (query: TemplateStringsArray) => Promise<unknown[]>
+) {
+  return expect
+    .poll(
+      () => sql`
+        select 1 from pg_locks
+        where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`
+    )
+    .not.toHaveLength(0);
+}
+
 test("moving open blocks onto one day changes which time and length the subtask shows", () => {
   const day = Temporal.PlainDate.from("2026-12-17");
   const block = (id: string, hour: number, durationMinutes: number) => ({
@@ -326,6 +338,72 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(byId(await api.list({}), done.id).updatedAt).toEqual(done.updatedAt);
   });
 
+  test("finishing a parent skips subtasks moved or finished by another client", async () => {
+    const api = await newUser();
+    const { id } = await api.create(project);
+    const other = await api.create({ title: "Other project" });
+    const moved = await api.create({ parentTaskId: id, title: "Outline" });
+    const done = await api.create({ parentTaskId: id, title: "Draft" });
+    const working = await api.create({
+      parentTaskId: id,
+      status: "in_progress",
+      title: "Review",
+    });
+
+    // Commit the other client's edits after the parent has read its subtasks.
+    const pending = await api.db.$client.begin(async (sql) => {
+      await sql`update task set parent_task_id = ${other.id} where id = ${moved.id}`;
+      await sql`update task set status = 'done',
+        completed_at = created_at, updated_at = created_at where id = ${done.id}`;
+      const finish = api.update({
+        completeOpenSubtasks: true,
+        id,
+        scope: "this",
+        task: { status: "done" },
+      });
+      await waitForBlockedWrite(sql);
+      return { finish };
+    });
+
+    const changed = await pending.finish;
+    expect(changed.map((task) => task.id).sort()).toEqual(
+      [id, working.id].sort()
+    );
+    expect(byId(changed, working.id).status).toBe("done");
+    const saved = await api.list({});
+    expect(byId(saved, moved.id)).toEqual({ ...moved, parentTaskId: other.id });
+    expect(byId(saved, done.id)).toEqual({
+      ...done,
+      completedAt: done.createdAt,
+      status: "done",
+      updatedAt: done.createdAt,
+    });
+  });
+
+  test("finishing subtasks doesn't deadlock with concurrent parent removal", async () => {
+    const api = await newUser();
+    const { id } = await api.create(project);
+    await api.create({ parentTaskId: id, title: "Outline" });
+    const draft = await api.create({ parentTaskId: id, title: "Draft" });
+
+    const pending = await api.db.$client.begin(async (sql) => {
+      // A cascade can lock Draft before Outline, opposite to completion's
+      // ID order. Hold those locks without relying on the table's row order.
+      await sql`select id from task where id in (${id}, ${draft.id}) for update`;
+      const finish = api.update({
+        completeOpenSubtasks: true,
+        id,
+        scope: "this",
+        task: { status: "done" },
+      });
+      await waitForBlockedWrite(sql);
+      await sql`delete from task where id = ${id}`;
+      return { finish };
+    });
+    expect(await pending.finish).toEqual([]);
+    expect(await api.list({})).toEqual([]);
+  });
+
   test("reorderSubtasks orders a parent's subtasks, and new ones follow", async () => {
     const api = await newUser();
     const parent = await api.create(project);
@@ -583,13 +661,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
         scope: "this",
         task: { dueDate: "2026-12-14" },
       });
-      await expect
-        .poll(
-          () => sql`
-            select 1 from pg_locks
-            where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`
-        )
-        .not.toHaveLength(0);
+      await waitForBlockedWrite(sql);
       await api.updateBlock({
         block: { done: true },
         blockId: blocks[0]?.id ?? expect.unreachable(),
