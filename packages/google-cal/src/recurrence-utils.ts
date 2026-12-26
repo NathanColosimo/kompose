@@ -90,8 +90,10 @@ export function recurrenceAfterSplit(
       return rest.get(line) ?? [];
     }
     const count = COUNT_REGEX.exec(line)?.[0];
+    // One that is still in the list isn't the one that was edited.
     const same = [...rest].find(
-      ([before]) => COUNT_REGEX.exec(before)?.[0] === count
+      ([before]) =>
+        !lines.includes(before) && COUNT_REGEX.exec(before)?.[0] === count
     );
     const left = COUNT_REGEX.exec(same?.[1] ?? "")?.[0];
     return count && left ? line.replace(count, left) : line;

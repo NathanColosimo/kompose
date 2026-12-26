@@ -715,9 +715,14 @@ export function makeGoogleCalendarService(
       const occurrenceStart = new Date(startIso);
       const masterStart = new Date(masterStartIso);
 
+      // With the repeat set to none, this one event goes on, as it is.
+      const next =
+        event.recurrence?.length === 0
+          ? { ...currentEvent, id: master.id, recurrence: [] }
+          : master;
       // First occurrence → "following" is the same as "all"
       if (occurrenceStart.getTime() <= masterStart.getTime()) {
-        return yield* updateEventAll(calendarId, event, master);
+        return yield* updateEventAll(calendarId, event, next);
       }
 
       const originalRecurrence = [...master.recurrence];
@@ -727,7 +732,7 @@ export function makeGoogleCalendarService(
         occurrenceStart
       );
       const recurrence = recurrenceAfterSplit(
-        event.recurrence?.length ? event.recurrence : originalRecurrence,
+        event.recurrence ?? originalRecurrence,
         rest
       );
 
@@ -743,9 +748,9 @@ export function makeGoogleCalendarService(
       });
 
       const newSeriesPayload = sanitizeEventPayload({
-        ...master,
+        ...next,
         ...event,
-        ...settingsKeptInGoogle(master),
+        ...settingsKeptInGoogle(next),
         recurrence,
       });
       const createRequest = createEventRequest(calendarId, newSeriesPayload);

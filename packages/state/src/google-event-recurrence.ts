@@ -236,8 +236,11 @@ export function untilDefaultDay(
 
 const isRule = (line: string) => line.startsWith("RRULE:");
 
-/** Whether the new series of a split can keep the pattern. Extra rules and
- * exceptions can't move with it to another day. */
+/**
+ * Whether a drop can split the series. Extra rules and exceptions can't move
+ * to another day with the pattern. A day that was deleted alone comes back, and
+ * a series with a set number of times would have one too many.
+ */
 export function canSplitGoogleSeries(
   recurrence: string[] | undefined,
   start: GoogleEvent["start"],
@@ -249,6 +252,7 @@ export function canSplitGoogleSeries(
     !rule ||
     recurrence?.length !== 1 ||
     !isRule(rule) ||
+    rule.includes("COUNT=") ||
     (changesDayOrKind && rule.includes("UNTIL="))
   ) {
     return false;
