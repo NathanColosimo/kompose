@@ -36,25 +36,25 @@ const HTML_ENTITY_MAP: Record<string, string> = {
   rsquo: "'",
 };
 
-function decodeEntity(entity: string): string {
-  if (entity.startsWith("#x") || entity.startsWith("#X")) {
-    const codePoint = Number.parseInt(entity.slice(2), 16);
-    return Number.isNaN(codePoint)
-      ? `&${entity};`
-      : String.fromCodePoint(codePoint);
-  }
+/** `String.fromCodePoint` throws past it. */
+const MAX_CODE_POINT = 0x10_ff_ff;
 
+function decodeEntity(entity: string): string {
   if (entity.startsWith("#")) {
-    const codePoint = Number.parseInt(entity.slice(1), 10);
-    return Number.isNaN(codePoint)
-      ? `&${entity};`
-      : String.fromCodePoint(codePoint);
+    const codePoint = entity.startsWith("#x")
+      ? Number.parseInt(entity.slice(2), 16)
+      : Number.parseInt(entity.slice(1), 10);
+    // Also false for NaN. Postgres can't store U+0000. Surrogate halves pass,
+    // since some pages write an emoji as two codes.
+    return codePoint > 0 && codePoint <= MAX_CODE_POINT
+      ? String.fromCodePoint(codePoint)
+      : `&${entity};`;
   }
 
   return HTML_ENTITY_MAP[entity] ?? `&${entity};`;
 }
 
-function decodeHtmlEntities(value: string): string {
+export function decodeHtmlEntities(value: string): string {
   return value.replace(
     /&(?<entity>#x?[0-9a-fA-F]+|[a-zA-Z]+);/gu,
     (_, entity: string) => decodeEntity(entity)
