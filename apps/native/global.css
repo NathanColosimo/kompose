@@ -34,7 +34,6 @@
       --color-background: hsl(0 0% 99.2%);
       --color-foreground: hsl(0 0% 8.2%);
       --color-card: hsl(0 0% 100%);
-      --color-card-foreground: hsl(0 0% 8.2%);
       --color-popover: hsl(0 0% 100%);
       --color-popover-foreground: hsl(0 0% 8.2%);
       --color-primary: hsl(0 0% 8.2%);
@@ -44,32 +43,18 @@
       --color-muted: hsl(0 0% 96%);
       --color-muted-foreground: hsl(0 0% 35%);
       --color-accent: hsl(0 0% 92%);
-      --color-accent-foreground: hsl(0 0% 8.2%);
       --color-destructive: hsl(355.909 61.6822% 41.9608%);
       --color-destructive-foreground: hsl(0 0% 100%);
       --color-border: hsl(0 0% 89%);
       --color-input: hsl(0 0% 78%);
-      --color-ring: hsl(0 0% 22%);
-      --color-chart-1: hsl(10.1887 69.4323% 55.098%);
-      --color-chart-2: hsl(0 0% 11.7647%);
-      --color-chart-3: hsl(60 1.1364% 34.5098%);
-      --color-chart-4: hsl(60 0.8772% 44.7059%);
-      --color-chart-5: hsl(60 1.2766% 53.9216%);
       --color-sidebar: hsl(0 0% 98%);
-      --color-sidebar-foreground: hsl(0 0% 8.2%);
-      --color-sidebar-primary: hsl(0 0% 8.2%);
-      --color-sidebar-primary-foreground: hsl(0 0% 100%);
       --color-sidebar-accent: hsl(0 0% 91%);
-      --color-sidebar-accent-foreground: hsl(0 0% 8.2%);
-      --color-sidebar-border: hsl(0 0% 89%);
-      --color-sidebar-ring: hsl(0 0% 22%);
     }
 
     @variant dark {
       --color-background: hsl(0 0% 0%);
       --color-foreground: hsl(0 0% 97%);
       --color-card: hsl(0 0% 6.3%);
-      --color-card-foreground: hsl(0 0% 97%);
       --color-popover: hsl(0 0% 6.3%);
       --color-popover-foreground: hsl(0 0% 97%);
       --color-primary: hsl(0 0% 97%);
@@ -79,25 +64,12 @@
       --color-muted: hsl(0 0% 10%);
       --color-muted-foreground: hsl(0 0% 68.6%);
       --color-accent: hsl(0 0% 16%);
-      --color-accent-foreground: hsl(0 0% 97%);
       --color-destructive: hsl(0 84.2365% 60.1961%);
       --color-destructive-foreground: hsl(0 0% 100%);
       --color-border: hsl(0 0% 14%);
       --color-input: hsl(0 0% 24%);
-      --color-ring: hsl(0 0% 82%);
-      --color-chart-1: hsl(11.1377 86.5285% 62.1569%);
-      --color-chart-2: hsl(33.913 23.2323% 80.5882%);
-      --color-chart-3: hsl(38.1818 4.6414% 53.5294%);
-      --color-chart-4: hsl(40 3.3708% 34.9020%);
-      --color-chart-5: hsl(0 0% 23.1373%);
       --color-sidebar: hsl(0 0% 6.3%);
-      --color-sidebar-foreground: hsl(0 0% 97%);
-      --color-sidebar-primary: hsl(0 0% 97%);
-      --color-sidebar-primary-foreground: hsl(0 0% 0%);
       --color-sidebar-accent: hsl(0 0% 16%);
-      --color-sidebar-accent-foreground: hsl(0 0% 97%);
-      --color-sidebar-border: hsl(0 0% 14%);
-      --color-sidebar-ring: hsl(0 0% 82%);
     }
   }
 }
