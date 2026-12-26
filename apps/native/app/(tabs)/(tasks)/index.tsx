@@ -126,7 +126,7 @@ function ChipTap({
 
 type TaskListItem =
   | { count: number; title: string; tone?: "overdue"; type: "header" }
-  | { type: "task"; task: Task };
+  | { isOverdue?: boolean; type: "task"; task: Task };
 
 // Build the Today view sections to match the web Today view ordering.
 function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
@@ -142,7 +142,11 @@ function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
       type: "header",
     });
     for (const task of section.data) {
-      items.push({ task, type: "task" });
+      items.push({
+        isOverdue: section.tone === "overdue",
+        task,
+        type: "task",
+      });
     }
   }
   return items;
@@ -323,11 +327,12 @@ function TaskRows({
   const animates = isShown && !search;
   const moves = animates ? ROW_MOVES : undefined;
   const leaves = animates ? ROW_LEAVES : undefined;
-  const row = (task: Task) => (
+  const row = (task: Task, isOverdue = false) => (
     <TaskRow
       actions={actions}
       completing={completing.has(task.id)}
       hiddenTagId={hiddenTagId}
+      isOverdue={isOverdue}
       onShowButtons={onShowButtons}
       search={search}
       selected={selected ? selected.has(task.id) : null}
@@ -352,9 +357,11 @@ function TaskRows({
         ) : (
           <Animated.View exiting={leaves} key={item.task.id} layout={moves}>
             {inSidebar ? (
-              <SidebarCarry task={item.task}>{row(item.task)}</SidebarCarry>
+              <SidebarCarry task={item.task}>
+                {row(item.task, item.isOverdue)}
+              </SidebarCarry>
             ) : (
-              row(item.task)
+              row(item.task, item.isOverdue)
             )}
           </Animated.View>
         )
