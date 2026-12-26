@@ -4,6 +4,7 @@ import { addedNotice } from "./added-notice";
 
 const today = Temporal.PlainDate.from("2026-12-06");
 const day = (date: string | null, time: string | null = null) => ({
+  recurrence: null,
   startDate: date ? Temporal.PlainDate.from(date) : null,
   startTime: time ? Temporal.PlainTime.from(time) : null,
   tagIds: ["errands"],

@@ -138,7 +138,7 @@ export function useTaskEditor({
    * of one that repeats.
    */
   onCreate?: (
-    task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
+    task: Pick<TaskDraft, "recurrence" | "startDate" | "startTime" | "tagIds">,
     created: Promise<Task[]>
   ) => void;
   /** The task's parent; for a new task, the one it's added to. */
