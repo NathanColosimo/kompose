@@ -37,6 +37,8 @@ export interface CreateEventDraft extends EventDraftBase {
 }
 
 export interface EditEventDraft extends EventDraftBase {
+  /** When a drag in this app last changed it, while its page was open. */
+  draggedAt?: number;
   eventId: string;
   mode: "edit";
   /** Its id as its page opened: a series that moves gives its events others. */

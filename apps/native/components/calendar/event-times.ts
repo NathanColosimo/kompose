@@ -41,6 +41,18 @@ export function withEventEdits(
   };
 }
 
+/** `edits` with the time left to the event. */
+export function withoutTime({
+  allDay: _allDay,
+  endDate: _endDate,
+  endTime: _endTime,
+  startDate: _startDate,
+  startTime: _startTime,
+  ...edits
+}: EventEdits): EventEdits {
+  return edits;
+}
+
 /** A timed start or end: an instant, in the zone the event keeps. */
 interface TimedTime {
   dateTime: string;

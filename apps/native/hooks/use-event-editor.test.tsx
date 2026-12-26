@@ -220,6 +220,8 @@ test("an open event takes what changes elsewhere, and keeps what was edited", as
   });
   await page.edit({ summary: "Course with" });
   await page.edit({ summary: "Course" });
+  // An answer to its invitation.
+  await page.write({ eventId: course.id, scope: "this" }, course);
   await page.show({
     ...course,
     description: "Twelve weeks",
@@ -237,6 +239,8 @@ test("an open event takes what changes elsewhere, and keeps what was edited", as
     // Edited, then put back.
     summary: "Evening course",
   });
+  // Only a drag here wins over the edited time.
+  expect(editor?.draft).toHaveProperty("draggedAt", undefined);
   expect(page.requests).not.toContain("googleCal.events.list");
   await page.close();
 });
@@ -276,6 +280,7 @@ test("an open event is found again once its series has moved", async () => {
   );
   expect(editor?.draft).toMatchObject({
     description: "Bring the numbers",
+    draggedAt: expect.any(Number),
     eventId: "new_20261111T140000Z",
   });
   await page.close();
