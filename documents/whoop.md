@@ -111,8 +111,7 @@ The components draw day metrics and activities from any plugin
 - **A sleep band takes no part in the collision layout.** A workout block
   does, alongside events and tasks.
 - **Across midnight**, a sleep, a workout or a Google event is drawn in each
-  day's column, clamped to midnight. Every column checks every loaded sleep
-  and workout. A task stays on its start day.
+  day's column, clamped to midnight. A task stays on its start day.
 - A workout's numbers are formatted for web and mobile by
   `packages/state/src/workout-stats.ts`, in miles and feet for a US locale.
 
