@@ -57,7 +57,7 @@ export function animateFormLayout() {
   });
 }
 
-const RevealContext = React.createContext<(row: HostInstance) => void>(
+export const RevealContext = React.createContext<(row: HostInstance) => void>(
   () => undefined
 );
 
