@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Task } from "@kompose/api/routers/task/contract";
+import type { Task, UpdateTaskInput } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 import {
   outsideParent,
@@ -169,4 +169,38 @@ test("new dates that leave subtasks outside ask to move them, naming them", () =
       task: { dueDate: day("2026-12-19") },
     })
   ).toBeNull();
+});
+
+test("Cancel keeps the words of an editor, without what it refuses", () => {
+  const words = { description: "Ask Sam", title: "School project" };
+  const rest = (task: UpdateTaskInput["task"]) =>
+    questionBeforeUpdate(tasks, { id: "project", scope: "this", task })?.rest;
+  const dates = {
+    dueDate: day("2026-12-15"),
+    startDate: null,
+    startTime: null,
+  };
+  expect(rest({ ...words, ...dates })).toEqual({
+    id: "project",
+    moveSubtasksInside: false,
+    scope: "this",
+    task: words,
+  });
+  const newTime = { startTime: Temporal.PlainTime.from("14:00") };
+  const sameDay = { ...dates, startDate: project.startDate, ...newTime };
+  expect(rest({ ...words, ...sameDay })?.task).toEqual({
+    ...words,
+    ...newTime,
+  });
+  // An `undefined` time would take the task's own away.
+  expect(rest({ ...words, dueDate: day("2026-12-15") })?.task).toStrictEqual(
+    words
+  );
+  expect(rest({ ...words, status: "done" })).toEqual({
+    id: "project",
+    scope: "this",
+    task: words,
+  });
+  expect(rest(dates)).toBeNull();
+  expect(rest({ status: "done" })).toBeNull();
 });
