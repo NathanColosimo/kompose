@@ -43,6 +43,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { EventTitleReading } from "@/hooks/use-event-editor";
 import { calendarKey, useEventEditor } from "@/hooks/use-event-editor";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +69,7 @@ function EventLocationRows({
             accessibilityLabel="Location"
             // A size with no line height of its own: the field's sets it.
             className="font-sans text-[16px]"
+            name="location"
             onBlur={() => setIsFocused(false)}
             onChangeText={(next) => {
               if (shownPlaces.length === 0) {
@@ -212,7 +214,7 @@ export function EventEditor({
 }) {
   return (
     <EventForm
-      editsState={React.useState<EventEdits>({})}
+      editsState={useKeptState<EventEdits>("edits", {})}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}
@@ -229,7 +231,8 @@ export function NewEventEditor({
   title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<EventEdits>(
+  const editsState = useKeptState<EventEdits>(
+    "edits",
     title ? { summary: title } : {}
   );
   const reading = useEventTitleReading({
@@ -281,7 +284,10 @@ function EventForm({
   });
   const leave = useLeaveGuard(hasChanges);
 
-  const [openPicker, setOpenPicker] = React.useState<EventPicker | null>(null);
+  const [openPicker, setOpenPicker] = useKeptState<EventPicker | null>(
+    "picker",
+    null
+  );
   function togglePicker(picker: EventPicker) {
     Keyboard.dismiss();
     animateFormLayout();
@@ -333,6 +339,7 @@ function EventForm({
               accessibilityLabel="Title"
               className="font-sans-medium text-[26px]"
               focusOnOpen={opensTyping}
+              name="title"
               onChangeText={(summary) =>
                 updateDraft((current) => ({ ...current, summary }))
               }

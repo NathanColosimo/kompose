@@ -30,13 +30,14 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
-import { askDiscard } from "@/components/form/leave-guard";
+import { askDiscard, useIsLeaving } from "@/components/form/leave-guard";
 import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
+import { useKeptCaret } from "@/hooks/use-kept-state";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import {
   InspectorFirstPageContext,
@@ -305,6 +306,7 @@ export function FormTextArea({
   className,
   fill = false,
   focusOnOpen = false,
+  name,
   ...props
 }: Omit<
   TextInputProps,
@@ -313,15 +315,19 @@ export function FormTextArea({
   fill?: boolean;
   /** Not `autoFocus`: iOS then brings the keyboard up before the slide in. */
   focusOnOpen?: boolean;
+  /** Which field of its page it is. */
+  name: string;
   value: string;
 }) {
   const placeholderColor = useColor("textMuted");
   const textColor = useColor("text");
   const font = cn(className, !props.value && "font-sans");
   const field = React.useRef<TextInputInstance>(null);
+  const caret = useKeptCaret(name, field, props);
+  const focuses = focusOnOpen && caret.isNew;
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   React.useEffect(() => {
-    if (!focusOnOpen) {
+    if (!focuses) {
       return;
     }
     // Once: the event comes again when a swipe back is let go of.
@@ -330,7 +336,7 @@ export function FormTextArea({
       field.current?.focus();
     });
     return unsubscribe;
-  }, [focusOnOpen, navigation]);
+  }, [focuses, navigation]);
   return (
     // The spare room overlaps the padding under the field.
     <View className={cn("-mb-2", fill && "grow")}>
@@ -353,6 +359,8 @@ export function FormTextArea({
         selectionColor={textColor}
         style={{ color: textColor }}
         {...props}
+        onBlur={caret.props.onBlur}
+        onSelectionChange={caret.props.onSelectionChange}
       />
     </View>
   );
@@ -402,6 +410,7 @@ export function FormNotes({
         accessibilityLabel="Notes"
         className="font-sans text-[16px]"
         fill
+        name="notes"
         onChangeText={onChangeText}
         placeholder="Notes"
         value={value}
@@ -848,6 +857,7 @@ export function LeaveButton({ hasChanges = false }: { hasChanges?: boolean }) {
   const router = useRouter();
   const firstPage = React.use(InspectorFirstPageContext);
   const { key } = useRoute();
+  const [, setIsLeaving] = useIsLeaving();
   // With nothing to lose a pushed page keeps iOS's own Back button, which
   // starts the slide back without waiting for JavaScript.
   if (firstPage === null ? !hasChanges : firstPage !== key) {
@@ -859,7 +869,12 @@ export function LeaveButton({ hasChanges = false }: { hasChanges?: boolean }) {
         <Stack.Toolbar.Button
           accessibilityLabel="Back"
           icon="chevron.backward"
-          onPress={() => askDiscard(() => router.back())}
+          onPress={() =>
+            askDiscard(() => {
+              setIsLeaving(true);
+              router.back();
+            })
+          }
         />
       ) : (
         <Stack.Toolbar.Button

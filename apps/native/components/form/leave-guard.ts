@@ -1,12 +1,36 @@
-import { usePreventRemove, useRouter } from "expo-router";
+import { useFocusEffect, usePreventRemove, useRouter } from "expo-router";
+import { useCallback } from "react";
 import { Alert } from "react-native";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useIsInInspector } from "@/lib/layout";
 
+let isAsking = false;
+
+/**
+ * One question at a time: when React replays an update, the router reports the
+ * same way out twice, each time with a new action.
+ */
 export function askDiscard(discard: () => void) {
+  if (isAsking) {
+    return;
+  }
+  isAsking = true;
+  const answer = (then?: () => void) => () => {
+    isAsking = false;
+    then?.();
+  };
   Alert.alert("Discard changes?", undefined, [
-    { style: "cancel", text: "Keep editing" },
-    { onPress: discard, style: "destructive", text: "Discard" },
+    { onPress: answer(), style: "cancel", text: "Keep editing" },
+    { onPress: answer(discard), style: "destructive", text: "Discard" },
   ]);
+}
+
+/**
+ * Whether an answer already let the page go. Kept, as turning the phone under
+ * a question builds the page again, with a guard that would ask once more.
+ */
+export function useIsLeaving() {
+  return useKeptState("leaving", false);
 }
 
 /**
@@ -14,19 +38,29 @@ export function askDiscard(discard: () => void) {
  * in its place, so its unsaved changes are guarded wherever it goes; it
  * returns the way out once they are saved or deleted. A phone keeps iOS's
  * own Back, which the guard would take over, and asks from its own Back
- * (`DiscardChangesBack`).
+ * (`LeaveButton`).
  */
 export function useLeaveGuard(hasChanges: boolean) {
   const router = useRouter();
+  const [isLeaving, setIsLeaving] = useIsLeaving();
+  // An answer can put another page over this one instead (the window got
+  // narrow under the question). Back in view, it asks again.
+  useFocusEffect(useCallback(() => setIsLeaving(false), [setIsLeaving]));
   const allow = usePreventRemove(
     useIsInInspector() && hasChanges,
-    ({ repeat }) =>
-      askDiscard(() => {
-        allow();
+    ({ repeat }) => {
+      if (isLeaving) {
         repeat();
-      })
+        return;
+      }
+      askDiscard(() => {
+        setIsLeaving(true);
+        repeat();
+      });
+    }
   );
   return () => {
+    setIsLeaving(true);
     allow();
     router.back();
   };

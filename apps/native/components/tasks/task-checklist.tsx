@@ -38,6 +38,7 @@ import { ROW_LEAVES, ROW_MOVES } from "@/components/tasks/task-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { impactHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
@@ -169,8 +170,8 @@ export function TaskChecklist({
   const { items, notes } = readChecklist(description);
   const mutedColor = useColor("textMuted");
   const textColor = useColor("text");
-  const [rows, setRows] = React.useState(() => rowsFor(items));
-  const [adding, setAdding] = React.useState("");
+  const [rows, setRows] = useKeptState("items", () => rowsFor(items));
+  const [adding, setAdding] = useKeptState("adding", "");
   /** An item was just swiped away: the rest close up over it. */
   const [isClosingUp, setIsClosingUp] = React.useState(false);
 
@@ -229,7 +230,7 @@ export function TaskChecklist({
     setIsClosingUp(true);
   }
 
-  function itemRow(row: Row) {
+  function itemRow(row: Row, name: string) {
     return (
       <FormItem className="flex-row items-start gap-3 pl-4">
         <Checkbox
@@ -249,6 +250,7 @@ export function TaskChecklist({
           <FormTextArea
             accessibilityLabel="Checklist item"
             className={cn("font-sans text-[17px]", row.done && "line-through")}
+            name={name}
             onBlur={() => {
               const text = row.text.trim();
               change(
@@ -321,13 +323,15 @@ export function TaskChecklist({
                   changeRow(row.key, { done: !row.done }, onArrange)
                 }
               >
-                {itemRow(row)}
+                {itemRow(row, `item ${row.key}`)}
               </SwipedItem>
             </Animated.View>
           ))}
           {held ? (
             <RowCopy className="bg-card" copy={copy}>
-              {itemRow(held)}
+              {/* Another name, or the copy takes the item's caret and
+                  keyboard, and they go as it's let go of. */}
+              {itemRow(held, "held item")}
             </RowCopy>
           ) : null}
         </Animated.View>
@@ -343,6 +347,7 @@ export function TaskChecklist({
           <FormTextArea
             accessibilityLabel="Add checklist item"
             className="font-sans text-[17px]"
+            name="adding"
             onBlur={add}
             onChangeText={(text) => change(rows, oneLine(text))}
             onSubmitEditing={() => {
