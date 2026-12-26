@@ -104,12 +104,12 @@ export interface Grab {
 const NO_FRAME: Frame = { height: 0, left: 0, top: 0, width: 0 };
 
 interface Held extends Grab {
+  /** The day the finger took it on, counted as the pager's `originDay` is. */
+  day: number;
   /** Where the finger took it, and how far the grid was scrolled then. */
   fingerX: number;
   fingerY: number;
   scrollTop: number;
-  /** The slot, in the day strip, of the day the finger took it on. */
-  slot: number;
 }
 
 /** Where the calendar's parts are on screen, in window points. */
@@ -139,7 +139,7 @@ export function useDragSession({
   active,
   hourHeight,
   layerRef,
-  pager: { count, dayWidth, position, rest, slide },
+  pager: { count, dayWidth, originDay, position, rest, slide },
   scrollRef,
   scrollTop,
   trayHeight,
@@ -150,7 +150,10 @@ export function useDragSession({
   hourHeight: number;
   /** The carry layer, which starts at the all-day row's top. */
   layerRef: AnimatedRef<Animated.View>;
-  pager: Pick<DayPager, "count" | "dayWidth" | "position" | "rest" | "slide">;
+  pager: Pick<
+    DayPager,
+    "count" | "dayWidth" | "originDay" | "position" | "rest" | "slide"
+  >;
   scrollRef: AnimatedRef<Animated.ScrollView>;
   /** How far the grid is scrolled, in points from midnight. */
   scrollTop: SharedValue<number>;
@@ -245,7 +248,8 @@ export function useDragSession({
         };
       }
       // Kept in the finger's column while the days turn under it.
-      const dayLeft = (block.slot + to.days - rest.get()) * dayWidth;
+      const dayLeft =
+        (block.day + to.days - originDay.get() - rest.get()) * dayWidth;
       if (to.allDay) {
         return {
           height: block.row.height,
@@ -415,9 +419,10 @@ export function useDragSession({
         // The day under the finger on the page shown, or the page being
         // turned to.
         days:
+          originDay.get() +
           rest.get() +
           columnUnder(x - gridLeft - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
-          block.slot,
+          block.day,
         // A bar's new block keeps its top above the tab bar.
         fingerMinutes:
           ((Math.min(Math.max(y, gridTop), gridBottom - KEPT_IN_VIEW_PT) -
@@ -492,7 +497,7 @@ export function useDragSession({
           fingerX: at.x,
           fingerY: at.y,
           scrollTop: scrollTop.get(),
-          slot: Math.round(position.get() + column),
+          day: originDay.get() + Math.round(position.get() + column),
         };
         held.set(taking);
         taken.set(taking);
@@ -553,6 +558,7 @@ export function useDragSession({
     dayWidth,
     dropping,
     finger,
+    originDay,
     held,
     hourHeight,
     layerRef,

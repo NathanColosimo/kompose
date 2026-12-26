@@ -13,6 +13,7 @@ import Animated, {
   cancelAnimation,
   useAnimatedReaction,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withSpring,
   withTiming,
@@ -44,6 +45,9 @@ export const SETTLE_SPRING = {
  * page in its first frame, so the page seemed to wait before it went.
  */
 const TURN_TIMING = { duration: 300, easing: EASE_OUT };
+
+/** Days are counted from here on the UI thread. */
+const DAY_ZERO = Temporal.PlainDate.from("2000-01-01");
 
 interface StripDay {
   date: Temporal.PlainDate;
@@ -135,6 +139,8 @@ export function useDayPager({
   const position = useSharedValue(0);
   const rest = useSharedValue(0);
   const dragStart = useSharedValue(0);
+  const origin = DAY_ZERO.until(strip.origin).days;
+  const originDay = useDerivedValue(() => origin);
 
   const turnPage = (turnedDays: number) => {
     selectionHaptic();
@@ -219,6 +225,8 @@ export function useDayPager({
     days,
     dayWidth,
     gesture,
+    /** The day at slot 0, as a number of days: a jump gives the slots new days. */
+    originDay,
     page: (pages: 1 | -1) => scheduleOnUI(slide, pages, 0),
     /** The slot at the strip's left edge; between slots while it moves. */
     position,
