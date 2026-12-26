@@ -15,6 +15,7 @@ import {
 } from "@kompose/state/temporal-utils";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import React from "react";
@@ -30,7 +31,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { FormChip } from "@/components/form/form";
-import { TabTitle } from "@/components/tab-title";
+import { ListTitle, TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
@@ -498,6 +499,7 @@ function TaskList({
 function TasksHeader({
   isAllSelected,
   isSearchOpen,
+  listTitle,
   onCloseEmptySearch,
   onCloseSearch,
   onDoneSelecting,
@@ -508,10 +510,10 @@ function TasksHeader({
   onToggleAll,
   selectedCount,
   tags,
-  title,
 }: {
   isAllSelected: boolean;
   isSearchOpen: boolean;
+  listTitle: string;
   onCloseEmptySearch: () => void;
   onCloseSearch: () => void;
   onDoneSelecting: () => void;
@@ -524,10 +526,12 @@ function TasksHeader({
   /** Null when not selecting. */
   selectedCount: number | null;
   tags: TagSelect[];
-  title: string;
 }) {
   const router = useRouter();
-  const buttonsSettled = useWorkspacePane()?.buttonsSettled !== false;
+  const pane = useWorkspacePane();
+  const buttonsSettled = pane?.buttonsSettled !== false;
+  // The sidebar's rail names no list, so its title does.
+  const title = pane?.role === "sidebar" ? listTitle : "Tasks";
   if (isSearchOpen) {
     return (
       <SearchHeader
@@ -638,11 +642,20 @@ export default function TasksScreen() {
   const swap = useSharedValue<string | null>(null);
   // A tag deleted while its list is open leaves the inbox on screen.
   const list = lists.includes(picked) ? picked : "inbox";
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
+  const headerHeight = useHeaderHeight();
   const committedList = React.useRef(list);
+  const pane = useWorkspacePane();
+  const inSidebar = pane?.role === "sidebar";
   React.useLayoutEffect(() => {
     if (committedList.current !== list) {
       committedList.current = list;
       swap.set(null);
+      // The rail stays in reach as a list scrolls: the next one opened as far
+      // down, with its name out of sight.
+      if (inSidebar) {
+        scrollRef.current?.scrollTo({ animated: false, y: -headerHeight });
+      }
     }
   });
   const [grown, setGrown] = React.useState({ list, rows: 0 });
@@ -654,12 +667,11 @@ export default function TasksScreen() {
   // `FIRST_ROWS` each, then the rest of `KEPT_ROWS`.
   const [drawnLists, setDrawnLists] = React.useState(0);
   const isLoaded = tasksQuery.data !== undefined;
-  const pane = useWorkspacePane();
   // In a workspace drawn as the window resizes, not until its buttons have
   // settled: React drew the lists one after another first, and the buttons
   // came 300 to 500 ms later.
   const isWaiting = pane?.buttonsSettled === false;
-  const inSidebar = pane?.role === "sidebar";
+  const listTitle = listName(list, tags);
   // The sidebar holds still while something is carried.
   const isDragging = useAtomValue(sidebarDraggingAtom);
   React.useEffect(() => {
@@ -892,6 +904,7 @@ export default function TasksScreen() {
           }
         }}
         onScrollBeginDrag={() => rowShowingButtons.current?.close()}
+        ref={scrollRef}
         refreshControl={
           <RefreshControl
             onRefresh={handleRefresh}
@@ -903,6 +916,7 @@ export default function TasksScreen() {
         scrollEnabled={!isDragging}
         scrollEventThrottle={100}
       >
+        {search ? null : <ListTitle>{listTitle}</ListTitle>}
         {search || inSidebar ? null : (
           <ListChips
             list={list}
@@ -974,6 +988,7 @@ export default function TasksScreen() {
       <TasksHeader
         isAllSelected={isAllSelected}
         isSearchOpen={isSearchOpen}
+        listTitle={listTitle}
         onCloseEmptySearch={closeEmptySearch}
         onCloseSearch={closeSearch}
         onDoneSelecting={() => setSelected(null)}
@@ -987,8 +1002,6 @@ export default function TasksScreen() {
         onToggleAll={shownIds.length === 0 ? null : selectAllShown}
         selectedCount={selected ? selectedTasks.length : null}
         tags={tags}
-        // The sidebar's rail names no list, so its title does.
-        title={inSidebar ? listName(list, tags) : "Tasks"}
       />
       {selected ? (
         <SelectionBar
