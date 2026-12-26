@@ -280,6 +280,8 @@ export function oneOffRepeat(spans: Span[]) {
 /** Says that a day repeats. A "monthly" one isn't every friday. */
 const REPEATS_PATTERN =
   /\b(?:recurring|repeat(?:s|ing)?|ongoing|weekly|per week|most weeks|all (?:semester|term))\b/iu;
+/** "Repeat blood test", "order repeat prescription": one more, not a repeat. */
+const ONE_MORE_PATTERN = /\brepeat[\s-]+(?=\S)/iu;
 const UNTIL_PATTERN = /^.*\b(?:until|till?)\s+(?<end>.+)$/iu;
 
 /**
@@ -296,7 +298,15 @@ function onceNotRepeat(spans: Span[], typed: string) {
       when.phrase.day &&
       (when.phrase.lastDay || crossesMidnight(when.phrase))
     ) &&
-      REPEATS_PATTERN.test(typed))
+      REPEATS_PATTERN.test(
+        spans.reduce(
+          (rest, span) =>
+            span.label === "T"
+              ? rest.replace(span.text, span.text.replace(ONE_MORE_PATTERN, ""))
+              : rest,
+          typed
+        )
+      ))
   ) {
     return spans;
   }
