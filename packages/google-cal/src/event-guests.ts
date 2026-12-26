@@ -30,6 +30,19 @@ export function isInvitation(
   return eventReply(event) !== null && event.organizer?.self !== true;
 }
 
+/**
+ * Also with "guests can modify", and when only a group the user is in was
+ * invited. An imported event can have another organizer and no guests. On a
+ * shared calendar the calendar itself organizes what is added there.
+ */
+export function isOthersMeeting(
+  event: Pick<GoogleEvent, "attendees" | "organizer"> | undefined
+): boolean {
+  return Boolean(
+    event?.attendees?.length && event.organizer && !event.organizer.self
+  );
+}
+
 /** Google lists rooms as guests too. */
 export function eventPeople(attendees: GoogleEvent["attendees"]): EventGuest[] {
   return (attendees ?? []).filter((guest) => !guest.resource);

@@ -121,6 +121,7 @@ describe("saveFacts", () => {
       eventSaveDisabledScopes({
         ...facts,
         calendarMoved: false,
+        othersMeeting: false,
         patternChanged: false,
         seriesRuleLoaded: true,
       })
@@ -136,6 +137,7 @@ describe("saveFacts", () => {
       eventSaveDisabledScopes({
         ...facts,
         calendarMoved: false,
+        othersMeeting: false,
         patternChanged: false,
         seriesRuleLoaded: true,
       })
