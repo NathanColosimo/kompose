@@ -72,8 +72,14 @@ function AlertDialogContent({
             return;
           }
           const isOnQuestion = event.target === event.currentTarget;
-          // An Enter still held from the button that asked isn't an answer.
-          const isAnswer = !(isTypedOn(event) || event.repeat);
+          // Neither an Enter still held from the button that asked nor
+          // Ctrl/Cmd+Enter, which saves the editor behind, is an answer.
+          const isAnswer = !(
+            isTypedOn(event) ||
+            event.repeat ||
+            event.ctrlKey ||
+            event.metaKey
+          );
           if (event.key === "Enter" && isOnQuestion && isAnswer) {
             event.preventDefault();
             event.currentTarget
