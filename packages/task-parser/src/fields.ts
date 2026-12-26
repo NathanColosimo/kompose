@@ -298,6 +298,7 @@ function onceNotRepeat(spans: Span[], text: string) {
   const words = spans
     .flatMap((span) => ("SR".includes(span.label) ? span.text : []))
     .join(" ");
+  const { repeat } = parsePhrase(readWhen(words).tokens, true);
   const clock = words.replace(UNFINISHED_DAY_PATTERN, "").trim();
   // "fri 7am through dec 18" still repeats until the 18th.
   const once = lastDay
@@ -305,7 +306,7 @@ function onceNotRepeat(spans: Span[], text: string) {
     : (crossesMidnight(phrase) && !hasWeekdayList(tokens)) ||
       (UNFINISHED_DAY_PATTERN.test(words) &&
         (!clock || isClockOnly(readWhen(clock).phrase)) &&
-        !REPEATS_PATTERN.test(text));
+        !(repeat?.count || repeat?.span || REPEATS_PATTERN.test(text)));
   return once
     ? spans.map(
         (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
