@@ -20,16 +20,18 @@ export interface TaskFormValues {
   title: string;
 }
 
+/** As typed when the reading left no title and there's no link to name it. */
 export function resolvedTitle(
   draft: TaskFormValues,
   read: ParsedTask | null
 ): string {
-  const title = (read ? read.title : draft.title).trim();
+  const typed = draft.title.trim();
+  const title = read ? read.title.trim() : typed;
   const first = draft.links[0];
   if (title || !first) {
-    return title;
+    return title || typed;
   }
-  return first.title ?? new URL(first.url).hostname;
+  return first.title || new URL(first.url).hostname;
 }
 
 /** The title stays as typed, so the field doesn't change under the cursor. */
