@@ -122,7 +122,6 @@ function relative() {
  */
 const UNTYPED = new Set([
   "autumn",
-  "cinco de may",
   "fall",
   "father day",
   "martin luther king jr",
@@ -134,14 +133,27 @@ const UNTYPED = new Set([
   "veteran day",
   "winter",
 ]);
+
+/** The names a table key stands for: "labor|labour day" is two. */
+function keyNames(key: string) {
+  let names = [""];
+  for (const word of key.split(" ")) {
+    names = names.flatMap((name) =>
+      word.split("|").map((option) => `${name} ${option}`.trim())
+    );
+  }
+  return names;
+}
+
 const HOLIDAY_FORMS = [
-  ...Object.keys(HOLIDAYS).filter((name) => !UNTYPED.has(name)),
+  ...Object.keys(HOLIDAYS)
+    .flatMap(keyNames)
+    .filter((name) => !UNTYPED.has(name)),
   "Christmas",
   "Thanksgiving",
   "christmas eve",
   "Christmas Eve",
   "christmas day",
-  "cinco de mayo",
   "new year's eve",
   "New Year's Day",
   "new years",
