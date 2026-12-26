@@ -29,6 +29,7 @@ import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 
+/** At least. At a large text size the line wraps. */
 const SLOT_LINE_PT = 32;
 
 type Row =
@@ -85,6 +86,7 @@ function ScheduleTask({
   const { data: tasks = [], isPending } = useTasksQuery();
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
+  const [slotHeight, setSlotHeight] = useState(SLOT_LINE_PT);
   const list = useAnimatedRef<FlatList>();
   const headerHeight = useHeaderHeight();
   const query = text.trim();
@@ -138,7 +140,7 @@ function ScheduleTask({
     empty = (
       <NoResults
         message={`No unscheduled tasks match “${query}”`}
-        pinned={SLOT_LINE_PT}
+        pinned={slotHeight}
       />
     );
   } else if (isPending) {
@@ -155,7 +157,7 @@ function ScheduleTask({
         placeholder="Search tasks"
       />
       <FlatList
-        contentContainerStyle={{ paddingBottom: 24, paddingTop: SLOT_LINE_PT }}
+        contentContainerStyle={{ paddingBottom: 24, paddingTop: slotHeight }}
         contentInsetAdjustmentBehavior="automatic"
         data={rows}
         keyboardDismissMode="on-drag"
@@ -178,15 +180,16 @@ function ScheduleTask({
           )
         }
       />
-      <ScrolledBar pinned={SLOT_LINE_PT} scrollRef={list} />
+      <ScrolledBar pinned={slotHeight} scrollRef={list} />
       <LeaveButton />
       <View
         className="absolute inset-x-0 flex-row items-center gap-1.5 px-4"
+        onLayout={(event) => setSlotHeight(event.nativeEvent.layout.height)}
         pointerEvents="none"
-        style={{ height: SLOT_LINE_PT, top: headerHeight }}
+        style={{ minHeight: SLOT_LINE_PT, top: headerHeight }}
       >
         <Icon as={CalendarClock} className="text-muted-foreground" size={15} />
-        <Text className="shrink text-[15px]" numberOfLines={1}>
+        <Text className="shrink text-[15px]">
           {day.toPlainDateTime(time).toLocaleString(undefined, {
             day: "numeric",
             hour: "numeric",
