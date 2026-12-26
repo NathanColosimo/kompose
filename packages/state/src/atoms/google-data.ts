@@ -97,7 +97,11 @@ const googleCalendarsAtomFamily = atomFamily((accountId: string) =>
 
         return calendars.map((calendar) => ({
           accountId,
-          calendar,
+          calendar: {
+            ...calendar,
+            // `summary` is the owner's title, even if the user renamed it.
+            summary: calendar.summaryOverride || calendar.summary,
+          },
         }));
       },
       queryKey: getGoogleCalendarsQueryKey(accountId),
