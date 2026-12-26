@@ -35,14 +35,13 @@ import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import {
   LiftedCard,
-  minDrawnMinutes,
   taskCardStyle,
   useCalendarTextScale,
   useEventSurface,
 } from "./calendar-blocks";
 import type { Carry } from "./carry";
 import { carriedAtom, useCarryGesture } from "./carry";
-import { createGutterPt } from "./day-column";
+import { blockHeight, createGutterPt } from "./day-column";
 import { useBesideTabBar } from "./today-button";
 
 /** A chip's width: two lines of a title of three or four short words. */
@@ -185,8 +184,7 @@ export function TrayCarry({
   const gutter = createGutterPt(count);
   // Its block over the hours, as a block of a day is drawn.
   const hours = {
-    height:
-      (Math.max(minutes, minDrawnMinutes(hourHeight)) / 60) * hourHeight - 1,
+    height: blockHeight(minutes, hourHeight),
     width: dayWidth - 1 - gutter,
   };
   // Its bar in the all-day row's first lane, with the row's bars' edges.

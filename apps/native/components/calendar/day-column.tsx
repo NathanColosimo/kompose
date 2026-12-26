@@ -153,7 +153,7 @@ export function blockFrame(
   };
 }
 
-function blockHeight(minutes: number, hourHeight: number): number {
+export function blockHeight(minutes: number, hourHeight: number): number {
   const drawn = Math.max(minutes, minDrawnMinutes(hourHeight));
   return (drawn / 60) * hourHeight - EVENT_BLOCK_INSET_PX;
 }
