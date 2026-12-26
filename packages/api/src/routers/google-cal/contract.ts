@@ -104,6 +104,8 @@ export const CreateEventInputSchemaFull = z.object({
   accountId: z.string(),
   calendarId: z.string(),
   event: NewEventInputSchema,
+  /** What was sent before, when someone saves it again: see `createEvent`. */
+  earlierTries: z.array(NewEventInputSchema).optional(),
 });
 
 export const createEvent = google

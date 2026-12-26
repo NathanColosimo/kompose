@@ -115,15 +115,39 @@ test("a create whose answer was lost changes the event Google made then, and bri
   const google = makeGoogleCalendarService("test-token");
 
   expect(
-    await Effect.runPromise(google.createEvent("primary", newest))
+    await Effect.runPromise(google.createEvent("primary", newest, [made]))
   ).toMatchObject(newest);
-  expect(update).toHaveBeenLastCalledWith(made.id, {
-    ...newest,
+  const { id, ...written } = newest;
+  expect(update).toHaveBeenLastCalledWith(id, {
+    ...written,
     attendees,
     calendarId: "primary",
     guestsCanModify: true,
     status: "confirmed",
   });
+});
+
+test("an add whose ID Google has already is asked for once, and writes nothing", async () => {
+  const made = {
+    end: { dateTime: "2026-12-14T10:00:00-05:00" },
+    id: "019c",
+    start: { dateTime: "2026-12-14T09:00:00-05:00" },
+    summary: "Dentist",
+  };
+  const sent: string[] = [];
+  spyOn(globalThis, "fetch").mockImplementation(((_url, init) => {
+    const method = init?.method?.toUpperCase() ?? "GET";
+    sent.push(method);
+    return Promise.resolve(
+      method === "POST"
+        ? Response.json({ error: { code: 409 } }, { status: 409 })
+        : Response.json(made)
+    );
+  }) as typeof fetch);
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(google.createEvent("primary", made));
+  expect(sent).toEqual(["POST", "GET"]);
 });
 
 test("saving an event sends Google's own copy of the settings Kompose doesn't show", async () => {
