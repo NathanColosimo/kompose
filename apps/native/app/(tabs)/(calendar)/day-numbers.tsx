@@ -15,11 +15,11 @@ import {
   Wheat,
 } from "lucide-react-native";
 import { ScrollView, View } from "react-native";
-import { Temporal } from "temporal-polyfill";
 import { recoveryColor } from "@/components/calendar/day-column";
 import { FormItem, FormSection } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { dayFromLink } from "@/lib/link-params";
 import { useShortSheetScrollProps } from "@/lib/stack-options";
 import { formatLongDay } from "@/lib/time-format";
 
@@ -36,13 +36,15 @@ const ICONS = {
 };
 
 export default function DayNumbersScreen() {
-  const { date } = useLocalSearchParams<{ date: string }>();
+  const day = dayFromLink(useLocalSearchParams<{ date?: string }>().date);
   const router = useRouter();
-  const metrics = useAtomValue(dayMetricsByDayAtom).get(date) ?? {};
+  const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   // In the calendar's stack the content starts under the title bar, so the
   // padding `useShortSheetScrollProps` adds for the bar isn't taken.
   const { contentContainerStyle, style } = useShortSheetScrollProps();
-  const groups = dayMetricGroups(metrics);
+  const groups = dayMetricGroups(
+    (day && metricsByDay.get(day.toString())) ?? {}
+  );
 
   return (
     <>
@@ -98,7 +100,7 @@ export default function DayNumbersScreen() {
       </ScrollView>
       <Stack.Screen
         options={{
-          title: formatLongDay(Temporal.PlainDate.from(date)),
+          title: day ? formatLongDay(day) : "Day numbers",
         }}
       />
       <Stack.Toolbar placement="left">
