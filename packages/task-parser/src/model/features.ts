@@ -2,6 +2,7 @@
  * Model inputs for (text, tag list). Mirrors training/model/features.py;
  * src/model/features.parity.test.ts checks the two produce the same inputs.
  */
+import { toLink } from "../fields";
 import type { Span } from "../spans";
 import type { WordPiece } from "./tokenizer";
 
@@ -31,6 +32,7 @@ const LINK_PATTERN = new RegExp(
 );
 const TRAILING_LINK_PUNCT = /[.,;:!?)\]'"]+$/u;
 const WHITESPACE = /^\s$/u;
+const WORD_END = /\s|$/u;
 const HAS_DIGIT = /\p{Nd}/u;
 const ALL_DIGITS = /^\p{Nd}+$/u;
 const LETTER = /\p{L}/gu;
@@ -244,8 +246,14 @@ export function decodeSpans(
     }
     lastToken = index;
   });
-  for (const [start, end] of encoded.links) {
-    spans.push({ end, label: "L", start, text: text.slice(start, end) });
+  for (const [start, linkEnd] of encoded.links) {
+    const isAddress = toLink(text.slice(start, linkEnd));
+    // Its whole word stays in the title if not, a last "]" too.
+    const end = isAddress
+      ? linkEnd
+      : start + text.slice(start).search(WORD_END);
+    const label = isAddress ? "L" : "T";
+    spans.push({ end, label, start, text: text.slice(start, end) });
   }
   return spans.sort((a, b) => a.start - b.start);
 }
