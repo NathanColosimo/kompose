@@ -6,6 +6,7 @@ import type {
 } from "@kompose/api/routers/google-cal/contract";
 import { sanitizeEventPayload } from "@kompose/google-cal/recurrence-utils";
 import type { Event } from "@kompose/google-cal/schema";
+import { ORPCError } from "@orpc/client";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   replaceEqualDeep,
@@ -179,11 +180,24 @@ export function createGoogleEventMutationOptions(
     mutationFn: async ({
       failureMessage: _failureMessage,
       ...variables
-    }: CreateGoogleEventVariables) =>
-      orpc.googleCal.events.create({
-        ...variables,
-        event: eventWithRecurrenceEnd(variables.event),
-      }),
+    }: CreateGoogleEventVariables) => {
+      const create = () =>
+        orpc.googleCal.events.create({
+          ...variables,
+          event: eventWithRecurrenceEnd(variables.event),
+        });
+      try {
+        return await create();
+      } catch (error) {
+        if (error instanceof ORPCError) {
+          throw error;
+        }
+        // No answer, so Google may have made it. Under the same ID it stays
+        // one event, and it shows all the while. Not through `retry`, which
+        // waits for as long as the tab isn't focused.
+        return await create();
+      }
+    },
     onMutate: async (variables: CreateGoogleEventVariables) => {
       if (variables.event.recurrence?.length) {
         return;

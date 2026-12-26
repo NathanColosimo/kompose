@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import type { Event } from "@kompose/google-cal/schema";
+import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
@@ -72,8 +73,11 @@ async function render() {
           if (answer !== "refused" && !stored.has(event.id)) {
             save(event.id, event);
           }
-          if (answer !== "made") {
-            throw new Error("Google is down");
+          if (answer === "lost") {
+            throw new TypeError("Failed to fetch");
+          }
+          if (answer === "refused") {
+            throw new ORPCError("BAD_GATEWAY", { message: "Google is down" });
           }
           return stored.get(event.id);
         },
@@ -247,19 +251,15 @@ test("a save in one calendar doesn't hold back another's list", async () => {
   expect(titles).toEqual(["Lunch", "Dentist"]);
 });
 
-test("an event Google made whose answer was lost can be changed and deleted, and is sent again only once", async () => {
-  const { answer, calls } = await render();
+test("an event Google made whose answer was lost is sent again only once, and its changes after that", async () => {
+  const { answer, calls, told } = await render();
   await make();
-  await answer("lost");
-  // The list brought it back.
-  expect(titles).toEqual(["Lunch"]);
-
-  shown = [];
   await rename("Brunch");
-  expect(titles).toEqual(["Brunch"]);
+  await answer("lost");
   expect(calls).toEqual(["create Lunch", "create Lunch"]);
   await answer("made");
   await remove();
   expect(calls.slice(2)).toEqual(["update Brunch", "delete"]);
-  expect(shown).toEqual(["Brunch", ""]);
+  expect(shown).toEqual(["", "Lunch", "Brunch", ""]);
+  expect(told).toEqual([]);
 });
