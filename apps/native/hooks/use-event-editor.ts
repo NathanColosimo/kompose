@@ -32,7 +32,10 @@ import {
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
-import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import {
+  newGoogleEventId,
+  useGoogleEventMutations,
+} from "@kompose/state/hooks/use-google-event-mutations";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
@@ -452,7 +455,7 @@ export function useEventEditor({
           .mutateAsync({
             accountId: event.calendar.accountId,
             calendarId: event.calendar.calendarId,
-            event: payloadOf(event, title),
+            event: { ...payloadOf(event, title), id: newGoogleEventId() },
             failureMessage: CREATE_FAILED,
           })
           .catch(() => null);

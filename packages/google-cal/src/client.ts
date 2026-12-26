@@ -1,6 +1,9 @@
 import { Context, Effect, Schema } from "effect";
 import { z } from "zod";
-import { GoogleCalendar as GoogleCalendarClient } from "./api-client";
+import {
+  ConflictError,
+  GoogleCalendar as GoogleCalendarClient,
+} from "./api-client";
 import {
   sanitizeEventPayload,
   truncateRecurrenceForFollowing,
@@ -11,6 +14,7 @@ import type {
   CreateCalendar,
   CreateEvent,
   Event,
+  NewEvent,
   RecurrenceScope,
 } from "./schema";
 import { CalendarSchema, ColorsSchema, EventSchema } from "./schema";
@@ -204,7 +208,7 @@ export interface GoogleCalendarService {
   ) => Effect.Effect<Calendar, GoogleApiError | GoogleCalendarZodError>;
   readonly createEvent: (
     calendarId: string,
-    event: CreateEvent
+    event: NewEvent
   ) => Effect.Effect<Event, GoogleApiError | GoogleCalendarZodError>;
   readonly deleteCalendar: (
     calendarId: string
@@ -582,7 +586,7 @@ export function makeGoogleCalendarService(
     return yield* parseEventResponse(response);
   });
 
-  const createEventRequest = (calendarId: string, event: CreateEvent) => {
+  const createEventRequest = (calendarId: string, event: NewEvent) => {
     const conferenceDataVersion = getConferenceDataVersion(event);
     return Effect.tryPromise({
       try: () =>
@@ -604,15 +608,26 @@ export function makeGoogleCalendarService(
 
   const createEvent = Effect.fn("GoogleCalendar.createEvent")(function* (
     calendarId: string,
-    event: CreateEvent
+    event: NewEvent
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
     yield* Effect.annotateCurrentSpan(
       "eventType",
       event.eventType ?? "default"
     );
-    const response = yield* createEventRequest(calendarId, event);
-    return yield* parseEventResponse(response);
+    const { id } = event;
+    const created = createEventRequest(calendarId, event).pipe(
+      Effect.flatMap(parseEventResponse)
+    );
+    return yield* id
+      ? created.pipe(
+          // Taken: Google made it on a try whose answer was lost.
+          Effect.catchIf(
+            ({ cause }) => cause instanceof ConflictError,
+            () => getEvent(calendarId, id)
+          )
+        )
+      : created;
   });
 
   const writeEventUpdate = (params: {
