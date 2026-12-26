@@ -16,6 +16,7 @@ import {
   FormRow,
   FormScroll,
   FormSection,
+  LeaveButton,
 } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -137,6 +138,7 @@ export function EventDetails({
         </View>
       </FormScroll>
       <Stack.Screen options={{ title: "Event" }} />
+      <LeaveButton />
     </>
   );
 }
