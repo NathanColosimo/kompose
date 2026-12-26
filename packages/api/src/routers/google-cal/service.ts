@@ -1,4 +1,5 @@
 import { makeGoogleCalendarService } from "@kompose/google-cal/client";
+import { changesFromEvent } from "@kompose/google-cal/event-changes";
 import type { Event } from "@kompose/google-cal/schema";
 import { getGoogleEventEditBlockReason } from "@kompose/google-cal/schema";
 import type { InferContractRouterInputs } from "@orpc/contract";
@@ -291,7 +292,9 @@ export const updateEvent = Effect.fnUntraced(function* (
     .updateEvent(
       input.calendarId,
       input.eventId,
-      input.event,
+      "changes" in input
+        ? input.changes
+        : changesFromEvent(input.event, input.scope, currentEvent),
       input.scope,
       currentEvent
     )
@@ -307,6 +310,14 @@ export const updateEvent = Effect.fnUntraced(function* (
         })
       )
     );
+
+  // Google takes changes to a deleted event, and it stays deleted.
+  if (event.status === "cancelled") {
+    return yield* new NonEditableGoogleEventError({
+      eventId: event.id,
+      message: "This event was deleted.",
+    });
+  }
 
   return event;
 });
