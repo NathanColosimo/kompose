@@ -26,6 +26,13 @@ const BUTTON_PT = 44;
 const BUTTON_GAP_PT = 12;
 const TITLE_GAP_PT = 8;
 const barMargin = (width: number) => (width >= 414 ? 20 : 16);
+/**
+ * An open iPhone Duo held upright has the bar beside its clock, inside the
+ * safe area: the buttons' row starts this far above that area's end, and
+ * the clock takes this much of the bar.
+ */
+const DUO_BAR_ABOVE_PT = 56;
+const DUO_CLOCK_PT = 132;
 /** The spacers give way before the title, which is cut only at •••. */
 const SPACER_SHRINK = 1000;
 /**
@@ -77,6 +84,7 @@ export function ScrolledBar({
   // A page at its top is scrolled to minus the bar's height.
   const offset = useSharedValue(-headerHeight);
   useScrollOffset(scrollRef, offset);
+  const isBesideClock = insets.top >= headerHeight;
 
   const fill = useAnimatedStyle(() => ({
     opacity: interpolate(
@@ -116,13 +124,14 @@ export function ScrolledBar({
         <Animated.View
           // The native bar's buttons are VoiceOver's; the heading has the title.
           accessibilityElementsHidden
-          className="absolute inset-x-0 flex-row items-center"
+          className="absolute left-0 flex-row items-center"
           style={[
             {
               height: BAR_ROW_PT,
               paddingLeft: leading,
               paddingRight: trailing,
-              top: insets.top,
+              right: isBesideClock ? DUO_CLOCK_PT : 0,
+              top: insets.top - (isBesideClock ? DUO_BAR_ABOVE_PT : 0),
             },
             titleStyle,
           ]}
