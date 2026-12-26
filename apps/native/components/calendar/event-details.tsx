@@ -97,18 +97,13 @@ export function EventDetails({
               }
             />
           ) : null}
-          {location ? (
+          {mapsUrl ? (
             <FormItem>
               <Pressable
-                accessibilityHint={mapsUrl ? "Opens Maps" : undefined}
+                accessibilityHint="Opens Maps"
                 accessibilityRole="link"
                 className="min-h-[52px] flex-row items-center gap-3 px-4 py-2 active:opacity-60"
-                disabled={!mapsUrl}
-                onPress={() => {
-                  if (mapsUrl) {
-                    Linking.openURL(mapsUrl);
-                  }
-                }}
+                onPress={() => Linking.openURL(mapsUrl)}
               >
                 <Icon as={MapPin} className="text-muted-foreground" size={18} />
                 <Text className="flex-1 text-base">{location}</Text>
