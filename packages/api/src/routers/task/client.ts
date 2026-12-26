@@ -1019,28 +1019,51 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
     return [];
   }
   const finish = options.completeOpenSubtasks && next.status === "done";
+  const completion: TaskUpdate = {
+    completedAt: options.now,
+    status: "done",
+    updatedAt: options.now,
+  };
+  const toComplete: string[] = [];
   const changed: string[] = [];
   for (const subtask of subtasks) {
-    const move = outside.includes(subtask);
     const complete = finish && subtask.status !== "done";
-    if (!(move || complete)) {
-      continue;
-    }
-    const edit: TaskUpdate = {
-      updatedAt: options.now,
-      ...(complete && { completedAt: options.now, status: "done" }),
-    };
-    if (move) {
+    if (outside.includes(subtask)) {
       yield* moveOpenBlocks(subtask.id, next);
       yield* copyScheduleFromBlocks(userId, subtask.id, {
-        ...edit,
+        ...(complete ? completion : { updatedAt: options.now }),
         dueDate: clampSubtaskDate(subtask.dueDate, next),
         startDate: clampSubtaskDate(subtask.startDate, next),
       });
-    } else {
-      yield* dbUpdate(userId, subtask.id, edit);
+      changed.push(subtask.id);
+    } else if (complete) {
+      toComplete.push(subtask.id);
     }
-    changed.push(subtask.id);
+  }
+  if (toComplete.length > 0) {
+    const db = yield* Database;
+    // Lock in ID order so concurrent edits of the same siblings can't
+    // deadlock when Postgres visits their rows in a different order.
+    const eligible = db
+      .select({ id: taskTable.id })
+      .from(taskTable)
+      .where(
+        and(
+          inArray(taskTable.id, toComplete),
+          eq(taskTable.userId, userId),
+          eq(taskTable.parentTaskId, next.id),
+          ne(taskTable.status, "done")
+        )
+      )
+      .orderBy(asc(taskTable.id))
+      .for("no key update");
+    const completed = yield* db
+      .update(taskTable)
+      .set(completion)
+      .where(inArray(taskTable.id, eligible))
+      .returning({ id: taskTable.id })
+      .pipe(Effect.orDie);
+    changed.push(...completed.map(({ id }) => id));
   }
   return changed;
 });

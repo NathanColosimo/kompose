@@ -326,6 +326,54 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(byId(await api.list({}), done.id).updatedAt).toEqual(done.updatedAt);
   });
 
+  test("finishing a parent skips subtasks moved or finished by another client", async () => {
+    const api = await newUser();
+    const { id } = await api.create(project);
+    const other = await api.create({ title: "Other project" });
+    const moved = await api.create({ parentTaskId: id, title: "Outline" });
+    const done = await api.create({ parentTaskId: id, title: "Draft" });
+    const working = await api.create({
+      parentTaskId: id,
+      status: "in_progress",
+      title: "Review",
+    });
+
+    // Commit the other client's edits after the parent has read its subtasks.
+    const pending = await api.db.$client.begin(async (sql) => {
+      await sql`update task set parent_task_id = ${other.id} where id = ${moved.id}`;
+      await sql`update task set status = 'done',
+        completed_at = created_at, updated_at = created_at where id = ${done.id}`;
+      const finish = api.update({
+        completeOpenSubtasks: true,
+        id,
+        scope: "this",
+        task: { status: "done" },
+      });
+      await expect
+        .poll(
+          () => sql`
+            select 1 from pg_locks
+            where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`
+        )
+        .not.toHaveLength(0);
+      return { finish };
+    });
+
+    const changed = await pending.finish;
+    expect(changed.map((task) => task.id).sort()).toEqual(
+      [id, working.id].sort()
+    );
+    expect(byId(changed, working.id).status).toBe("done");
+    const saved = await api.list({});
+    expect(byId(saved, moved.id)).toEqual({ ...moved, parentTaskId: other.id });
+    expect(byId(saved, done.id)).toEqual({
+      ...done,
+      completedAt: done.createdAt,
+      status: "done",
+      updatedAt: done.createdAt,
+    });
+  });
+
   test("reorderSubtasks orders a parent's subtasks, and new ones follow", async () => {
     const api = await newUser();
     const parent = await api.create(project);
