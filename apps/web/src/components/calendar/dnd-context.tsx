@@ -365,7 +365,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       if (event.activatorEvent instanceof PointerEvent) {
         stopEdgeScrollRef.current = startEdgeScroll(
           event.activatorEvent.clientY,
-          data?.type === "google-event"
+          data !== undefined && !("direction" in data)
         );
       }
 

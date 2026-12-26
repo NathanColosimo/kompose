@@ -26,16 +26,20 @@ export const dropSlotAtom = atom<DropSlot | null>(null);
 function aim(
   data: DragData,
   dragged: ClientRect,
-  pointer: { x: number; y: number }
+  pointer: { x: number; y: number },
+  hoursTop: number
 ) {
   if ("direction" in data) {
     // The edge goes to its nearest slot line. A third of its grip is past it.
+    // Pulled over the header for earlier hours, it stays with those in sight.
     return {
       x: dragged.left + dragged.width / 2,
       y:
         data.direction === "start"
-          ? dragged.top + dragged.height / 3 + SLOT_HEIGHT / 2
-          : dragged.bottom - dragged.height / 3 - SLOT_HEIGHT / 2,
+          ? Math.max(dragged.top + dragged.height / 3, hoursTop) +
+            SLOT_HEIGHT / 2
+          : Math.max(dragged.bottom - dragged.height / 3, hoursTop) -
+            SLOT_HEIGHT / 2,
     };
   }
   if (data.grabOffsetMinutes === undefined) {
@@ -59,22 +63,25 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
   }
   const ofType = (type: string | undefined) =>
     args.droppableContainers.filter((c) => c.data.current?.type === type);
-  const allDay = data.type === "google-event" ? ofType("all-day") : [];
+  const allDay = ofType("all-day");
   const list =
     data.type === "task" && data.grabOffsetMinutes !== undefined
       ? ofType(undefined)
       : [];
   const over = pointerWithin({
     ...args,
-    droppableContainers: [...list, ...allDay],
+    droppableContainers: data.type === "google-event" ? allDay : list,
   });
   // Above the hours, a miss must not snap to a slot behind the header.
   const header = allDay[0] && args.droppableRects.get(allDay[0].id);
-  if (over.length > 0 || (header && pointer.y < header.bottom)) {
+  if (
+    over.length > 0 ||
+    (header && pointer.y < header.bottom && !("direction" in data))
+  ) {
     return over;
   }
 
-  const { x, y } = aim(data, args.collisionRect, pointer);
+  const { x, y } = aim(data, args.collisionRect, pointer, header?.bottom ?? 0);
   let nearest: Collision[] = [];
   let distance = HOUR_LABELS_WIDTH;
   for (const column of ofType("day-column")) {

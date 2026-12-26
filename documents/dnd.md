@@ -27,7 +27,10 @@ navigation and re-renders on every hovered-slot change.
   the time,** so a slip of a few pixels changes nothing, whichever way it
   goes. A task from the list and an all-day bar have no place in the hours
   yet: they land on the slot under the pointer.
-- Only an event move can land on the all-day row.
+- Only an event move can land on the all-day row. A task let go there or on the
+  day names stays as it was: the hour behind them can't be seen.
+- **An edge pulled over the header stays with the first hour in sight,** as
+  that's how earlier hours scroll into view.
 - Only a task's block can land on the task list, where it loses its time. A
   row dropped back on its own list, often a click that slipped, keeps it.
 
