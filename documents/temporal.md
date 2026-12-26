@@ -54,7 +54,8 @@ compare and count with Temporal (`PlainDate.compare`, `.add`, `.until`).
   Better Auth's tables keep JS `Date`s.
 - **oRPC:** `rpcSerializer` (`packages/api/src/rpc-serializer.ts`) marks each
   Temporal value in a request or response, and the other side turns it back.
-  The route's handler and both apps' links are all given it.
+  The route's handler and both apps' links are all given one. The phone's
+  returns the same object for text it has read before, so a refetch costs less.
 - **Text still has to be read.** The schemas in `temporal.ts`
   (`plainDateSchema`, `plainTimeSchema`, `instantSchema`) take a Temporal value
   or its ISO text. An agent sends text over MCP, and so does an app build older
@@ -70,8 +71,8 @@ compare and count with Temporal (`PlainDate.compare`, `.add`, `.until`).
   client writes the request window back out. Cronometer's `readDay` takes a
   `PlainDate` and writes the day in Cronometer's own form.
 
-A `Map` keyed by day uses the date's string, because each `PlainDate` is a
-different object.
+A `Map` keyed by day uses the date's string, because equal `PlainDate`s can be
+different objects.
 
 ## Helpers
 
