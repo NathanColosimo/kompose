@@ -145,6 +145,26 @@ from its route params and clears them:
   Resize to get there. It opens from code out of a 1 pt strip beside the
   view (`menuPlace`): iOS centres a button's menu on the view it opens from.
 
+### iPhone Duo stuck upright
+
+Closed while it is on its side and opened again, a Duo keeps Kompose upright
+until you leave the app and come back. iOS lets the open Duo turn although
+`app.json` says `"orientation": "portrait"`, but after that fold it holds to
+the setting. Tried on iOS 27.3, each after the Duo was opened again:
+
+- **Asking iOS to check again**
+  (`setNeedsUpdateOfSupportedInterfaceOrientations`): it asks the scene
+  delegate (`supportedInterfaceOrientationsForWindowScene:`), is told "all
+  directions", and still doesn't turn. It no longer asks the app delegate.
+- **Asking for every direction outright** (`requestGeometryUpdate`): refused,
+  "The current windowing mode does not allow for programmatic changes to
+  interface orientation."
+- **Info.plist:** no key for the Duo alone was found. Allowing landscape
+  there does fix it, but that is every iPhone's setting: one held sideways
+  could start on its side and then flip.
+
+So this is left as it is.
+
 ## Forms
 
 `apps/native/components/form/form.tsx` holds what an editor page is built
