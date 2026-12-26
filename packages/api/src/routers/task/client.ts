@@ -1042,8 +1042,8 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   }
   if (toComplete.length > 0) {
     const db = yield* Database;
-    // Lock in ID order so concurrent edits of the same siblings can't
-    // deadlock when Postgres visits their rows in a different order.
+    // Lock siblings in ID order to avoid deadlocks with other writers
+    // that lock them in the same order.
     const eligible = db
       .select({ id: taskTable.id })
       .from(taskTable)
