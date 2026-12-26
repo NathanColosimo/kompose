@@ -298,6 +298,7 @@ export function Composer({
         style={[
           StyleSheet.absoluteFill,
           {
+            right: -insets.right,
             // The header above is the system's and stays as it is, so the
             // dimming starts from nothing under it.
             backgroundImage: `linear-gradient(to bottom, transparent, ${isDarkColorScheme ? "rgba(0,0,0,0.5)" : "rgba(0,0,0,0.2)"} 30%)`,

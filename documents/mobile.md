@@ -110,6 +110,7 @@ from its route params and clears them:
   field is drawn afresh, empty.
 - **Shared screens size to their column** (`usePaneSize`), not the window.
 - **The sidebar is beside the calendar while the calendar keeps 540 pt.**
+  On an open iPhone Duo that counts the 84 pt under its bars and clock.
   Narrower, it is drawn over the calendar and starts hidden, as iPadOS draws
   a sidebar in a narrow window. Each place keeps its own choice.
 - **Hidden beside the calendar, the sidebar's slide waits 120 ms:** the

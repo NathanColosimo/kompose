@@ -1,6 +1,10 @@
 import { atom } from "jotai";
 import { createContext, use } from "react";
 import { useWindowDimensions } from "react-native";
+import {
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 /**
  * From this window width, never by device, the app is a workspace: the task
@@ -21,12 +25,16 @@ export const PaneSizeContext = createContext<PaneSize | null>(null);
 
 /**
  * The size of the column a screen is drawn in: the window on a phone, its
- * pane in the workspace. Layout that divides the width (the calendar's days,
- * a title's room) reads this, not the window.
+ * pane in the workspace, both without what a bar down the right edge covers.
+ * Layout that divides the width (the calendar's days, a title's room) reads
+ * this, not the window.
  */
 export function usePaneSize(): PaneSize {
-  const window = useWindowDimensions();
-  return use(PaneSizeContext) ?? window;
+  // The window's size, told together with the insets. `useWindowDimensions`
+  // changes before them: a Duo unfolding drew the calendar twice.
+  const { height, width } = useSafeAreaFrame();
+  const { right } = useSafeAreaInsets();
+  return use(PaneSizeContext) ?? { height, width: width - right };
 }
 
 /** How long the sidebar's and the inspector's slides take. */

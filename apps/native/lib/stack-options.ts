@@ -23,9 +23,17 @@ export const TAB_SCROLL_EDGE_EFFECTS = {
 export function useTabStackOptions(): NativeStackNavigationOptions {
   const textColor = useColor("text");
   const backgroundColor = useColor("background");
+  const { right } = useSafeAreaInsets();
 
   return {
-    contentStyle: { backgroundColor },
+    // On an iPhone Duo iOS stands the bars and the clock down the screen's
+    // right edge, over the page. A border, not padding: it holds back what a
+    // page draws over its content too.
+    contentStyle: {
+      backgroundColor,
+      borderColor: "transparent",
+      borderRightWidth: right,
+    },
     headerBackButtonDisplayMode: "minimal",
     headerShadowVisible: false,
     headerTintColor: textColor,

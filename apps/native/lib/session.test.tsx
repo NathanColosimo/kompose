@@ -76,6 +76,10 @@ mock.module("react-native", () => ({
 mock.module("react-native-gesture-handler", () => ({
   GestureHandlerRootView: childrenOnly,
 }));
+mock.module("react-native-safe-area-context", () => ({
+  useSafeAreaFrame: () => ({ height: 800, width: 400 }),
+  useSafeAreaInsets: mock(),
+}));
 mock.module("expo-secure-store", () => ({}));
 mock.module("expo-status-bar", () => ({ StatusBar: () => null }));
 mock.module("@/components/composer", () => ({ pageSlid: mock() }));

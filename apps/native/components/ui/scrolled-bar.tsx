@@ -66,13 +66,17 @@ export function ScrolledBar({
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const margin = barMargin(useWindowDimensions().width);
+  // A Duo's bar down the right edge has the buttons, and the title all of this.
+  const roomFor = (buttons: number) =>
+    insets.right > 0
+      ? margin
+      : margin +
+        buttons * BUTTON_PT +
+        Math.max(buttons - 1, 0) * BUTTON_GAP_PT +
+        TITLE_GAP_PT;
   // Back on the left, `rightButtons` on the right.
-  const leading = margin + BUTTON_PT + TITLE_GAP_PT;
-  const trailing =
-    margin +
-    rightButtons * BUTTON_PT +
-    Math.max(rightButtons - 1, 0) * BUTTON_GAP_PT +
-    TITLE_GAP_PT;
+  const leading = roomFor(1);
+  const trailing = roomFor(rightButtons);
   const background = useColor("background");
   // A page at its top is scrolled to minus the bar's height.
   const offset = useSharedValue(-headerHeight);

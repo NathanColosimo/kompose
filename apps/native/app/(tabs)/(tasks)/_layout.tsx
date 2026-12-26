@@ -18,13 +18,17 @@ export default function TasksLayout() {
     useWorkspaceRole() === "sidebar" && typeof sidebar === "string"
       ? sidebar
       : backgroundColor;
+  const stackOptions = useTabStackOptions();
   return (
-    <Stack screenOptions={useTabStackOptions()}>
+    <Stack screenOptions={stackOptions}>
       <Stack.Screen
         name="index"
         options={{
           ...useTabRootScreenOptions(),
-          contentStyle: { backgroundColor: surface },
+          contentStyle: [
+            stackOptions.contentStyle,
+            { backgroundColor: surface },
+          ],
           headerStyle: { backgroundColor: surface },
           title: "Tasks",
         }}
@@ -32,6 +36,7 @@ export default function TasksLayout() {
       <Stack.Screen
         name="pick-date"
         options={{
+          contentStyle: { backgroundColor },
           headerStyle: { backgroundColor },
           headerTransparent: false,
           presentation: "formSheet",
