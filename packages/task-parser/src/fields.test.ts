@@ -403,6 +403,27 @@ describe("English words in the shipped parser", () => {
     );
   });
 
+  test.each([
+    ["Task for Sam to review", "Task for Sam to review"],
+    ["Task for Sam tomorrow", "Task for Sam"],
+    ["Task that needs two people", "Task that needs two people"],
+    ["Task to buy milk", "Buy milk"],
+    ["Reminder for me to call mom", "Call mom"],
+    ["Reminder that the plumber comes tomorrow", "The plumber comes"],
+    ["Reminder from the dentist: floss", "Floss"],
+    [
+      "A task with a really long name that goes on past the end of the first line and then keeps going to a third one so it has to be cut",
+      "A task with a really long name that goes on past the end of the first line and then keeps going to a third one so it has to be cut",
+    ],
+    [
+      "buy spare school leggings Ava navy size 6 Mia navy size 6 before Monday",
+      "Buy spare school leggings Ava navy size 6 Mia navy size 6",
+    ],
+  ])("keeps the words the title needs in %s", (input, title) => {
+    const result = parse(input, { now, tags: TAGS });
+    expect([result.title, result.description]).toEqual([title, null]);
+  });
+
   test("anchors a clock qualified by early tonight to the same day", () => {
     const evening = Temporal.ZonedDateTime.from(
       "2026-12-04T19:41:00-05:00[America/New_York]"
