@@ -36,6 +36,14 @@ const publication = {
 };
 
 const requests = () => fetchSpy.mock.calls.map(([input]) => String(input));
+/** Substack answers with a good post, except for these fields. */
+const answerWith = (postFields: object, publicationFields: object) =>
+  fetchSpy.mockResolvedValue(
+    Response.json({
+      post: { ...post, ...postFields },
+      publication: { ...publication, ...publicationFields },
+    })
+  );
 
 test("a /p/<slug> link asks the publication for the post's ID, then reads the post by ID", async () => {
   fetchSpy
@@ -67,6 +75,41 @@ test.each([
     const meta = await Effect.runPromise(parseLink(url));
     expect(meta).toMatchObject({ title: "Hello", url: post.canonical_url });
     expect(requests()).toEqual(["https://substack.com/api/v1/posts/by-id/42"]);
+  }
+);
+
+test.each([
+  ["an unknown type", { type: "video" }, {}],
+  ["an empty custom domain", {}, { custom_domain: "" }],
+  [
+    "a voiceover that has only a length",
+    { audio_items: [{ duration: 900, type: "voiceover" }], wordcount: 0 },
+    {},
+  ],
+])(
+  "Substack reads a post with %s",
+  async (_, postFields, publicationFields) => {
+    answerWith(postFields, publicationFields);
+    expect(
+      await Effect.runPromise(parseLink("https://substack.com/home/post/p-42"))
+    ).toMatchObject({ authorName: "Example", durationSeconds: 900 });
+  }
+);
+
+test.each([
+  ["no title", { title: null }, {}],
+  ["no publication name", {}, { name: null }],
+  ["an empty cover URL", { cover_image: "" }, {}],
+  ["an empty canonical URL", { canonical_url: "" }, {}],
+])(
+  "a Substack post with %s fails",
+  async (_, postFields, publicationFields) => {
+    const url = "https://substack.com/home/post/p-42";
+    answerWith(postFields, publicationFields);
+    await expect(Effect.runPromise(parseLink(url))).rejects.toMatchObject({
+      _tag: "LinkParseError",
+      url,
+    });
   }
 );
 
