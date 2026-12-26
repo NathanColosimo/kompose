@@ -1,5 +1,5 @@
 import { requireNativeView, requireOptionalNativeModule } from "expo";
-import type { ReactNode, Ref } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 import { useImperativeHandle, useRef, useState } from "react";
 import type { ViewInstance, ViewProps } from "react-native";
 import { Dimensions, View } from "react-native";
@@ -84,12 +84,11 @@ const NativeBlockMenu = NativeKeyCommandsView
   : null;
 
 /**
- * iOS's menu for the view it fills, or for `children` when it wraps them,
- * listing `items` with their icons under `title`, as a button's menu (the
- * edit menu before iOS 17.4). `present` opens it beside the view, or over
- * it where there is no room (`menuPlace`); a secondary click on the view
- * opens it at the pointer. Without the module (an app built before it),
- * only `children`.
+ * iOS's menu for `children`, listing `items` with their icons under `title`,
+ * as a button's menu (the edit menu before iOS 17.4). `present` opens it
+ * beside the view, or over it where there is no room (`menuPlace`); a
+ * secondary click on the view opens it at the pointer. Without the module
+ * (an app built before it), only `children`.
  */
 export function BlockMenu({
   children,
@@ -99,7 +98,7 @@ export function BlockMenu({
   ref,
   title,
 }: {
-  children?: ReactNode;
+  children: ReactElement;
   items: BlockMenuItem[];
   /** Closed with nothing picked. */
   onDismiss?: () => void;
@@ -165,7 +164,7 @@ export function BlockMenu({
     );
   };
   if (!NativeBlockMenu) {
-    return children ?? null;
+    return children;
   }
   const select = (event: { nativeEvent: { id: string } }) => {
     setBeside(null);
@@ -176,13 +175,13 @@ export function BlockMenu({
     onDismiss?.();
   };
   return (
-    <View collapsable={false} ref={box} style={children ? GROW : FILL}>
+    <View collapsable={false} ref={box} style={GROW}>
       <NativeBlockMenu
         items={items}
         onDismiss={dismissed}
         onSelect={select}
         ref={view}
-        style={children ? GROW : FILL}
+        style={GROW}
         title={title}
       >
         {children}
@@ -211,11 +210,3 @@ export function BlockMenu({
 
 // Wrapped around a calendar block's card, it takes the block's height.
 const GROW = { flexGrow: 1 } as const;
-
-const FILL = {
-  bottom: 0,
-  left: 0,
-  position: "absolute",
-  right: 0,
-  top: 0,
-} as const;
