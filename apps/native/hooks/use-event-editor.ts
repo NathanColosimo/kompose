@@ -190,8 +190,8 @@ export function draftFromEvent(
 
 /**
  * `opened` once its whole series has moved, which gives each event in it a new
- * id: the one on the same day. "This and following" starts a new series,
- * which is `saved`, on the day it was moved to.
+ * id: the one on the same day by the series' own clock. "This and following"
+ * starts a new series, which is `saved`, on the day it was moved to.
  */
 function findInSeries(
   events: GoogleEvent[],
@@ -199,24 +199,39 @@ function findInSeries(
   saved: GoogleEvent | undefined,
   timeZone: string
 ) {
-  // Its day in the series: one moved to another day isn't that day's own.
-  const dayOf = (event: GoogleEvent) => {
+  // Where it is in the series: one moved to another day isn't that day's own.
+  const placeOf = (event: GoogleEvent) => {
     const start = event.originalStartTime ?? event.start;
     // Not its own end, which has no time if a timed one was made all-day.
-    return draftFromEvent(
-      { ...sourceCalendar, event: { ...event, end: start, start } },
-      timeZone
-    ).startDate;
+    const inSeries = { ...event, end: start, start };
+    return {
+      day: draftFromEvent(
+        { ...sourceCalendar, event: inSeries },
+        eventTimeZone(inSeries, timeZone)
+      ).startDate,
+      time: Date.parse(start.dateTime ?? start.date ?? ""),
+    };
   };
   const isNewSeries =
     saved && ![eventId, sourceEvent.recurringEventId].includes(saved.id);
   const series = isNewSeries ? saved.id : sourceEvent.recurringEventId;
-  const day = dayOf(isNewSeries ? saved : sourceEvent);
-  return series
-    ? events.find(
-        (event) => event.recurringEventId === series && dayOf(event).equals(day)
-      )
-    : undefined;
+  const opened = placeOf(isNewSeries ? saved : sourceEvent);
+  const places = events
+    .filter(({ recurringEventId }) => series && recurringEventId === series)
+    .map((event) => {
+      const { day, time } = placeOf(event);
+      return {
+        away: Math.abs(time - opened.time),
+        event,
+        isSameDay: day.equals(opened.day),
+      };
+    });
+  // A series moved here keeps its days. Moved elsewhere, past midnight or to
+  // another zone, a nearer one on another day can as well be it.
+  const nearest = Math.min(...places.map(({ away }) => away));
+  return places.find(
+    ({ away, isSameDay }) => isSameDay && (saved || away === nearest)
+  )?.event;
 }
 
 /**
