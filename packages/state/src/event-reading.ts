@@ -103,7 +103,8 @@ function monthlyWeekdayRule(read: ParsedTask) {
     typeof rule.day !== "number" ||
     repeat.until ||
     repeat.span ||
-    repeat.unsupported
+    repeat.unsupported ||
+    repeat.interval === 0
   ) {
     return null;
   }
