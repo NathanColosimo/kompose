@@ -32,13 +32,13 @@ import {
   AllDayTaskBlock,
   CardMenu,
   MAX_CALENDAR_TEXT_SCALE,
-  minDrawnMinutes,
   useCalendarTextScale,
   useCardMenu,
 } from "./calendar-blocks";
 import type { Carry } from "./carry";
 import { carriedOverRowAtom, useCarryGesture } from "./carry";
 import {
+  blockHeight,
   createGutterPt,
   MoreEventRow,
   useGoogleEventColors,
@@ -120,8 +120,7 @@ function BarPlace({
   // Its size in the hours, as a block of its own day.
   const minutes = drag?.minutes ?? 0;
   const hours = {
-    height:
-      (Math.max(minutes, minDrawnMinutes(hourHeight)) / 60) * hourHeight - 1,
+    height: blockHeight(minutes, hourHeight),
     width: dayWidth - 1 - createGutterPt(count),
   };
   const menu = useCardMenu(drag?.menu);
