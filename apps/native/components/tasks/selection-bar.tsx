@@ -16,6 +16,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { Stack } from "expo-router/stack";
+import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
 import { scheduleDays } from "@/components/tasks/schedule-days";
@@ -26,7 +27,11 @@ import { usePaneSize } from "@/lib/layout";
 /** The bar's margin from each side of the screen, with the glass's own. */
 const SIDE_MARGIN = 26;
 const HEIGHT = 44;
-const LABEL_FONT = font({ family: "Geist-Medium", size: 16 });
+const FONT_SIZE = 16;
+/** The four words' at that size, and the room between them. */
+const WORDS_WIDTH = 250;
+/** iOS grows a bar's text this far with the text size. */
+const MAX_GROWTH = 1.2;
 // So that the room between the words is about the same: "Tag" is a third
 // as long as "Complete".
 const SHARES = { complete: 1.2, delete: 0.95, schedule: 1.15, tag: 0.7 };
@@ -64,14 +69,20 @@ export function SelectionBar({
   const canSchedule =
     hasTasks && tasks.every((task) => task.blocks.length === 0);
   const { width } = usePaneSize();
+  const { fontScale } = useWindowDimensions();
   const foreground = useColor("foreground");
   const destructive = useColor("destructive");
   const { bottom } = useSafeAreaInsets();
   const barWidth = width - 2 * SIDE_MARGIN;
+  // An iPad's list has no room for longer words: they stay as they are.
+  const growth = Math.min(Math.max(fontScale, 1), MAX_GROWTH);
   const shared = Object.values(SHARES).reduce((sum, share) => sum + share, 0);
   // On each label, so that its part of the bar takes the touch, not its word.
   const label = (share: number) => [
-    LABEL_FONT,
+    font({
+      family: "Geist-Medium",
+      size: barWidth < WORDS_WIDTH * growth ? FONT_SIZE / growth : FONT_SIZE,
+    }),
     frame({ height: HEIGHT, width: (barWidth * share) / shared }),
   ];
   return (
