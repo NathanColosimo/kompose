@@ -12,7 +12,7 @@ import type {
   ByDay,
   GoogleEventSource,
 } from "@kompose/state/day-items";
-import { allDayKey, taskMinutes } from "@kompose/state/day-items";
+import { allDayKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement } from "react";
@@ -320,7 +320,7 @@ export function AllDayRow({
             item.source.accessRole
           ) === null;
         const minutes =
-          "task" in item ? taskMinutes(item.task) : EVENT_FROM_ROW_MINUTES;
+          "task" in item ? item.task.durationMinutes : EVENT_FROM_ROW_MINUTES;
         const onEnd = (
           change: BlockChange | null,
           putBack: () => void,
