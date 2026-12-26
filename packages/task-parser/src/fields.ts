@@ -363,6 +363,23 @@ export function prepareSpans(original: Span[], text: string) {
       spans[i] = { ...span, label: "T" };
       continue;
     }
+    // "Run for half a mile": a length that says no time is the title's.
+    if (
+      span?.label === "M" &&
+      spans[i - 1]?.label !== "M" &&
+      spans[i + 1]?.label !== "M" &&
+      parseDuration(cleanField(span.text)) === null
+    ) {
+      const start = spans[i - 1]?.end ?? span.start;
+      const words = text.slice(start, span.end).trimStart();
+      spans[i] = {
+        end: span.end,
+        label: "T",
+        start: span.end - words.length,
+        text: words,
+      };
+      continue;
+    }
     if (!span || spans[i - 1]?.label !== "T") {
       continue;
     }
