@@ -1,6 +1,18 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 function initials(name: string) {
@@ -73,6 +85,63 @@ export function SettingsRow({
       </div>
       {action}
     </div>
+  );
+}
+
+/** Takes a row's account or app away, once the person has said yes. */
+export function RemoveButton({
+  description,
+  disabled,
+  label,
+  name,
+  onConfirm,
+  pendingLabel,
+}: {
+  /** What stops working. */
+  description: string;
+  disabled: boolean;
+  label: string;
+  name: string;
+  onConfirm: () => void;
+  /** Shown in place of the label while this row is being removed. */
+  pendingLabel: string | null;
+}) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          className="hover:bg-destructive/10 hover:text-destructive"
+          // Not while it's this row's: the focus comes back here from the
+          // question, and a disabled button can't take it.
+          disabled={disabled && !pendingLabel}
+          onClick={(event) => {
+            if (pendingLabel) {
+              event.preventDefault();
+            }
+          }}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {pendingLabel ?? label}
+          <span className="sr-only"> {name}</span>
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {label} {name}?
+          </AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm} variant="destructive">
+            {label}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
