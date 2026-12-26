@@ -66,6 +66,9 @@ const DOTTED_CUE_PATTERN = new RegExp(
 const RANGE_CUE_PATTERN = /(?:^|\s)(?<cue>from|between)\s+$/iu;
 const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till|through|[-–—])\s*$/iu;
 const HOUR_DASH_RANGE = /^\d{2}[-–—]\d{2}$/u;
+/** "10 to 4", but not "ten to four until six", which has its end. */
+const HOUR_TO_RANGE =
+  /^(?:5|10|20|25|five|ten|twenty)\s+to\s+\S+(?!\S|\s+(?:to|until|'?till?|through|thru|[-–—])\s)/iu;
 const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
 const BETWEEN_CUE_PATTERN = /(?:^|\s)between\s+$/iu;
@@ -91,7 +94,11 @@ function withScheduleContext(span: Span, text: string) {
     return `at ${phrase}`;
   }
   const dotted = DOTTED_PAIR_PATTERN.test(phrase);
-  if (!(dotted || HOUR_DASH_RANGE.test(phrase))) {
+  // "from [10 to 4]": without its cue, it's ten minutes to four. "from [5 to 7
+  // jan]" are days.
+  const minutesTo =
+    HOUR_TO_RANGE.test(phrase) && readWhen(phrase).phrase.time?.minuteOffset;
+  if (!(dotted || minutesTo || HOUR_DASH_RANGE.test(phrase))) {
     return phrase;
   }
   const cue = (dotted ? DOTTED_CUE_PATTERN : RANGE_CUE_PATTERN).exec(prefix)
@@ -591,8 +598,10 @@ function collectFields(
         prose[label] += prosePart(span, spans, index, !prose[label], text);
         break;
       case "M":
+        prose.M += (prose.M && " ") + span.text;
+        break;
       case "R":
-        prose[label] += (prose[label] && " ") + span.text;
+        prose.R += (prose.R && " ") + withScheduleContext(span, text);
         break;
       case "F":
         if (CORRECTION_PATTERN.test(span.text)) {
