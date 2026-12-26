@@ -10,9 +10,10 @@ export const metadata: Metadata = {
 
 const SECTION_HEADING_LINE_REGEX = /\n(?=\d+\.\s)/gu;
 
-// Read the source legal doc at build time so the public page stays in sync.
+// Read at build time. The text isn't in documents/ because editing a file there
+// doesn't start a web release (documents/ci-cd.md).
 const privacySource = readFileSync(
-  join(process.cwd(), "..", "..", "documents", "privacy-policy.md"),
+  join(process.cwd(), "content", "legal", "privacy-policy.md"),
   "utf8"
 );
 
