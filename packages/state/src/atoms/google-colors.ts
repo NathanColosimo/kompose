@@ -1,25 +1,30 @@
 import { normalizeGoogleColors } from "@kompose/google-cal/colors";
 import type { Colors } from "@kompose/google-cal/schema";
+import { queryOptions } from "@tanstack/react-query";
 import { atom } from "jotai";
 import { atomFamily } from "jotai-family";
 import { atomWithQuery } from "jotai-tanstack-query";
+import type { StateConfig } from "../config";
 import { getStateConfig } from "../config";
 import { getGoogleColorsQueryKey } from "../google-calendar-query-keys";
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-const googleColorsAtomFamily = atomFamily((accountId: string) =>
-  atomWithQuery<Colors>((get) => {
-    const { orpc } = getStateConfig(get);
+export function googleColorsQuery(
+  orpc: StateConfig["orpc"],
+  accountId: string
+) {
+  return queryOptions<Colors>({
+    // Palettes change rarely; keep them through unmounted calendar views.
+    gcTime: ONE_DAY_MS,
+    queryFn: () => orpc.googleCal.colors.list({ accountId }),
+    queryKey: getGoogleColorsQueryKey(accountId),
+    staleTime: ONE_DAY_MS,
+  });
+}
 
-    return {
-      // Palettes change rarely; keep them through unmounted calendar views.
-      gcTime: ONE_DAY_MS,
-      queryFn: () => orpc.googleCal.colors.list({ accountId }),
-      queryKey: getGoogleColorsQueryKey(accountId),
-      staleTime: ONE_DAY_MS,
-    };
-  })
+const googleColorsAtomFamily = atomFamily((accountId: string) =>
+  atomWithQuery((get) => googleColorsQuery(getStateConfig(get).orpc, accountId))
 );
 
 // Query state updates recompute the derived atom; reuse the normalized palette

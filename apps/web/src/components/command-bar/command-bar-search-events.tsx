@@ -6,10 +6,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import {
-  googleCalendarsDataAtom,
-  resolvedVisibleCalendarIdsAtom,
-} from "@kompose/state/atoms/google-data";
+import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";
 import { googleEventsByDay } from "@kompose/state/day-items";
 import { errorMessage } from "@kompose/state/errors";
 import type { SearchRow } from "@kompose/state/event-search";
@@ -43,13 +40,15 @@ const COMING_DAYS = 14;
 function useComingRows(today: Temporal.PlainDate) {
   const timeZone = useAtomValue(timezoneAtom);
   const now = useAtomValue(nowZonedDateTimeAtom);
-  const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const windows = useMemo(
     () => monthWindows(today, today.add({ days: COMING_DAYS - 1 }), timeZone),
     [timeZone, today]
   );
-  const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
+  const { calendars, events, isLoading } = useGoogleEvents({
+    visibleCalendars,
+    windows,
+  });
   const rows = useMemo(() => {
     const { allDay, timed } = googleEventsByDay(events, calendars, timeZone);
     return comingRows({ allDay, now, timed, today });

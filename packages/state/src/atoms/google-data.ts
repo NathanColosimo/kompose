@@ -2,11 +2,12 @@ import type {
   Calendar,
   Event as GoogleEvent,
 } from "@kompose/google-cal/schema";
-import { keepPreviousData, replaceEqualDeep } from "@tanstack/react-query";
+import { queryOptions, replaceEqualDeep } from "@tanstack/react-query";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
 import { atomWithQuery } from "jotai-tanstack-query";
+import type { StateConfig } from "../config";
 import { getStateConfig } from "../config";
 import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";
 import { pluginConnectionsQueryAtom } from "./plugin-connections";
@@ -83,26 +84,33 @@ export interface CalendarWithSource {
   calendar: Calendar;
 }
 
+export function googleCalendarsQuery(
+  orpc: StateConfig["orpc"],
+  accountId: string
+) {
+  return queryOptions<CalendarWithSource[]>({
+    // Events wait for this list, so it can't leave memory before them. Theirs
+    // outlast the usual five minutes while a refetch waits for the network.
+    gcTime: Number.POSITIVE_INFINITY,
+    queryFn: async () => {
+      const calendars = await orpc.googleCal.calendars.list({
+        accountId,
+      });
+
+      return calendars.map((calendar) => ({
+        accountId,
+        calendar,
+      }));
+    },
+    queryKey: getGoogleCalendarsQueryKey(accountId),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 const googleCalendarsAtomFamily = atomFamily((accountId: string) =>
-  atomWithQuery<CalendarWithSource[]>((get) => {
-    const { orpc } = getStateConfig(get);
-
-    return {
-      placeholderData: keepPreviousData,
-      queryFn: async () => {
-        const calendars = await orpc.googleCal.calendars.list({
-          accountId,
-        });
-
-        return calendars.map((calendar) => ({
-          accountId,
-          calendar,
-        }));
-      },
-      queryKey: getGoogleCalendarsQueryKey(accountId),
-      staleTime: 5 * 60 * 1000,
-    };
-  })
+  atomWithQuery((get) =>
+    googleCalendarsQuery(getStateConfig(get).orpc, accountId)
+  )
 );
 
 export const googleCalendarsDataAtom = atom<CalendarWithSource[]>((get) =>
@@ -127,6 +135,22 @@ export const googleCalendarsLoadingAtom = atom((get) => {
   );
 });
 
+/**
+ * The saved calendar choice. Once the accounts are known, one that names only
+ * accounts that are gone counts as none: someone else signed in, or the
+ * account was replaced, and it would hide every calendar.
+ */
+const calendarChoiceAtom = atom((get) => {
+  const saved = get(visibleCalendarsAtom);
+  return saved?.length &&
+    get(googleAccountsLoadedAtom) &&
+    !get(googleAccountsDataAtom).some((account) =>
+      saved.some(({ accountId }) => accountId === account.accountId)
+    )
+    ? null
+    : saved;
+});
+
 export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
   (get) => {
     const hydrated = get(visibleCalendarsHydratedAtom);
@@ -140,7 +164,7 @@ export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
       calendarId: calendar.calendar.id,
     }));
 
-    const stored = get(visibleCalendarsAtom);
+    const stored = get(calendarChoiceAtom);
     if (stored === null) {
       return allCalendarIds;
     }
@@ -198,7 +222,7 @@ export const calendarSelectionAtom = atom(
       return;
     }
     const saved =
-      get(visibleCalendarsAtom) ?? get(resolvedVisibleCalendarIdsAtom);
+      get(calendarChoiceAtom) ?? get(resolvedVisibleCalendarIdsAtom);
     set(visibleCalendarsAtom, toggleCalendarSelection(saved, target));
   }
 );
