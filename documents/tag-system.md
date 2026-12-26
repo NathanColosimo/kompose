@@ -18,9 +18,10 @@ the name, not the hex, lets the swatches be retuned without a migration.
   `event-surface` utility or native's `useEventSurface`. Timed blocks with no
   colored tag stay plain cards.
 - Icons: `TagGlyph` (web and native `components/tags/`) draws a tag's icon
-  in its color, darkened toward the ink on light paper for contrast
-  (`--tag-ink-mix` in `index.css`). The sidebar rail, task rows, pickers,
-  and the command bar use it.
+  in its color. On light paper a pastel can't be seen, and mixed with black
+  they all turned grey, so there it's the same hue, darker and stronger
+  (`--tag-ink` in `index.css`, `inkColor` in the phone's `color-mix.ts`). The
+  sidebar rail, task rows, pickers, and the command bar use it.
 
 ## Elsewhere
 

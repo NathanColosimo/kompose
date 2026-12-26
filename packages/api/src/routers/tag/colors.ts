@@ -3,9 +3,8 @@ import type { TagColorName, TagSelect } from "./contract";
 /**
  * Tag swatches: pastels at one OKLCH lightness and chroma (about 0.80 and
  * 0.075; butter and apricot a little lighter so they don't go muddy), so no
- * tag outshouts another. Calendar blocks blend the swatch into the page
- * background, the same way they draw Google colors, so one value works in
- * both themes.
+ * tag outshouts another. Calendar blocks work their fill out from the swatch,
+ * the same way they draw Google colors, so one value works in both themes.
  */
 export const tagColors: Record<
   TagColorName,
