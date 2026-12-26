@@ -62,6 +62,7 @@ import {
   googleDropScopes,
   movedEventEnd,
 } from "./dnd/drop-handlers";
+import { RepeatDragMove } from "./dnd/drop-target-change";
 import { startEdgeScroll } from "./dnd/edge-scroll";
 import {
   clipToDay,
@@ -774,6 +775,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         onDragStart={handleDragStart}
         sensors={sensors}
       >
+        <RepeatDragMove onDragMove={handleDragMove} />
         {children}
 
         {previewRect ? (
