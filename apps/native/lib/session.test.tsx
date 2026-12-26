@@ -76,6 +76,9 @@ mock.module("react-native", () => ({
 mock.module("react-native-gesture-handler", () => ({
   GestureHandlerRootView: childrenOnly,
 }));
+mock.module("expo-network", () => ({
+  addNetworkStateListener: () => ({ remove: mock() }),
+}));
 mock.module("expo-secure-store", () => ({}));
 mock.module("expo-status-bar", () => ({ StatusBar: () => null }));
 mock.module("@/components/composer", () => ({ pageSlid: mock() }));

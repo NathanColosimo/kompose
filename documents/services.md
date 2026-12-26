@@ -225,8 +225,12 @@ The handlers' logic is `routers/google-cal/service.ts`.
    drops, the stream ends so the client reconnects instead of silently
    missing events.
 3. The server sends a keepalive once Redis has subscribed and every 10
-   seconds after. A client that hears nothing for 30 seconds takes the
-   connection for dead, closes it and reconnects.
+   seconds after. A client that hears nothing for 20 seconds takes the
+   connection for dead, fails every request still waiting on it and
+   reconnects. Any piece of any answer counts as heard (`time-limit.ts`):
+   on a slow line, a long list holds the keepalives back for longer than
+   that, and the reload after each reconnect held them back again, without
+   end.
 4. After 11 minutes the server sends `reconnect` and closes the stream, so
    no connection goes stale.
 5. When the client disconnects, the request's abort signal closes the
@@ -237,10 +241,17 @@ The handlers' logic is `routers/google-cal/service.ts`.
   (`use-realtime-sync.ts`), so a backgrounded app stops using function
   time. Returning reconnects. Closing a stream aborts its RPC request, so a
   pending read can't hold the connection open.
-- **The first connection invalidates nothing.** It only tries again what
-  failed to load. On the first event of each replacement stream the client
-  refreshes task, calendar and day data queries, which covers changes missed
-  while disconnected.
+- **A first try that connects invalidates nothing.** It only tries again
+  what failed to load. On the first event of any later stream the client
+  refreshes task, tag, calendar and day data queries, which covers changes
+  missed while disconnected and first loads still waiting on a dead
+  connection.
+- **The client never gives up while it's on screen.** It tries every 30
+  seconds, and at once when the app returns or the network changes.
+- **iOS keeps an HTTP/2 connection that died in silence for 2 to 3 minutes**
+  and sends every new request over it, so reconnecting doesn't help until
+  then. Connections that are cut, or that only stall for a while, are fine.
+  Nothing in JavaScript can make it open a new one.
 - **`publishToUser` is best effort:** a failure is logged as
   `SYNC_PUBLISH_ERROR` and never fails the caller.
 

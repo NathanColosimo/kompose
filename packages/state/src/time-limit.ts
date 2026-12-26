@@ -39,6 +39,19 @@ export function afterSilence(
   return () => clearInterval(timer);
 }
 
+/** Gives up each request that is still waiting for its answer. */
+const waiting = new Set<() => void>();
+
+/**
+ * Fails every request still waiting, for when the connection has died. A new
+ * one that speaks would otherwise keep those on the old one waiting too.
+ */
+export function failWaitingRequests() {
+  for (const giveUp of waiting) {
+    giveUp();
+  }
+}
+
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 /** Reads an answer in the pieces it comes in, so that each counts as heard. */
@@ -73,6 +86,7 @@ export function withTimeLimit(fetch: Fetch): Fetch {
     signal?.addEventListener("abort", giveUp);
     let isLiveStream = false;
     let stop = afterSilence(SILENCE_LIMIT_S, giveUp, ANSWER_LIMIT_S);
+    waiting.add(giveUp);
     try {
       const response = await fetch(url, { ...init, signal: limit.signal });
       stop();
@@ -89,6 +103,7 @@ export function withTimeLimit(fetch: Fetch): Fetch {
       throw limit.signal.aborted ? new TypeError("No answer in time") : error;
     } finally {
       stop();
+      waiting.delete(giveUp);
       // A live stream is still open, and this is how its caller stops it.
       if (!isLiveStream) {
         signal?.removeEventListener("abort", giveUp);
