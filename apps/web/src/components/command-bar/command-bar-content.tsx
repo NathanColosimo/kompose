@@ -43,8 +43,10 @@ export function CommandBarContent({
       }
 
       let item: HTMLElement | null = null;
-      if (e.key === "Tab" && view === "create-task") {
-        item = e.currentTarget.querySelector(SELECTED_ITEM);
+      if (e.key === "Tab") {
+        item = e.currentTarget.querySelector(
+          `${SELECTED_ITEM}[data-value^="tag:"]`
+        );
       } else if (
         e.key === "Enter" &&
         view === "search-tasks" &&
@@ -95,6 +97,13 @@ export function CommandBarContent({
     >
       <CommandInput
         autoFocus
+        onBlur={({ relatedTarget, target }) => {
+          // Tab with nothing after the field would leave the desktop popup
+          // without focus, and typing would go nowhere.
+          if (selectionMode === "desktop-popup" && !relatedTarget) {
+            target.focus();
+          }
+        }}
         onValueChange={setSearch}
         placeholder={placeholder}
         ref={inputRef}
