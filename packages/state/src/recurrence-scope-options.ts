@@ -102,9 +102,11 @@ export function chosenScope(
   if (!disabled[preferred]) {
     return preferred;
   }
-  // `preferred` when none is left: the dialog then says why and holds Save.
+  // The same choice when none is left, as while the series loads: the dialog
+  // then says why and holds Save.
   return (
     RECURRENCE_SCOPE_OPTIONS.find((option) => !disabled[option.value])?.value ??
+    pick ??
     preferred
   );
 }

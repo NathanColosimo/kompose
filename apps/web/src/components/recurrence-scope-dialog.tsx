@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { isPlainEnter, isTypedOn } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 
 /** A moved event and its new time: "Retro" → "Mon, Nov 9 · 4 – 4:45 PM". */
@@ -42,6 +43,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   onCloseAutoFocus,
   onConfirm,
   disabledScopes,
+  needsPlainEnter,
   options,
 }: {
   open: boolean;
@@ -60,6 +62,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void | Promise<void>;
   disabledScopes?: Partial<Record<S, boolean>>;
+  /** For a delete: the shortcut that saves doesn't confirm it. */
+  needsPlainEnter?: boolean;
   options: readonly RecurrenceScopeOption<S>[];
 }) {
   const idBase = useId();
@@ -96,11 +100,18 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
       <DialogContent
         className="sm:max-w-[420px]"
         onCloseAutoFocus={onCloseAutoFocus}
-        // Cmd+Enter confirms the choice, as it saves the editor behind.
+        // Enter on a choice confirms it. So does Cmd+Enter anywhere, as it
+        // saves the editor behind, but not a delete.
         onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          const isOnChoice = (e.target as HTMLElement).role === "radio";
+          const isAnswer = !(
+            isTypedOn(e) ||
+            e.repeat ||
+            (needsPlainEnter && !isPlainEnter(e))
+          );
+          if (e.key === "Enter" && (isOnChoice || e.metaKey || e.ctrlKey)) {
             e.preventDefault();
-            if (!e.repeat) {
+            if (isAnswer) {
               confirm();
             }
           }
@@ -174,7 +185,9 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
                   // A circle that stands out on the paper (3:1), dimmed
                   // once with its row when off, not twice.
                   className="border-muted-foreground disabled:opacity-100"
-                  disabled={isDisabled}
+                  // The chosen one stays on while the series loads, or it
+                  // would drop the focus. Save waits all the same.
+                  disabled={isDisabled && value !== opt.value}
                   id={id}
                   value={opt.value}
                 />
@@ -200,11 +213,11 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
           >
             {cancelLabel}
           </Button>
-          {/* Not disabled while it runs, which would drop focus to the
-              page; `confirm` ignores a second press. */}
+          {/* Not disabled while it runs or the series loads, which would drop
+              focus to the page; `confirm` ignores the press. */}
           <Button
-            aria-disabled={pending || undefined}
-            disabled={chosenOff}
+            aria-disabled={pending || chosenOff || undefined}
+            className={cn(chosenOff && "opacity-50")}
             onClick={() => {
               confirm();
             }}

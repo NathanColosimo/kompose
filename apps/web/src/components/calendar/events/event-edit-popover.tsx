@@ -1111,7 +1111,7 @@ export function EventEditPopover({
         }
         open={simpleDeleteConfirmOpen}
       >
-        <AlertDialogContent onCloseAutoFocus={restoreTriggerFocus}>
+        <AlertDialogContent enterAgrees onCloseAutoFocus={restoreTriggerFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete event?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1224,7 +1224,7 @@ function buildEditPayload(
       : [],
   });
   let defaultScope: RecurrenceScope = "all";
-  if (ctx.event?.recurringEventId) {
+  if (ctx.event?.recurringEventId && !calendarChanged) {
     defaultScope = patternChanged ? "following" : "this";
   }
 
