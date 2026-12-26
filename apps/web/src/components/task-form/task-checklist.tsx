@@ -23,10 +23,10 @@ import {
   writtenItems,
 } from "@kompose/state/checklist";
 import { GripVertical, ListTree, Plus, X } from "lucide-react";
-import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
+import { placeInList, sortAnnouncements } from "@/lib/drag-announcements";
+import { moveByArrow } from "@/lib/move-by-arrow";
 import { cn } from "@/lib/utils";
 
 /** An item's row. Its key stays with it while rows above come and go. */
@@ -66,6 +66,8 @@ export function TaskChecklist({
 }) {
   const { items, notes } = readChecklist(description);
   const [rows, setRows] = useState(() => rowsFor(items));
+  /** For a screen reader, after an arrow key. */
+  const [movedTo, setMovedTo] = useState("");
   const [adding, setAdding] = useState("");
   const addRef = useRef<HTMLInputElement>(null);
   const headingId = useId();
@@ -117,7 +119,7 @@ export function TaskChecklist({
   }
 
   function move(from: number, to: number, tell = onArrange) {
-    if (to < 0 || to >= rows.length || from === to) {
+    if (from === to) {
       return;
     }
     change(arrayMove(rows, from, to), adding, tell);
@@ -150,7 +152,15 @@ export function TaskChecklist({
           </span>
         </h3>
       ) : null}
+      <span className="sr-only" role="status">
+        {movedTo}
+      </span>
       <DndContext
+        accessibility={{
+          announcements: sortAnnouncements(
+            rows.map(({ key, text }) => ({ id: key, name: text }))
+          ),
+        }}
         collisionDetection={closestCenter}
         modifiers={[alongTheList]}
         onDragEnd={handleDragEnd}
@@ -187,7 +197,13 @@ export function TaskChecklist({
                       }
                     : undefined
                 }
-                onMove={(by) => move(index, index + by)}
+                onMove={(by) => {
+                  const to = index + by;
+                  if (rows[to]) {
+                    move(index, to);
+                    setMovedTo(placeInList(row.text, to, rows.length));
+                  }
+                }}
                 onRemove={() => remove(row.key)}
                 onText={(text) => changeRow(row.key, { text: oneLine(text) })}
                 row={row}
@@ -253,25 +269,13 @@ function ChecklistRow({
     transition,
   } = useSortable({ id: row.key });
 
-  function handleHandleKey(event: KeyboardEvent<HTMLButtonElement>) {
-    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key] as -1 | 1 | undefined;
-    if (!by) {
-      return;
-    }
-    event.preventDefault();
-    // Moving its row can take the handle out of the document and back,
-    // which drops its focus.
-    const handle = event.currentTarget;
-    flushSync(() => onMove(by));
-    handle.focus();
-  }
-
   return (
     <li
       className={cn(
         "group hover:bg-muted/50 focus-within:bg-muted/50 relative flex items-center gap-2 rounded-md px-1",
         isDragging && "bg-muted z-10"
       )}
+      data-dragging={isDragging || undefined}
       ref={setNodeRef}
       style={{
         transform: transform
@@ -324,7 +328,7 @@ function ChecklistRow({
         aria-keyshortcuts="ArrowUp ArrowDown"
         aria-label={`Reorder ${row.text}`}
         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 shrink-0 cursor-grab touch-none rounded-sm p-0.5 outline-none focus-visible:ring-2 active:cursor-grabbing"
-        onKeyDown={handleHandleKey}
+        onKeyDown={(event) => moveByArrow(event, onMove)}
         ref={setActivatorNodeRef}
         title="Drag, or press ↑ or ↓, to reorder"
         type="button"

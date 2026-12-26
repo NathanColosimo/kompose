@@ -44,6 +44,7 @@ import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-lef
 import { minutesFromMidnight } from "@/lib/temporal-utils";
 import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import { PIXELS_PER_HOUR } from "./constants";
+import { calendarAnnouncements } from "./dnd/announcements";
 import type { DropSlot } from "./dnd/day-column-slots";
 import {
   calendarCollisionDetection,
@@ -765,6 +766,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
           screenReaderInstructions: {
             draggable: "Press Enter to open. Drag with a pointer to move.",
           },
+          announcements: calendarAnnouncements,
         }}
         autoScroll={false}
         collisionDetection={calendarCollisionDetection}

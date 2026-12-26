@@ -18,6 +18,7 @@ function PopoverTrigger({
 function PopoverContent({
   className,
   align = "center",
+  onEscapeKeyDown,
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
@@ -30,6 +31,14 @@ function PopoverContent({
           className
         )}
         data-slot="popover-content"
+        onEscapeKeyDown={(event) => {
+          // While a row in it is dragged, Escape only puts the row back.
+          if (document.querySelector("[data-dragging]")) {
+            event.preventDefault();
+          } else {
+            onEscapeKeyDown?.(event);
+          }
+        }}
         sideOffset={sideOffset}
         {...props}
       />
