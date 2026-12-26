@@ -15,12 +15,13 @@ import {
 import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useAskFailedAdd } from "@/lib/failed-add";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { TagColorPicker } from "./tag-color-picker";
 import { TagGlyph } from "./tag-glyph";
 import { TagIconPicker } from "./tag-icon-picker";
 
-type TagDraft = Pick<TagSelect, "color" | "icon" | "name">;
+export type TagDraft = Pick<TagSelect, "color" | "icon" | "name">;
 
 function TagTasksRow({ tagId }: { tagId: string }) {
   const router = useRouter();
@@ -62,12 +63,18 @@ function TagTasksRow({ tagId }: { tagId: string }) {
   );
 }
 
-export function TagEditor({ tag }: { tag: TagSelect | null }) {
+export function TagEditor({
+  tag,
+  typed = { color: null, icon: "Tag", name: "" },
+}: {
+  tag: TagSelect | null;
+  /** A new tag that couldn't be added, as it was typed. */
+  typed?: TagDraft;
+}) {
   const { createTag, deleteTag, updateTag } = useTags();
+  const askFailedAdd = useAskFailedAdd();
 
-  const [draft, setDraft] = React.useState<TagDraft>(
-    tag ?? { color: null, icon: "Tag", name: "" }
-  );
+  const [draft, setDraft] = React.useState<TagDraft>(tag ?? typed);
   const name = draft.name.trim();
   const hasChanges = tag
     ? name !== tag.name || draft.icon !== tag.icon || draft.color !== tag.color
@@ -82,7 +89,19 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
     if (tag) {
       updateTag.mutate({ ...draft, id: tag.id, name });
     } else {
-      createTag.mutate({ ...draft, name });
+      const create = () => {
+        createTag
+          .mutateAsync({ ...draft, failureMessage: null, name })
+          .catch((error) =>
+            askFailedAdd({
+              error,
+              onRetry: create,
+              title: name,
+              typed: { draft, kind: "tag" },
+            })
+          );
+      };
+      create();
     }
     leave();
   }

@@ -12,6 +12,8 @@ import {
 import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import type { HeldSave } from "../held-save";
+import { reportHeldSaveFailure } from "../held-save";
 
 function byName(a: TagSelect, b: TagSelect) {
   return a.name.localeCompare(b.name);
@@ -48,8 +50,12 @@ export function useTags() {
   }
 
   const createTag = useMutation({
-    mutationFn: (input: CreateTagInput) => orpc.tags.create(input),
-    onError: (err) => notifyError?.(err),
+    mutationFn: ({
+      failureMessage: _failureMessage,
+      ...tag
+    }: CreateTagInput & HeldSave) => orpc.tags.create(tag),
+    onError: (err, variables) =>
+      reportHeldSaveFailure(notifyError, err, variables),
     onSuccess: addTag,
   });
 
