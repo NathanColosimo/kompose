@@ -25,14 +25,13 @@ const MAX_TAG_PIECES = 8;
 
 const TLDS =
   "com|org|net|io|dev|so|co|app|ai|me|ly|gg|tv|edu|gov|us|uk|ca|de|fr|jp|au|xyz|info|biz|link|page|site|tech|example|cloud|email|fm|to|sh|is|it|nz|in";
-const URL_CHAR = '[^ \\t\\n\\r\\f\\v<>"]';
+const URL_CHAR = '[^\\s<>"]';
 const LINK_PATTERN = new RegExp(
   `(?:https?://|www\\.)${URL_CHAR}+|\\b[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]+)*\\.(?:${TLDS})\\b(?:/${URL_CHAR}*)?`,
   "giu"
 );
 const TRAILING_LINK_PUNCT = /[.,;:!?)\]'"]+$/u;
 const WHITESPACE = /^\s$/u;
-const WORD_END = /\s|$/u;
 const HAS_DIGIT = /\p{Nd}/u;
 const ALL_DIGITS = /^\p{Nd}+$/u;
 const LETTER = /\p{L}/gu;
@@ -60,7 +59,8 @@ function findLinks(text: string): [number, number][] {
     // An email's domain isn't a link.
     if (text[start - 1] !== "@") {
       const link = match[0].replace(TRAILING_LINK_PUNCT, "");
-      links.push([start, start + link.length]);
+      // What's cut off can be part of the address ("https://[::1]").
+      links.push([start, start + (toLink(link) ? link : match[0]).length]);
     }
   }
   return links;
@@ -246,14 +246,9 @@ export function decodeSpans(
     }
     lastToken = index;
   });
-  for (const [start, linkEnd] of encoded.links) {
-    const isAddress = toLink(text.slice(start, linkEnd));
-    // Its whole word stays in the title if not, a last "]" too.
-    const end = isAddress
-      ? linkEnd
-      : start + text.slice(start).search(WORD_END);
-    const label = isAddress ? "L" : "T";
-    spans.push({ end, label, start, text: text.slice(start, end) });
+  for (const [start, end] of encoded.links) {
+    const link = text.slice(start, end);
+    spans.push({ end, label: toLink(link) ? "L" : "T", start, text: link });
   }
   return spans.sort((a, b) => a.start - b.start);
 }
