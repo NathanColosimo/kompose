@@ -248,6 +248,36 @@ test("refreshes changes missed during a broken connection after the replacement 
   expectRefreshed(reads);
 });
 
+test("the first connection tries again only what failed to load", async () => {
+  const { send } = await setup();
+  const loaded = hold(TASKS_QUERY_KEY);
+  await act(() => loaded.requests[0]?.("tasks"));
+  const queryFn = mock(() => Promise.resolve("events"));
+  queryFn.mockRejectedValueOnce(new Error("offline"));
+  const observer = new QueryObserver(queryClient, {
+    queryKey: windowKey,
+    queryFn,
+    retry: false,
+  });
+  observer.subscribe(() => undefined);
+  const keepsFailing = mock(() => Promise.reject(new Error("offline")));
+  new QueryObserver(queryClient, {
+    queryKey: masterKey,
+    queryFn: keepsFailing,
+    retry: false,
+  }).subscribe(() => undefined);
+  await act(() => Promise.resolve());
+  expect(observer.getCurrentResult().isError).toBe(true);
+
+  await send();
+
+  expect(queryClient.getQueryData(windowKey)).toBe("events");
+  await send();
+  expect(queryFn).toHaveBeenCalledTimes(2);
+  expect(keepsFailing).toHaveBeenCalledTimes(2);
+  expect(loaded.requests).toHaveLength(1);
+});
+
 test("native backgrounding disconnects after 30 seconds and catches up on return", async () => {
   const { advance, call, closed, render, send } = await setup();
   const lists = listKeys.map(hold);

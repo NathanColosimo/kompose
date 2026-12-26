@@ -7,6 +7,7 @@ import { createStore, Provider } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import type { GoogleEventWithSource } from "../atoms/google-data";
+import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import { stateConfigAtom } from "../config";
 import type { GoogleEventsWindow } from "../google-calendar-query-keys";
 import { getGoogleEventsQueryKey } from "../google-calendar-query-keys";
@@ -33,11 +34,21 @@ const allDay = (id: string, date: string): GoogleEvent => ({
   start: { date },
 });
 
-/** The events the harness last drew. */
+/** The events the harness last drew, and the months that failed. */
 let events: GoogleEventWithSource[] = [];
+let failedMonths: string[] = [];
 
-function Harness({ windows }: { windows: GoogleEventsWindow[] }) {
-  ({ events } = useGoogleEvents({ visibleCalendars: [CALENDAR], windows }));
+function Harness({
+  calendars = [CALENDAR],
+  windows,
+}: {
+  calendars?: CalendarIdentifier[];
+  windows: GoogleEventsWindow[];
+}) {
+  ({ events, failedMonths } = useGoogleEvents({
+    visibleCalendars: calendars,
+    windows,
+  }));
   return null;
 }
 
@@ -80,5 +91,46 @@ test("a month loaded in front keeps the events already loaded", async () => {
   for (const [index, event] of december.entries()) {
     expect(events[index + 1]?.event).toBe(event);
   }
+  await act(() => renderer?.unmount());
+});
+
+test("a month none of whose calendars loaded has failed, also while it is tried again", async () => {
+  const other = { accountId: "a", calendarId: "other" };
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(getGoogleEventsQueryKey(other, NOVEMBER), []);
+  await Promise.all(
+    [
+      getGoogleEventsQueryKey(CALENDAR, NOVEMBER),
+      getGoogleEventsQueryKey(CALENDAR, DECEMBER),
+      getGoogleEventsQueryKey(other, DECEMBER),
+    ].map((queryKey) =>
+      queryClient.prefetchQuery({
+        queryFn: () => Promise.reject(new Error("offline")),
+        queryKey,
+      })
+    )
+  );
+  const store = createStore();
+  store.set(stateConfigAtom, {
+    orpc: createORPCClient<AppRouterClient>({
+      call: () => Promise.withResolvers().promise,
+    }),
+  });
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      <Provider store={store}>
+        <QueryClientProvider client={queryClient}>
+          <Harness
+            calendars={[CALENDAR, other]}
+            windows={[NOVEMBER, DECEMBER]}
+          />
+        </QueryClientProvider>
+      </Provider>
+    );
+  });
+
+  expect(queryClient.isFetching()).toBe(3);
+  expect(failedMonths).toEqual([DECEMBER.timeMin]);
   await act(() => renderer?.unmount());
 });

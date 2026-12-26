@@ -22,6 +22,8 @@ export function MonthDayList({
   bottomInset,
   day,
   dragDown,
+  hasDayFailed,
+  hasFailed,
   onClose,
   onCreate,
   onOpenDay,
@@ -39,6 +41,9 @@ export function MonthDayList({
   bottomInset: number;
   day: Temporal.PlainDate;
   dragDown: PanGesture;
+  hasDayFailed: boolean;
+  /** Something in the month's grid couldn't load. */
+  hasFailed: boolean;
   onClose: () => void;
   onCreate: (day: Temporal.PlainDate) => void;
   onOpenDay: (day: Temporal.PlainDate) => void;
@@ -56,6 +61,7 @@ export function MonthDayList({
 }) {
   const daysAway = today.until(day).days;
   const spoken = formatLongDay(day);
+  const emptyText = hasDayFailed ? "Not loaded" : "Nothing planned";
   const itemRow = (row: DayItem) => (
     <DayItemRow
       key={itemKey(row)}
@@ -76,7 +82,7 @@ export function MonthDayList({
               daysAway === 0 ? "Today" : null,
               spoken,
               rows.length === 0
-                ? "nothing planned"
+                ? emptyText.toLowerCase()
                 : plural(rows.length, "item"),
             ]
               .filter(Boolean)
@@ -137,13 +143,13 @@ export function MonthDayList({
           <>
             <Pressable
               accessibilityHint="Adds an event or task on this day"
-              accessibilityLabel="Nothing planned"
+              accessibilityLabel={emptyText}
               accessibilityRole="button"
               className="flex-row items-center gap-3 px-4 py-3 active:opacity-60"
               onPress={() => onCreate(day)}
             >
               <Text className="text-muted-foreground flex-1 text-[15px]">
-                Nothing planned
+                {emptyText}
               </Text>
               <Text className="font-sans-medium text-primary text-[15px]">
                 Add
@@ -155,9 +161,12 @@ export function MonthDayList({
             />
             {planned.length === 0 ? (
               <>
-                <Text className="text-muted-foreground px-4 pt-4 text-[13px]">
-                  Nothing else planned through {formatShortDate(plannedThrough)}
-                </Text>
+                {hasFailed ? null : (
+                  <Text className="text-muted-foreground px-4 pt-4 text-[13px]">
+                    Nothing else planned through{" "}
+                    {formatShortDate(plannedThrough)}
+                  </Text>
+                )}
                 {undated.length > 0 ? (
                   <Text
                     accessibilityRole="header"

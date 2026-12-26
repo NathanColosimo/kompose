@@ -9,8 +9,10 @@ import { useAtom } from "jotai";
  * it open.
  */
 export function useCalendarsMenu() {
-  const [{ accounts, allShown, calendarsOf, hasCalendars, isLoading }, toggle] =
-    useAtom(calendarSelectionAtom);
+  const [
+    { accounts, allShown, calendarsOf, emptyText, hasCalendars, isLoading },
+    toggle,
+  ] = useAtom(calendarSelectionAtom);
 
   return (
     <Stack.Toolbar.Menu icon="calendar.badge.checkmark" title="Calendars">
@@ -41,9 +43,7 @@ export function useCalendarsMenu() {
         </Stack.Toolbar.MenuAction>
       ) : (
         <Stack.Toolbar.MenuAction disabled>
-          {isLoading
-            ? "Loading calendars…"
-            : "Connect a Google calendar in Settings"}
+          {emptyText}
         </Stack.Toolbar.MenuAction>
       )}
     </Stack.Toolbar.Menu>

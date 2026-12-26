@@ -8,6 +8,7 @@ import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import {
   googleAccountsDataAtom,
   googleCalendarsDataAtom,
+  googleCalendarsFailedAtom,
   googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
@@ -82,6 +83,7 @@ export function useNewEventCalendar() {
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const hasGoogleAccount = useAtomValue(googleAccountsDataAtom).length > 0;
   const loading = useAtomValue(googleCalendarsLoadingAtom);
+  const hasFailed = useAtomValue(googleCalendarsFailedAtom);
   const shown = googleCalendars.find(
     (entry) =>
       canWriteCalendar(entry.calendar.accessRole) &&
@@ -89,7 +91,9 @@ export function useNewEventCalendar() {
   );
   if (!shown) {
     return {
-      blockedReason: eventCreationBlockedReason({ hasGoogleAccount, loading }),
+      blockedReason: hasFailed
+        ? "Couldn't load your calendars."
+        : eventCreationBlockedReason({ hasGoogleAccount, loading }),
       calendar: undefined,
     };
   }

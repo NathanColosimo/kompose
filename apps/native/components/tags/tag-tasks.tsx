@@ -1,6 +1,7 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import {
   useTaskMutations,
@@ -19,6 +20,7 @@ import type { TaskRowActions } from "@/components/tasks/task-row";
 import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
+import { LoadFailed } from "@/components/ui/load-failed";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
@@ -80,6 +82,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
     { tasks: doneTasks, title: "Done" },
   ];
 
+  const hasFailed = hasFailedToLoad(tasksQuery);
   let empty: string | null = null;
   if (tasksQuery.isLoading) {
     empty = "Loading tasks…";
@@ -161,7 +164,8 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
             {tag.name}
           </Text>
         </View>
-        {empty ? (
+        {hasFailed ? <LoadFailed tasks /> : null}
+        {empty && !hasFailed ? (
           <Text className="text-muted-foreground px-8 pt-16 text-center">
             {empty}
           </Text>

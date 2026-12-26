@@ -105,8 +105,10 @@ export function CalendarsPopover() {
 
 /** Every account's calendars, with Show all or Hide all at the top. */
 function CalendarsCard() {
-  const [{ accounts, allShown, calendarsOf, hasCalendars, isLoading }, toggle] =
-    useAtom(calendarSelectionAtom);
+  const [
+    { accounts, allShown, calendarsOf, emptyText, hasCalendars, isLoading },
+    toggle,
+  ] = useAtom(calendarSelectionAtom);
   return (
     <>
       <View className="flex-row items-center px-4 pt-3 pb-1">
@@ -134,9 +136,7 @@ function CalendarsCard() {
       <ScrollView contentContainerClassName="pb-2">
         {hasCalendars ? null : (
           <Text className="text-muted-foreground px-4 py-3 text-[15px]">
-            {isLoading
-              ? "Loading calendars…"
-              : "Connect a Google calendar in Settings"}
+            {emptyText}
           </Text>
         )}
         {accounts.map(({ accountId, email, name }) => (

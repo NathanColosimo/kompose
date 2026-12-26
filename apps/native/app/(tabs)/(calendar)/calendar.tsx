@@ -33,6 +33,7 @@ import {
   tasksByDay,
   workoutSegmentsByDay,
 } from "@kompose/state/day-items";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   getGoogleEventsByCalendarQueryKey,
@@ -101,6 +102,7 @@ import {
   useCalendarTextScale,
 } from "@/components/calendar/calendar-blocks";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
+import { CalendarLoadFailed } from "@/components/calendar/calendar-load-failed";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
 import { CarryLayer } from "@/components/calendar/carry-layer";
 import {
@@ -156,6 +158,8 @@ import {
   eventEditorDraftAtom,
   useNewEventCalendar,
 } from "@/hooks/use-event-editor";
+import type { CalendarView } from "@/hooks/use-failed-days";
+import { useFailedDays } from "@/hooks/use-failed-days";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import {
@@ -350,8 +354,6 @@ type TabsNavigation = NavigationProp<
   object,
   { tabPress: { data: unknown } }
 >;
-
-type CalendarView = "days" | "agenda" | "month";
 
 /**
  * The view shown, by name ("Week", "3 days"), and what ‹ and › turn it by
@@ -650,7 +652,7 @@ export default function CalendarTab() {
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   // Deferred: switched with the view, the new months brought a second render
   // straight after the first.
-  const { events: googleEvents } = useGoogleEvents({
+  const { events: googleEvents, failedMonths } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
     windows: useDeferredValue(
       {
@@ -850,6 +852,15 @@ export default function CalendarTab() {
   const isMonth = view === "month";
   const firstShown = isMonth ? currentDate : pager.date;
   const shownCount = isMonth ? 1 : pager.count;
+  const tasksFailed = hasFailedToLoad(tasksQuery);
+  const { eventsFailed, hasDayFailed, hasFailed } = useFailedDays({
+    count: pager.count,
+    failedMonths,
+    first: pager.date,
+    picked: currentDate,
+    tasksFailed,
+    view,
+  });
   const dragEvent = useEventDrag(lifted?.event ?? null);
   const askTaskQuestion = useSetAtom(taskQuestionAtom);
   const dragTask = useCallback(
@@ -1282,6 +1293,7 @@ export default function CalendarTab() {
       {isAgenda ? (
         <Agenda
           earlier={agendaDays.earlier}
+          hasFailed={hasFailed}
           items={itemsByDay}
           later={agendaDays.later}
           listRef={agendaRef}
@@ -1336,7 +1348,7 @@ export default function CalendarTab() {
           {/* Shown once the first tasks are in: the all-day row grows to
               fit theirs, and drawn before, it moved every hour down. */}
           <View
-            className={tasksQuery.isPending ? "flex-1 opacity-0" : "flex-1"}
+            className={tasksQuery.isFetched ? "flex-1" : "flex-1 opacity-0"}
           >
             {/* Over the grid, for the fade under it. */}
             <Animated.View
@@ -1496,6 +1508,8 @@ export default function CalendarTab() {
       </GestureDetector>
       {isMonth ? (
         <MonthView
+          hasDayFailed={hasDayFailed}
+          hasFailed={hasFailed}
           items={itemsByDay}
           // Today at the next half hour, other days at 9 AM.
           onCreate={(day) =>
@@ -1522,10 +1536,16 @@ export default function CalendarTab() {
         // the bar has Today.
         way={lifted || chosenSlot || bar.hasToday ? null : todayWay}
       />
+      <CalendarLoadFailed
+        events={eventsFailed}
+        tasks={tasksFailed}
+        trayHeight={trayHeight}
+      />
       <DragSessionContext value={dragSession}>
         <TaskTray
           dragging={dragging}
           grid={trayGrid}
+          hasFailed={tasksFailed}
           height={trayHeight}
           // Not in the workspace, whose sidebar is its tray.
           isShown={isGridShown && !isWorkspaceMain}

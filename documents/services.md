@@ -237,9 +237,10 @@ The handlers' logic is `routers/google-cal/service.ts`.
   (`use-realtime-sync.ts`), so a backgrounded app stops using function
   time. Returning reconnects. Closing a stream aborts its RPC request, so a
   pending read can't hold the connection open.
-- **The first connection invalidates nothing.** On the first event of each
-  replacement stream the client refreshes task, calendar and day data
-  queries, which covers changes missed while disconnected.
+- **The first connection invalidates nothing.** It only tries again what
+  failed to load. On the first event of each replacement stream the client
+  refreshes task, calendar and day data queries, which covers changes missed
+  while disconnected.
 - **`publishToUser` is best effort:** a failure is logged as
   `SYNC_PUBLISH_ERROR` and never fails the caller.
 

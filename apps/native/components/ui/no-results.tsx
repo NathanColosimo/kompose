@@ -22,6 +22,8 @@ export function NoResults({
   return (
     <Animated.View
       className="items-center justify-center px-8"
+      // A list under it still scrolls.
+      pointerEvents="none"
       style={{
         height: windowHeight - top - Math.max(insets.bottom, keyboardHeight),
         transitionDuration: 250,
