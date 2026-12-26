@@ -147,12 +147,12 @@ export function TaskSubtasks({
     });
   const drawn = order ? inDragOrder(subtasks, order, ({ id }) => id) : subtasks;
   const held = subtasks.find((task) => task.id === heldId);
-  // Today, or the nearest day inside the parent's dates. A subtask can't
-  // repeat, so "daily" stays in its title.
+  // If the parent has a start day: today, or the nearest day inside its dates.
+  // A subtask can't repeat, so "daily" stays in its title.
   const addHref: Href = {
     params: {
       parentId: parent.id,
-      startDate: clampSubtaskDate(today, parent).toString(),
+      startDate: parent.startDate && clampSubtaskDate(today, parent).toString(),
       without: "repeat",
     },
     pathname: "/task/new",
