@@ -2198,6 +2198,8 @@ export function EventEditForm({
   const hasUserEditedRef = useRef(false);
   /** The user used the Repeat control; only then is the repeat saved. */
   const recurrenceEditedRef = useRef(false);
+  /** Whether a new end time leaves the end's day alone. Null: if it came with a later one. */
+  const keepsEndDayRef = useRef<boolean | null>(null);
   // Days in the zone the app shows (and saves) times in.
   const timeZone = useAtomValue(timezoneAtom);
 
@@ -2306,6 +2308,7 @@ export function EventEditForm({
       return;
     }
     lastScheduleKeyRef.current = scheduleKey;
+    keepsEndDayRef.current = null;
     rebaseTitleTimes(initialValues);
     setValue("startDate", initialValues.startDate);
     setValue("startTime", initialValues.startTime);
@@ -2463,8 +2466,16 @@ export function EventEditForm({
         Temporal.PlainTime.from(startTime).until(clock).total("hours") <= -12;
       const startDay = pickerDateToTemporal(startDate);
       const { days } = startDay.until(pickerDateToTemporal(endDate));
-      // Any other day was picked, and stays.
-      if (days === 0 || (days === 1 && endTime && isNextMorning(endTime))) {
+      // A day that was saved, dragged or picked stays.
+      const keepsDay =
+        keepsEndDayRef.current ??
+        initialValues.startDate?.toDateString() !==
+          initialValues.endDate?.toDateString();
+      if (
+        days === 0 ||
+        (days === 1 && !keepsDay && endTime && isNextMorning(endTime))
+      ) {
+        keepsEndDayRef.current = false;
         setValue(
           "endDate",
           temporalToPickerDate(
@@ -2820,6 +2831,7 @@ export function EventEditForm({
                       watchedValues.startDate ?? null,
                       next
                     );
+                    keepsEndDayRef.current = true;
                     editWhen(() => {
                       field.onChange(clamped.end);
                       setValue("startDate", clamped.start, {
