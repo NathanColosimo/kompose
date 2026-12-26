@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
+import { uuidv7 } from "uuidv7";
 import { DayPicker } from "@/components/form/day-picker";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
 
@@ -39,9 +40,11 @@ export default function PickDateScreen() {
       </Stack.Toolbar>
       <DayPicker
         onChange={(startDate) => {
+          const offersUndo = uuidv7();
           for (const task of tasks) {
             updateTask.mutate({
               id: task.id,
+              offersUndo,
               scope: "this",
               task: { startDate },
             });

@@ -18,6 +18,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { undoNotice } from "@/components/ui/undo-notice";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
@@ -120,6 +121,8 @@ export function useComposer() {
   }, [lift]);
 
   function open() {
+    // It would sit on the card.
+    undoNotice.hide();
     setIsHandedOff(false);
     drag.set(0);
     lift.set(lastKeyboardHeight);

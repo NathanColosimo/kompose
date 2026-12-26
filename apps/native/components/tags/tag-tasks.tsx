@@ -21,7 +21,7 @@ import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
-import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
+import { UndoNotice, useUndoNoticeRoom } from "@/components/ui/undo-notice";
 import { usePaneSize } from "@/lib/layout";
 import { useAskDeleteTask } from "@/lib/scope-alert";
 import { TagGlyph } from "./tag-glyph";
@@ -35,6 +35,7 @@ const FIRST_ROWS = 12;
 const MORE_ROWS = 30;
 
 export function TagTasks({ tag }: { tag: TagSelect }) {
+  const noticeRoom = useUndoNoticeRoom();
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = getSystemTimeZone();
@@ -43,7 +44,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
   const { mutate: remove } = deleteTask;
   const { doneTasks, overdueTasks, todoTasks } = useTagTaskSections(tag.id);
 
-  const { completing, isNoticeShown, toggleDone, undoNotice } = useTaskTicks();
+  const { completing, toggleDone } = useTaskTicks();
   const askDeleteTask = useAskDeleteTask();
 
   const scroll = useAnimatedRef<Animated.ScrollView>();
@@ -60,10 +61,13 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
 
   const actions: TaskRowActions = {
     onDelete: (task) =>
-      askDeleteTask(task, (scope) => remove({ id: task.id, scope })),
+      askDeleteTask(task, (scope) =>
+        remove({ id: task.id, offersUndo: true, scope })
+      ),
     onMoveTo: (task, startDate) =>
       updateTaskOrAsk({
         id: task.id,
+        offersUndo: true,
         scope: "this",
         task: startDate ? { startDate } : { startDate: null, startTime: null },
       }),
@@ -109,7 +113,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
             >
               <TaskRow
                 actions={actions}
-                completing={completing.has(task.id)}
+                completing={completing.has(task)}
                 hiddenTagId={tag.id}
                 onShowButtons={showRowButtons}
                 search=""
@@ -128,7 +132,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
       <Animated.ScrollView
         className="bg-background flex-1"
         contentContainerStyle={{
-          paddingBottom: 32 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0),
+          paddingBottom: 32 + noticeRoom,
         }}
         contentInset={{ bottom: titleRoom.bottomInset }}
         contentInsetAdjustmentBehavior="automatic"
@@ -174,7 +178,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
         title={tag.name}
         titleBottom={titleRoom.titleBottom}
       />
-      {undoNotice}
+      <UndoNotice />
       <LeaveButton />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button

@@ -21,7 +21,7 @@ export const SCOPE_DIALOG_COPY = {
   deleteEvent: { description: "Delete:", title: "Delete recurring event" },
   deleteTask: { description: "Delete:", title: "Delete recurring task" },
   deleteTaskAlone: {
-    description: "This can't be undone.",
+    description: "You can undo this right after.",
     title: "Delete task?",
   },
   saveEvent: {
