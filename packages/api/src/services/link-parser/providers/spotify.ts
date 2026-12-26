@@ -23,7 +23,18 @@ const spotifyTokenResponse = z.object({
   access_token: z.string(),
 });
 
+/**
+ * Pictures a link loads without. If any is bad, all are dropped: a bad address
+ * would fail `linkMetaSchema`, and the whole link with a 500.
+ */
+const optionalPictures = z
+  .array(z.object({ url: z.url() }))
+  .optional()
+  .catch(undefined);
+
 const spotifyResourceResponse = z.object({
+  /** Has a track's pictures. */
+  album: z.object({ images: optionalPictures }).optional().catch(undefined),
   artists: z.array(z.object({ name: z.string() })).optional(),
   description: z.string().optional(),
   duration_ms: z.number(),
@@ -31,6 +42,12 @@ const spotifyResourceResponse = z.object({
   name: z.string(),
   publisher: z.string().optional(),
   show: z.object({ name: z.string() }).optional(),
+});
+
+/** A show has no length, only its episodes do. Clients read 0 as none. */
+const spotifyShowResponse = spotifyResourceResponse.extend({
+  duration_ms: z.number().default(0),
+  images: optionalPictures,
 });
 
 const spotifyAlbumResponse = z.object({
@@ -112,7 +129,7 @@ const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
 
   const resource = yield* fetchJson(
     { ...request, label: "Spotify resource" },
-    spotifyResourceResponse
+    resourceType === "show" ? spotifyShowResponse : spotifyResourceResponse
   );
   const artistName =
     resource.artists?.[0]?.name ?? resource.show?.name ?? resource.publisher;
@@ -126,7 +143,7 @@ const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
     fetchedAt: new Date().toISOString(),
     provider: "spotify" as const,
     resourceType,
-    thumbnailUrl: resource.images?.[0]?.url,
+    thumbnailUrl: (resource.images ?? resource.album?.images)?.[0]?.url,
     title: resource.name,
     url,
   };
