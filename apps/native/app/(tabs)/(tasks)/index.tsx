@@ -174,6 +174,7 @@ function ListChips({
   list,
   onBottom,
   onPick,
+  onSeen,
   onStage,
   press,
   tags,
@@ -182,6 +183,8 @@ function ListChips({
   /** Where the row of chips ends, which is where the lists start. */
   onBottom: (y: number) => void;
   onPick: (list: string) => void;
+  /** How many chips, from the first, are on screen or left of it. */
+  onSeen: (count: number) => void;
   /** A finger came down on a chip (the list's ID), or left it (null). */
   onStage: (list: string | null) => void;
   press: SharedValue<ChipPress | null>;
@@ -208,6 +211,11 @@ function ListChips({
     }
   }
 
+  function countSeen() {
+    const edge = shown.current.x + shown.current.width;
+    onSeen([...chips.current.values()].filter(({ x }) => x < edge).length);
+  }
+
   // The row's scroll is native, outside React: it follows the list.
   const revealList = React.useEffectEvent((id: string) => reveal(id, true));
   React.useEffect(() => {
@@ -218,6 +226,7 @@ function ListChips({
   function chipLayout(id: string) {
     return ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
       chips.current.set(id, layout);
+      countSeen();
       if (id === list) {
         reveal(id, false);
       }
@@ -250,10 +259,12 @@ function ListChips({
       onLayout={({ nativeEvent: { layout } }) => {
         shown.current.width = layout.width;
         onBottom(layout.y + layout.height);
+        countSeen();
         reveal(list, false);
       }}
       onScroll={({ nativeEvent: { contentOffset } }) => {
         shown.current.x = contentOffset.x;
+        countSeen();
       }}
       ref={scroll}
       scrollEventThrottle={16}
@@ -694,8 +705,10 @@ export default function TasksScreen() {
   // The hidden lists are built one per timer, in two rounds: a screenful
   // each, then the rest of `KEPT_ROWS`. Idle callbacks run back to back in
   // React Native, with no timer let in, and TanStack Query hands out answers
-  // in one: the calendar's events waited for every list.
-  const [drawnLists, setDrawnLists] = React.useState(0);
+  // in one: the calendar's events waited for every list. A list whose chip
+  // hasn't been on screen isn't built: with 20 tags that is most of them.
+  const [drawnLists, setDrawnLists] = React.useState({ first: 0, rest: 0 });
+  const [seenChips, setSeenChips] = React.useState(0);
   const screenful = Math.ceil(useWindowDimensions().height / ROW_PT);
   const isLoaded = tasksQuery.data !== undefined;
   const pane = useWorkspacePane();
@@ -707,14 +720,19 @@ export default function TasksScreen() {
   // The sidebar holds still while something is carried.
   const isDragging = useAtomValue(sidebarDraggingAtom);
   React.useEffect(() => {
-    if (!isLoaded || isWaiting || drawnLists >= 2 * lists.length) {
+    // The sidebar's rail has every list in sight, or nearly.
+    const seen = inSidebar ? lists.length : seenChips;
+    const round = drawnLists.first < seen ? "first" : "rest";
+    if (!isLoaded || isWaiting || drawnLists[round] >= seen) {
       return;
     }
     const timer = setTimeout(() =>
-      React.startTransition(() => setDrawnLists(drawnLists + 1))
+      React.startTransition(() =>
+        setDrawnLists({ ...drawnLists, [round]: drawnLists[round] + 1 })
+      )
     );
     return () => clearTimeout(timer);
-  }, [drawnLists, isLoaded, isWaiting, lists.length]);
+  }, [drawnLists, inSidebar, isLoaded, isWaiting, lists.length, seenChips]);
 
   const [searchText, setSearchText] = useAtom(taskSearchAtom);
   // The field is drawn afresh with the screen, empty, so a search ends with it.
@@ -958,6 +976,7 @@ export default function TasksScreen() {
               setPicked(next);
               setPressedList(null);
             }}
+            onSeen={(count) => setSeenChips((most) => Math.max(most, count))}
             onStage={setPressedList}
             press={press}
             tags={tags}
@@ -985,9 +1004,9 @@ export default function TasksScreen() {
             // They go up as the tasks come, and `TaskList` defers that: it
             // draws a screenful first and the rest right after.
             rows = isLoaded ? KEPT_ROWS + moreRows : 0;
-          } else if (index + lists.length < drawnLists) {
+          } else if (index < drawnLists.rest) {
             rows = KEPT_ROWS;
-          } else if (index < drawnLists) {
+          } else if (index < drawnLists.first) {
             rows = screenful;
           }
           return (
