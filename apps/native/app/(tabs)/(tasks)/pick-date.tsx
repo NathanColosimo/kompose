@@ -3,7 +3,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
-import { useNavigation } from "expo-router";
+import { useLocalSearchParams, useNavigation } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
@@ -11,14 +11,16 @@ import { DayPicker } from "@/components/form/day-picker";
 import { SheetClose } from "@/components/sheet-close";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
 
+/** For the task with `id`, from its row's menu, or for the selected ones. */
 export default function PickDateScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
   const navigation = useNavigation();
   const today = useAtomValue(todayPlainDateAtom);
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const tasksQuery = useTasksQuery();
-  const { updateTask } = useTaskMutations();
+  const { updateTask, updateTaskOrAsk } = useTaskMutations();
   const tasks = (tasksQuery.data ?? []).filter((task) =>
-    selected?.has(task.id)
+    id ? task.id === id : selected?.has(task.id)
   );
 
   return (
@@ -34,8 +36,10 @@ export default function PickDateScreen() {
       <SheetClose label="Cancel" />
       <DayPicker
         onChange={(startDate) => {
+          // One question can wait at a time, so tasks moved together don't ask.
+          const send = id ? updateTaskOrAsk : updateTask.mutate;
           for (const task of tasks) {
-            updateTask.mutate({
+            send({
               id: task.id,
               scope: "this",
               task: { startDate },
@@ -45,7 +49,7 @@ export default function PickDateScreen() {
           navigation.goBack();
         }}
         today={today}
-        value={null}
+        value={(id && tasks[0]?.startDate) || null}
       />
     </View>
   );

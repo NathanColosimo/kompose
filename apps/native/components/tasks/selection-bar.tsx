@@ -99,7 +99,7 @@ export function SelectionBar({
                 ))}
                 <Divider />
                 <Button
-                  label="Pick date…"
+                  label="Pick a date…"
                   onPress={onPickDate}
                   systemImage="calendar.badge.plus"
                 />
