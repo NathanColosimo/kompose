@@ -4,9 +4,14 @@ import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { mergeEventEdits } from "@kompose/state/event-reading";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import { useAtomValue } from "jotai";
+import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UseFormGetValues, UseFormSetValue } from "react-hook-form";
 import { Temporal } from "temporal-polyfill";
+import {
+  pickerDateToTemporal,
+  temporalToPickerDate,
+} from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
 import type { EventFormValues } from "./event-edit-utils";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
@@ -24,12 +29,14 @@ export function useEventTitleReading({
   base,
   getValues,
   isWanted,
+  keepsEndDayRef,
   setValue,
   summary,
 }: {
   base: WhenValues;
   getValues: UseFormGetValues<EventFormValues>;
   isWanted: boolean;
+  keepsEndDayRef: RefObject<boolean | null>;
   setValue: UseFormSetValue<EventFormValues>;
   summary: string;
 }) {
@@ -51,7 +58,24 @@ export function useEventTitleReading({
         read,
         now: Temporal.Now.zonedDateTimeISO(timeZone),
       });
-      const changed = whenChanged(getValues(), values);
+      const shown = getValues();
+      // Until its day is picked, the end goes along to the title's day.
+      if (
+        when.edits.endDate &&
+        !keepsEndDayRef.current &&
+        shown.startDate &&
+        shown.endDate &&
+        values.startDate
+      ) {
+        values.endDate = temporalToPickerDate(
+          pickerDateToTemporal(values.startDate).add(
+            pickerDateToTemporal(shown.startDate).until(
+              pickerDateToTemporal(shown.endDate)
+            )
+          )
+        );
+      }
+      const changed = whenChanged(shown, values);
       for (const field of WHEN_FIELDS) {
         if (field in changed) {
           setValue(field, values[field]);
@@ -59,7 +83,7 @@ export function useEventTitleReading({
       }
       applied.current = read && { text: read.text, title };
     },
-    [getValues, setValue, timeZone, when]
+    [getValues, keepsEndDayRef, setValue, timeZone, when]
   );
 
   useEffect(() => {

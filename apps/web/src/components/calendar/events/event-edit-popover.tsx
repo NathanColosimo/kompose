@@ -2291,6 +2291,7 @@ export function EventEditForm({
     base: initialValues,
     getValues,
     isWanted: isCreateMode,
+    keepsEndDayRef,
     setValue,
     summary: useWatch({ control, name: "summary" }),
   });
