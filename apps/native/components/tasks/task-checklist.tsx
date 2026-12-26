@@ -1,4 +1,4 @@
-import type { ChecklistItem } from "@kompose/state/checklist";
+import type { ChecklistItem } from "@kompose/api/routers/task/contract";
 import {
   oneLine,
   readChecklist,
@@ -176,7 +176,7 @@ export function TaskChecklist({
 
   // The checklist changed from outside this card: the task was changed on
   // another device while its page was open.
-  if (!sameItems(items, writtenItems(rows, adding))) {
+  if (!sameItems(writtenItems(items, ""), writtenItems(rows, adding))) {
     setRows(rowsFor(items));
     setAdding("");
   }

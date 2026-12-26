@@ -68,7 +68,7 @@ export const TaskItem = memo(function TaskItemInner({
   }
 
   const isDone = task.status === "done";
-  const checklist = checklistProgress(task.description);
+  const checklist = checklistProgress(task.checklist);
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isPastDue =
     !isDone &&

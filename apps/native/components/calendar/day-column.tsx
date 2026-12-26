@@ -15,7 +15,7 @@ import {
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtom } from "@kompose/state/atoms/tasks";
-import { checklistProgress } from "@kompose/state/checklist";
+import { checklistProgress, readChecklist } from "@kompose/state/checklist";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import type {
   DaySegment,
@@ -509,7 +509,9 @@ export function taskDetails(
       needsLabel: true,
     });
   }
-  const checklist = checklistProgress(task.description);
+  const checklist = checklistProgress(
+    readChecklist(task.description ?? "").items
+  );
   if (checklist) {
     details.push({
       icon: ListChecks,

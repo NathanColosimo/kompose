@@ -134,10 +134,8 @@ function TaskSearchResult({
   const tag =
     wanted && task.tags.find((each) => fold(each.name).includes(wanted));
   const notes =
-    wanted &&
-    !fold(task.title).includes(wanted) &&
-    matchedNotes(task.description, search);
-  const progress = checklistProgress(task.description);
+    wanted && !fold(task.title).includes(wanted) && matchedNotes(task, search);
+  const progress = checklistProgress(task.checklist);
   const StatusIcon = getStatusIcon(task.status);
   const handleSelect = useCallback(() => {
     onSelect(task.id, destination).catch((error) => {

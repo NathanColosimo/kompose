@@ -6,11 +6,13 @@ import { matchedNotes, searchTasks } from "./task-search";
 const task = (
   title: string,
   rest: {
+    checklist?: string[];
     description?: string;
     status?: "done" | "todo";
     tags?: string[];
   } = {}
 ) => ({
+  checklist: (rest.checklist ?? []).map((text) => ({ done: false, text })),
   description: rest.description ?? null,
   status: rest.status ?? ("todo" as const),
   tags: (rest.tags ?? []).map((name) => ({ name })),
@@ -23,6 +25,7 @@ const tasks = [
   task("Morning run", { status: "done", tags: ["Health"] }),
   task("Renew passport", { description: "Photos are in the Lisbon folder" }),
   task("Café with Zoë", { status: "done" }),
+  task("Groceries", { checklist: ["Oat milk", "Eggs"] }),
 ];
 
 const titles = (text: string) => {
@@ -44,6 +47,11 @@ test("finds text in a title, in notes and in a tag's name", () => {
   });
 });
 
+test("finds a checklist item, but not text over two items", () => {
+  expect(titles("oat m").todo).toEqual(["Groceries"]);
+  expect(titles("milk eggs").todo).toEqual([]);
+});
+
 test("ignores case, accents and spaces around the text", () => {
   expect(titles("  CAFE ").done).toEqual(["Café with Zoë"]);
   expect(titles("zoë").done).toEqual(["Café with Zoë"]);
@@ -60,29 +68,34 @@ test("blank text and text nothing contains find nothing", () => {
   expect(titles("zebra")).toEqual({ done: [], todo: [] });
 });
 
+/** What a result shows under its title. */
+const line = (description: string | null, text: string, checklist?: string[]) =>
+  matchedNotes(
+    task("Trip", { checklist, description: description ?? undefined }),
+    text
+  );
+
 test("shows the notes from a few words before what matched", () => {
-  expect(matchedNotes("Ask about the late checkout", "late")).toBe(
+  expect(line("Ask about the late checkout", "late")).toBe(
     "Ask about the late checkout"
   );
   expect(
-    matchedNotes(
+    line(
       "The landlord said the deposit comes back within a month of the keys.",
       "month"
     )
   ).toBe("…comes back within a month of the keys.");
 });
 
-test("shows the notes as one line, with checklist items as their text", () => {
-  expect(
-    matchedNotes(
-      "- [x] Renew passport\n- [ ] Book flights\n\nIn March.",
-      "book"
-    )
-  ).toBe("Renew passport Book flights In March.");
+test("shows the checklist and notes as one line", () => {
+  expect(line("In\nMarch.", "book", ["Renew passport", "Book flights"])).toBe(
+    "Renew passport Book flights In March."
+  );
+  expect(line(null, "book", ["Book flights"])).toBe("Book flights");
 });
 
-test("notes that don't hold the text show nothing", () => {
-  expect(matchedNotes("In March.", "april")).toBeNull();
-  expect(matchedNotes(null, "april")).toBeNull();
-  expect(matchedNotes("In March.", " ")).toBeNull();
+test("a checklist and notes that don't hold the text show nothing", () => {
+  expect(line("In March.", "april", ["Book flights"])).toBeNull();
+  expect(line(null, "april")).toBeNull();
+  expect(line("In March.", " ")).toBeNull();
 });

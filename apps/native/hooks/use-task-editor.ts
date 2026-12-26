@@ -1,9 +1,9 @@
 import type {
+  ChecklistItem,
   LinkMeta,
   Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
-import type { ChecklistItem } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import {
   useTaskMutations,
@@ -31,6 +31,7 @@ export function newTaskDraft(
 ): TaskDraft {
   return {
     ...given,
+    checklist: [],
     description: "",
     durationMinutes: 30,
     links: [],
@@ -42,6 +43,7 @@ export function newTaskDraft(
 
 export function draftFromTask(task: Task): TaskDraft {
   return {
+    checklist: task.checklist,
     description: task.description ?? "",
     dueDate: task.dueDate,
     durationMinutes: task.durationMinutes,

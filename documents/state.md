@@ -130,8 +130,8 @@ tasks, calendars and day data to cover missed changes. See
 ## Subtasks
 
 A subtask is an ordinary task whose `parentTaskId` points at another task.
-Checklist items are something else: Markdown lines at the start of the
-notes (`checklist.ts`), with no dates or status of their own.
+Checklist items are something else: entries in the task's `checklist`
+column, with no dates or status of their own.
 
 - **One level, never repeating, same user.** Recurrence would copy one
   parent's subtasks into every occurrence, so it is refused both ways.
@@ -150,6 +150,15 @@ notes (`checklist.ts`), with no dates or status of their own.
 - **Order:** `subtaskPosition`, then `createdAt`. A new subtask keeps the
   default 0 and `tasks.reorderSubtasks` writes positions below zero, so
   subtasks added after a reorder follow the reordered ones.
+
+## Checklists on repeating tasks
+
+- **A tick belongs to its occurrence.** Ticking or unticking saves there and
+  asks nothing. New text, order or number of items is an edit like any
+  other, and asks how far it goes.
+- **Another occurrence starts unticked.** The server unticks every item it
+  copies. An edit that leaves the items and the repeat pattern alone copies
+  none, so each later occurrence keeps its own list.
 
 ## Task presentation rules
 

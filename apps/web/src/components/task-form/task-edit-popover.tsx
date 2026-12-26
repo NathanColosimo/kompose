@@ -1,6 +1,7 @@
 "use client";
 
 import type {
+  ChecklistItem,
   DeleteScope,
   LinkMeta,
   Task,
@@ -11,8 +12,7 @@ import type {
 import { clampSubtaskDate } from "@kompose/api/routers/task/subtasks";
 import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import type { ChecklistItem } from "@kompose/state/checklist";
-import { readChecklist, withNotes } from "@kompose/state/checklist";
+import { savesAtOnce } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
   useAddTime,
@@ -125,6 +125,7 @@ interface TaskEditPopoverProps {
 }
 
 const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
+  checklist: [],
   description: "",
   dueDate: null,
   durationMinutes: 30,
@@ -155,6 +156,7 @@ function buildTaskEditValues(
   recurrence: TaskRecurrence | null
 ): TaskFormValues {
   return {
+    checklist: task.checklist,
     description: task.description ?? "",
     dueDate: task.dueDate ?? null,
     durationMinutes: task.durationMinutes ?? 30,
@@ -550,8 +552,7 @@ function TaskEditForm({
         id: task.id,
         scope,
         task: {
-          // Trimmed as on the phone: notes typed like a checklist item lose
-          // the blank line that kept them notes, and become checklist items.
+          checklist: values.checklist,
           description: values.description.trim() || null,
           dueDate: values.dueDate,
           links: values.links,
@@ -579,6 +580,7 @@ function TaskEditForm({
       getTaskUpdateScopeDecision({
         hasCoreFieldChanges: haveTaskCoreFieldsChanged({
           next: {
+            checklist: values.checklist,
             description: values.description,
             dueDate: values.dueDate,
             durationMinutes: values.durationMinutes,
@@ -587,6 +589,7 @@ function TaskEditForm({
             title: values.title,
           },
           previous: {
+            checklist: task.checklist,
             description: task.description,
             dueDate: task.dueDate,
             durationMinutes: task.durationMinutes,
@@ -661,13 +664,11 @@ function TaskEditForm({
     [getValues, submit]
   );
 
-  // A tick or a move saves at once on this occurrence, as the row's own
-  // checkbox does. Over unsaved notes or items it waits for Save with them.
-  const arrangeChecklist = (description: string) => {
-    if (getValues("description") === (task.description ?? "")) {
-      updateTask.mutate({ id: task.id, scope: "this", task: { description } });
+  const arrangeChecklist = (checklist: ChecklistItem[]) => {
+    if (savesAtOnce(task, getValues("checklist"), checklist)) {
+      updateTask.mutate({ id: task.id, scope: "this", task: { checklist } });
     }
-    setValue("description", description, { shouldDirty: true });
+    setValue("checklist", checklist, { shouldDirty: true });
   };
 
   useHotkeys(
@@ -918,6 +919,8 @@ export function TaskCreateForm({
     applySharedFields(fields: CalendarCreateSharedFields) {
       setInitial(
         buildTaskCreateValues({
+          // An event has none to hand over, so the task keeps its own.
+          checklist: values.checklist,
           title: fields.title,
           description: fields.description,
           startDate: fields.startDate
@@ -993,8 +996,8 @@ function TaskFields({
     name: K,
     value: FieldPathValue<TaskFormValues, K>
   ) => void;
-  onArrangeChecklist?: (description: string) => void;
-  /** Make a subtask titled as a checklist item, which leaves the notes. */
+  onArrangeChecklist?: (checklist: ChecklistItem[]) => void;
+  /** Make a subtask titled as a checklist item, which leaves the list. */
   onMakeSubtask?: (item: ChecklistItem) => void;
   savedTitle?: string;
   loadingLinks?: boolean;
@@ -1004,16 +1007,9 @@ function TaskFields({
   timeSection?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
-  const setDescription = (next: string) => setField("description", next);
-  const {
-    description,
-    startDate,
-    startTime,
-    dueDate,
-    durationMinutes,
-    links,
-    recurrence,
-  } = values;
+  const setChecklist = (next: ChecklistItem[]) => setField("checklist", next);
+  const { startDate, startTime, dueDate, durationMinutes, links, recurrence } =
+    values;
   return (
     <>
       <div>
@@ -1036,17 +1032,17 @@ function TaskFields({
         )}
       </div>
       <TaskChecklist
-        description={description}
-        onArrange={onArrangeChecklist ?? setDescription}
-        onChange={setDescription}
+        items={values.checklist}
+        onArrange={onArrangeChecklist ?? setChecklist}
+        onChange={setChecklist}
         onMakeSubtask={onMakeSubtask}
       />
 
       <Textarea
         aria-label="Notes"
-        onChange={(e) => setDescription(withNotes(description, e.target.value))}
+        onChange={(e) => setField("description", e.target.value)}
         placeholder="Add details..."
-        value={readChecklist(description).notes}
+        value={values.description}
       />
       {subtasks}
 
