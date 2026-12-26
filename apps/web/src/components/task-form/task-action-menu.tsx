@@ -146,7 +146,11 @@ export function TaskActionMenu({
             mode="single"
             onSelect={(date) => {
               setIsPickingDate(false);
-              update({ startDate: pickerDateToTemporal(date) });
+              const day = pickerDateToTemporal(date);
+              // Any save moves a task up in its tag's list.
+              if (!task.startDate?.equals(day)) {
+                update({ startDate: day });
+              }
             }}
             required
             selected={startDate}
