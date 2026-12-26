@@ -39,6 +39,17 @@ test("a link preview fills the title and duration only for the submitted URL", (
   });
 });
 
+test("a text read only as a date is a task named as typed", () => {
+  const { text, spans } = parseMarkup("[S:Tomorrow at noon]");
+  const now = Temporal.Now.zonedDateTimeISO();
+  expect(
+    buildTaskDataFromParsed(parsedTask(text, now, spans, [], []), {})
+  ).toMatchObject({
+    startDate: now.toPlainDate().add({ days: 1 }),
+    title: "Tomorrow at noon",
+  });
+});
+
 function Previews({
   urls,
   onChange,

@@ -55,6 +55,7 @@ function fallbackTitle(link: string): string {
 
 interface TaskDraft extends TaskFields {
   tags: TagOption[];
+  text: string;
 }
 
 /** The model's parse, or the plain text (links apart) until there is one. */
@@ -72,6 +73,7 @@ function draft(text: string, task: ParsedTask | null): TaskDraft {
     startDate: null,
     startTime: null,
     tags: [],
+    text,
     title: text.replace(URL_PATTERN, "").trim(),
   };
 }
@@ -82,7 +84,9 @@ function taskSummary(parsed: TaskDraft, linkMetaMap: Record<string, LinkMeta>) {
   return {
     durationMinutes:
       parsed.durationMinutes ?? (first ? getLinkDurationMinutes(first) : null),
-    title: parsed.title || first?.title || (url ? fallbackTitle(url) : ""),
+    // Read whole as a date or a tag ("Lunch tomorrow"), it's named as typed.
+    title:
+      parsed.title || first?.title || (url ? fallbackTitle(url) : parsed.text),
   };
 }
 
@@ -182,8 +186,8 @@ export function CommandBarCreateTask({
   const smartClassName = smartFieldClassName(magic.parse);
   const [resolving, startResolving] = useTransition();
 
-  // Links alone are enough to create a task — the title will come from metadata
-  const isValid = parsed.title.length > 0 || parsed.links.length > 0;
+  // A tag just picked is no task yet: a second Enter would add "#Home".
+  const isValid = text !== "" && tags.every(({ name }) => text !== `#${name}`);
 
   const { linkQueries, linkMetaMap } = useTaskLinkMetadata(parsed.links);
   const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
@@ -240,10 +244,6 @@ export function CommandBarCreateTask({
     });
   };
 
-  // Keep the command item value stable across async parsing so cmdk does not
-  // drop selection when the preview label changes.
-  const createItemValue = text || "create-task";
-
   return (
     <>
       {!isValid && matchingTags.length === 0 && (
@@ -269,12 +269,12 @@ export function CommandBarCreateTask({
 
       {isValid && (
         <CommandGroup heading="Create task">
-          <CommandItem onSelect={handleCreate} value={createItemValue}>
+          {/* The value is what's typed, not the title: cmdk would drop the
+              selection when the parse changes it. */}
+          <CommandItem onSelect={handleCreate} value={text}>
             <CheckIcon className="text-muted-foreground" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="truncate font-medium">
-                {title || "New task from link"}
-              </span>
+              <span className="truncate font-medium">{title}</span>
               {parsed.description && (
                 <span
                   className={cn(
