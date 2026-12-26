@@ -990,7 +990,21 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
     now: Temporal.Instant;
   }
 ) {
-  const subtasks = yield* dbSelect(userId, { parentTaskId: next.id });
+  const { query } = yield* Database;
+  const subtasks = yield* query.taskTable
+    .findMany({
+      columns: {
+        dueDate: true,
+        id: true,
+        startDate: true,
+        status: true,
+        title: true,
+      },
+      orderBy: { createdAt: "desc", id: "asc" },
+      where: { parentTaskId: next.id, userId },
+      with: { blocks: taskRelations.blocks },
+    })
+    .pipe(Effect.orDie);
   if (next.parentTaskId) {
     yield* checkSubtask(userId, next.parentTaskId, {
       ...next,
