@@ -1,5 +1,6 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
+import { changesForDay } from "@kompose/api/routers/task/presentation";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -804,7 +805,7 @@ export default function TasksScreen() {
     send({
       id: task.id,
       scope: "this",
-      task: startDate ? { startDate } : { startDate: null, startTime: null },
+      task: changesForDay(task, startDate, timeZone),
     });
   }
 
