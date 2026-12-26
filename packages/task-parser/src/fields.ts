@@ -276,12 +276,18 @@ export function oneOffRepeat(spans: Span[]) {
   return when.phrase.repeat ? null : when;
 }
 
+/** "mond", "sunda": a weekday that's still being typed. */
+const UNFINISHED_DAY_PATTERN =
+  /\b(?![a-z]*days?\b)(?:mond|tuesd|wedn|thursd|frid|satu|sund)[a-z]*/iu;
+const REPEATS_PATTERN = /\b(?:recurring|repeat(?:s|ing)?|weekly)\b/iu;
+
 /**
  * Repeat spans that name one stretch of time and no repeat ("10:30pm til
  * 1am fri", "fri 6pm through sun 6pm") are a start: the model reads some
- * ranges across midnight or days as repeats.
+ * ranges across midnight or days as repeats, and "mond at 8" too, until its
+ * "monday" is typed.
  */
-function onceNotRepeat(spans: Span[]) {
+function onceNotRepeat(spans: Span[], text: string) {
   const when = oneOffRepeat(spans);
   const day = when?.phrase.day;
   if (!day) {
@@ -289,11 +295,19 @@ function onceNotRepeat(spans: Span[]) {
   }
   const { phrase, tokens } = when;
   const { lastDay } = phrase;
+  const words = spans
+    .flatMap((span) => ("SR".includes(span.label) ? span.text : []))
+    .join(" ");
+  const { repeat } = parsePhrase(readWhen(words).tokens, true);
+  const clock = words.replace(UNFINISHED_DAY_PATTERN, "").trim();
   // "fri 7am through dec 18" still repeats until the 18th.
-  const stretch = lastDay
+  const once = lastDay
     ? lastDay.type === day.type
-    : crossesMidnight(phrase) && !hasWeekdayList(tokens);
-  return stretch
+    : (crossesMidnight(phrase) && !hasWeekdayList(tokens)) ||
+      (UNFINISHED_DAY_PATTERN.test(words) &&
+        (!clock || isClockOnly(readWhen(clock).phrase)) &&
+        !(repeat?.count || repeat?.span || REPEATS_PATTERN.test(text)));
+  return once
     ? spans.map(
         (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
       )
@@ -356,7 +370,7 @@ export function prepareSpans(original: Span[], text: string) {
     ? original.toSorted((a, b) => a.start - b.start)
     : original;
   // joinRanges owns the array. Replacing a span here leaves the model output intact.
-  const spans = joinRanges(onceNotRepeat(ordered), text);
+  const spans = joinRanges(onceNotRepeat(ordered, text), text);
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
     if (span && isTitleNumber(spans, i, text)) {
