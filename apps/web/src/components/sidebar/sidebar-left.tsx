@@ -429,14 +429,9 @@ export function SidebarLeft({ user }: { user: User }) {
     () => formatDateSidebarTitle(currentDate, today),
     [currentDate, today]
   );
-  const {
-    tasksQuery,
-    inboxTasks,
-    overdueTasks,
-    plannedTasks,
-    unplannedTasks,
-    doneTasks,
-  } = useTaskSections({ targetDate: currentDate });
+  const { sections, tasksQuery } = useTaskSections({ targetDate: currentDate });
+  const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
+    sections;
   const activeTagId =
     activeViewSelection.type === "tag" ? activeViewSelection.tagId : null;
   const {

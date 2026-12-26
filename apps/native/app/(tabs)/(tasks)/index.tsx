@@ -3,6 +3,7 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import type { TaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
 import {
   useTaskMutations,
@@ -363,16 +364,11 @@ function TaskRows({
   );
 }
 
-function useListItems(list: string, search: string) {
+function useListItems(list: string, search: string, sections: TaskSections) {
   const today = useAtomValue(todayPlainDateAtom);
-  const {
-    tasksQuery,
-    inboxTasks,
-    overdueTasks,
-    plannedTasks,
-    unplannedTasks,
-    doneTasks,
-  } = useTaskSections();
+  const tasksQuery = useTasksQuery();
+  const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
+    sections;
   const isTag = !(list === "inbox" || list === "today" || list === "upcoming");
   const tagged = useTagTaskSections(isTag ? list : null);
 
@@ -430,6 +426,7 @@ function TaskList({
   onShowButtons,
   rows,
   search = "",
+  sections,
   selected,
   swap,
 }: {
@@ -443,12 +440,14 @@ function TaskList({
   onShowButtons: (row: SwipeableMethods) => void;
   rows: number;
   search?: string;
+  /** Sorted once, by the screen. */
+  sections: TaskSections;
   /** Null when not selecting. */
   selected: ReadonlySet<string> | null;
   /** The list a chip's tap is showing, ahead of React (`ChipTap`). */
   swap: SharedValue<string | null>;
 }) {
-  const { empty, isTag, items, today } = useListItems(list, search);
+  const { empty, isTag, items, today } = useListItems(list, search, sections);
 
   const laterItems = React.useDeferredValue(items);
   const laterRows = React.useDeferredValue(rows);
@@ -621,7 +620,7 @@ export default function TasksScreen() {
   const today = useAtomValue(todayPlainDateAtom);
   const router = useRouter();
 
-  const tasksQuery = useTasksQuery();
+  const { sections, tasksQuery } = useTaskSections();
   const { deleteTask, updateTask, updateTaskOrAsk } = useTaskMutations();
   // A mutation is a new object on every render; its `mutate` is not, and
   // every row is drawn again when what it calls changes.
@@ -766,7 +765,7 @@ export default function TasksScreen() {
     : [];
   const selectedTodo = selectedTasks.filter((task) => task.status !== "done");
   // Select All is about the list on screen, drawn yet or not.
-  const { empty, items } = useListItems(list, search);
+  const { empty, items } = useListItems(list, search, sections);
   const shownIds = items.flatMap((item) =>
     item.type === "task" ? [item.task.id] : []
   );
@@ -929,6 +928,7 @@ export default function TasksScreen() {
             onShowButtons={showRowButtons}
             rows={KEPT_ROWS + moreRows}
             search={search}
+            sections={sections}
             selected={selected}
             swap={swap}
           />
@@ -953,6 +953,7 @@ export default function TasksScreen() {
               listTop={pressedList === each ? listTop : null}
               onShowButtons={showRowButtons}
               rows={rows}
+              sections={sections}
               selected={selected}
               swap={swap}
             />
