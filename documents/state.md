@@ -151,6 +151,33 @@ column, with no dates or status of their own.
   default 0 and `tasks.reorderSubtasks` writes positions below zero, so
   subtasks added after a reorder follow the reordered ones.
 
+## Repeating tasks
+
+`tasks.list` returns the days of a repeating task as ordinary tasks. The
+server works them out on each read
+(`packages/api/src/routers/task/series.ts`); only these have a row in `task`,
+all with the series' `seriesMasterId`:
+
+- **A rule** (`recurrence` set, never returned itself): the repeat from its
+  `startDate` on, and what each day copies. An edit to this and following
+  days ends the rule the day before and starts another in the same series, or
+  in a new one if the pattern or the dates change.
+- **A changed day** (`originalDate` set): one that was edited, ticked, moved
+  or deleted (`skipped`). It replaces the day of its series it stands for.
+
+What the rest of the code can count on:
+
+- **A day's ID never depends on having a row:** it is the series' ID with
+  the date for its last eight digits (`dayId`), so ticking a day keeps its
+  ID.
+- **A list goes 52 days of the repeat back and 52 ahead.** Every day comes
+  with the list the apps keep, so a longer window costs the phone: ten daily
+  tasks a year ahead were 4,190 tasks. Start dates in the request reach any
+  day.
+- **This and following** changes only the fields that differ from the edited
+  day, since the editors send all of them. A new pattern replaces the later
+  days but keeps those changed on their own (`isException`).
+
 ## Checklists on repeating tasks
 
 - **A tick belongs to its occurrence.** Ticking or unticking saves there and
@@ -180,7 +207,7 @@ all read it.
 - **Unplanned:** unfinished tasks with a matching start date and no start
   time.
   - Today also carries forward older non-recurring untimed tasks unless
-    overdue. Recurring masters and occurrences do not carry forward.
+    overdue. Repeating tasks do not carry forward.
   - Today's Unplanned also holds every unfinished task due today that no
     other Today section holds, whatever its start date, so a task due today
     is in Today exactly once.
@@ -189,8 +216,7 @@ all read it.
   `completedAt` only when the status changes, so editing a done task keeps
   it on its day.
 - **Tags:** Todo is every unfinished non-overdue task in the tag, whatever
-  its date; Done is every completed one. Tag lists exclude recurring masters
-  and occurrences.
+  its date; Done is every completed one. Tag lists exclude repeating tasks.
 - **Search destinations** don't depend on the selected date. Calendar wins
   for a task with both scheduling fields, then Inbox. Other overdue tasks
   open today's sidebar with an explicit date, before their own start date is
