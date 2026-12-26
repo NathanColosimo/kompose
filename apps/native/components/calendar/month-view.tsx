@@ -281,7 +281,7 @@ const WeekRow = memo(function WeekRowInner({
   open,
   scale,
   selectedKey,
-  shrink,
+  smallHeight,
   todayKey,
   weekKey,
 }: {
@@ -296,8 +296,8 @@ const WeekRow = memo(function WeekRowInner({
   scale: number;
   /** The day whose list is open, if it is in this week (YYYY-MM-DD). */
   selectedKey: string | null;
-  /** How much shorter a week is drawn while the list is open. */
-  shrink: number;
+  /** A week's height while the list is open. */
+  smallHeight: number;
   /** YYYY-MM-DD. */
   todayKey: string;
   /** The week's first day (YYYY-MM-DD). */
@@ -311,16 +311,29 @@ const WeekRow = memo(function WeekRowInner({
   const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>
     underNumber + BAR_GAP_PT + line * (barHeight + BAR_GAP_PT);
+  // Down by its own height, whatever that is, not by one worked out from the
+  // bars' heights: at a start those are first guesses, and the weeks jumped.
+  // Every week is laid out at the top, so all get the same height: one under
+  // another, each is rounded to pixels by itself, and they drift apart.
   const rowStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -index * shrink * open.get() }],
+    transform: [
+      { translateY: `${100 * index * (1 - open.get())}%` },
+      { translateY: index * smallHeight * open.get() },
+    ],
   }));
   const barsStyle = useAnimatedStyle(() => ({ opacity: 1 - open.get() }));
   const dotsStyle = useAnimatedStyle(() => ({ opacity: open.get() }));
   return (
     <Animated.View
       // Its background covers the bars of the week it moves up over.
-      className="border-border bg-background flex-1 flex-row border-t"
-      style={[{ paddingHorizontal: ROW_INSET_PT }, rowStyle]}
+      className="border-border bg-background absolute inset-x-0 top-0 flex-row border-t"
+      style={[
+        {
+          height: `${100 / MONTH_WEEKS}%`,
+          paddingHorizontal: ROW_INSET_PT,
+        },
+        rowStyle,
+      ]}
     >
       {week.map((day, column) => (
         <DayNumber
@@ -449,6 +462,7 @@ const MonthPage = memo(function MonthPageInner({
 });
 
 export function MonthView({
+  areTasksLoading,
   items,
   onCreate,
   onOpenDay,
@@ -459,6 +473,7 @@ export function MonthView({
   tasks,
   today,
 }: {
+  areTasksLoading: boolean;
   items: ItemsByDay;
   onCreate: (day: Temporal.PlainDate) => void;
   onOpenDay: (day: Temporal.PlainDate) => void;
@@ -804,11 +819,11 @@ export function MonthView({
                 return (
                   <View
                     accessibilityElementsHidden={slot !== inView}
-                    className="absolute top-0 bottom-0"
+                    className="absolute top-0"
                     key={page}
                     style={{
+                      bottom: tabBarHeight,
                       left: slot * width,
-                      paddingBottom: tabBarHeight,
                       width,
                     }}
                   >
@@ -819,7 +834,7 @@ export function MonthView({
                       open={open}
                       scale={scale}
                       selectedKey={slot === inView && isOpen ? dateKey : null}
-                      shrink={shrink}
+                      smallHeight={smallRowHeight}
                       todayKey={todayKey}
                     />
                   </View>
@@ -849,6 +864,7 @@ export function MonthView({
           ]}
         >
           <MonthDayList
+            areTasksLoading={areTasksLoading}
             bottomInset={tabBarHeight}
             day={date}
             dragDown={dragDown}

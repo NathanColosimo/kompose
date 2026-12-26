@@ -19,6 +19,7 @@ import { DayHeading, DayItemRow, TaskRow } from "./agenda";
 const CLOSE_PULL_PT = 48;
 
 export function MonthDayList({
+  areTasksLoading,
   bottomInset,
   day,
   dragDown,
@@ -35,6 +36,8 @@ export function MonthDayList({
   today,
   undated,
 }: {
+  /** The first tasks aren't in yet: a day without rows may have some. */
+  areTasksLoading: boolean;
   /** The tab bar's height, which the list scrolls under. */
   bottomInset: number;
   day: Temporal.PlainDate;
@@ -123,6 +126,7 @@ export function MonthDayList({
         </View>
       </GestureDetector>
       <ScrollView
+        className={areTasksLoading ? "opacity-0" : undefined}
         contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
         // A day's own list, so a newly picked day starts at its top.
         key={day.toString()}
