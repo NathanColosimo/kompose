@@ -1,7 +1,7 @@
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { Button } from "@/components/ui/button";
-import { isTypedOn } from "@/lib/keyboard";
+import { isPlainEnter, isTypedOn } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 
 function AlertDialog({
@@ -72,15 +72,9 @@ function AlertDialogContent({
             return;
           }
           const isOnQuestion = event.target === event.currentTarget;
-          // Neither an Enter still held from the button that asked nor
-          // Ctrl/Cmd+Enter, which saves the editor behind, is an answer.
-          const isAnswer = !(
-            isTypedOn(event) ||
-            event.repeat ||
-            event.ctrlKey ||
-            event.metaKey
-          );
-          if (event.key === "Enter" && isOnQuestion && isAnswer) {
+          // An Enter still held from the button that asked isn't an answer.
+          const isAnswer = !(isTypedOn(event) || event.repeat);
+          if (isPlainEnter(event) && isOnQuestion && isAnswer) {
             event.preventDefault();
             event.currentTarget
               .querySelector<HTMLElement>('[data-slot="alert-dialog-action"]')

@@ -14,6 +14,14 @@ export function openOnEnterOrSpace(event: React.KeyboardEvent<HTMLElement>) {
   event.currentTarget.click();
 }
 
+/** With a modifier it's a shortcut, as Cmd+Enter is Save. */
+export function isPlainEnter(event: React.KeyboardEvent) {
+  return (
+    event.key === "Enter" &&
+    !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+  );
+}
+
 /**
  * Call this on every key in a question that Enter agrees to. Whether you're
  * typing on past it, as in a new event's title: that ends with an Enter, too,
