@@ -5,7 +5,6 @@ import { datePickerStyle } from "@expo/ui/swift-ui/modifiers";
 import { useIsFocused, useNavigation, useRoute, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { ChevronsUpDown, Minus, Plus } from "lucide-react-native";
 import React from "react";
@@ -43,6 +42,7 @@ import {
   SLIDE_MS,
   useIsInInspector,
 } from "@/lib/layout";
+import { useBarHeight } from "@/lib/stack-options";
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -57,9 +57,9 @@ export function animateFormLayout() {
   });
 }
 
-const RevealContext = React.createContext<(row: HostInstance) => void>(
-  () => undefined
-);
+const RevealContext = React.createContext<
+  (row: Pick<HostInstance, "getBoundingClientRect">) => void
+>(() => undefined);
 
 const ScrollContext = React.createContext<RowScroll | null>(null);
 
@@ -145,7 +145,7 @@ export function FormScroll({
   rightButtons: number;
   title: string;
 }) {
-  const headerHeight = useHeaderHeight();
+  const headerHeight = useBarHeight();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();
@@ -160,7 +160,7 @@ export function FormScroll({
   );
   const titleRoom = useTitleRoom();
   const reveal = React.useCallback(
-    (row: HostInstance) => {
+    (row: Pick<HostInstance, "getBoundingClientRect">) => {
       const view = scroll.current;
       if (!view) {
         return;
@@ -183,23 +183,25 @@ export function FormScroll({
     <>
       <Animated.ScrollView
         automaticallyAdjustKeyboardInsets
+        // iOS adds its own to ours, and on the first page after a launch or after a
+        // turn they put the scroll bar in the middle of the page.
+        automaticallyAdjustsScrollIndicatorInsets={false}
         contentContainerClassName="gap-5 px-4 pt-1"
-        // Leave room to scroll the title away in the content. Changing
-        // contentInset as a checklist grows overwrites iOS's keyboard inset.
+        // Leave room to scroll the title away in the content, and the bars'
+        // room to iOS. A `contentInset` that changes, as a checklist grows or
+        // the window turns, takes away the room made for the keyboard.
         contentContainerStyle={{
           minHeight:
             height - headerHeight - insets.bottom + titleRoom.titleBottom,
           paddingBottom: Math.max(16 - insets.bottom, 0),
         }}
-        // Not iOS's own insets ("automatic"): when the keyboard's frame
-        // changed, React Native then put a page at its top up under the bar.
-        contentInset={{ bottom: insets.bottom, top: headerHeight }}
-        contentInsetAdjustmentBehavior="never"
-        contentOffset={{ x: 0, y: -headerHeight }}
+        contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
+        // Without it, a new keyboard height puts a page at its top up under the
+        // bar: React Native doesn't count the room iOS gives the bar.
         scrollToOverflowEnabled
       >
         <BuildQueueContext value={useBuildQueue()}>
@@ -467,28 +469,17 @@ export function FormRow({
   label: string;
   trailing?: React.ReactNode;
 }) {
-  const reveal = React.useContext(RevealContext);
-  const row = React.useRef<HostInstance>(null);
   return (
     <FormItem>
       {/* Clipped: a picker is uncovered as its row grows. */}
-      <View className="overflow-hidden" ref={row}>
+      <View className="overflow-hidden">
         <View className="min-h-[52px] flex-row items-center justify-between gap-3 py-2 pr-3 pl-4">
           <Text className="shrink-0 text-[17px]">{label}</Text>
           <View className="shrink flex-row flex-wrap items-center justify-end gap-2">
             {trailing}
           </View>
         </View>
-        {/* Laid out again when a picker opens or changes height. */}
-        <View
-          onLayout={(event) => {
-            if (event.nativeEvent.layout.height > 0 && row.current) {
-              reveal(row.current);
-            }
-          }}
-        >
-          {children}
-        </View>
+        {children}
       </View>
     </FormItem>
   );
@@ -506,6 +497,7 @@ export function FormDrawer({
   open: boolean;
 }) {
   const enqueue = React.useContext(BuildQueueContext);
+  const reveal = React.useContext(RevealContext);
   const [isBuilt, setIsBuilt] = React.useState(open);
   if (open && !isBuilt) {
     setIsBuilt(true);
@@ -515,6 +507,17 @@ export function FormDrawer({
     <View
       accessibilityElementsHidden={!open}
       className="overflow-hidden"
+      // Laid out again when it opens or its picker changes height. Its parent
+      // is its row, whose label then stays in view over a tall picker.
+      onLayout={({ currentTarget }) => {
+        if (
+          open &&
+          typeof currentTarget !== "number" &&
+          currentTarget.parentElement
+        ) {
+          reveal(currentTarget.parentElement);
+        }
+      }}
       pointerEvents={open ? "auto" : "none"}
       style={open ? undefined : { height: 0 }}
     >
