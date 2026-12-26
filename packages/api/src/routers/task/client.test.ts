@@ -21,6 +21,7 @@ const occurrence = (
   startDate: string,
   status: TaskSelect["status"]
 ): TaskSelect => ({
+  checklist: [],
   completedAt:
     status === "done" ? Temporal.Instant.from(`${startDate}T18:00:00Z`) : null,
   createdAt: Temporal.Instant.from("2026-11-10T00:00:00Z"),

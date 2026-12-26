@@ -19,7 +19,7 @@ import { tagSelectSchemaWithIcon } from "../tag/contract";
 
 // Re-export types for frontend use (native app lacks @kompose/db dependency)
 export type { LinkMeta } from "@kompose/db/schema/link";
-export type { TaskRecurrence } from "@kompose/db/schema/task";
+export type { ChecklistItem, TaskRecurrence } from "@kompose/db/schema/task";
 
 export const taskSchema = taskSelectSchema.extend({
   blocks: z
@@ -30,9 +30,8 @@ export const taskSchema = taskSelectSchema.extend({
   tags: z.array(tagSelectSchemaWithIcon),
 });
 
-/** The checklist convention of `@kompose/state/checklist`, for agents. */
-const NOTES_FORMAT =
-  'The task\'s notes. Its checklist is the run of Markdown task lines the notes start with, one per item: "- [ ] Oat milk", or "- [x] Oat milk" once done ("*" and "X" are read too). Other notes follow after a blank line. The first blank or non-item line ends the checklist, and task lines after it are part of the notes. To change an existing task\'s checklist, change only those first lines, and keep the rest as it is.';
+const CHECKLIST =
+  "The task's checklist, in order: small steps, or things to buy or pack. Each item is one line of text, done once it's ticked. This replaces the whole list: to add, tick, rename, move or remove an item, get the task first, then send every item, the others unchanged. Send [] to empty it.";
 
 /** A block to schedule, as `tasks.split` and `tasks.addBlock` take it. */
 const newBlockSchema = taskBlockInsertSchema
@@ -84,7 +83,7 @@ export const taskContract = {
                 .string()
                 .trim()
                 .describe(
-                  "Case-insensitive text to match in the title or description."
+                  "Case-insensitive text to match in the title, description or a checklist item."
                 )
                 .nullish(),
               startDateMax: plainDateSchema
@@ -127,8 +126,7 @@ export const taskContract = {
           userId: true,
         })
         .extend({
-          description:
-            taskInsertSchema.shape.description.describe(NOTES_FORMAT),
+          checklist: taskInsertSchema.shape.checklist.describe(CHECKLIST),
           tagIds: z.array(z.uuidv7()).optional(),
         })
     )
@@ -152,8 +150,7 @@ export const taskContract = {
             userId: true,
           })
           .extend({
-            description:
-              taskUpdateSchema.shape.description.describe(NOTES_FORMAT),
+            checklist: taskUpdateSchema.shape.checklist.describe(CHECKLIST),
             tagIds: z.array(z.uuidv7()).optional(),
             updatedAt: taskUpdateSchema.shape.updatedAt.describe(
               "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."

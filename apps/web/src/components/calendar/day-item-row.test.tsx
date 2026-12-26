@@ -14,6 +14,7 @@ function renderTask(tags: Task["tags"]) {
   const now = Temporal.Now.instant();
   const task: Task = {
     blocks: [],
+    checklist: [],
     completedAt: null,
     createdAt: now,
     description: null,

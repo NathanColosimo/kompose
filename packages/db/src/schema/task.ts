@@ -72,6 +72,14 @@ export const taskRecurrenceSchema = z.intersection(
 
 export type TaskRecurrence = z.infer<typeof taskRecurrenceSchema>;
 
+export const checklistSchema = z
+  .array(
+    z.object({ done: z.boolean(), text: z.string().trim().min(1).max(10_000) })
+  )
+  .max(500);
+
+export type ChecklistItem = z.infer<typeof checklistSchema>[number];
+
 export const taskStatusEnum = pgEnum("task_status", [
   "todo",
   "in_progress",
@@ -81,6 +89,15 @@ export const taskStatusEnum = pgEnum("task_status", [
 export const taskTable = pgTable(
   "task",
   {
+    /**
+     * In the user's order; a write replaces the whole list. Not a table: each
+     * occurrence of a series is a row here with its own ticks, and would need
+     * its own copy of every item.
+     */
+    checklist: jsonb("checklist")
+      .$type<ChecklistItem[]>()
+      .notNull()
+      .default([]),
     /** When the status last became done; null while not done. */
     completedAt: instant("completed_at"),
     createdAt: instant("created_at").notNull().default(sql`now()`),
@@ -149,6 +166,7 @@ export const taskSelectSchema = createSelectSchema(
   taskTable,
   temporalColumns
 ).safeExtend({
+  checklist: checklistSchema,
   links: z.array(linkMetaSchema),
   recurrence: taskRecurrenceSchema.nullable(),
 });
@@ -164,6 +182,7 @@ export const taskInsertSchema = createInsertSchema(taskTable, {
   updatedAt: instantSchema.optional(),
 })
   .safeExtend({
+    checklist: checklistSchema.optional(),
     links: z.array(linkMetaSchema).optional(),
     recurrence: taskRecurrenceSchema.nullable().optional(),
   })
@@ -175,6 +194,7 @@ export const taskUpdateSchema = createUpdateSchema(
   taskTable,
   temporalColumns
 ).safeExtend({
+  checklist: checklistSchema.optional(),
   links: z.array(linkMetaSchema).optional(),
   recurrence: taskRecurrenceSchema.nullable().optional(),
 });
