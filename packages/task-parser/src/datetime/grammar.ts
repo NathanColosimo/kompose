@@ -517,11 +517,13 @@ function readCalendarDate(tokens: Token[], i: number): Read<DaySpec> {
  */
 function endsHours(tokens: Token[], i: number): boolean {
   const start = tokens[i - 2];
+  const hour = clockNumber(start) ?? 0;
   return (
     RANGE_WORDS.has(word(tokens[i - 1]) ?? "") &&
     !tokens.slice(0, i).some((token) => monthOf(token)) &&
     (literalClock(start) !== null ||
-      (clockNumber(start) ?? 0) > (clockNumber(tokens[i]) ?? 0)) &&
+      // "28-3 jan 11" starts on a day.
+      (hour < 24 && hour > (clockNumber(tokens[i]) ?? 0))) &&
     readCalendarDate(tokens, i + 1) !== null
   );
 }
