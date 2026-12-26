@@ -118,8 +118,9 @@ describe("readEventTitle", () => {
     ).toBe("Review high priority #work");
   });
 
-  test("leaves a number alone in the title, at the slot's time", () => {
+  test("leaves what isn't a time in the title, at the slot's time", () => {
     for (const marked of [
+      "[T:Call] [S:Toni]",
       "[T:Review chapter] [S:4]",
       "[T:Buy stamps] [M:30]",
     ]) {
@@ -129,6 +130,13 @@ describe("readEventTitle", () => {
         title: parseMarkup(marked).text,
       });
     }
+  });
+
+  test("reads an evening hour that says nothing in a task", () => {
+    expect(reading("[T:Dinner with Sam] at [S:8 or so]")).toMatchObject({
+      start: "2026-12-02 20:00:00",
+      title: "Dinner with Sam",
+    });
   });
 
   test("reads nothing from a title that would be empty", () => {

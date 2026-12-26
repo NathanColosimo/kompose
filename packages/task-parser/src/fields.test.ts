@@ -503,6 +503,46 @@ test.each([
   }
 );
 
+test.each([
+  ["[T:Call] [S:Toni]", "Call Toni", null],
+  ["[T:Call May] at [S:ext 2310] for [M:10 min]", "Call May at ext 2310", null],
+  ["[T:gym] [R:every shift]", "Gym every shift", null],
+  ["[T:rest] [M:a while] [S:tomorrow]", "Rest a while", null],
+  ["[T:standup] [S:Toni] [R:every monday]", "Standup Toni", null],
+  [
+    "[T:take up the skirt], [D:back on the rack] by [U:half-hour]",
+    "Take up the skirt",
+    "Back on the rack by half-hour",
+  ],
+  // Read as a start, though no span is labelled one.
+  ["[T:leave] in [M:45 to 1 hour]", "Leave in 45 to 1 hour", null],
+  // Read as a start for its two times, which can't be labelled back as one.
+  ["[T:party] [R:8pm until 2am nov 31]", "Party 8pm until 2am nov 31", null],
+])("words that turn out not to be a date stay: %s", (marked, title, note) => {
+  const result = fields(marked);
+  expect([result.title, result.description]).toEqual([title, note]);
+});
+
+test.each([
+  ["[T:Call mom] [S:5] for [M:a while]", "Call mom for a while", "17:00:00"],
+  ["[T:Gym] [M:45] [S:Toni]", "Gym Toni", 45],
+])(
+  "a number beside them stays a time or a length: %s",
+  (marked, title, read) => {
+    const result = fields(marked);
+    expect(result.title).toBe(title);
+    expect(result.startTime?.toString() ?? result.durationMinutes).toBe(read);
+  }
+);
+
+test("a title or note keeps a last word that looks like a date's cue", () => {
+  expect(fields("[T:Ask what this is for]").title).toBe("Ask what this is for");
+  expect(fields("[T:Call mom] - [D:ask what this is for]").description).toBe(
+    "Ask what this is for"
+  );
+  expect(fields("[T:Ask Sam] by [U:friday]").title).toBe("Ask Sam");
+});
+
 test("a number after the title follows a deadline's cue", () => {
   const result = fields("[T:send report] by [U:5]");
   expect([result.title, result.dueDate]).toEqual(["Send report", "2026-10-23"]);

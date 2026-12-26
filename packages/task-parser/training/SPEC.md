@@ -18,6 +18,9 @@ labels. Generators, verifiers and the test set all follow it.
 | links | `L` spans |
 | tags | chosen from the user's tag list (see Tags) |
 
+When nothing can be read from the words of an `S`, `U`, `R` or `M` span, they
+go to the title, or to the description if they follow it.
+
 Words that are not inside any span are dropped (connectors such as "by",
 "for", "at", "and", punctuation). Every word that describes the task itself
 must be inside T or D; only connectors, cue words, vague times and noise stay

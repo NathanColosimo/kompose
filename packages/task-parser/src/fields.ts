@@ -29,6 +29,11 @@ export interface TaskFields {
   durationMinutes: number | null;
   links: string[];
   recurrence: TaskRecurrence | null;
+  /**
+   * The labelled character ranges (UTF-16) these fields are read from. Words
+   * labelled as a date that aren't one ("Call Toni") are title or note here.
+   */
+  spans: Span[];
   startDate: Temporal.PlainDate | null;
   startTime: Temporal.PlainTime | null;
   title: string;
@@ -557,11 +562,10 @@ function prosePart(
 }
 
 function collectFields(
-  original: Span[],
+  spans: Span[],
   now: Temporal.ZonedDateTime,
   text: string
 ) {
-  const spans = prepareSpans(original, text);
   const hasStart = spans.some(({ label }) => label === "S");
   const elapsed =
     (hasStart || spans.some(({ label }) => label === "M")) &&
@@ -664,34 +668,109 @@ function scheduleAnchor(
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 
-/** Resolve labelled spans into task fields. Dates resolve against `now`. */
-export function resolveFields({
-  defaultDay,
-  now: reference,
-  spans: original,
-  text,
-}: {
+/**
+ * `spans` with what couldn't be read as a date or a length ("Call Toni") made
+ * part of the title or note it follows. Left out, those words would be lost.
+ */
+function unreadAsProse(
+  spans: Span[],
+  unread: Label[],
+  now: Temporal.ZonedDateTime,
+  text: string
+): Span[] {
+  const isUnread = ({ label }: Span) => unread.includes(label);
+  // "a while" goes back without the "20 min" beside it, unless each reads alone.
+  const saysNothing = (span: Span) =>
+    isUnread(span) &&
+    (span.label === "M"
+      ? parseDuration(span.text)
+      : resolveWhen(span.text, { now })) === null;
+  const isProse = spans.some(saysNothing) ? saysNothing : isUnread;
+  return spans.map((span, index) => {
+    if (!isProse(span)) {
+      return span;
+    }
+    const previous = spans[index - 1];
+    const words = text.slice(previous?.end ?? span.start, span.end).trimStart();
+    return {
+      end: span.end,
+      label: previous?.label === "D" ? "D" : "T",
+      start: span.end - words.length,
+      text: words,
+    };
+  });
+}
+
+interface Labelled {
   /** A selected day anchors a time or repeat with no start day of its own. */
   defaultDay?: Temporal.PlainDate;
   now: Temporal.ZonedDateTime;
   spans: Span[];
   /** The input, so split fields keep their punctuation. */
   text: string;
-}): TaskFields {
-  const fields = collectFields(original, reference, text);
-  const { prose, links, startPieces, duePieces, dueSpan } = fields;
-  const now = scheduleAnchor(fields, reference, defaultDay);
+}
+
+/** Resolve labelled spans into task fields. Dates resolve against `now`. */
+export function resolveFields(given: Labelled): TaskFields {
+  return resolvePrepared({
+    ...given,
+    spans: prepareSpans(given.spans, given.text),
+  });
+}
+
+/**
+ * `resolveFields` for the spans it returned. Prepared again, with "for a while"
+ * back in the title, "Call mom 5 for a while" would read its 5 as the title's.
+ */
+export function resolvePrepared(given: Labelled): TaskFields {
+  let { spans } = given;
+  let reading = readFields({ ...given, spans });
+  while (reading.unread.length > 0) {
+    spans = unreadAsProse(spans, reading.unread, reading.now, given.text);
+    reading = readFields({ ...given, spans });
+  }
+  return { ...reading.fields, spans };
+}
+
+/** The repeat, the start, and what the start's words say. */
+function readStart(
+  { dueSpan, duePieces, prose, startPieces }: ReturnType<typeof collectFields>,
+  text: string,
+  now: Temporal.ZonedDateTime
+) {
   const repeatText = cleanField(prose.R);
-  const repeat = repeatText
-    ? resolveRepeat(
-        repeatText,
-        startPieces.text,
-        duePieces,
-        repeatEndCue(dueSpan, text),
-        now
-      )
-    : weekdayList(startPieces, now);
-  const start = repeat && !repeatText ? null : resolvePieces(startPieces, now);
+  if (!repeatText) {
+    const repeat = weekdayList(startPieces, now);
+    const start = repeat ? null : resolvePieces(startPieces, now);
+    return { repeat, repeatText, start, startSays: repeat ?? start };
+  }
+  const repeatFrom = (startText: string) =>
+    resolveRepeat(
+      repeatText,
+      startText,
+      duePieces,
+      repeatEndCue(dueSpan, text),
+      now
+    );
+  const repeat = repeatFrom(startPieces.text);
+  const start = resolvePieces(startPieces, now);
+  // "Monthly on the last day" needs its start, which can't be read alone.
+  // "Toni" beside "every monday" changes nothing.
+  const usesStart = JSON.stringify(repeatFrom("")) !== JSON.stringify(repeat);
+  return {
+    repeat,
+    repeatText,
+    start,
+    startSays: start ?? (usesStart ? repeat : null),
+  };
+}
+
+/** The fields of prepared spans, and the labels whose words say nothing. */
+function readFields({ defaultDay, now: reference, spans, text }: Labelled) {
+  const fields = collectFields(spans, reference, text);
+  const { hasStart, prose, links, startPieces, duePieces } = fields;
+  const now = scheduleAnchor(fields, reference, defaultDay);
+  const { repeat, repeatText, start, startSays } = readStart(fields, text, now);
   const anchor = repeat ?? start;
   // An explicit start can make this an overnight task. A default day-part
   // time cannot move the deadline to a different day.
@@ -707,18 +786,39 @@ export function resolveFields({
     });
   }
   const due = resolvePieces(duePieces, dueFrom);
+  const lengthText = cleanField(prose.M);
+  const length = parseDuration(lengthText);
 
+  // Nothing was cut out after a title or note that comes last, so its last word
+  // is its own: "Ask what this is for".
+  const wordsOf = (label: "D" | "T") =>
+    spans.at(-1)?.label === label
+      ? prose[label].trim()
+      : cleanField(prose[label]);
+
+  const readings: [labels: Label[], words: string, value: unknown][] = [
+    // Without a start of its own, "in 45 to 1 hour" is one made of a length.
+    [hasStart ? ["S"] : ["M"], startPieces.text, startSays],
+    [["R"], repeatText, repeat],
+    [["U"], duePieces.text, due],
+    [["M"], lengthText, length],
+  ];
   return {
-    allDay: takesWholeDays(anchor),
-    description: sentence(cleanField(prose.D)) || null,
-    dueDate: due?.date ?? anchor?.lastDay ?? null,
-    durationMinutes:
-      parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor ?? null),
-    links,
-    recurrence: anchor?.recurrence ?? null,
-    startDate: anchor?.date ?? null,
-    startTime: repeat?.time ?? start?.time ?? null,
-    title: sentence(cleanField(prose.T).replace(LEADING_TO_PATTERN, "")),
+    fields: {
+      allDay: takesWholeDays(anchor),
+      description: sentence(wordsOf("D")) || null,
+      dueDate: due?.date ?? anchor?.lastDay ?? null,
+      durationMinutes: length ?? rangeMinutes(anchor ?? null),
+      links,
+      recurrence: anchor?.recurrence ?? null,
+      startDate: anchor?.date ?? null,
+      startTime: repeat?.time ?? start?.time ?? null,
+      title: sentence(wordsOf("T").replace(LEADING_TO_PATTERN, "")),
+    },
+    now,
+    unread: readings
+      .filter(([, words, value]) => words && value === null)
+      .flatMap(([labels]) => labels),
   };
 }
 

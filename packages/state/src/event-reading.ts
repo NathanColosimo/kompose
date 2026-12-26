@@ -181,7 +181,7 @@ export function readOnDay(
   now: Temporal.ZonedDateTime
 ): ParsedTask {
   const { text } = read;
-  const event = eventSpans(read.spans, text);
+  const event = eventSpans(read.modelSpans, text);
   const { spans } = event;
   const fields = resolveFields({
     now,
@@ -189,7 +189,7 @@ export function readOnDay(
     text,
     defaultDay: slot.startDate,
   });
-  let reading = { ...read, ...fields, spans };
+  let reading = { ...read, ...fields };
   if (event.allDay) {
     reading = { ...reading, allDay: true, startTime: null };
   }
