@@ -4,7 +4,6 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import React from "react";
-import type { Temporal } from "temporal-polyfill";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
 
 // Long enough to see the check in its place: with the write and the next
@@ -25,11 +24,10 @@ export function useTaskTicks() {
   // The beats still running, by task ID. One that has started ends in its
   // write, whichever list or screen is shown by then.
   const beats = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  // The tasks the Undo notice is about, each with the `updatedAt` it had
-  // before it was completed.
+  // The tasks the Undo notice is about.
   const { hide, notice, show } = useUndoNotice<{
     message: string;
-    tasks: Pick<Task, "id" | "updatedAt">[];
+    tasks: Task[];
   }>();
 
   function setIsCompleting(id: string, isCompleting: boolean) {
@@ -51,7 +49,7 @@ export function useTaskTicks() {
         tasks.length === 1
           ? `Completed “${tasks[0]?.title}”`
           : `Completed ${tasks.length} tasks`,
-      tasks: tasks.map(({ id, updatedAt }) => ({ id, updatedAt })),
+      tasks,
     };
     show(shown);
     return () => hide(shown);
@@ -79,13 +77,9 @@ export function useTaskTicks() {
     return true;
   }
 
-  /**
-   * Undo passes the `updatedAt` the task had before it was completed, so the
-   * Inbox, which lists the newest update first, shows it where it was.
-   */
-  function markTodo(id: string, updatedAt?: Temporal.Instant) {
+  function markTodo(id: string) {
     setIsCompleting(id, false);
-    update({ id, scope: "this", task: { status: "todo", updatedAt } });
+    update({ id, scope: "this", task: { status: "todo" } });
   }
 
   function toggleDone(task: Task) {
@@ -126,7 +120,7 @@ export function useTaskTicks() {
           hide();
           for (const task of notice.tasks) {
             if (!cancelBeat(task.id)) {
-              markTodo(task.id, task.updatedAt);
+              markTodo(task.id);
             }
           }
         }}

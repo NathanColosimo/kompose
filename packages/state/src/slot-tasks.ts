@@ -3,7 +3,7 @@ import { Temporal } from "temporal-polyfill";
 
 type SlotTask = Pick<
   Task,
-  "dueDate" | "id" | "startDate" | "startTime" | "status" | "updatedAt"
+  "createdAt" | "dueDate" | "id" | "startDate" | "startTime" | "status"
 >;
 
 /** The tasks still to do that have no start time, in the order they are offered. */
@@ -50,7 +50,7 @@ export function slotTasks<T extends SlotTask>(
     .sort((a, b) => Temporal.PlainDate.compare(a.day, b.day))
     .map(({ task }) => task);
   offered.inbox.sort((a, b) =>
-    Temporal.Instant.compare(b.updatedAt, a.updatedAt)
+    Temporal.Instant.compare(b.createdAt, a.createdAt)
   );
   offered.later.sort((a, b) =>
     Temporal.PlainDate.compare(a.startDate ?? today, b.startDate ?? today)
