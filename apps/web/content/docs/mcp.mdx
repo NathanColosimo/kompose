@@ -133,8 +133,13 @@ Click **Allow** to connect or **Cancel** to stop. The app can't do anything unti
 | `search_tasks` | Finds tasks by text, status, scheduled or due date ranges, and tags, newest first. |
 | `get_task` | Reads one task. |
 | `create_task` | Creates a task, or a repeating series. |
-| `update_task` | Changes a task: title, notes, dates, time, duration, status, tags, or repeat rule. For repeating tasks it can change just one or this one and every later one. |
-| `delete_task` | Deletes a task, or this one and every later one in a series. Apps usually ask you before running it. |
+| `update_task` | Changes a task: title, notes, dates, time, duration, status, tags, or repeat rule. For repeating tasks it can change just one or this one and every later one. Once a task is split into blocks, this can't change its start date, time, duration, or repeat rule; `update_task_block` moves and resizes the blocks. |
+| `delete_task` | Deletes a task and its subtasks, or this one and every later one in a series. Apps usually ask you before running it. |
+| `reorder_subtasks` | Puts a task's subtasks in a new order. |
+| `split_task` | Schedules a task as two or more blocks, one per work session, in place of its current time. Repeating tasks can't have blocks. |
+| `add_task_block` | Adds a block to a task, such as more time tomorrow. Time that's already scheduled stays as it is. |
+| `update_task_block` | Moves a block, changes its length, or marks it worked or not worked. |
+| `delete_task_block` | Deletes one block and keeps the task. Apps usually ask you before running it. |
 | `list_tags` | Lists your tags so the agent can filter and tag tasks. |
 
 Changes made by an agent show up in your open Kompose apps right away.
