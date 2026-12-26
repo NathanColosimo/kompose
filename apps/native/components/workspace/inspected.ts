@@ -1,6 +1,3 @@
-/** Opens over any page, which may hold an edit of its own. */
-const FAILED_SAVE = "failed-save";
-
 /**
  * The root pages drawn in the inspector, beside the workspace, not over it,
  * each with the pages it opens in the inspector over itself: a tag's page
@@ -10,7 +7,7 @@ const FAILED_SAVE = "failed-save";
  */
 const INSPECTED: Record<string, readonly string[]> = {
   event: [],
-  [FAILED_SAVE]: [],
+  "failed-save": [],
   "schedule-task": [],
   "tag/[id]": ["tag/[id]/tasks"],
   "tag/[id]/tasks": ["task/[id]", "task/new"],
@@ -88,7 +85,8 @@ export function replaceInspected<R extends Route>(
   if (
     !(top && below && isInspected(top.name)) ||
     first === open.length - 1 ||
-    top.name === FAILED_SAVE ||
+    // It opens over any page, which may hold an edit of its own.
+    top.name === "failed-save" ||
     INSPECTED[below.name]?.includes(top.name)
   ) {
     return null;

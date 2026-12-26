@@ -49,6 +49,16 @@ export async function readAgain(queryClient: QueryClient, queryKey: QueryKey) {
   }
 }
 
+/**
+ * Asks whether the session this was drawn in has ended. The next one can be
+ * another account's, which mustn't get this one's words.
+ */
+export function useHasSessionEnded() {
+  const sessionId = authClient.$store.atoms.session.get().data?.session.id;
+  return () =>
+    authClient.$store.atoms.session.get().data?.session.id !== sessionId;
+}
+
 /** How long Try again looks for a newer change, on a connection gone silent. */
 const LOOK_MS = 3000;
 
@@ -61,6 +71,7 @@ const LOOK_MS = 3000;
 export function useAskFailedSave() {
   const setFailedSave = useSetAtom(failedSaveAtom);
   const navigation = useNavigationContainerRef();
+  const hasSessionEnded = useHasSessionEnded();
   return ({
     error,
     hasChanged,
@@ -79,11 +90,13 @@ export function useAskFailedSave() {
     /** Called when it opens: an event's own fields may be newer by then. */
     typed: () => TypedNew | TypedEdit;
   }) => {
-    // Signed out since: there is no page to open it on.
-    if (!authClient.$store.atoms.session.get().data) {
+    if (hasSessionEnded()) {
       return;
     }
     const keepEditing = () => {
+      if (hasSessionEnded()) {
+        return;
+      }
       // Another page can lie over it. Expo Router's own route holds them.
       // Those after its `index` are only built, for a press.
       const stack = navigation.getRootState().routes[0]?.state as
@@ -128,7 +141,11 @@ export function useAskFailedSave() {
               setTimeout(resolve, LOOK_MS, true);
             }),
           ]);
-          (opens ? keepEditing : onRetry)();
+          if (opens) {
+            keepEditing();
+          } else if (!hasSessionEnded()) {
+            onRetry();
+          }
         },
         text: "Try again",
       },
