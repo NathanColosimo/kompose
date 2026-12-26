@@ -1089,6 +1089,7 @@ export function EventEditPopover({
         onOpenChange={(value) =>
           dispatchDialog({ type: "set-scope-dialog-open", value })
         }
+        onRetry={seriesMaster.ruleFailed ? seriesMaster.retry : undefined}
         onValueChange={(value) =>
           dispatchDialog({ type: "set-selected-scope", value })
         }
