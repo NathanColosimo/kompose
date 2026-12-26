@@ -5,6 +5,7 @@ import { resolveTaskRecurrenceForEditor } from "@kompose/state/task-recurrence";
 import { useLocalSearchParams } from "expo-router";
 import React from "react";
 import { ActivityIndicator, View } from "react-native";
+import { LeaveButton } from "@/components/form/form";
 import { TaskEditor } from "@/components/tasks/task-editor";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { Text } from "@/components/ui/text";
@@ -24,7 +25,12 @@ export default function EditTaskScreen() {
   const task = found ?? lastSeen;
 
   if (!task && hasFailedToLoad(tasksQuery)) {
-    return <LoadFailed className="flex-1 justify-center pt-0" tasks />;
+    return (
+      <>
+        <LeaveButton />
+        <LoadFailed className="flex-1 justify-center pt-0" tasks />
+      </>
+    );
   }
   if (!task) {
     return (
