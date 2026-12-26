@@ -434,7 +434,7 @@ function shiftedDay(phrase: Phrase, today: Temporal.PlainDate) {
 }
 
 /** "midnight" alone or tonight is the one at the end of today. */
-function isMidnightAhead(phrase: Phrase) {
+export function isMidnightAhead(phrase: Phrase) {
   return (
     (!phrase.day ||
       phrase.day.type === "relative" ||

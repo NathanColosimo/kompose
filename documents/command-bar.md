@@ -69,8 +69,9 @@ and due dates, time, duration, repeat, links and tags, and a preview of the
 fields updates as you type. Typing `#` suggests your tags.
 
 Words that matter stay in the task: names, account or ticket numbers,
-conditions like "on the way home", and a named event a deadline hangs on
-("before the fitting"). The parser reads English date and time phrases,
+conditions like "on the way home", a named event a deadline hangs on
+("before the fitting"), and a deadline's time, as a due date has none ("by
+Monday 5pm" leaves "by 5pm"). The parser reads English date and time phrases,
 including day.month dates ("on 12.03"). How the model was trained and evaluated
 is in `packages/task-parser/training/README.md`.
 

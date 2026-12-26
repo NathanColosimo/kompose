@@ -4,7 +4,7 @@ import {
   isElapsedOffset,
   parsePhrase,
 } from "./datetime/grammar";
-import { crossesMidnight } from "./datetime/resolve";
+import { crossesMidnight, isMidnightAhead } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
@@ -522,6 +522,87 @@ function deadlineContext(
     : ` before ${name.event}`;
 }
 
+const WORD_GAP = /[\s,]+/u;
+/** "Bins out for pickup [thursday night]" makes no sense with only its night. */
+const PART_CUE = /(?:^|\s)(?:by|before|b4|due|than)$/u;
+
+/**
+ * What a deadline says beside its day, which a due date has no room for:
+ * "5pm" of "friday at 5pm", "morning" of "tomorrow morning". "Tonight" and
+ * "this evening" are the day itself.
+ */
+function deadlineClock({ phrase, text }: SchedulePiece, cue: string) {
+  const { day, part, time, today } = phrase;
+  const isToday = today || (day?.type === "relative" && day.days === 0);
+  const saysPart = part && day && !isToday && PART_CUE.test(cue);
+  if (!(time || saysPart)) {
+    return "";
+  }
+  const words = text.split(WORD_GAP);
+  if (!(day || isToday)) {
+    return words.join(" ");
+  }
+  const clockOf = (said: SchedulePiece["phrase"]) =>
+    JSON.stringify([said.time, said.end, said.zone, isToday || said.part]);
+  const saysClock = (from: number, to?: number) =>
+    clockOf(readWhen(words.slice(from, to).join(" ")).phrase) ===
+    clockOf(phrase);
+  const start = words.findLastIndex((_, at) => saysClock(at));
+  const end = words.findIndex((_, at) => at > start && saysClock(start, at));
+  const clock = words.slice(start, end < 0 ? undefined : end).join(" ");
+  return isClockOnly(readWhen(clock).phrase) ? clock : "";
+}
+
+/** The last words before a deadline: "by", or "due" of ". 2. Due: ". */
+const DEADLINE_CUE = /\p{L}[\p{L}\p{N}\s'’]*(?=\P{L}*$)/u;
+
+/**
+ * Where the clock of a deadline goes, and after which words: in the title, or
+ * in the note if that's the sentence it's in ("Mia needs it back by noon").
+ */
+function deadlineSlot(
+  prose: Record<"D" | "T", string>,
+  previous: Span | undefined,
+  due: Span,
+  text: string
+) {
+  const gap = text.slice(previous?.end ?? 0, due.start).trim();
+  const cue = DEADLINE_CUE.exec(gap)?.[0] ?? "";
+  const { day, time } = readWhen(gap).phrase;
+  const field = previous?.label === "D" && cue === gap ? "D" : "T";
+  return {
+    at: prose[field].length,
+    // "By 3pm, no" before "5pm" has the time it takes back.
+    cue:
+      day || time || CORRECTION_PATTERN.test(gap)
+        ? "by"
+        : cue.trim().toLowerCase(),
+    field,
+    // "Trip dec 28 - 3 jan 10am" is no deadline.
+    isRange: RANGE_GAP_PATTERN.test(gap),
+  } as const;
+}
+
+function withDeadlineClock(
+  prose: Record<"D" | "M" | "R" | "T", string>,
+  { at, cue, field, isRange }: ReturnType<typeof deadlineSlot>,
+  pieces: SchedulePiece[],
+  hasStart: boolean
+) {
+  const words = prose[field];
+  // Beside a start, a clock of another day would pass for the start's.
+  const isStartDay =
+    !hasStart || pieces.every(({ phrase }) => isClockOnly(phrase));
+  const clock = pieces.map((piece) => deadlineClock(piece, cue)).find(Boolean);
+  if (!clock || isRange || (field === "T" && !(words && isStartDay))) {
+    return prose;
+  }
+  // Typed before the title, it goes last.
+  const end = at || words.length;
+  const start = [words.slice(0, end), cue, clock].filter(Boolean).join(" ");
+  return { ...prose, [field]: start + words.slice(end) };
+}
+
 const NOTE_LABEL = /^\.\s+(?!notes?\b|description\b)(?<heading>\p{L}+:\s+)$/iu;
 
 /** A sequence of labelled notes ("Owner: Imani. Approval: Rosa") needs
@@ -572,6 +653,7 @@ function collectFields(
     U: { pieces: [] },
   };
   let correction = -1;
+  let slot: ReturnType<typeof deadlineSlot> | undefined;
   let previous: Span | undefined;
   for (let index = 0; index < spans.length; index += 1) {
     const current = spans[index];
@@ -583,8 +665,11 @@ function collectFields(
     const { label } = span;
     switch (label) {
       case "S":
+        appendSchedule(schedule.S, span, previous, now, text);
+        break;
       case "U":
-        appendSchedule(schedule[label], span, previous, now, text);
+        slot ??= deadlineSlot(prose, previous, span, text);
+        appendSchedule(schedule.U, span, previous, now, text);
         break;
       case "D":
       case "T":
@@ -610,7 +695,9 @@ function collectFields(
   }
   return {
     hasStart,
-    prose,
+    prose: slot
+      ? withDeadlineClock(prose, slot, schedule.U.pieces, hasStart)
+      : prose,
     links: spans
       .filter(({ label }) => label === "L")
       .map(({ text: link }) => toLink(link)),
@@ -664,6 +751,23 @@ function scheduleAnchor(
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 
+/** "By midnight" ends the day before the one that "call at midnight" starts. */
+function resolveDueDate(
+  pieces: ReturnType<typeof selectSchedule>,
+  from: Temporal.ZonedDateTime
+) {
+  const due = resolvePieces(pieces, from);
+  const { phrase } = pieces;
+  if (!due?.time?.equals("00:00")) {
+    return due?.date;
+  }
+  // "4pm PT" can be midnight here.
+  if (isClockOnly(phrase) && !phrase.zone) {
+    return from.toPlainDate();
+  }
+  return isMidnightAhead(phrase) ? due.date.subtract({ days: 1 }) : due.date;
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   defaultDay,
@@ -706,12 +810,12 @@ export function resolveFields({
       timeZone: now.timeZoneId,
     });
   }
-  const due = resolvePieces(duePieces, dueFrom);
+  const dueDate = resolveDueDate(duePieces, dueFrom);
 
   return {
     allDay: takesWholeDays(anchor),
     description: sentence(cleanField(prose.D)) || null,
-    dueDate: due?.date ?? anchor?.lastDay ?? null,
+    dueDate: dueDate ?? anchor?.lastDay ?? null,
     durationMinutes:
       parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor ?? null),
     links,
