@@ -51,7 +51,7 @@ import {
   sidebarLeftViewSelectionAtom,
 } from "@/state/sidebar";
 import { selectedTaskIdsAtom } from "@/state/task-selection";
-import { SelectedTaskActions } from "./selected-task-actions";
+import { RescheduleButton, SelectedTaskActions } from "./selected-task-actions";
 import { TaskItem } from "./task-item";
 
 export const SIDEBAR_TASK_LIST_DROPPABLE_ID = "sidebar-task-list";
@@ -202,27 +202,48 @@ interface TaskSection {
   tone?: "overdue";
 }
 
-/** Tab passes it, as it stops once in the list: there, X and Shift select. */
-function SelectSection({ label, tasks }: TaskSection) {
+/** Tab passes these, as it stops once in the list: there, X and Shift select. */
+function SectionActions({ label, tasks, tone }: TaskSection) {
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
+  const ids = tasks.map(({ id }) => id);
+  const className =
+    "text-muted-foreground opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100";
   return (
-    <Button
-      aria-label={`Select all in ${label}`}
-      className={cn(
-        "text-muted-foreground opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100",
-        // A finger can't point at the section first, so there it waits for
-        // the first task to be selected.
-        selected.size > 0
-          ? "pointer-coarse:opacity-100"
-          : "pointer-coarse:invisible"
-      )}
-      onClick={() => setSelected([...tasks.map(({ id }) => id), ...selected])}
-      size="sm"
-      tabIndex={-1}
-      variant="ghost"
-    >
-      Select all
-    </Button>
+    // A narrow list has no room for both: "Select all" wraps out of sight.
+    <div className="flex h-6 flex-1 flex-row-reverse flex-wrap overflow-hidden">
+      {tone === "overdue" ? (
+        <RescheduleButton
+          aria-label={`Reschedule all in ${label}`}
+          className={cn(
+            className,
+            "aria-expanded:opacity-100 pointer-coarse:opacity-100"
+          )}
+          size="sm"
+          tabIndex={-1}
+          taskIds={ids}
+          variant="ghost"
+        />
+      ) : null}
+      {tasks.length > 1 ? (
+        <Button
+          aria-label={`Select all in ${label}`}
+          className={cn(
+            className,
+            // A finger can't point at the section first, so there it waits
+            // for the first task to be selected.
+            selected.size > 0
+              ? "pointer-coarse:opacity-100"
+              : "pointer-coarse:invisible"
+          )}
+          onClick={() => setSelected([...ids, ...selected])}
+          size="sm"
+          tabIndex={-1}
+          variant="ghost"
+        >
+          Select all
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
@@ -249,7 +270,7 @@ function renderTaskSections({
         <section aria-label={label} className="group/section" key={label}>
           <div data-list-row={label}>
             {/* Not the button's parent itself: that would make it a row. */}
-            <div className="flex items-baseline justify-between">
+            <div className="flex justify-between">
               <h3
                 className={cn(
                   "flex items-baseline gap-1.5 px-2 pt-1 pb-1 text-xs font-medium",
@@ -261,9 +282,7 @@ function renderTaskSections({
                 {label}
                 <span className="font-normal tabular-nums">{tasks.length}</span>
               </h3>
-              {tasks.length > 1 ? (
-                <SelectSection label={label} tasks={tasks} />
-              ) : null}
+              <SectionActions label={label} tasks={tasks} tone={tone} />
             </div>
           </div>
           {tasks.map((task) => (
