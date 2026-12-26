@@ -1,6 +1,5 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
-import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
   formatDayLabel,
@@ -569,10 +568,10 @@ function TaskForm({
         {task ? <TaskTimeRows parent={parent} task={task} /> : null}
 
         <TaskChecklist
-          description={draft.description}
+          items={draft.checklist}
           onArrange={arrangeChecklist}
-          onChange={(description) =>
-            updateDraft((current) => ({ ...current, description }))
+          onChange={(checklist) =>
+            updateDraft((current) => ({ ...current, checklist }))
           }
           onMakeSubtask={makeSubtask}
         />
@@ -591,13 +590,10 @@ function TaskForm({
 
         {/* Last: it takes the height the page has left. */}
         <FormNotes
-          onChangeText={(notes) =>
-            updateDraft((current) => ({
-              ...current,
-              description: withNotes(current.description, notes),
-            }))
+          onChangeText={(description) =>
+            updateDraft((current) => ({ ...current, description }))
           }
-          value={readChecklist(draft.description).notes}
+          value={draft.description}
         />
       </FormScroll>
       {tags.length > 0 ? (

@@ -4,6 +4,7 @@ import type {
   Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import { sameItems, savesAtOnce } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import {
   useTaskMutations,
@@ -59,6 +60,7 @@ export function draftFromTask(task: Task): TaskDraft {
 
 function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
   return {
+    checklist: draft.checklist,
     description: draft.description.trim() || null,
     dueDate: draft.dueDate,
     durationMinutes: draft.durationMinutes,
@@ -79,6 +81,7 @@ function scopeDecisionFor(draft: TaskDraft, task: Task) {
   const previousTagIds = task.tags.map((tag) => tag.id);
   const hasChanges =
     hasCoreFieldChanges ||
+    !sameItems(task.checklist, draft.checklist) ||
     JSON.stringify(task.links ?? []) !== JSON.stringify(draft.links) ||
     !taskRecurrenceEquals(task.recurrence, draft.recurrence) ||
     haveTaskTagIdsChanged(previousTagIds, draft.tagIds);
@@ -296,13 +299,11 @@ export function useTaskEditor({
     }
   }
 
-  // On a saved task a tick or a reorder saves at once, as the Done circle
-  // does. Over unsaved notes or items it waits for ✓ with them.
-  function arrangeChecklist(description: string) {
-    if (task && draft.description === (task.description ?? "")) {
-      updateTask.mutate({ id: task.id, scope: "this", task: { description } });
+  function arrangeChecklist(checklist: ChecklistItem[]) {
+    if (task && savesAtOnce(task, draft.checklist, checklist)) {
+      updateTask.mutate({ id: task.id, scope: "this", task: { checklist } });
     }
-    updateDraft((current) => ({ ...current, description }));
+    updateDraft((current) => ({ ...current, checklist }));
   }
 
   function requestDelete() {
