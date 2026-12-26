@@ -129,9 +129,10 @@ from its route params and clears them:
     workspace. A page opened while one is open takes its place, unless the
     open page opens it itself; then it stacks.
   - "Discard changes?" goes through `usePreventRemove`, in the inspector
-    only: on a phone it would take over iOS's own Back, which slides back
-    without waiting for JavaScript. A dev build runs its callback twice
-    (React re-runs expo-router's reducer); a Release build asks once.
+    and on Android: on an iPhone it would take over iOS's own Back, which
+    slides back without waiting for JavaScript. A dev build runs its
+    callback twice (React re-runs expo-router's reducer); a Release build
+    asks once.
   - An event's draft is a global atom set before the push, so an event page
     in the inspector holds its own event. Otherwise another event's press
     replaced it under "Discard changes?".

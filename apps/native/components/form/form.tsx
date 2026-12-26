@@ -26,7 +26,7 @@ import Animated, {
   useScrollOffset,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { askDiscard } from "@/components/form/leave-guard";
+import { askDiscard, useIsGuarded } from "@/components/form/leave-guard";
 import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
@@ -790,16 +790,17 @@ export function FormStepper({
 
 /**
  * A page's way out, at the left of its header. The inspector's first page
- * has nothing under it to go back to, so it gets ✕; the guard asks first
- * there (`useLeaveGuard`).
+ * has nothing under it to go back to, so it gets ✕. Where the page is
+ * guarded (`useLeaveGuard`), the guard asks, not the button.
  */
 export function LeaveButton({ hasChanges = false }: { hasChanges?: boolean }) {
   const router = useRouter();
   const firstPage = React.use(InspectorFirstPageContext);
+  const isGuarded = useIsGuarded();
   const { key } = useRoute();
-  // With nothing to lose a pushed page keeps iOS's own Back button, which
-  // starts the slide back without waiting for JavaScript.
-  if (firstPage === null ? !hasChanges : firstPage !== key) {
+  // With nothing to lose a pushed page keeps the system's own Back button,
+  // which starts the slide back without waiting for JavaScript.
+  if (firstPage === null ? isGuarded || !hasChanges : firstPage !== key) {
     return null;
   }
   return (

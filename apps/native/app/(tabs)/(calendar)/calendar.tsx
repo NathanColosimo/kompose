@@ -150,6 +150,7 @@ import {
   SidebarToggle,
   useWorkspacePane,
 } from "@/components/workspace/workspace";
+import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
@@ -840,6 +841,10 @@ export default function CalendarTab() {
     event: GoogleEventSource | null;
     id: string;
   } | null>(null);
+  useBack(chosenSlot !== null || lifted !== null, () => {
+    setChosenSlot(null);
+    setLifted(null);
+  });
   const [dragging, setDragging] = useAtom(blockDraggingAtom);
   const pager = useDayPager({
     drawn: useGridDays(view, currentDate),

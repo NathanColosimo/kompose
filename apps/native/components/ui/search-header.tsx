@@ -5,6 +5,7 @@ import type { TextInputInstance } from "react-native";
 import { Pressable, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { TextInput } from "@/components/ui/text-input";
+import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import { usePaneSize } from "@/lib/layout";
@@ -35,6 +36,7 @@ export const SearchHeader = memo(function SearchHeaderInner({
   const placeholderColor = useColor("textMuted");
   const input = useRef<TextInputInstance>(null);
   const [hasText, setHasText] = useState(false);
+  useBack(true, onClose);
   return (
     <>
       <Stack.Toolbar placement="left">

@@ -20,6 +20,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { TextInput } from "@/components/ui/text-input";
 import { useShortcuts } from "@/components/workspace/shortcuts";
+import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
@@ -237,6 +238,7 @@ export function Composer({
     isOpen ? { close, ...(canAdd ? { save: onAdd } : {}) } : {},
     isOpen
   );
+  useBack(isOpen, close);
 
   // Each tab's safe area ends at the top of the tab bar, so until the
   // keyboard is higher than the bar the card rests on the bar.
