@@ -298,12 +298,16 @@ function toRecurrence(
   }
   const count =
     repeat.count ?? (repeat.span ? countIn(repeat, date, repeat.span) : null);
-  const until = repeat.until && resolveDay(repeat.until, today)?.toString();
+  let until = repeat.until && resolveDay(repeat.until, today);
+  // "from monday until friday" typed on a Tuesday ends after that Monday.
+  if (repeat.until && until && before(until, date)) {
+    until = resolveDay(repeat.until, date);
+  }
   const end: { count?: number; until?: string } = {};
   if (count !== null) {
     end.count = count;
   } else if (until) {
-    end.until = until;
+    end.until = until.toString();
   }
   const { freq, interval } = repeat;
   if (freq === "WEEKLY") {
@@ -374,6 +378,15 @@ function timesOf({ allDay, end, noTime, part, time }: Phrase) {
     };
   }
   return { end: null, time: null };
+}
+
+/** Whether a phrase's time range ends past midnight ("10pm-1am"). */
+export function crossesMidnight(phrase: Phrase) {
+  if (!(phrase.time && phrase.end)) {
+    return false;
+  }
+  const { end, time } = rangeOf(phrase.time, phrase.end, phrase.part);
+  return Temporal.PlainTime.compare(end, time) <= 0;
 }
 
 /** "in 2 hours": now plus that much elapsed time (across DST), to the minute. */

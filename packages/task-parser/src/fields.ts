@@ -4,6 +4,7 @@ import {
   isElapsedOffset,
   parsePhrase,
 } from "./datetime/grammar";
+import { crossesMidnight } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
@@ -287,7 +288,16 @@ const UNTIL_PATTERN = /^.*\b(?:until|till?)\s+(?<end>.+)$/iu;
  * model reads it as a repeat, or only its end ("[S:friday 10pm] [R:till 1am]").
  */
 function onceNotRepeat(spans: Span[], typed: string) {
-  if (!oneOffRepeat(spans) || REPEATS_PATTERN.test(typed)) {
+  const when = oneOffRepeat(spans);
+  if (
+    !when ||
+    // "Our weekly meeting friday 10pm till 1am" is still one night.
+    (!(
+      when.phrase.day &&
+      (when.phrase.lastDay || crossesMidnight(when.phrase))
+    ) &&
+      REPEATS_PATTERN.test(typed))
+  ) {
     return spans;
   }
   const words = spans.flatMap((span) =>
@@ -303,7 +313,7 @@ function onceNotRepeat(spans: Span[], typed: string) {
     ? // "9-5 sat to sun until march 5" does too.
       (repeat?.until ?? lastDay).type === day?.type &&
       // "1 to 3" and "mon - fri" are a time, and the days it repeats on.
-      (parts.length === 1 || !parts.some((part) => hasWeekdayList(part.tokens)))
+      (parts.length === 1 || !(repeat?.byDay && repeat.byDay.length > 1))
     : (end ? readWhen(end).phrase.time : phrase.end) &&
       parts.filter((part) => part.phrase.day).length === 1 &&
       !(
@@ -354,6 +364,10 @@ function joinRanges(spans: Span[], text: string) {
         ((span.label === "S" ||
           (span.label === "R" &&
             hasWeekdayList(readWhen(range).tokens) &&
+            !(
+              readWhen(previous.text).phrase.time &&
+              readWhen(span.text).phrase.time
+            ) &&
             !hasWeekdayList(readWhen(previous.text).tokens))) &&
           RANGE_JOINER_PATTERN.test(gap))) &&
       isOneStretch(range, span.label)
