@@ -221,14 +221,10 @@ export function useEventEditor({
   initialDraft: EventDraft;
   onClose: () => void;
   /**
-   * Called after `onClose`, once the title is read. `created` is Google's
-   * copy of the event, or null when the create failed.
+   * Called after `onClose`, once the title is read. `created` is the event as
+   * it's sent, under the ID it keeps.
    */
-  onCreate?: (
-    event: EventDraft,
-    title: string,
-    created: Promise<GoogleEvent | null>
-  ) => void;
+  onCreate?: (event: EventDraft, title: string, created: GoogleEvent) => void;
   reading: EventTitleReading | null;
 }) {
   const appTimeZone = useAtomValue(timezoneAtom);
@@ -451,14 +447,13 @@ export function useEventEditor({
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
-        const created = createEvent
-          .mutateAsync({
-            accountId: event.calendar.accountId,
-            calendarId: event.calendar.calendarId,
-            event: { ...payloadOf(event, title), id: newGoogleEventId() },
-            failureMessage: CREATE_FAILED,
-          })
-          .catch(() => null);
+        const created = { ...payloadOf(event, title), id: newGoogleEventId() };
+        createEvent.mutate({
+          accountId: event.calendar.accountId,
+          calendarId: event.calendar.calendarId,
+          event: created,
+          failureMessage: CREATE_FAILED,
+        });
         onCreate?.(event, title, created);
       };
       onClose();
