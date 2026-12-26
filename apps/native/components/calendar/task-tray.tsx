@@ -9,7 +9,6 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
-import { taskMinutes } from "@kompose/state/day-items";
 import { slotTasks } from "@kompose/state/slot-tasks";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Stack } from "expo-router/stack";
@@ -181,7 +180,7 @@ export function TrayCarry({
   width?: number;
 }) {
   const scale = useCalendarTextScale();
-  const minutes = taskMinutes(task);
+  const minutes = task.durationMinutes;
   const gutter = createGutterPt(count);
   // Its block over the hours, as a block of a day is drawn.
   const hours = {

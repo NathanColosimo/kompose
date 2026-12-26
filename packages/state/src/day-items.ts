@@ -9,9 +9,6 @@ import type {
   GoogleEventWithSource,
 } from "./atoms/google-data";
 
-/** A task's shortest length on the grid, in minutes. */
-const MIN_TASK_MINUTES = 15;
-
 export interface GoogleEventSource {
   /** Its calendar's Google access role, once the calendars have loaded. */
   accessRole: string | null;
@@ -265,10 +262,6 @@ export function googleEventsByDay(
     addAll(timed, placed.timed);
   }
   return { allDay, timed };
-}
-
-export function taskMinutes(task: Task): number {
-  return Math.max(MIN_TASK_MINUTES, task.durationMinutes);
 }
 
 /** Where a timed task is drawn: each of its blocks, or its own slot. */
