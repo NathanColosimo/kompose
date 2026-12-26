@@ -64,6 +64,7 @@ mock.module("expo-router", () => ({
   useNavigationContainerRef: mock(),
 }));
 mock.module("react-native", () => ({
+  AccessibilityInfo: {},
   ActivityIndicator: mock(),
   Alert: { alert: mock() },
   AppState: { addEventListener: () => ({ remove: mock() }) },

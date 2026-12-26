@@ -4,7 +4,10 @@ import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "@kompose/api/realtime/eve
 import type { SyncEvent } from "@kompose/api/routers/sync/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
 import React from "react";
+import { Temporal } from "temporal-polyfill";
+import { lostConnectionAtom } from "../atoms/connection";
 import { refreshDayData } from "../atoms/day-data";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
@@ -33,6 +36,9 @@ const SILENCE_LIMIT_S = 20;
 // One missed is enough for a connection that hasn't had its first yet, or
 // when the app returns or the network changes.
 const MISSED_KEEPALIVE_S = 12;
+// A lost connection is tried again after 1 and 3 seconds. Nothing is said if
+// either works.
+const SAY_LOST_DELAY_MS = 5000;
 
 export interface RealtimeSyncOptions {
   enabled?: boolean;
@@ -87,19 +93,20 @@ function canKeepRealtimeConnected(): boolean {
   return true;
 }
 
-function refreshSyncQueries(
-  queryClient: QueryClient,
-  event: SyncEvent | { type: "catch-up" }
-) {
+/** Reloads all that may have changed unheard. Resolves once that's on screen. */
+function catchUp(queryClient: QueryClient) {
+  return Promise.all([
+    refreshQueries(queryClient, TASKS_QUERY_KEY, "all"),
+    refreshQueries(queryClient, TAGS_QUERY_KEY),
+    refreshQueries(queryClient, GOOGLE_CALENDARS_QUERY_KEY, "all"),
+    refreshQueries(queryClient, GOOGLE_EVENTS_QUERY_KEY),
+    refreshQueries(queryClient, GOOGLE_EVENT_MASTER_QUERY_KEY),
+    refreshDayData(queryClient),
+  ]);
+}
+
+function refreshSyncQueries(queryClient: QueryClient, event: SyncEvent) {
   switch (event.type) {
-    case "catch-up":
-      refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
-      refreshQueries(queryClient, TAGS_QUERY_KEY);
-      refreshQueries(queryClient, GOOGLE_CALENDARS_QUERY_KEY, "all");
-      refreshQueries(queryClient, GOOGLE_EVENTS_QUERY_KEY);
-      refreshQueries(queryClient, GOOGLE_EVENT_MASTER_QUERY_KEY);
-      refreshDayData(queryClient);
-      return;
     case "google-calendar":
       if (event.payload.calendarId === GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID) {
         refreshQueries(
@@ -125,6 +132,18 @@ function refreshSyncQueries(
   }
 }
 
+/** Whether nothing on screen is loading or older than a failed reload. */
+function isUpToDate(queryClient: QueryClient) {
+  return queryClient
+    .getQueryCache()
+    .findAll({ type: "active" })
+    .every(
+      ({ state }) =>
+        state.fetchStatus === "idle" &&
+        (state.status !== "error" || state.data === undefined)
+    );
+}
+
 /**
  * Keeps what's on screen up to date from the server's live stream. Returns a
  * function to call when the network may be back, which reconnects at once
@@ -137,6 +156,7 @@ export function useRealtimeSync({
 }: RealtimeSyncOptions) {
   const queryClient = useQueryClient();
   const { orpc } = useStateConfig();
+  const setLostConnection = useSetAtom(lostConnectionAtom);
   const activityHandler = React.useRef<(() => void) | undefined>(undefined);
   const isForeground = React.useEffectEvent(
     () => foreground ?? canKeepRealtimeConnected()
@@ -149,11 +169,14 @@ export function useRealtimeSync({
 
     let cancelled = false;
     let hasMissedChanges = false;
+    let askingForTasks: Promise<unknown> | undefined;
     let lastHeardAt = 0;
+    let upToDateAt: Temporal.Instant | null = null;
     let reconnectAttempts = 0;
     let reconnectsAtOnce = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let stopListening: (() => void) | undefined;
+    let lostTimer: ReturnType<typeof setTimeout> | undefined;
     let backgroundDisconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let connection: AbortController | undefined;
 
@@ -182,11 +205,21 @@ export function useRealtimeSync({
         reconnectTimer = setTimeout(connect, 0);
         return;
       }
+      // Only once a try has failed: on a slow line, coming back takes longer.
+      lostTimer ??= setTimeout(
+        () => setLostConnection({ upToDateAt }),
+        SAY_LOST_DELAY_MS
+      );
       reconnectTimer = setTimeout(
         connect,
         getReconnectDelayMs(reconnectAttempts)
       );
       reconnectAttempts += 1;
+    };
+
+    const stopLostTimer = () => {
+      clearTimeout(lostTimer);
+      lostTimer = undefined;
     };
 
     const handleConnectionActivity = () => {
@@ -202,12 +235,51 @@ export function useRealtimeSync({
         return;
       }
 
+      // Overdue, it would fire on return, before the app has tried again.
+      stopLostTimer();
       backgroundDisconnectTimer ??= setTimeout(() => {
         backgroundDisconnectTimer = undefined;
         if (!isForeground()) {
           disconnect();
         }
       }, BACKGROUND_DISCONNECT_DELAY_MS);
+    };
+
+    const haveTasksFailed = () =>
+      queryClient.getQueryState(TASKS_QUERY_KEY)?.status === "error";
+
+    const handleEvent = async (event: SyncEvent, signal: AbortSignal) => {
+      heardFromServer();
+      disconnectAfterSilence(SILENCE_LIMIT_S);
+      stopLostTimer();
+      if (hasMissedChanges) {
+        hasMissedChanges = false;
+        await catchUp(queryClient);
+      } else {
+        if (isUpToDate(queryClient)) {
+          upToDateAt = Temporal.Now.instant();
+        }
+        refreshSyncQueries(queryClient, event);
+        if (!haveTasksFailed()) {
+          return;
+        }
+        // Asked outside the query, whose every failure is a toast on the web.
+        askingForTasks ??= orpc.tasks
+          .list()
+          .then(
+            () => refreshQueries(queryClient, TASKS_QUERY_KEY, "all"),
+            () => undefined
+          )
+          .finally(() => {
+            askingForTasks = undefined;
+          });
+        await askingForTasks;
+      }
+      // Until the tasks are here, what's shown is still from before. Only
+      // they count, or one broken Google account would keep this up.
+      if (!(signal.aborted || haveTasksFailed())) {
+        setLostConnection(null);
+      }
     };
 
     const consumeIterator = async (
@@ -224,14 +296,8 @@ export function useRealtimeSync({
           return;
         }
 
-        heardFromServer();
         // The server sends its first keepalive only after Redis subscribes.
-        disconnectAfterSilence(SILENCE_LIMIT_S);
-        refreshSyncQueries(
-          queryClient,
-          hasMissedChanges ? { type: "catch-up" } : next.value
-        );
-        hasMissedChanges = false;
+        handleEvent(next.value, signal);
         if (firstEvent) {
           retryFailedQueries(queryClient);
         } else {
@@ -298,6 +364,8 @@ export function useRealtimeSync({
       cancelled = true;
       activityHandler.current = undefined;
       clearTimeout(backgroundDisconnectTimer);
+      stopLostTimer();
+      setLostConnection(null);
       disconnect();
       if (realtimeWindow && realtimeDocument) {
         realtimeWindow.removeEventListener?.(
@@ -312,7 +380,7 @@ export function useRealtimeSync({
         );
       }
     };
-  }, [enabled, orpc, queryClient, userId]);
+  }, [enabled, orpc, queryClient, setLostConnection, userId]);
 
   React.useEffect(() => {
     if (foreground !== undefined) {

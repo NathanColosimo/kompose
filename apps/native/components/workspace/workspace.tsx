@@ -9,7 +9,7 @@ import {
 import { Stack } from "expo-router/stack";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Settings } from "lucide-react-native";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   createContext,
   use,
@@ -210,24 +210,6 @@ export function useSidebarButton() {
       icon="sidebar.left"
       onPress={pane.toggleSidebar}
     />
-  );
-}
-
-/**
- * The sidebar's button and `leading` after it, for a header with no
- * `TabTitle` (the calendar's agenda). Draws nothing outside the workspace's
- * main column.
- */
-export function SidebarToggle({ leading }: { leading: ReactElement[] }) {
-  const button = useSidebarButton();
-  if (useWorkspacePane()?.role !== "main" || !button) {
-    return null;
-  }
-  return (
-    <Stack.Toolbar placement="left">
-      {button}
-      {leading}
-    </Stack.Toolbar>
   );
 }
 

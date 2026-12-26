@@ -1,5 +1,9 @@
+import { lostConnectionTextAtom } from "@kompose/state/atoms/connection";
 import { Stack } from "expo-router/stack";
+import { useAtomValue } from "jotai";
 import type { ReactElement } from "react";
+import { Platform, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Text } from "@/components/ui/text";
 import {
   useSidebarButton,
@@ -50,6 +54,41 @@ export function useTitleFit({
 }
 
 /**
+ * Says that what's shown may be old. Hangs under the title, so on an iPhone
+ * the title keeps its place when this comes and goes; a bar with none has it
+ * in the title's place.
+ */
+function LostConnection({
+  hasTitle,
+  width,
+}: {
+  hasTitle: boolean;
+  width: number;
+}) {
+  const lostConnection = useAtomValue(lostConnectionTextAtom);
+  return lostConnection ? (
+    <Animated.View
+      className={`absolute ${hasTitle ? "android:-mt-2 top-full" : "top-1.5"}`}
+      entering={FadeIn.duration(200)}
+      exiting={FadeOut.duration(150)}
+      style={{ width }}
+    >
+      <Text
+        // Not `maxFontSizeMultiplier`: Android scales the line's height past it.
+        allowFontScaling={false}
+        className="text-muted-foreground text-xs"
+        numberOfLines={1}
+      >
+        <Text className="font-sans-medium text-foreground text-xs">
+          {lostConnection.problem}
+        </Text>
+        {lostConnection.asOf ? ` · ${lostConnection.asOf}` : null}
+      </Text>
+    </Animated.View>
+  ) : null;
+}
+
+/**
  * A bar item, not the native title: iOS centres that on a bar with no
  * buttons and left-aligns it on one with them.
  */
@@ -79,6 +118,9 @@ export function TabTitle({
   // `useButtonsSettled`), its title too: set while the window still grows,
   // iOS folded the title with the buttons into a "•••".
   const settled = pane?.buttonsSettled !== false;
+  // In the workspace, once: over the calendar.
+  const saysLost = !pane || pane.role === "main";
+  const lostConnection = useAtomValue(lostConnectionTextAtom);
   // A card's and the sidebar's bars have a narrower margin than a screen's:
   // the title is moved in to line up with what is under it.
   const inset = pane && pane.role !== "main" && !sidebarButton ? 8 : 0;
@@ -92,15 +134,48 @@ export function TabTitle({
         {settled && showsLeading ? leading : null}
         {settled ? (
           <Stack.Toolbar.View hidesSharedBackground>
-            <Text
-              accessibilityRole="header"
-              adjustsFontSizeToFit
-              className="font-sans-medium text-xl"
-              numberOfLines={1}
-              style={{ maxWidth: titleWidth, paddingLeft: inset }}
-            >
-              {children}
-            </Text>
+            {/* The bar stretches its item, so a view of the title's own
+                height is what the line hangs from. */}
+            <View>
+              <View style={{ maxWidth: titleWidth, paddingLeft: inset }}>
+                <Animated.View
+                  // Not a class: a transition only sees what is in `style`.
+                  style={{
+                    transform: [
+                      {
+                        // Android's bar has no room under a title in its
+                        // middle.
+                        translateY:
+                          Platform.OS === "android" &&
+                          saysLost &&
+                          lostConnection
+                            ? -8
+                            : 0,
+                      },
+                    ],
+                    transitionDuration: 200,
+                    transitionProperty: "transform",
+                  }}
+                >
+                  <Text
+                    accessibilityRole="header"
+                    adjustsFontSizeToFit
+                    className="font-sans-medium text-xl"
+                    // The bar keeps its height, and the line hangs under this.
+                    maxFontSizeMultiplier={1.35}
+                    numberOfLines={1}
+                  >
+                    {children}
+                  </Text>
+                </Animated.View>
+                {saysLost ? (
+                  <LostConnection
+                    hasTitle={children !== ""}
+                    width={titleWidth}
+                  />
+                ) : null}
+              </View>
+            </View>
           </Stack.Toolbar.View>
         ) : null}
       </Stack.Toolbar>
