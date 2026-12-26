@@ -1,6 +1,5 @@
 "use client";
 
-import { visibleDaysCountAtom } from "@kompose/state/atoms/current-date";
 import { useAtomValue, useSetAtom } from "jotai";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +20,7 @@ import {
   visibleDaysAtom,
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
+import { maxVisibleDaysAtom } from "@/state/sidebar";
 
 const DAY_COUNTS = [1, 2, 3, 4, 5, 6, WEEK_DAYS];
 const AGENDA = "agenda";
@@ -34,16 +34,16 @@ function viewName(count: number) {
 }
 
 /**
- * The toolbar's View menu. The button names the days shown, which a narrow
- * window can make fewer than the choice checked in the menu.
+ * The toolbar's View menu. It offers and checks what the window has room for;
+ * the saved choice can be more days, which come back in a wider one.
  */
 export function ViewMenu() {
   const view = useAtomValue(calendarViewAtom);
-  const chosenCount = useAtomValue(visibleDaysCountAtom);
   const chooseDayCount = useSetAtom(chooseDayCountAtom);
   const showAgenda = useSetAtom(showAgendaAtom);
   const showMonth = useSetAtom(showMonthAtom);
   const shownCount = useAtomValue(visibleDaysAtom).length;
+  const dayCounts = DAY_COUNTS.slice(0, useAtomValue(maxVisibleDaysAtom));
 
   return (
     <DropdownMenu>
@@ -68,9 +68,9 @@ export function ViewMenu() {
               chooseDayCount(Number(value));
             }
           }}
-          value={view === "days" ? String(chosenCount) : view}
+          value={view === "days" ? String(shownCount) : view}
         >
-          {DAY_COUNTS.map((count) => (
+          {dayCounts.map((count) => (
             <DropdownMenuRadioItem key={count} value={String(count)}>
               {viewName(count)}
               {/* The keys that pick it (calendar-hotkeys.tsx); 7 also picks the week. */}
