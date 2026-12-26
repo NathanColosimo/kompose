@@ -22,6 +22,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
 import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
+import { useAskBeforeLeaving } from "@/lib/unsaved-changes";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
 import { createEventRequestedAtom } from "@/state/calendar-navigation";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
@@ -74,6 +75,7 @@ export default function DashboardLayout({
     applyCommandBarTaskOpenRequestAtom
   );
   useRealtimeSync({ userId: sessionUser?.id });
+  useAskBeforeLeaving();
 
   // Keep a live viewport width so day/sidebar capacity can be derived centrally.
   useLayoutEffect(() => {

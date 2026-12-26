@@ -23,6 +23,8 @@ export interface DesktopTaskSelection {
 
 /** The desktop and web apps are updated together. */
 export interface DesktopBridge {
+  /** The app asks before it closes a page that objects to it. */
+  asksBeforeLeaving: true;
   dismissCommandBar: () => Promise<void>;
   getReadyUpdate: () => Promise<string | null>;
   getShortcut: () => Promise<DesktopCommandBarShortcutPresetId>;
@@ -41,7 +43,9 @@ export interface DesktopBridge {
   showMainWindow: () => Promise<void>;
 }
 export type DesktopInvokeMethod = {
-  [K in keyof DesktopBridge]: K extends `on${string}` ? never : K;
+  [K in keyof DesktopBridge]: K extends `on${string}` | "asksBeforeLeaving"
+    ? never
+    : K;
 }[keyof DesktopBridge];
 export const desktopChannel = (member: keyof DesktopBridge) =>
   `desktop:${member}`;

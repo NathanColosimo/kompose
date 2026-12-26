@@ -202,6 +202,8 @@ function CreationChooser({
         );
       if (saved) {
         actions.closePopover();
+      } else {
+        contentRef.current?.setAttribute("data-unsaved", "");
       }
     });
   }, [actions, createEvent, eventBlocked, isPicking, isSaving, shownMode]);

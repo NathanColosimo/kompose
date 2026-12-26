@@ -3,17 +3,22 @@
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
-import { focusManager } from "@tanstack/react-query";
+import { focusManager, useQueryClient } from "@tanstack/react-query";
 import { useAtom, useAtomValue } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect, useState } from "react";
-import { useSonner } from "sonner";
+import { toast, useSonner } from "sonner";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
+import {
+  hasUnsavedChanges,
+  POPUP_HOLDS_UNSAVED,
+  useAskBeforeLeaving,
+} from "@/lib/unsaved-changes";
 import { usePreloadTaskParser } from "@/lib/use-magic-task";
 
 /** Whose words this page keeps, until it's loaded again. */
@@ -23,6 +28,8 @@ let ownerId: string | undefined;
 export default function DesktopCommandBarClient() {
   useHydrateAtoms([[commandBarOpenAtom, true]]);
   usePreloadTaskParser();
+  const queryClient = useQueryClient();
+  useAskBeforeLeaving();
   // The window stays loaded while hidden; keeping the tasks loaded with it
   // lets Search show results as it opens, instead of a short loading line
   // that shrinks the window before the results grow it.
@@ -59,9 +66,12 @@ export default function DesktopCommandBarClient() {
     if (!ownerId) {
       ownerId = session?.user.id;
     } else if (view !== "feedback" && session?.user.id !== ownerId) {
+      // Or the reload would ask about them.
+      queryClient.clear();
+      toast.dismiss();
       window.location.reload();
     }
-  }, [session, view]);
+  }, [queryClient, session, view]);
 
   useMountEffect(() => {
     if (!isDesktopRuntime()) {
@@ -77,7 +87,12 @@ export default function DesktopCommandBarClient() {
     handleFocus();
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
+    const channel = new BroadcastChannel(POPUP_HOLDS_UNSAVED);
+    channel.addEventListener("message", () =>
+      channel.postMessage(hasUnsavedChanges(queryClient))
+    );
     return () => {
+      channel.close();
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("blur", handleBlur);
       focusManager.setFocused(undefined);

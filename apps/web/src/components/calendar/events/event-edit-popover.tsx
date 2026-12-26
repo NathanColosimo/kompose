@@ -770,6 +770,7 @@ export function EventEditPopover({
           setOpen(false);
         } catch {
           // The mutation reports the failure; keep the editor and its draft.
+          contentRef.current?.setAttribute("data-unsaved", "");
         } finally {
           savingRef.current = false;
         }

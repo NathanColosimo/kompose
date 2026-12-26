@@ -4,6 +4,7 @@ import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import {
   keepPreviousData,
   queryOptions,
+  useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -79,12 +80,19 @@ export function useMagicParse(
     placeholderData: keepPreviousData,
   });
 
+  // Its form has closed by then, and what was typed is nowhere else. As a
+  // mutation the wait counts as unsaved.
+  const { mutateAsync: read } = useMutation({
+    mutationFn: (parsing: ReturnType<typeof parseQuery>) =>
+      queryClient.fetchQuery(parsing),
+    networkMode: "always",
+  });
   const resolve = async (): Promise<ParsedTask | null> => {
     if (!(isWanted && text)) {
       return null;
     }
     try {
-      return await queryClient.fetchQuery(parseQuery(parserQuery, text, tags));
+      return await read(parseQuery(parserQuery, text, tags));
     } catch {
       return null;
     }

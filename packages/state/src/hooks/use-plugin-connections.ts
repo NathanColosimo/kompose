@@ -8,6 +8,7 @@ import { refreshDayData } from "../atoms/day-data";
 import { pluginConnectionsQueryAtom } from "../atoms/plugin-connections";
 import { useStateConfig } from "../config";
 import { formatScheduledAt } from "../temporal-utils";
+import { SAVES_NOTHING } from "../unsaved-changes";
 
 /** One Settings section: a plugin and the user's connections to it. */
 export interface PluginSection {
@@ -93,7 +94,11 @@ export function usePluginConnections(
     refreshDayData(queryClient);
   };
 
-  const link = useMutation({ mutationFn: linkAccount, onSuccess: refresh });
+  const link = useMutation({
+    meta: SAVES_NOTHING,
+    mutationFn: linkAccount,
+    onSuccess: refresh,
+  });
 
   const unlink = useMutation({
     mutationFn: ({ id }: PluginConnection) =>
