@@ -126,6 +126,7 @@ export function MonthDayList({
         contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
         // A day's own list, so a newly picked day starts at its top.
         key={day.toString()}
+        keyboardShouldPersistTaps="handled"
         onScrollEndDrag={({ nativeEvent }) => {
           if (nativeEvent.contentOffset.y < -CLOSE_PULL_PT) {
             onClose();

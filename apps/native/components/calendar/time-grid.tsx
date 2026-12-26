@@ -157,6 +157,7 @@ export function TimeGrid({
           className="flex-1"
           contentInset={{ bottom: tabBarHeight }}
           contentOffset={contentOffset}
+          keyboardShouldPersistTaps="handled"
           onScroll={onScroll}
           ref={scrollRef}
           refreshControl={refreshControl}
