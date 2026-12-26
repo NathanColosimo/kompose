@@ -91,6 +91,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -235,10 +236,7 @@ export function TaskEditPopover({
       }
       // Opened from search, the task can be scrolled out of its list or
       // the calendar's hours; the editor follows it, so bring it into view.
-      triggerRef.current?.scrollIntoView({
-        block: "center",
-        inline: "nearest",
-      });
+      bringIntoView(triggerRef.current);
 
       setOpen(true);
       setOpenRequest((currentRequest) =>
@@ -270,6 +268,7 @@ export function TaskEditPopover({
         )}
         collisionPadding={8}
         data-editor=""
+        onCloseAutoFocus={(e) => returnFocus(e, triggerRef.current)}
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
         onContextMenu={(e) => e.stopPropagation()}

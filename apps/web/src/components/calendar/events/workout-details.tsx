@@ -16,6 +16,7 @@ import { useId, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
+import { returnFocus } from "@/lib/popover-trigger";
 import { useIsMobile } from "@/lib/use-mobile";
 import { cn } from "@/lib/utils";
 import { DetailList } from "../detail-list";
@@ -75,6 +76,7 @@ export function WorkoutPopover({
         aria-labelledby={titleId}
         className="max-h-(--radix-popover-content-available-height) w-64 gap-0 overflow-y-auto p-1.5"
         collisionPadding={8}
+        onCloseAutoFocus={(event) => returnFocus(event, trigger.current)}
         // Focus stays on the trigger, and its text names the workout.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
