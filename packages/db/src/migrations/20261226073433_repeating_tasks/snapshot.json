@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "54c56cc9-0252-4837-84df-76690f9296e8",
+  "prevIds": [
+    "e35ec345-12f7-4125-9b2d-a8ded72c0263"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "task",
+        "original_date"
+      ],
+      "writes": [
+        "s|col|public.task.original_date",
+        "n|col|public.task.original_date",
+        "e|col|public.task.original_date"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "task",
+        "skipped"
+      ],
+      "writes": [
+        "s|col|public.task.skipped",
+        "n|col|public.task.skipped",
+        "e|col|public.task.skipped"
+      ],
+      "reads": [
+        "n|tbl|public.task",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "original_date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "task",
+        "name": "skipped",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

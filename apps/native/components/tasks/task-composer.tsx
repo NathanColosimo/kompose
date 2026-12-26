@@ -211,14 +211,12 @@ export function TaskComposer({
     setWithout(added.without);
     setAdded(null);
     added.created
-      .then((tasks) => {
-        // A task that repeats goes with every time it would have come.
-        const first =
-          tasks.find((task) => task.id === task.seriesMasterId) ?? tasks[0];
-        if (first) {
+      .then(([task]) => {
+        if (task) {
           deleteTask.mutate({
-            id: first.id,
-            scope: first.seriesMasterId ? "following" : "this",
+            id: task.id,
+            // A task that repeats goes with every time it would have come.
+            scope: task.seriesMasterId ? "following" : "this",
           });
         }
       })

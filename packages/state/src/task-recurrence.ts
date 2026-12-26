@@ -205,34 +205,6 @@ export function toggleTaskRecurrenceDay(
   return [...current, day];
 }
 
-interface TaskRecurrenceSource {
-  id: string;
-  recurrence: TaskRecurrence | null | undefined;
-  seriesMasterId: string | null;
-}
-
-/**
- * Resolve recurrence for editor contexts where recurring occurrences may omit
- * recurrence and only the series master stores it.
- */
-export function resolveTaskRecurrenceForEditor(
-  task: TaskRecurrenceSource,
-  tasks: TaskRecurrenceSource[]
-): TaskRecurrence | null {
-  if (task.recurrence) {
-    return task.recurrence;
-  }
-
-  if (!task.seriesMasterId) {
-    return null;
-  }
-
-  const seriesMaster = tasks.find(
-    (candidate) => candidate.id === task.seriesMasterId
-  );
-  return seriesMaster?.recurrence ?? null;
-}
-
 function normalizeRecurrenceForCompare(
   value: TaskRecurrence | null | undefined
 ): TaskRecurrence | null {
@@ -341,7 +313,6 @@ export type TaskUpdateScopeDecision =
 
 export function getTaskUpdateScopeDecision(params: {
   isRecurring: boolean;
-  isSeriesMaster: boolean;
   hasCoreFieldChanges: boolean;
   previousRecurrence: TaskRecurrence | null | undefined;
   nextRecurrence: TaskRecurrence | null | undefined;
@@ -365,10 +336,6 @@ export function getTaskUpdateScopeDecision(params: {
 
   if (!hasChanges) {
     return { action: "apply", scope: "this" };
-  }
-
-  if (params.isSeriesMaster) {
-    return { action: "prompt", defaultScope: "this" };
   }
 
   return {

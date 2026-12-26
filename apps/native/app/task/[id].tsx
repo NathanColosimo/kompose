@@ -1,6 +1,5 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
-import { resolveTaskRecurrenceForEditor } from "@kompose/state/task-recurrence";
 import { useLocalSearchParams } from "expo-router";
 import React from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -35,17 +34,9 @@ export default function EditTaskScreen() {
     );
   }
 
-  const editing = {
-    ...task,
-    recurrence: resolveTaskRecurrenceForEditor(task, tasks),
-  };
   // A page built for one task and pushed for another (see `prefetchPage`)
   // starts again from the other's draft.
   return (
-    <TaskEditor
-      initialDraft={draftFromTask(editing)}
-      key={task.id}
-      task={editing}
-    />
+    <TaskEditor initialDraft={draftFromTask(task)} key={task.id} task={task} />
   );
 }

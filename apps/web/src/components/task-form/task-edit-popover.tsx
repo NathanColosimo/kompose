@@ -6,7 +6,6 @@ import type {
   LinkMeta,
   Task,
   TaskChanges,
-  TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { clampSubtaskDate } from "@kompose/api/routers/task/subtasks";
@@ -36,7 +35,6 @@ import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
-  resolveTaskRecurrenceForEditor,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue } from "jotai";
@@ -151,17 +149,14 @@ function buildTaskCreateValues(
   };
 }
 
-function buildTaskEditValues(
-  task: Task,
-  recurrence: TaskRecurrence | null
-): TaskFormValues {
+function buildTaskEditValues(task: Task): TaskFormValues {
   return {
     checklist: task.checklist,
     description: task.description ?? "",
     dueDate: task.dueDate ?? null,
     durationMinutes: task.durationMinutes ?? 30,
     links: task.links ?? [],
-    recurrence,
+    recurrence: task.recurrence,
     startDate: task.startDate ?? null,
     startTime: task.startTime ?? null,
     tagIds: task.tags.map((tag) => tag.id),
@@ -461,11 +456,6 @@ function TaskEditForm({
     setShowTagScopeDialog(true);
   }, []);
   const isRecurring = task.seriesMasterId !== null;
-  // Shared with iOS, so both compare edits against the same pattern.
-  const resolvedRecurrence = useMemo(
-    () => resolveTaskRecurrenceForEditor(task, tasksQuery.data ?? []),
-    [task, tasksQuery.data]
-  );
 
   /** The delete question came from Backspace, not from the trash icon. */
   const deleteFromKeyRef = useRef(false);
@@ -510,7 +500,7 @@ function TaskEditForm({
   );
 
   const form = useForm<TaskFormValues>({
-    defaultValues: buildTaskEditValues(task, resolvedRecurrence),
+    defaultValues: buildTaskEditValues(task),
   });
   const {
     control,
@@ -599,13 +589,12 @@ function TaskEditForm({
           },
         }),
         isRecurring,
-        isSeriesMaster: task.seriesMasterId === task.id,
         nextRecurrence: values.recurrence,
         nextTagIds: values.tagIds,
-        previousRecurrence: resolvedRecurrence,
+        previousRecurrence: task.recurrence,
         previousTagIds: task.tags.map((tag) => tag.id),
       }),
-    [isRecurring, resolvedRecurrence, task]
+    [isRecurring, task]
   );
 
   /** Save through the scope question when the task repeats. */

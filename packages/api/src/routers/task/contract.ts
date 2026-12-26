@@ -130,7 +130,7 @@ export const taskContract = {
           tagIds: z.array(z.uuidv7()).optional(),
         })
     )
-    // One task, or every occurrence of a repeating one.
+    // One task: the first occurrence of a repeating one.
     .output(z.array(taskSchema)),
 
   update: oc
@@ -170,7 +170,7 @@ export const taskContract = {
           .optional(),
       })
     )
-    // Every task that changed: "following" changes several.
+    // The task, then each subtask it moved or completed.
     .output(z.array(taskSchema)),
 
   delete: oc

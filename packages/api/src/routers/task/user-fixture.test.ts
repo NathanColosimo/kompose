@@ -33,7 +33,7 @@ export async function newUser() {
     create: async (input: Input["create"]) =>
       (await api.create(input))[0] ?? expect.unreachable(),
     db,
-    delete: (id: string) => api.delete({ id, scope: "this" }),
+    delete: api.delete,
     list: (params: NonNullable<Input["list"]>["params"]) =>
       api.list({ params }),
   };
