@@ -22,19 +22,27 @@ import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_IN_OUT, EASE_IN_OUT_CSS } from "@/lib/easing";
 import {
   calendarBarHeightAtom,
   InspectorFirstPageContext,
   InspectorOpenContext,
+  PageLeavingContext,
   PaneSizeContext,
   SLIDE_MS,
 } from "@/lib/layout";
 import { CommandBar } from "./command-bar";
 import { replaceInspected, splitRoutes } from "./inspected";
 import { Shortcuts, useShortcuts } from "./shortcuts";
-import { isNarrowWindow, lifted, shiftFrom, sidebarWidth } from "./workspace";
+import {
+  isNarrowWindow,
+  lifted,
+  shiftFrom,
+  sidebarWidth,
+  useLayoutAfterSlide,
+} from "./workspace";
 
 const InspectorRouter = extendRouter(StackRouter, ({ baseRouter }) => ({
   getStateForAction(state, action, config) {
@@ -81,14 +89,19 @@ function InspectorContent(
   const offScreen = over ? width + SHADOW_PT : width;
   const slideIn = useMemo(() => shiftFrom(offScreen), [offScreen]);
   const [isLaidOut, setIsLaidOut] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
   if (!page && isLaidOut) {
     setIsLaidOut(false);
+    setIsLeaving(true);
   }
+  const { foot, onSlideEnd } = useLayoutAfterSlide();
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
       <InspectorOpenContext value={isLaidOut}>
-        <NativeStack {...props} state={base} />
+        <PageLeavingContext value={isLeaving}>
+          <NativeStack {...props} state={base} />
+        </PageLeavingContext>
       </InspectorOpenContext>
       {page ? (
         <Animated.View
@@ -102,9 +115,15 @@ function InspectorContent(
                     easing: EASE_IN_OUT,
                     transform: [{ translateX: width }],
                   },
-                }).duration(SLIDE_MS)
+                })
+                  .duration(SLIDE_MS)
+                  .withCallback(() => {
+                    "worklet";
+                    scheduleOnRN(setIsLeaving, false);
+                  })
               : undefined
           }
+          onCSSAnimationEnd={onSlideEnd}
           onLayout={isLaidOut ? undefined : () => setIsLaidOut(true)}
           style={[
             {
@@ -113,7 +132,7 @@ function InspectorContent(
               animationName: isLaidOut ? slideIn : undefined,
               animationTimingFunction: EASE_IN_OUT_CSS,
               borderLeftWidth: StyleSheet.hairlineWidth,
-              bottom: 0,
+              bottom: -foot,
               position: "absolute",
               right: 0,
               top,
