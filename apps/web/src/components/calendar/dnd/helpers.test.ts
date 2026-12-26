@@ -132,6 +132,17 @@ describe("clipToDay", () => {
       })
     );
   });
+
+  test("ends a day at the next midnight when the clocks skip its own", () => {
+    // Cairo's clocks went from 24:00 on the 23rd to 01:00 on the 24th.
+    const cairo = (time: string) =>
+      Temporal.PlainDateTime.from(time).toZonedDateTime("Africa/Cairo");
+    const { end } = clipToDay(
+      { end: cairo("2026-04-25T02:00"), start: cairo("2026-04-24T22:00") },
+      Temporal.PlainDate.from("2026-04-24")
+    );
+    expect(end.toString()).toBe("2026-04-25T00:00:00+03:00[Africa/Cairo]");
+  });
 });
 
 describe("ownPresses", () => {
