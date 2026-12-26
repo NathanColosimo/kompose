@@ -27,6 +27,7 @@ import {
   editorTimes,
 } from "@/components/calendar/event-list-row";
 import { EventEditPopover } from "@/components/calendar/events/event-edit-popover";
+import { GridEditContext } from "@/components/calendar/time-grid/grid-edit";
 import {
   CommandEmpty,
   CommandGroup,
@@ -105,7 +106,19 @@ export function CommandBarSearchEvents({
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   const rows = query ? found.rows : coming.rows;
-  const groups = useMemo(() => dayGroups(rows), [rows]);
+  const current = useMemo(() => dayGroups(rows), [rows]);
+  const live = new Map(
+    current.flatMap(({ events }) => events).map((row) => [row.key, row])
+  );
+  // An editor is lost with its row, which an edit made elsewhere can move:
+  // while one is open the rows stay, and show their events as they are now.
+  const [pins, setPins] = useState<(typeof current)[]>([]);
+  const groups = pins[0] ?? current;
+  const pin = () => {
+    const held = [...groups];
+    setPins((all) => [...all, held]);
+    return () => setPins((all) => all.filter((each) => each !== held));
+  };
 
   let empty: ReactNode = "Nothing in the next two weeks.";
   if (query && found.isSearching) {
@@ -117,7 +130,7 @@ export function CommandBarSearchEvents({
   }
 
   return (
-    <>
+    <GridEditContext value={pin}>
       {query && found.error ? (
         <p className="text-destructive px-3.5 pt-2 text-xs">
           Some calendars couldn’t be searched: {errorMessage(found.error)}
@@ -138,7 +151,8 @@ export function CommandBarSearchEvents({
           }
           key={group.key}
         >
-          {group.events.map((row) => {
+          {group.events.map((drawn) => {
+            const row = live.get(drawn.key) ?? drawn;
             const { source } = row.item;
             const readOnlyReason = calendarEventEditBlockReason(
               source.event,
@@ -182,6 +196,6 @@ export function CommandBarSearchEvents({
           })}
         </CommandGroup>
       ))}
-    </>
+    </GridEditContext>
   );
 }
