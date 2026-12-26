@@ -781,6 +781,36 @@ export function makeGoogleCalendarService(
       return yield* parseEventResponse(createResponse);
     });
 
+  /**
+   * The event that "this" writes to. An app shows a series it has just made as
+   * one event until it has read the days: there "this" is the first day.
+   */
+  const getOccurrence = (calendarId: string, event: Event) =>
+    Effect.gen(function* () {
+      if (!event.recurrence?.length) {
+        return event;
+      }
+      const { items } = yield* Effect.tryPromise({
+        try: () => client.calendars.events.instances(event.id, { calendarId }),
+        catch: (cause) => new GoogleApiError({ cause }),
+      });
+      // Not items[0]: once the first day is deleted, that's the second one.
+      const firstDay = items?.find(
+        ({ originalStartTime }) =>
+          Date.parse(
+            originalStartTime?.dateTime ?? originalStartTime?.date ?? ""
+          ) === Date.parse(event.start.dateTime ?? event.start.date ?? "")
+      );
+      if (!firstDay) {
+        return yield* Effect.fail(
+          new GoogleApiError({
+            cause: new Error("The series' first day is deleted"),
+          })
+        );
+      }
+      return yield* parseEventResponse(firstDay);
+    });
+
   const updateEvent = Effect.fn("GoogleCalendar.updateEvent")(function* (
     calendarId: string,
     eventId: string,
@@ -792,13 +822,15 @@ export function makeGoogleCalendarService(
     yield* Effect.annotateCurrentSpan("eventId", eventId);
     yield* Effect.annotateCurrentSpan("scope", scope);
     switch (scope) {
-      case "this":
+      case "this": {
+        const occurrence = yield* getOccurrence(calendarId, currentEvent);
         return yield* writeEventUpdate({
           calendarId,
-          eventId,
-          event: buildThisOccurrenceUpdatePayload(event, currentEvent),
+          eventId: occurrence.id,
+          event: buildThisOccurrenceUpdatePayload(event, occurrence),
           scope,
         });
+      }
       case "all": {
         const master = yield* getMasterRecurrence(calendarId, currentEvent);
         return yield* updateEventAll(calendarId, event, master);
@@ -884,11 +916,11 @@ export function makeGoogleCalendarService(
     switch (scope) {
       case "this": {
         // Preserve the occurrence identity and time bounds when cancelling an exception.
-        const { start, end, originalStartTime, recurringEventId } =
-          currentEvent;
+        const { id, start, end, originalStartTime, recurringEventId } =
+          yield* getOccurrence(calendarId, currentEvent);
         return yield* Effect.tryPromise({
           try: () =>
-            client.calendars.events.update(eventId, {
+            client.calendars.events.update(id, {
               calendarId,
               status: "cancelled",
               start,
