@@ -340,8 +340,8 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     const other = await api.create({ title: "Other" });
     await api.reorderSubtasks({
       parentTaskId: parent.id,
-      // A task that isn't the parent's subtask is left alone.
-      subtaskIds: [draft.id, outline.id, other.id],
+      // The last occurrence wins. An unrelated task still takes up a slot.
+      subtaskIds: [draft.id, outline.id, other.id, outline.id.toUpperCase()],
     });
     await api.create({ parentTaskId: parent.id, title: "Proofread" });
 
@@ -356,9 +356,45 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
         )
         .map(({ title }) => title)
     ).toEqual(["Draft", "Outline", "Proofread"]);
+    expect(byId(tasks, draft.id).subtaskPosition).toBe(-4);
+    expect(byId(tasks, outline.id).subtaskPosition).toBe(-1);
     expect(byId(tasks, other.id).subtaskPosition).toBe(0);
     // Reordering isn't an edit: the update time orders the Inbox.
     expect(byId(tasks, draft.id).updatedAt).toEqual(draft.updatedAt);
+  });
+
+  test("a reorder waiting on another edit saves the whole order at once", async () => {
+    const api = await newUser();
+    const { id: parentTaskId } = await api.create(project);
+    const a = await api.create({ parentTaskId, title: "A" });
+    const b = await api.create({ parentTaskId, title: "B" });
+    const c = await api.create({ parentTaskId, title: "C" });
+    const reorder = (subtaskIds: string[]) =>
+      api.reorderSubtasks({ parentTaskId, subtaskIds });
+    const positions = async () => {
+      const tasks = await api.list({ parentTaskId });
+      return [a, b, c].map(({ id }) => byId(tasks, id).subtaskPosition);
+    };
+    await reorder([a.id, b.id, c.id]);
+
+    // Another client is saving CBA. BAC must restore C even though C
+    // already looks last when the request starts.
+    const pending = await api.db.$client.begin(async (sql) => {
+      await sql`update task set subtask_position = -1 where id = ${a.id}`;
+      await sql`update task set subtask_position = -3 where id = ${c.id}`;
+      const save = reorder([b.id, a.id, c.id]);
+      await expect
+        .poll(
+          () => sql`
+            select 1 from pg_locks
+            where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`
+        )
+        .not.toHaveLength(0);
+      return { save, visible: await positions() };
+    });
+    await pending.save;
+    expect(pending.visible).toEqual([-3, -2, -1]);
+    expect(await positions()).toEqual([-2, -3, -1]);
   });
 
   const at = (startDate: string) => ({
