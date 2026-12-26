@@ -331,11 +331,7 @@ export function TaskComposer({
                 label={chip.label}
                 leading={
                   chip.tag ? (
-                    <TagGlyph
-                      className="text-muted-foreground"
-                      size={13}
-                      tag={chip.tag}
-                    />
+                    <TagGlyph size={13} tag={chip.tag} />
                   ) : (
                     chip.icon && <ComposerChipIcon as={chip.icon} />
                   )

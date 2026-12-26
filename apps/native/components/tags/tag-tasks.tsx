@@ -153,7 +153,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
           className="flex-row items-center gap-3 px-5 pt-2"
           onLayout={titleRoom.onTitleLayout}
         >
-          <TagGlyph className="text-muted-foreground" size={24} tag={tag} />
+          <TagGlyph size={24} tag={tag} />
           <Text
             accessibilityRole="header"
             className="font-sans-medium flex-1 text-[26px]"
