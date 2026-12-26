@@ -66,21 +66,23 @@ function toStorable(value: string): string {
   return value.toWellFormed().replaceAll("\0", "\uFFFD");
 }
 
+/** For an address, which has to stay as it is or not be used. */
+export function isStorable(value: string): boolean {
+  return toStorable(value) === value;
+}
+
 function decodeOptionalString(value: string | undefined): string | undefined {
   return value ? toStorable(decodeHtmlEntities(value)) : value;
 }
 
 export function normalizeLinkMetaText<T extends LinkMeta>(meta: T): T {
-  const { thumbnailUrl = "" } = meta;
   const normalized = {
     ...meta,
     description: decodeOptionalString(meta.description),
-    // Left out rather than repaired, which would give a broken address.
-    thumbnailUrl:
-      toStorable(thumbnailUrl) === thumbnailUrl ? meta.thumbnailUrl : undefined,
+    thumbnailUrl: isStorable(meta.thumbnailUrl ?? "")
+      ? meta.thumbnailUrl
+      : undefined,
     title: decodeOptionalString(meta.title),
-    // Substack sends its own address for the post.
-    url: toStorable(meta.url),
   };
 
   if ("artistName" in normalized) {

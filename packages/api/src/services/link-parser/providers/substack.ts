@@ -4,7 +4,7 @@ import { HttpClientRequest } from "effect/http";
 import { z } from "zod";
 import { fetchJson } from "../fetch";
 import type { LinkResolver } from "../types";
-import { LinkParseError, roundToNearest15Min } from "../types";
+import { isStorable, LinkParseError, roundToNearest15Min } from "../types";
 
 // ============================================================================
 // Zod schemas for Substack API responses
@@ -156,7 +156,9 @@ const parseSubstackLink = Effect.fn("Substack.parseLink")(function* (
     parsed.href.match(HOME_POST_ID_PATTERN)?.[1] ||
     (yield* fetchPostIdBySlug(parsed, url));
   const data = yield* fetchPostById(url, postId);
-  return postToLinkMeta(data.post, data.publication);
+  const meta = postToLinkMeta(data.post, data.publication);
+  // A task can't be saved with some addresses, so the pasted one stays.
+  return isStorable(meta.url) ? meta : { ...meta, url };
 });
 
 const SUBSTACK_HOST = /^[a-z0-9-]+\.substack\.com$/u;
