@@ -149,7 +149,10 @@ export function useTaskEditor({
    * of one that repeats. After `takeBack`, a failure is no news.
    */
   onCreate?: (
-    task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
+    task: { id: string } & Pick<
+      TaskDraft,
+      "startDate" | "startTime" | "tagIds"
+    >,
     created: Promise<Task[]>,
     takeBack: () => void
   ) => void;
@@ -309,7 +312,7 @@ export function useTaskEditor({
       status: final.status,
     });
     created.catch(() => null);
-    onCreate?.(final, created, () => {
+    onCreate?.({ ...final, id }, created, () => {
       isTakenBack = true;
     });
   }
