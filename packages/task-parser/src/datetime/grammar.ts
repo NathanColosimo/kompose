@@ -1493,9 +1493,11 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
       marker = clause.value;
       i += clause.length;
     } else {
-      // Date markers reach past prose ("until my exam on Dec 8").
+      // Date markers reach past prose ("until my exam on Dec 8"), but not past
+      // an hour ("9 until 5 next week").
       if (
         is(token, "before", "after", "dinner", "breakfast") ||
+        (marker === "until" && bareHour(token)) ||
         (marker === "range" &&
           token?.kind !== "symbol" &&
           !FILLER_WORDS.has(word(token) ?? ""))
@@ -1505,7 +1507,31 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
       i += 1;
     }
   }
+  endRepeatWithWeek(phrase);
   return phrase;
+}
+
+/**
+ * "every evening this week", "mon-fri next week": in that week alone. "Every
+ * friday next week" and "every other mon and wed next week" only start there.
+ */
+function endRepeatWithWeek({ day, repeat }: Phrase) {
+  if (
+    repeat &&
+    isWholeWeek(day) &&
+    (day.offset === 0 ||
+      repeat.freq === "DAILY" ||
+      (repeat.byDay.length > 1 && repeat.interval === 1))
+  ) {
+    repeat.until ??= week("end", day.offset);
+  }
+}
+
+/** "this week", "next week": not its start, its end or its weekend. */
+export function isWholeWeek(
+  day: DaySpec | undefined
+): day is Extract<Period, { unit: "week" }> {
+  return day?.type === "period" && day.unit === "week" && day.part === "whole";
 }
 
 const DATE_HEADS = new Set([
@@ -1841,6 +1867,9 @@ function readMarker(
   ) {
     return read("start");
   }
+  if (text === "as" && is(tokens[i + 1], "of")) {
+    return read("start", 2);
+  }
   if (UNTIL_WORDS.has(text) && (phrase.repeat || repeating)) {
     const up = is(tokens[i + 1], "on", "to") ? 1 : 0;
     return read(text === "through" ? "through" : "until", 1 + up);
@@ -2088,27 +2117,12 @@ function placeDay(phrase: Phrase, day: DaySpec, marker: Marker) {
     phrase.start ??= day;
     return;
   }
-  // "every evening this week": a repeat until the week is out.
-  if (
-    phrase.repeat &&
-    day.type === "period" &&
-    day.unit === "week" &&
-    day.part === "whole"
-  ) {
-    phrase.repeat.until ??= week("end", day.offset);
-    return;
-  }
   if (!phrase.day || phrase.day.type === "endOfDay") {
     phrase.day = day;
     return;
   }
   // "next week tuesday": that weekday in that week.
-  if (
-    phrase.day.type === "period" &&
-    phrase.day.unit === "week" &&
-    phrase.day.part === "whole" &&
-    day.type === "weekday"
-  ) {
+  if (isWholeWeek(phrase.day) && day.type === "weekday") {
     phrase.day = { ...day, weeks: phrase.day.offset };
     return;
   }
