@@ -2,6 +2,7 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { readChecklist, withNotes } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { defaultStartTime } from "@kompose/state/schedule-days";
 import {
   formatDayLabel,
   formatDuration,
@@ -41,7 +42,6 @@ import {
 } from "@/components/form/form";
 import { useLeaveGuard } from "@/components/form/leave-guard";
 import { TagGlyph } from "@/components/tags/tag-glyph";
-import { defaultStartTime } from "@/components/tasks/schedule-days";
 import { TaskChecklist } from "@/components/tasks/task-checklist";
 import { TASK_TITLE_EXAMPLE } from "@/components/tasks/task-composer";
 import { TaskLinkRows } from "@/components/tasks/task-link-rows";

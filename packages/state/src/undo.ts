@@ -1,4 +1,5 @@
 import type { Task } from "@kompose/api/routers/task/contract";
+import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
 import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
@@ -112,11 +113,12 @@ function tagsOnlyOn(task: Task, other: Task) {
     .join(", ");
 }
 
-/** What was done to `what`: “Trip”, or 4 tasks. */
+/** What was done to `what`: “Trip”, or 4 tasks if it isn't the only one. */
 function describeChange(
   { after, before }: ChangedTask,
   what: string,
-  today: Temporal.PlainDate
+  isOnly: boolean,
+  now: Temporal.ZonedDateTime
 ): Words {
   if (!after) {
     return { message: `Deleted ${what}` };
@@ -147,19 +149,23 @@ function describeChange(
     };
   }
   const { dueDate, startDate, startTime } = after;
-  // An overdue task stays there whatever day it's planned for.
-  const isStillToday =
-    after.status !== "done" &&
-    dueDate &&
-    today.until(dueDate).sign < 0 &&
-    !startDate?.equals(today);
-  const clock = startTime
-    ? ` at ${startTime.toLocaleString(undefined, CLOCK)}`
-    : "";
+  const today = now.toPlainDate();
+  const isStillOverdue = [before, after].every(
+    (task) =>
+      deriveTaskPresentation(task, { now, timeZone: now.timeZoneId, today })
+        .section === "overdue"
+  );
+  const reason =
+    dueDate && today.until(dueDate).sign < 0
+      ? `it was due ${dayLabel(dueDate, today)}`
+      : "its time is over";
+  // Several keep each their own.
+  const clock =
+    isOnly && startTime
+      ? ` at ${startTime.toLocaleString(undefined, CLOCK)}`
+      : "";
   return {
-    detail: isStillToday
-      ? `Still in Today: it was due ${dayLabel(dueDate, today)}`
-      : undefined,
+    detail: isStillOverdue ? `Still overdue: ${reason}` : undefined,
     message: `Moved ${what} to ${startDate ? dayLabel(startDate, today) + clock : "the Inbox"}`,
   };
 }
@@ -167,7 +173,7 @@ function describeChange(
 /** What an action did, for its notice. */
 export function describeAction(
   changed: readonly ChangedTask[],
-  today: Temporal.PlainDate
+  now: Temporal.ZonedDateTime
 ): Words {
   const all = perTask(changed);
   const ids = new Set(all.map(({ before }) => before.id));
@@ -178,16 +184,22 @@ export function describeAction(
   const what = only
     ? `“${(only.after ?? only.before).title || "(No title)"}”`
     : `${tasks.length} tasks`;
-  const [first, ...others] = tasks.map((task) =>
-    describeChange(task, what, today)
+  const words = tasks.map((task) =>
+    describeChange(task, what, Boolean(only), now)
   );
+  const [first, ...others] = words;
+  const staying = words.filter(({ detail }) => detail).length;
+  const stillOverdue =
+    staying === 0
+      ? undefined
+      : `${staying} still overdue: past ${staying === 1 ? "its" : "their"} due date or time`;
   const subtasks = all.length - tasks.length;
   const withSubtasks =
     subtasks === 0
       ? undefined
       : `And ${only ? "its" : "their"} ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`}`;
   return {
-    detail: (only && first?.detail) ?? withSubtasks,
+    detail: (only ? first?.detail : stillOverdue) ?? withSubtasks,
     message:
       first && others.every(({ message }) => message === first.message)
         ? first.message

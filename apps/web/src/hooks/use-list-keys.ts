@@ -109,7 +109,12 @@ export function useListKeys({ isSelecting }: { isSelecting: boolean }) {
       const { ctrlKey, currentTarget, metaKey, nativeEvent, shiftKey, target } =
         event;
       if (!row) {
-        if (currentTarget.contains(target as Node)) {
+        // A section's own buttons say what is selected after them.
+        if (
+          target instanceof Element &&
+          currentTarget.contains(target) &&
+          !target.closest("button")
+        ) {
           setSelected([]);
         }
         return;
