@@ -12,6 +12,7 @@ import {
   sleepsAtom,
 } from "@kompose/state/atoms/day-data";
 import type { ItemsByDay } from "@kompose/state/day-items";
+import { sleepSegmentsByDay } from "@kompose/state/day-items";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -238,6 +239,10 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   const showStatsRow = useAtomValue(hasDayDataAtom);
 
   const sleeps = useAtomValue(sleepsAtom);
+  const sleepsByDay = useMemo(
+    () => sleepSegmentsByDay(sleeps, timeZone),
+    [sleeps, timeZone]
+  );
 
   // Each day column width as percentage of the parent container
   const dayColumnWidth = `${100 / visibleDays.length}%`;
@@ -331,16 +336,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
                   timeZone={timeZone}
                   width={dayColumnWidth}
                 >
-                  {sleeps.map((sleep) => (
-                    <SleepBand
-                      asleepMinutes={sleep.details.asleepMinutes}
-                      columnDate={day}
-                      end={sleep.endAt}
-                      isNap={sleep.details.nap}
-                      key={sleep.id}
-                      start={sleep.startAt}
-                      timeZone={timeZone}
-                    />
+                  {sleepsByDay.get(dayKey)?.map((sleep) => (
+                    <SleepBand key={sleep.id} sleep={sleep} />
                   ))}
                   <GridEditContext
                     value={() => pinLayout(dayKey, pinned ?? items)}
