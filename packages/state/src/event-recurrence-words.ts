@@ -3,6 +3,7 @@ import { toText } from "rrule-temporal/totext";
 import { Temporal } from "temporal-polyfill";
 import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
+  GOOGLE_EVENT_WEEKDAYS,
   getPrimaryRecurrenceRule,
   lastWeekdayOf,
   setPositionOf,
@@ -12,7 +13,7 @@ import {
 /** Resolve the days omitted by an RRULE from the series' start. */
 function addImplicitDays(
   options: ReturnType<RRuleTemporal["options"]>,
-  start: { month: number; day: number; dayOfWeek: number } | undefined
+  start: Temporal.PlainDate | undefined
 ): void {
   if (!start) {
     return;
@@ -41,7 +42,7 @@ export function describeEventRecurrence(params: {
   eventType?: string | null;
   recurringEventId?: string | null;
   rules: string[] | null | undefined;
-  start?: { year?: number; month: number; day: number; dayOfWeek: number };
+  start?: Temporal.PlainDate;
   timeZone?: string;
 }): string | null {
   const rule = getPrimaryRecurrenceRule(params.rules);
@@ -53,11 +54,7 @@ export function describeEventRecurrence(params: {
   }
   try {
     const start = params.start;
-    const date = Temporal.PlainDate.from({
-      year: start?.year ?? 2000,
-      month: start?.month ?? 1,
-      day: start?.day ?? 1,
-    });
+    const date = start ?? Temporal.PlainDate.from("2000-01-01");
     const parsed = new RRuleTemporal({
       rruleString: rule,
       dtstart: date.toZonedDateTime(params.timeZone ?? "UTC"),
@@ -86,16 +83,9 @@ export function describeEventRecurrence(params: {
 }
 
 function ordinalDayLabel(code: string): string {
-  const weekday = code.slice(-2);
-  const day = {
-    MO: "Mon",
-    TU: "Tue",
-    WE: "Wed",
-    TH: "Thu",
-    FR: "Fri",
-    SA: "Sat",
-    SU: "Sun",
-  }[weekday];
+  const day = GOOGLE_EVENT_WEEKDAYS.find(
+    ({ value }) => value === code.slice(-2)
+  )?.label;
   const ordinal = {
     "1": "1st",
     "2": "2nd",
@@ -167,7 +157,7 @@ export function monthlyDayOptions(
     return (
       pattern.monthDays.length === 0 &&
       (sameList(choice.byDay, pattern.byDay) ||
-        (typeof setPos === "string" &&
+        (setPos !== undefined &&
           sameList(
             choice.byDay,
             pattern.byDay.map((d) => `${setPos}${d}`)

@@ -114,6 +114,14 @@ describe("monthly choices", () => {
     expect(selected?.monthDays).toEqual([]);
   });
 
+  test("a rule with several positions isn't read as the first of them", () => {
+    const options = choices("RRULE:FREQ=MONTHLY;BYDAY=SA;BYSETPOS=1,3");
+    expect(options[0]).toMatchObject({ byDay: ["SA"], selected: true });
+    expect(options.find((x) => x.label === "The 1st Sat")?.selected).toBe(
+      false
+    );
+  });
+
   test("keeps a custom rule as its own selected choice", () => {
     const selected = choices("RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15")[0];
     expect(selected?.selected).toBe(true);
