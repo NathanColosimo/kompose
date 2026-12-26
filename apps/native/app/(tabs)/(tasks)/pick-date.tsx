@@ -9,6 +9,7 @@ import { useAtom, useAtomValue } from "jotai";
 import { View } from "react-native";
 import { DayPicker } from "@/components/form/day-picker";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
+import { BAR_ICONS } from "@/lib/bar-icons";
 
 export default function PickDateScreen() {
   const router = useRouter();
@@ -33,7 +34,7 @@ export default function PickDateScreen() {
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button
           accessibilityLabel="Cancel"
-          icon="xmark"
+          icon={BAR_ICONS.close}
           onPress={() => router.back()}
         />
       </Stack.Toolbar>

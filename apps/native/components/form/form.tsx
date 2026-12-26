@@ -1,7 +1,4 @@
 import { MenuView } from "@expo/ui/community/menu";
-import { Picker } from "@expo/ui/community/picker";
-import { DatePicker, Host } from "@expo/ui/swift-ui";
-import { datePickerStyle } from "@expo/ui/swift-ui/modifiers";
 import { useIsFocused, useNavigation, useRoute, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
@@ -18,9 +15,9 @@ import type {
 import {
   Keyboard,
   LayoutAnimation,
+  TextInput as NativeTextInput,
   Pressable,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -29,22 +26,22 @@ import Animated, {
   useScrollOffset,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Temporal } from "temporal-polyfill";
 import { askDiscard } from "@/components/form/leave-guard";
 import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
+import { TextInput } from "@/components/ui/text-input";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
-import { useColorScheme } from "@/lib/color-scheme-context";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import {
   InspectorFirstPageContext,
   SLIDE_MS,
   useIsInInspector,
 } from "@/lib/layout";
-import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
+import { whenKeyboardFree } from "@/lib/window-focus";
 
 /**
  * Call before a state change that opens or closes part of a form. Nothing
@@ -275,7 +272,7 @@ export function FormItem({
 }) {
   const reveal = React.useContext(RevealContext);
   function onLayout({ currentTarget }: LayoutChangeEvent) {
-    const field = TextInput.State.currentlyFocusedInput();
+    const field = NativeTextInput.State.currentlyFocusedInput();
     if (
       field &&
       typeof currentTarget !== "number" &&
@@ -327,7 +324,7 @@ export function FormTextArea({
     // Once: the event comes again when a swipe back is let go of.
     const unsubscribe = navigation.addListener("transitionStart", () => {
       unsubscribe();
-      field.current?.focus();
+      whenKeyboardFree(() => field.current?.focus());
     });
     return unsubscribe;
   }, [focusOnOpen, navigation]);
@@ -785,61 +782,6 @@ export function FormStepper({
 }
 
 /**
- * iOS wheels are 216pt tall. They sit at the leading edge of their host, so
- * the host gets the wheels' width and is centred in the row.
- */
-const WHEEL_SLOT = { alignSelf: "center", height: 216, width: 300 } as const;
-
-export function FormTimePicker({
-  minimum,
-  onChange,
-  value,
-}: {
-  minimum?: Temporal.PlainTime;
-  onChange: (value: Temporal.PlainTime) => void;
-  value: Temporal.PlainTime;
-}) {
-  const { colorScheme } = useColorScheme();
-  return (
-    <View style={WHEEL_SLOT}>
-      <Host colorScheme={colorScheme} ignoreSafeArea="all" style={{ flex: 1 }}>
-        <DatePicker
-          displayedComponents={["hourAndMinute"]}
-          modifiers={[datePickerStyle("wheel")]}
-          onDateChange={(date) => onChange(dateToPlainTime(date))}
-          range={minimum ? { start: plainTimeToDate(minimum) } : undefined}
-          selection={plainTimeToDate(value)}
-        />
-      </Host>
-    </View>
-  );
-}
-
-export function FormWheel<TValue extends string>({
-  onChange,
-  options,
-  value,
-}: {
-  onChange: (value: TValue) => void;
-  options: readonly { label: string; value: TValue }[];
-  value: TValue;
-}) {
-  return (
-    <View style={WHEEL_SLOT}>
-      <Picker onValueChange={onChange} selectedValue={value}>
-        {options.map((option) => (
-          <Picker.Item
-            key={option.value}
-            label={option.label}
-            value={option.value}
-          />
-        ))}
-      </Picker>
-    </View>
-  );
-}
-
-/**
  * A page's way out, at the left of its header. The inspector's first page
  * has nothing under it to go back to, so it gets ✕; the guard asks first
  * there (`useLeaveGuard`).
@@ -858,13 +800,13 @@ export function LeaveButton({ hasChanges = false }: { hasChanges?: boolean }) {
       {firstPage === null ? (
         <Stack.Toolbar.Button
           accessibilityLabel="Back"
-          icon="chevron.backward"
+          icon={BAR_ICONS.back}
           onPress={() => askDiscard(() => router.back())}
         />
       ) : (
         <Stack.Toolbar.Button
           accessibilityLabel="Close"
-          icon="xmark"
+          icon={BAR_ICONS.close}
           onPress={() => router.back()}
         />
       )}
@@ -910,10 +852,10 @@ export function EditorBar({
       <LeaveButton hasChanges={hasChanges} />
       <Stack.Toolbar placement="right">
         {onDelete ? (
-          <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
+          <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
             <Stack.Toolbar.MenuAction
               destructive
-              icon="trash"
+              icon={BAR_ICONS.delete}
               onPress={onDelete}
             >
               {`Delete ${noun}`}
@@ -923,7 +865,7 @@ export function EditorBar({
         <Stack.Toolbar.Button
           accessibilityLabel={onDelete ? `Save ${noun}` : `Add ${noun}`}
           disabled={!canSave}
-          icon="checkmark"
+          icon={BAR_ICONS.save}
           onPress={onSave}
           // A disc of its own in both states, so ••• doesn't change shape.
           separateBackground

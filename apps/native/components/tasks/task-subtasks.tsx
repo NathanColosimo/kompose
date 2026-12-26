@@ -76,8 +76,8 @@ function SubtaskRow({
       <Checkbox
         accessibilityLabel={`Done: ${title}`}
         checked={isDone}
-        // With the row's height, a 44pt target around the 22pt circle.
-        hitSlop={{ bottom: 11, left: 16, right: 6, top: 11 }}
+        // 22 by 30pt. The slop makes the target 44pt, as tall as the row.
+        hitSlop={{ bottom: 7, left: 16, right: 6, top: 7 }}
         onCheckedChange={(done) => {
           impactHaptic("Light");
           onDone(done);

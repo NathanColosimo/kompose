@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react-native";
 import { Maximize2, X } from "lucide-react-native";
 import React from "react";
 import type { TextInputInstance } from "react-native";
-import { Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   KeyboardState,
@@ -18,6 +18,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { TextInput } from "@/components/ui/text-input";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";

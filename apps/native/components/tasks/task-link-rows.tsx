@@ -10,16 +10,11 @@ import {
 import { Image } from "expo-image";
 import { Link2, X } from "lucide-react-native";
 import React from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Linking, Pressable, View } from "react-native";
 import { FormItem, FormSection } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { TextInput } from "@/components/ui/text-input";
 import { useColor } from "@/hooks/use-color";
 import type { TaskDraft } from "@/hooks/use-task-editor";
 import { spokenDuration } from "@/lib/time-format";

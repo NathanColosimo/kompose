@@ -22,6 +22,7 @@ import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { usePaneSize } from "@/lib/layout";
 import { useAskDeleteTask } from "@/lib/scope-alert";
 import { TagGlyph } from "./tag-glyph";
@@ -179,7 +180,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           accessibilityLabel={`New task tagged ${tag.name}`}
-          icon="plus"
+          icon={BAR_ICONS.add}
           onPress={() =>
             router.push({ params: { tagId: tag.id }, pathname: "/task/new" })
           }
