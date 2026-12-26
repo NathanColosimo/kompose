@@ -62,6 +62,7 @@ import {
   DEFAULT_END_TIME,
   DEFAULT_START_TIME,
   draftTimes,
+  wholeDays,
   withEventEdits,
 } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
@@ -321,10 +322,31 @@ export function useEventEditor({
       const start = readEventTitle(initialDraft, read, appTimeZone).draft;
       const shown = withEventEdits(start, current, appTimeZone);
       const next = withEventEdits(updater(shown), {}, appTimeZone);
-      return shown.mode === "create"
-        ? mergeEventEdits(current, changedFields(shown, next))
-        : // Against the event, so a field that's put back follows it again.
-          changedFields(start, next);
+      if (shown.mode === "edit") {
+        // Against the event, so a field that's put back follows it again.
+        return changedFields(start, next);
+      }
+      const changed = changedFields(shown, next);
+      const startMoved = changed.startDate || changed.startTime;
+      if (!(startMoved || changed.endDate || changed.endTime)) {
+        return { ...current, ...changed };
+      }
+      const { endDays, ...merged } = mergeEventEdits<EventEdits>(
+        current,
+        changed
+      );
+      const endDayPicked =
+        (changed.endDate && !startMoved) || (current.endDate && !endDays);
+      if (endDayPicked || !(merged.startTime && merged.endTime)) {
+        return merged;
+      }
+      return {
+        ...merged,
+        endDays: {
+          days: next.startDate.until(next.endDate).days,
+          titleDays: wholeDays(start),
+        },
+      };
     });
   }
 
