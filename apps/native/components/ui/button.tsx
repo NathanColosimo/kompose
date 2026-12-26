@@ -7,7 +7,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
-import { CORNERS, FONT_SIZE, HEIGHT } from "@/theme/globals";
+import { BORDER_RADIUS, FONT_SIZE, HEIGHT } from "@/theme/globals";
 
 interface ButtonProps {
   children: string;
@@ -84,25 +84,36 @@ export function Button({
         style={[
           animatedStyle,
           {
-            borderRadius: CORNERS,
+            borderRadius: BORDER_RADIUS,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
-            height: HEIGHT,
+            minHeight: HEIGHT,
             paddingHorizontal: 32,
+            paddingVertical: 6,
           },
           outline
             ? { backgroundColor: "transparent", borderWidth: 1, borderColor }
             : { backgroundColor: primaryColor },
         ]}
       >
+        {/* Kept while loading, so a button with large text keeps its height. */}
+        <Text
+          className="font-sans-medium text-center"
+          style={{
+            fontSize: FONT_SIZE,
+            color: loading ? "transparent" : labelColor,
+          }}
+        >
+          {children}
+        </Text>
         {loading ? (
-          <ActivityIndicator color={labelColor} size={24} />
-        ) : (
-          <Text className="font-sans-medium" style={{ fontSize: FONT_SIZE, color: labelColor }}>
-            {children}
-          </Text>
-        )}
+          <ActivityIndicator
+            color={labelColor}
+            size={24}
+            style={{ position: "absolute" }}
+          />
+        ) : null}
       </Animated.View>
     </Pressable>
   );
