@@ -15,7 +15,7 @@ stored as a JSONB array in `task.links`.
 
 ## Provider detection
 
-Resolvers use the same normalized URL for detection and ID extraction. Metadata keeps the pasted URL except for Substack, which returns the post’s canonical URL. Providers are tried in this order.
+Resolvers use the same normalized URL for detection and ID extraction. Metadata keeps the pasted URL except for Substack, which returns the post’s canonical URL, or the pasted one if Postgres can’t store that. Providers are tried in this order.
 
 | Resolver | Recognized links |
 |----------|----------------|
