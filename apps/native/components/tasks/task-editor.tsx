@@ -516,6 +516,7 @@ function TaskForm({
                   row of tags on the keyboard. */}
               <FormTitleReading
                 example={titleExample}
+                readFrom={reading?.parse.task?.text}
                 saved={savedTitle}
                 typed={draft.title}
               >

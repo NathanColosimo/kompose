@@ -322,7 +322,11 @@ export function TaskComposer({
       placeholder={TASK_TITLE_EXAMPLE}
       value={title}
     >
-      <FormTitleReading saved={savedTitle} typed={title}>
+      <FormTitleReading
+        readFrom={reading.parse.task?.text}
+        saved={savedTitle}
+        typed={title}
+      >
         {chips.length > 0 ? (
           <ComposerChips>
             {chips.map((chip) => (

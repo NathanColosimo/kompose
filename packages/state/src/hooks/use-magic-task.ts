@@ -75,7 +75,8 @@ export function useMagicParse(
   const { data: parser } = useQuery({ ...parserQuery, enabled: isWanted });
   const query = useQuery({
     ...parseQuery(parserQuery, text, tags),
-    enabled: isWanted && parser !== undefined && text !== "",
+    // Also reads an empty text, so the next one doesn't start from the last.
+    enabled: isWanted && parser !== undefined,
     placeholderData: keepPreviousData,
   });
 
@@ -92,7 +93,7 @@ export function useMagicParse(
 
   let parse: MagicParse = { status: "off", task: null };
   if (isWanted && parser && text && !query.isError) {
-    const task = query.data ?? null;
+    const task = query.data?.text ? query.data : null;
     const done = task && !(query.isFetching || query.isPlaceholderData);
     parse = { status: done ? "done" : "reading", task };
   }
