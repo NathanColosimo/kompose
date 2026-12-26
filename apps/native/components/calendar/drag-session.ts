@@ -7,6 +7,7 @@ import {
   measure,
   scrollTo,
   useAnimatedStyle,
+  useDerivedValue,
   useFrameCallback,
   useReducedMotion,
   useSharedValue,
@@ -49,6 +50,13 @@ export const SidebarRightContext = createContext<SharedValue<number> | null>(
 /** A block held at a side edge pages after this long, and again after this long. */
 const FIRST_PAGE_MS = 500;
 const NEXT_PAGE_MS = 900;
+
+/**
+ * Until a finger is this far from where it took a block, it rests, and
+ * nothing moves, scrolls or saves, whatever the page does under it. Less
+ * than a quarter hour at any zoom, so the block's first step stays one slot.
+ */
+const RESTING_PT = 8;
 
 /** This much of a dragged block stays above the tab bar. */
 const KEPT_IN_VIEW_PT = 30;
@@ -170,8 +178,11 @@ export function useDragSession({
   /** The block last taken, as it was taken; kept after the drop. */
   const taken = useSharedValue<Held | null>(null);
   const finger = useSharedValue<Point>({ x: 0, y: 0 });
-  /** The highest and lowest the finger has been since it took the block. */
-  const reach = useSharedValue({ bottom: 0, top: 0 });
+  /**
+   * The highest and lowest the finger has been since it took the block;
+   * null while it rests.
+   */
+  const reach = useSharedValue<{ bottom: number; top: number } | null>(null);
   const change = useSharedValue<BlockChange>(unmoved({ fromRow: false }));
   const bounds = useSharedValue<Bounds>({
     gridBottom: 0,
@@ -349,7 +360,8 @@ export function useDragSession({
      */
     const edgePull = (block: Held) => {
       "worklet";
-      if (holdsGridStill(block)) {
+      const reached = reach.get();
+      if (!reached || holdsGridStill(block)) {
         return { direction: 0, speed: 0 };
       }
       const { x, y } = finger.get();
@@ -365,7 +377,7 @@ export function useDragSession({
               x,
             })
           : 0;
-      const { bottom, top } = reach.get();
+      const { bottom, top } = reached;
       return {
         direction: isHeadedTo(side, x - block.fingerX) ? side : 0,
         speed: isHeadedTo(toward, y - (toward < 0 ? bottom : top)) ? toward : 0,
@@ -374,25 +386,26 @@ export function useDragSession({
 
     /**
      * What `block` moves (its top, or the edge it drags) stays on screen
-     * however far past the grid's edge the finger is.
+     * however far past the grid's edge the finger is. Taken out of view, it
+     * isn't pulled in: above the grid it goes with the finger, and at the
+     * bottom no lower.
      */
     const travelMinutes = (block: Held, fingerY: number) => {
       "worklet";
       const { gridBottom, gridTop } = bounds.get();
-      const scrolledTo = scrolled.get();
       const edgePt =
         ((block.part === "end" ? block.endMinutes : block.startMinutes) *
           hourHeight) /
         60;
       const room =
         gridBottom - gridTop - (block.part === "end" ? 0 : KEPT_IN_VIEW_PT);
-      const travelPt = Math.min(
-        Math.max(
-          fingerY - block.fingerY + scrolledTo - block.scrollTop,
-          scrolledTo - edgePt
-        ),
-        scrolledTo + room - edgePt
+      const takenAt = edgePt - block.scrollTop;
+      const at = takenAt + fingerY - block.fingerY;
+      const onScreen = Math.min(
+        takenAt < 0 ? at : Math.max(at, 0),
+        Math.max(room, takenAt)
       );
+      const travelPt = onScreen + scrolled.get() - edgePt;
       return (travelPt * 60) / hourHeight;
     };
 
@@ -433,6 +446,16 @@ export function useDragSession({
     };
 
     return {
+      /**
+       * How far above the grid `block` starts at `to`, where its card would
+       * cover the all-day row. One that comes out of the row into view isn't.
+       */
+      above: (block: Held, to: BlockChange) => {
+        "worklet";
+        const { gridTop, rowTop } = bounds.get();
+        const top = Math.max(placeOf(block, to).top, frameOf(block, to).top);
+        return to.allDay ? 0 : gridTop - rowTop - top;
+      },
       drop: (canceled: boolean) => {
         "worklet";
         scheduleOnRN(onDrop, change.get(), canceled);
@@ -442,7 +465,7 @@ export function useDragSession({
       follow: () => {
         "worklet";
         const block = held.get();
-        if (!block) {
+        if (!(block && reach.get())) {
           return;
         }
         const last = change.get();
@@ -482,7 +505,7 @@ export function useDragSession({
               dayWidth;
         scrolled.set(scrollTop.get());
         finger.set(at);
-        reach.set({ bottom: at.y, top: at.y });
+        reach.set(null);
         change.set(unmoved(block));
         reshaped.set(1);
         dropping.set(null);
@@ -592,7 +615,7 @@ export function useDragSession({
       Math.max(scrolled.get() + (speed * elapsedMs) / 1000, 0),
       furthestScrollTop(hourHeight, viewportHeight.get(), tabBarHeight)
     );
-    if (next !== scrolled.get()) {
+    if (speed !== 0 && next !== scrolled.get()) {
       scrolled.set(next);
       scrollTo(scrollRef, 0, next, false);
     }
@@ -628,22 +651,41 @@ export function useDragSession({
 
   const carriedStyle = useAnimatedStyle(() => {
     const block = taken.get();
+    // Read here too: a style follows only the values it reads itself, and
+    // the way into the other area goes on while the finger rests.
+    reshaped.get();
     return block ? session.frameOf(block, change.get()) : NO_FRAME;
+  });
+  /** Follows what `carriedStyle` does, so the two are of the same frame. */
+  const carriedAbove = useDerivedValue(() => {
+    const block = taken.get();
+    reshaped.get();
+    return block ? session.above(block, change.get()) : 0;
   });
 
   return useMemo(
     () => ({
+      carriedAbove,
       carriedStyle,
       grab: session.grab,
       listen: session.listen,
       /** The finger that has `part` moved to `at`, in window points. */
       move: (part: Grab["part"], at: Point) => {
         "worklet";
-        if (held.get()?.part !== part) {
+        const block = held.get();
+        if (block?.part !== part) {
           return;
         }
+        const { fingerX, fingerY } = block;
+        const reached = reach.get();
+        if (
+          !reached &&
+          Math.hypot(at.x - fingerX, at.y - fingerY) < RESTING_PT
+        ) {
+          return;
+        }
+        const { bottom, top } = reached ?? { bottom: fingerY, top: fingerY };
         finger.set(at);
-        const { bottom, top } = reach.get();
         reach.set({ bottom: Math.max(bottom, at.y), top: Math.min(top, at.y) });
         session.follow();
       },
@@ -652,7 +694,7 @@ export function useDragSession({
       tagTop: session.tagTop,
       undo: session.undo,
     }),
-    [carriedStyle, finger, held, reach, session, style]
+    [carriedAbove, carriedStyle, finger, held, reach, session, style]
   );
 }
 
