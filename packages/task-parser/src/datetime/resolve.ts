@@ -380,13 +380,19 @@ function timesOf({ allDay, end, noTime, part, time }: Phrase) {
   return { end: null, time: null };
 }
 
-/** Whether a phrase's time range ends past midnight ("10pm-1am"). */
-export function crossesMidnight(phrase: Phrase) {
+/**
+ * Whether a phrase's time range ends past midnight ("10pm-1am"), and lasts
+ * `hours` or more.
+ */
+export function crossesMidnight(phrase: Phrase, hours = 0) {
   if (!(phrase.time && phrase.end)) {
     return false;
   }
   const { end, time } = rangeOf(phrase.time, phrase.end, phrase.part);
-  return Temporal.PlainTime.compare(end, time) <= 0;
+  return (
+    Temporal.PlainTime.compare(end, time) <= 0 &&
+    24 + end.since(time).hours >= hours
+  );
 }
 
 /** "in 2 hours": now plus that much elapsed time (across DST), to the minute. */

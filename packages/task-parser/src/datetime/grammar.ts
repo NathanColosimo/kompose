@@ -17,6 +17,7 @@ import {
   WEEKDAYS,
   ZONES,
 } from "./lexicon";
+import { crossesMidnight } from "./resolve";
 import type { Token } from "./tokens";
 
 export type DaySpec =
@@ -1723,7 +1724,10 @@ const STRETCH_GAPS = new Set(["until", "till", "til"]);
 /**
  * "mon-fri" is a weekly repeat's days (weekdayList). "fri 6pm - sun 6pm" or
  * "9am mon to 5pm wed", with a clock at both ends, "fri 4pm to mon", "next
- * mon to fri" and "mon until fri" are one stretch. `i` is the second day.
+ * mon to fri" and "mon until fri" are one stretch. The hours of "9-5 mon-fri"
+ * are each day's, but "10pm-6am fri to sat" is one night, "3pm-11am fri to sun"
+ * one stay (no shift is that long) and "9-5 this mon to fri" one week. `i` is
+ * the second day.
  */
 function closesDayRange(
   tokens: Token[],
@@ -1732,7 +1736,8 @@ function closesDayRange(
   phrase: Phrase
 ) {
   // "9am mon to 5pm wed": the end's clock comes before its day.
-  const gap = phrase.end && literalClock(tokens[i - 1]) ? i - 2 : i - 1;
+  const hasEndClock = phrase.end && literalClock(tokens[i - 1]);
+  const gap = hasEndClock ? i - 2 : i - 1;
   if (is(tokens[gap], "and")) {
     // Adjacent days ("today and tomorrow") are one continuous range.
     return (
@@ -1749,7 +1754,12 @@ function closesDayRange(
   return Boolean(
     phrase.day.next ||
       value.next ||
-      phrase.end ||
+      hasEndClock ||
+      (phrase.end &&
+        (is(tokens[gap - 2], "this") ||
+          crossesMidnight(phrase, 17) ||
+          (crossesMidnight(phrase) &&
+            (value.weekday - phrase.day.weekday + 7) % 7 === 1))) ||
       (phrase.time &&
         (readTime(tokens, i + length, true) || literalClock(tokens[i - 2]))) ||
       STRETCH_GAPS.has(word(tokens[gap]) ?? "")
