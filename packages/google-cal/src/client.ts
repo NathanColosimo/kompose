@@ -837,8 +837,11 @@ export function makeGoogleCalendarService(
     switch (scope) {
       case "this": {
         // No app offers a new repeat for one day: this one still has a single
-        // event, as it never heard that its last save made it a series.
-        const newRepeat = repeatParts(event.recurrence);
+        // event, as it never heard that its last save made it a series. A drag
+        // to all day or back isn't one: it only writes the end date anew.
+        const newRepeat =
+          !event.start.date === !currentEvent.start.date &&
+          repeatParts(event.recurrence);
         const occurrence =
           newRepeat && newRepeat !== repeatParts(currentEvent.recurrence)
             ? currentEvent
