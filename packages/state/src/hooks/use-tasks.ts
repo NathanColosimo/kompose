@@ -30,6 +30,7 @@ import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion, TaskUpdateVariables } from "../subtasks";
 import { questionBeforeUpdate } from "../subtasks";
 
+export const TASK_CREATE_KEY = ["tasks", "create"] as const;
 const TASK_UPDATE_KEY = ["tasks", "update"] as const;
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
@@ -73,6 +74,7 @@ export function useTaskMutations() {
   const setQuestion = useSetAtom(taskQuestionAtom);
 
   const createTask = useMutation({
+    mutationKey: TASK_CREATE_KEY,
     mutationFn: ({
       failureMessage: _failureMessage,
       ...task
