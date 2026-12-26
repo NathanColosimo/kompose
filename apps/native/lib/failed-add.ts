@@ -7,6 +7,7 @@ import type {
   EventEdits,
 } from "@/components/calendar/calendar-editor-types";
 import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
+import { authClient } from "@/lib/auth-client";
 
 /** A new task or event as it was typed: all its editor opens with. */
 type Typed = { without: ReadonlySet<string> } & (
@@ -31,6 +32,10 @@ export const failedAddAtom = atom<Typed | null>(null);
 export function useAskFailedAdd() {
   const setFailedAdd = useSetAtom(failedAddAtom);
   const navigation = useNavigationContainerRef();
+  const sessionId = authClient.$store.atoms.session.get().data?.session.id;
+  // The next one can be another account's, which mustn't get this one's words.
+  const hasSessionEnded = () =>
+    authClient.$store.atoms.session.get().data?.session.id !== sessionId;
   return ({
     error,
     id,
@@ -43,10 +48,16 @@ export function useAskFailedAdd() {
     onRetry: () => void;
     title: string;
     typed: Typed;
-  }) =>
+  }) => {
+    if (hasSessionEnded()) {
+      return;
+    }
     Alert.alert(`Couldn't add “${title}”`, errorMessage(error), [
       {
         onPress: () => {
+          if (hasSessionEnded()) {
+            return;
+          }
           // Another page can lie over it. Expo Router's own route holds them.
           // Those after its `index` are only built, for a press.
           const stack = navigation.getRootState().routes[0]?.state as
@@ -76,6 +87,15 @@ export function useAskFailedAdd() {
         style: "cancel",
         text: "Keep editing",
       },
-      { isPreferred: true, onPress: onRetry, text: "Try again" },
+      {
+        isPreferred: true,
+        onPress: () => {
+          if (!hasSessionEnded()) {
+            onRetry();
+          }
+        },
+        text: "Try again",
+      },
     ]);
+  };
 }

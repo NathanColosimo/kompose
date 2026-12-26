@@ -40,6 +40,11 @@ mock.module("expo-router", () => ({
     }),
   }),
 }));
+mock.module("@/lib/auth-client", () => ({
+  authClient: {
+    $store: { atoms: { session: { get: () => ({ data: null }) } } },
+  },
+}));
 const { newEventDraft, useEventEditor } = await import(
   "@/hooks/use-event-editor"
 );

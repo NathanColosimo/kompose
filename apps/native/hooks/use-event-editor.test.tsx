@@ -21,6 +21,11 @@ mock.module("expo-router", () => ({
   router: {},
   useNavigationContainerRef: mock(),
 }));
+mock.module("@/lib/auth-client", () => ({
+  authClient: {
+    $store: { atoms: { session: { get: () => ({ data: null }) } } },
+  },
+}));
 const { draftFromEvent, useEventEditor } = await import("./use-event-editor");
 
 const source = { accountId: "account", calendarId: "source" };
