@@ -57,6 +57,13 @@ export function eventFormRange(values: TemporalFormValues, startDate: Date) {
   };
 }
 
+/** How many days after its first day an event ends. */
+export function endDays({ endDate, startDate }: TemporalFormValues) {
+  return startDate && endDate
+    ? pickerDateToTemporal(startDate).until(pickerDateToTemporal(endDate)).days
+    : 0;
+}
+
 /**
  * The day of an end set to `time`, or null when it stays: it's on a later day
  * already, or on the next one and `keepsNextDay`. From 11 PM, "1am" is the
