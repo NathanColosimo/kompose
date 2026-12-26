@@ -363,12 +363,12 @@ describe("whole days and ranges", () => {
     expect([startDate, recurrence?.until]).toEqual([start, until]);
   });
 
-  test("a repeat keeps the length of its time range", () => {
-    const result = fields("[T:team standup] [R:every weekday 9:30-9:45]");
-    expect([result.startTime, result.durationMinutes]).toEqual([
-      "09:30:00",
-      15,
-    ]);
+  test.each([
+    ["[T:team standup] [R:every weekday 9:30-9:45]", "09:30:00", 15],
+    ["[T:camp] [R:mon and wed 9am to] [S:3pm next week]", "09:00:00", 360],
+  ])("%s keeps the length of its time range", (marked, start, minutes) => {
+    const { durationMinutes, startTime } = fields(marked);
+    expect([startTime, durationMinutes]).toEqual([start, minutes]);
   });
 
   test.each([
@@ -383,9 +383,34 @@ describe("whole days and ranges", () => {
   });
 
   test.each([
+    ["[T:conference] [S:9am-5pm nov 9-13]", "2026-11-09", 480, "2026-11-13"],
+    ["[T:conference] [S:nov 9 to nov 13 9-5]", "2026-11-09", 480, "2026-11-13"],
+    ["[T:work] [S:9-5 today to monday]", "2026-10-23", 480, "2026-10-26"],
+    ["[T:webinar] [S:1am-3am GMT nov 9-13]", "2026-11-08", 120, "2026-11-12"],
+    ["[T:work] [S:this monday to friday 9-5]", "2026-10-26", 480, "2026-10-30"],
+    [
+      "[T:swim] [S:this monday to friday 7am]",
+      "2026-10-26",
+      null,
+      "2026-10-30",
+    ],
+    ["[T:show] [S:8pm-midnight nov 9-13]", "2026-11-09", 240, "2026-11-13"],
+  ])("%s repeats daily until its last day", (marked, start, minutes, until) => {
+    const { dueDate, durationMinutes, recurrence, startDate } = fields(marked);
+    expect([startDate, durationMinutes, dueDate]).toEqual([
+      start,
+      minutes,
+      null,
+    ]);
+    expect(recurrence).toEqual({ freq: "DAILY", interval: 1, until });
+  });
+
+  test.each([
     ["[T:karaoke] [R:10:30pm til 1am fri]", "22:30:00", 150],
     ["[T:shift] [S:10pm-6am friday to saturday]", "22:00:00", 480],
     ["[T:cabin] [S:3pm-11am friday to sunday]", "15:00:00", 2640],
+    ["[T:trip] [S:friday until sunday 6pm]", "18:00:00", null],
+    ["[T:trip] [S:tonight to sunday]", "20:00:00", null],
     ["[T:hackathon] [R:fri 6pm through sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm - sun 6pm]", "18:00:00", 2880],
     ["[T:hackathon] [S:fri 6pm] - [U:sun 6pm]", "18:00:00", 2880],

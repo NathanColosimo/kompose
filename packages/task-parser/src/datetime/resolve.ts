@@ -552,15 +552,42 @@ function resolveOnce(phrase: Phrase, context: Context): When | null {
   }
   const lastDay = phrase.lastDay && resolveDay(phrase.lastDay, date);
   if (lastDay && Temporal.PlainDate.compare(lastDay, date) > 0) {
+    return resolveDays(phrase, context, date, lastDay);
+  }
+  return { date, end: rangeEndAt(date, time, end), recurrence: null, time };
+}
+
+/** A range of days: a daily repeat when its hours are each day's, else one stretch. */
+function resolveDays(
+  phrase: Phrase,
+  { end, time }: Context,
+  date: Temporal.PlainDate,
+  lastDay: Temporal.PlainDate
+): When {
+  if (!(time && (end || !phrase.clockOnOneDay))) {
+    return { date, end: null, lastDay, recurrence: null, time };
+  }
+  // "mon 9am to wed 5pm", one stay ("3pm-11am dec 26-29") or one night
+  if (
+    end &&
+    (phrase.dayBetweenClocks ||
+      crossesMidnight(phrase, 17) ||
+      (crossesMidnight(phrase) && lastDay.equals(date.add({ days: 1 }))))
+  ) {
     return {
       date,
-      end: time && end ? lastDay.toPlainDateTime(end) : null,
+      end: lastDay.toPlainDateTime(end),
       lastDay,
       recurrence: null,
       time,
     };
   }
-  return { date, end: rangeEndAt(date, time, end), recurrence: null, time };
+  return {
+    date,
+    end: rangeEndAt(date, time, end),
+    recurrence: { freq: "DAILY", interval: 1, until: lastDay.toString() },
+    time,
+  };
 }
 
 /** First occurrence on or after `from`. A named year anchors an annual repeat. */
@@ -670,6 +697,10 @@ function finish(when: When, phrase: Phrase, now: Temporal.ZonedDateTime): When {
   }
   if (days !== 0 && recurrence?.freq === "MONTHLY") {
     recurrence = { ...recurrence, byMonthDay: start.day };
+  }
+  if (days !== 0 && recurrence?.until) {
+    const until = Temporal.PlainDate.from(recurrence.until).add({ days });
+    recurrence = { ...recurrence, until: until.toString() };
   }
   return {
     ...when,

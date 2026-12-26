@@ -92,7 +92,12 @@ export interface Phrase {
   /** "all day": the whole day, so no time. */
   allDay?: boolean;
   businessShift: number;
+  /** "fri 4pm to mon", "tonight to sun", "mon until fri 5pm": the time is one
+   * day's alone. */
+  clockOnOneDay?: boolean;
   day?: DaySpec;
+  /** "9am mon to 5pm wed": each clock has its own day. */
+  dayBetweenClocks?: boolean;
   end?: TimeSpec;
   /** The last of a range of days: the 21st of "dec 19-21". */
   lastDay?: DaySpec;
@@ -1480,6 +1485,7 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
   let marker: Marker = null;
   for (let i = 0; i < tokens.length; ) {
     const token = tokens[i];
+    const before = { ...phrase };
     const dateOnly =
       token?.kind === "date" ||
       (DATE_HEADS.has(word(token) ?? "") && !(repeating && weekdayOf(token)));
@@ -1507,9 +1513,23 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
       }
       i += 1;
     }
+    noteClockOrder(phrase, before);
   }
   endRepeatWithWeek(phrase);
   return phrase;
+}
+
+/** Whose clock it is, by what was read `before` it. */
+function noteClockOrder(phrase: Phrase, before: Phrase) {
+  const { day, end, lastDay, part, time } = phrase;
+  if (time && !end && (day !== before.day || lastDay !== before.lastDay)) {
+    phrase.dayBetweenClocks = true;
+  }
+  // "tonight to sunday", "jan 11 evening to jan 15"
+  const isNew = !(before.time || before.part);
+  if ((time || part) && isNew && day && !lastDay) {
+    phrase.clockOnOneDay = true;
+  }
 }
 
 /**
@@ -1701,6 +1721,7 @@ function readDayClause(
     // "dec 22 - jan 2", "fri 6pm through sun 6pm": a clock after it ends
     // the range.
     phrase.lastDay ??= day.value;
+    phrase.clockOnOneDay ||= STRETCH_GAPS.has(word(tokens[i - 1]) ?? "");
     return read("range", day.length);
   }
   placeDay(phrase, day.value, marker);
@@ -1724,10 +1745,9 @@ const STRETCH_GAPS = new Set(["until", "till", "til"]);
 /**
  * "mon-fri" is a weekly repeat's days (weekdayList). "fri 6pm - sun 6pm" or
  * "9am mon to 5pm wed", with a clock at both ends, "fri 4pm to mon", "next
- * mon to fri" and "mon until fri" are one stretch. The hours of "9-5 mon-fri"
- * are each day's, but "10pm-6am fri to sat" is one night, "3pm-11am fri to sun"
- * one stay (no shift is that long) and "9-5 this mon to fri" one week. `i` is
- * the second day.
+ * mon to fri", "this mon to fri" and "mon until fri" are one stretch, and so are
+ * one night, "10pm-6am fri to sat", and one stay, "3pm-11am fri to sun" (no
+ * shift is that long). `i` is the second day.
  */
 function closesDayRange(
   tokens: Token[],
@@ -1754,12 +1774,11 @@ function closesDayRange(
   return Boolean(
     phrase.day.next ||
       value.next ||
+      is(tokens[gap - 2], "this") ||
       hasEndClock ||
-      (phrase.end &&
-        (is(tokens[gap - 2], "this") ||
-          crossesMidnight(phrase, 17) ||
-          (crossesMidnight(phrase) &&
-            (value.weekday - phrase.day.weekday + 7) % 7 === 1))) ||
+      crossesMidnight(phrase, 17) ||
+      (crossesMidnight(phrase) &&
+        (value.weekday - phrase.day.weekday + 7) % 7 === 1) ||
       (phrase.time &&
         (readTime(tokens, i + length, true) || literalClock(tokens[i - 2]))) ||
       STRETCH_GAPS.has(word(tokens[gap]) ?? "")
