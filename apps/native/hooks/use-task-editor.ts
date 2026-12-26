@@ -256,7 +256,8 @@ export function useTaskEditor({
     };
     const fields = writtenFields(final, finalRead);
     if (failedId) {
-      if (fields.recurrence) {
+      const made = tasks.find((other) => other.id === failedId)?.startDate;
+      if (fields.recurrence && !(made && fields.startDate?.equals(made))) {
         // Its days are made anew: with the same repeat they would only move.
         updateTaskOrAsk({
           id: failedId,
