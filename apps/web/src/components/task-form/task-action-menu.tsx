@@ -31,6 +31,22 @@ import {
 import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
+ * Not for a task of today, unless its time is over. A component, so that it
+ * looks when the menu opens: the row isn't drawn again when the time passes.
+ */
+function DoTodayItem({ onSelect, task }: { onSelect: () => void; task: Task }) {
+  const today = useAtomValue(todayPlainDateAtom);
+  const timeZone = useAtomValue(timezoneAtom);
+  return !task.startDate?.equals(today) ||
+    changesForDay(task, today, timeZone).startTime === null ? (
+    <ContextMenuItem onSelect={onSelect}>
+      <Sun />
+      Do today
+    </ContextMenuItem>
+  ) : null;
+}
+
+/**
  * A task row's or calendar block's right-click menu, as the iPad's. A row
  * offers the quick moves, on an unfinished task that doesn't repeat; a
  * block offers Open. Delete asks first, as the editor does.
@@ -79,15 +95,11 @@ export function TaskActionMenu({
             {isDone ? <Undo2 /> : <Check />}
             {isDone ? "Mark as not done" : "Mark as done"}
           </ContextMenuItem>
-          {canMove &&
-          (!task.startDate?.equals(today) ||
-            changesForDay(task, today, timeZone).startTime === null) ? (
-            <ContextMenuItem
+          {canMove ? (
+            <DoTodayItem
               onSelect={() => update(changesForDay(task, today, timeZone))}
-            >
-              <Sun />
-              Do today
-            </ContextMenuItem>
+              task={task}
+            />
           ) : null}
           {canMove && !task.startDate?.equals(tomorrow) ? (
             <ContextMenuItem onSelect={() => update({ startDate: tomorrow })}>
