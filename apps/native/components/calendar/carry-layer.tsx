@@ -146,10 +146,12 @@ function CarriedTask({
   carried,
   hourHeight,
   task,
+  worked,
 }: {
   carried: Carried;
   hourHeight: number;
   task: Task;
+  worked: boolean | undefined;
 }) {
   const color = taskTagSwatch(task.tags);
   const done = task.status === "done";
@@ -177,6 +179,7 @@ function CarriedTask({
           done={done}
           onToggleDone={noop}
           title={task.title}
+          worked={worked}
         />
       )}
       carried={carried}
@@ -219,6 +222,7 @@ export function CarryLayer({
               carried={carried}
               hourHeight={hourHeight}
               task={carried.what.task}
+              worked={carried.what.block?.done}
             />
           )}
         </Animated.View>

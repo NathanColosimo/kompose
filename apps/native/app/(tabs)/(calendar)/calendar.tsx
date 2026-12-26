@@ -642,6 +642,7 @@ export default function CalendarTab() {
     updateTaskOrAsk,
   } = useTaskMutations();
   const {
+    deleteBlock: { mutate: removeBlock },
     updateBlock: { mutate: mutateBlock },
   } = useTaskBlocks();
 
@@ -818,15 +819,30 @@ export default function CalendarTab() {
     ]
   );
 
+  // A tick on a block says that block was worked: the others may still be
+  // ahead, so only the task's page and its row in Tasks finish the task.
   // Finishing a parent with open subtasks asks first (`TaskQuestionAlerts`).
+  // A list's circle passes its new state: at a second fast tap, `task` and
+  // `block` are still the ones from before the first.
   const toggleTaskDone = useCallback(
-    (task: Task) =>
+    (task: Task, block?: TaskSegment["block"], done?: boolean) => {
+      if (block) {
+        mutateBlock({
+          block: { done: done ?? !block.done },
+          blockId: block.id,
+          taskId: task.id,
+        });
+        return;
+      }
       updateTaskOrAsk({
         id: task.id,
         scope: "this",
-        task: { status: task.status === "done" ? "todo" : "done" },
-      }),
-    [updateTaskOrAsk]
+        task: {
+          status: (done ?? task.status !== "done") ? "done" : "todo",
+        },
+      });
+    },
+    [mutateBlock, updateTaskOrAsk]
   );
 
   // `lifted` outlasts `dragging`: a block held and let go where it was stays
@@ -1041,6 +1057,7 @@ export default function CalendarTab() {
     onOpenEvent: openEvent,
     onOpenTask: openTask,
     onToggleTask: toggleTaskDone,
+    removeBlock,
     removeTask,
     setLifted,
   });

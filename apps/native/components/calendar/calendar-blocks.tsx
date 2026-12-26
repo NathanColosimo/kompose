@@ -1125,7 +1125,10 @@ function useBlockDrag(
         menu.open();
       }
     },
-    onHold: () => drag?.onHold(),
+    onHold: () => {
+      menu.close();
+      drag?.onHold();
+    },
     take: (event) => {
       "worklet";
       return {
@@ -1232,7 +1235,7 @@ export function useCardMenu(spec: BlockMenuSpec | undefined) {
 /** A block's card in its menu (`useCardMenu`), which a secondary click opens too. */
 export function CardMenu({
   children,
-  menu: { close, ref, spec },
+  menu: { close, isOpen, ref, spec },
 }: {
   children: ReactElement;
   menu: ReturnType<typeof useCardMenu>;
@@ -1247,7 +1250,8 @@ export function CardMenu({
   return (
     <BlockMenu
       items={spec.items}
-      onDismiss={putDown}
+      // Not once the block is held again: iOS says so up to two seconds late.
+      onDismiss={isOpen ? putDown : undefined}
       onSelect={(id) => {
         putDown();
         spec.items.find((item) => item.id === id)?.run();
@@ -1447,6 +1451,8 @@ interface TaskCardProps extends CardProps, Pick<BlockTextProps, "description"> {
   onToggleDone: () => void;
   /** A split task's block that ended without being marked worked: drawn as a draft of the work. */
   unmarked?: boolean;
+  /** For a split task's block, what its checkbox says in place of `done`. */
+  worked?: boolean;
 }
 
 export function TaskCard({
@@ -1466,6 +1472,7 @@ export function TaskCard({
   top,
   unmarked,
   width,
+  worked,
   ...fit
 }: TaskCardProps) {
   const { drawn, text: textMinutes } = shownMinutes(minutes, fit);
@@ -1501,10 +1508,10 @@ export function TaskCard({
           {narrow ? null : (
             <TaskCheckbox
               compact={compact}
-              done={done}
+              done={worked ?? done}
               onToggle={onToggleDone}
               tight={tight}
-              title={title}
+              title={worked === undefined ? title : `Worked: ${title}`}
             />
           )}
           {/* VoiceOver's button for the task. A touch, and VoiceOver's
