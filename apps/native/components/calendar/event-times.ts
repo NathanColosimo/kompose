@@ -17,14 +17,16 @@ export function withEventEdits(
 ): EventDraft {
   const draft = { ...base, ...edits };
   if (base.mode === "create" && (edits.startDate || edits.startTime)) {
-    const moved = moveDraftStart(
-      { ...base, allDay: draft.allDay },
-      {
-        date: edits.startDate,
-        time: !base.allDay && edits.startTime ? edits.startTime : undefined,
-      },
-      timeZone
-    );
+    const next = {
+      date: edits.startDate,
+      time: !base.allDay && edits.startTime ? edits.startTime : undefined,
+    };
+    // A slot or a title sets the end by the clock. Where that isn't its real
+    // length (over a DST change), and for all day, it moves by the clock too.
+    const moved =
+      !draft.allDay && lengthIn(base, timeZone) === lengthIn(base, "UTC")
+        ? moveDraftStart(base, next, timeZone)
+        : { endMoment: undefined, ...moveEventStart(base, next) };
     draft.endDate = edits.endDate ?? moved.endDate;
     if (edits.endTime === undefined && !base.allDay) {
       draft.endTime = moved.endTime;
@@ -149,6 +151,12 @@ function draftMoments(
       draft.sourceEvent?.start.dateTime,
     ]),
   };
+}
+
+/** How long a timed draft lasts, in ms. In UTC, that's by its clock alone. */
+function lengthIn(draft: EventDraft, timeZone: string) {
+  const { end, start } = draftMoments(draft, timeZone);
+  return end.epochMilliseconds - start.epochMilliseconds;
 }
 
 /**

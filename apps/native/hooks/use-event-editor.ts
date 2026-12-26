@@ -517,10 +517,11 @@ export function useEventEditor({
     draft.endTime?.equals(DEFAULT_END_TIME)
       ? { ...draft, startTime: null, endTime: null }
       : draft;
-  // A start moved and put back leaves an `endMoment`, which is no change.
+  // A start put back leaves an `endMoment`: what counts is the end it sends.
+  const shownAndSent = (from: EventDraft) =>
+    JSON.stringify([{ ...from, endMoment: undefined }, timesOf(from)]);
   const hasChanges =
-    JSON.stringify({ ...draftForComparison, endMoment: undefined }) !==
-    JSON.stringify(initialDraft);
+    shownAndSent(draftForComparison) !== shownAndSent(initialDraft);
   const canSave = savedTitle.length > 0 && endsInOrder(sentTimes) && hasChanges;
 
   // Add and Return share this callback. Reopening the composer gets a new one.
