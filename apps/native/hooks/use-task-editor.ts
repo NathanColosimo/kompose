@@ -253,9 +253,17 @@ export function useTaskEditor({
     };
     const fields = writtenFields(final, finalRead);
     if (failedId) {
+      if (fields.recurrence) {
+        // Its days are made anew: with the same repeat they would only move.
+        updateTaskOrAsk({
+          id: failedId,
+          scope: "following",
+          task: { recurrence: null },
+        });
+      }
       updateTaskOrAsk({
         id: failedId,
-        scope: "this",
+        scope: "following",
         task: { ...fields, status: final.status },
       });
       return;
@@ -288,8 +296,7 @@ export function useTaskEditor({
                   description: newest.description ?? "",
                 })
               : edits,
-            // A repeat's days are made anew, as an edit would keep the old.
-            failedId: fields.recurrence || changes?.recurrence ? undefined : id,
+            failedId: id,
             initialDraft,
             kind: "task",
             parentTaskId,
