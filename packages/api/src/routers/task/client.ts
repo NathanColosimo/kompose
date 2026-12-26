@@ -1042,8 +1042,13 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   }
   if (toComplete.length > 0) {
     const db = yield* Database;
-    // Lock siblings in ID order to avoid deadlocks with other writers
-    // that lock them in the same order.
+    // A delete locks the parent, then cascades in any child order. Lock
+    // the parent first, then siblings by ID to agree with other batches.
+    const parentId = db
+      .select({ id: taskTable.id })
+      .from(taskTable)
+      .where(and(eq(taskTable.id, next.id), eq(taskTable.userId, userId)))
+      .for("key share");
     const eligible = db
       .select({ id: taskTable.id })
       .from(taskTable)
@@ -1051,7 +1056,7 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
         and(
           inArray(taskTable.id, toComplete),
           eq(taskTable.userId, userId),
-          eq(taskTable.parentTaskId, next.id),
+          eq(taskTable.parentTaskId, parentId),
           ne(taskTable.status, "done")
         )
       )

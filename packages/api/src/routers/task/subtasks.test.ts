@@ -19,6 +19,18 @@ async function failure(promise: Promise<unknown>) {
 const byId = <T extends { id: string }>(tasks: T[], id: string) =>
   tasks.find((task) => task.id === id) ?? expect.unreachable();
 
+function waitForBlockedWrite(
+  sql: (query: TemplateStringsArray) => Promise<unknown[]>
+) {
+  return expect
+    .poll(
+      () => sql`
+        select 1 from pg_locks
+        where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`
+    )
+    .not.toHaveLength(0);
+}
+
 test("moving open blocks onto one day changes which time and length the subtask shows", () => {
   const day = Temporal.PlainDate.from("2026-12-17");
   const block = (id: string, hour: number, durationMinutes: number) => ({
@@ -349,13 +361,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
         scope: "this",
         task: { status: "done" },
       });
-      await expect
-        .poll(
-          () => sql`
-            select 1 from pg_locks
-            where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`
-        )
-        .not.toHaveLength(0);
+      await waitForBlockedWrite(sql);
       return { finish };
     });
 
@@ -372,6 +378,30 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       status: "done",
       updatedAt: done.createdAt,
     });
+  });
+
+  test("finishing subtasks doesn't deadlock with concurrent parent removal", async () => {
+    const api = await newUser();
+    const { id } = await api.create(project);
+    await api.create({ parentTaskId: id, title: "Outline" });
+    const draft = await api.create({ parentTaskId: id, title: "Draft" });
+
+    const pending = await api.db.$client.begin(async (sql) => {
+      // A cascade can lock Draft before Outline, opposite to completion's
+      // ID order. Hold those locks without relying on the table's row order.
+      await sql`select id from task where id in (${id}, ${draft.id}) for update`;
+      const finish = api.update({
+        completeOpenSubtasks: true,
+        id,
+        scope: "this",
+        task: { status: "done" },
+      });
+      await waitForBlockedWrite(sql);
+      await sql`delete from task where id = ${id}`;
+      return { finish };
+    });
+    expect(await pending.finish).toEqual([]);
+    expect(await api.list({})).toEqual([]);
   });
 
   test("reorderSubtasks orders a parent's subtasks, and new ones follow", async () => {
@@ -631,13 +661,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
         scope: "this",
         task: { dueDate: "2026-12-14" },
       });
-      await expect
-        .poll(
-          () => sql`
-            select 1 from pg_locks
-            where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))`
-        )
-        .not.toHaveLength(0);
+      await waitForBlockedWrite(sql);
       await api.updateBlock({
         block: { done: true },
         blockId: blocks[0]?.id ?? expect.unreachable(),
