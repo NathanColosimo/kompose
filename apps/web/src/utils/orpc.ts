@@ -6,7 +6,12 @@ import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
-import { notifyManager, QueryCache, QueryClient } from "@tanstack/react-query";
+import {
+  MutationCache,
+  notifyManager,
+  QueryCache,
+  QueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 
@@ -33,6 +38,20 @@ export function createAppQueryClient({
         structuralSharing: keepUnchanged,
       },
     },
+    mutationCache: new MutationCache({
+      onSuccess: (_data, saved) => {
+        const isHeld = saved instanceof Object && "failureMessage" in saved;
+        if (!(isHeld && saved.failureMessage)) {
+          return;
+        }
+        // From a try before this one: "It's still in the editor".
+        for (const notice of toast.getToasts()) {
+          if ("title" in notice && notice.title === saved.failureMessage) {
+            toast.dismiss(notice.id);
+          }
+        }
+      },
+    }),
     queryCache: new QueryCache({
       onError: (error, query) => {
         if (isUnauthorized(error)) {
