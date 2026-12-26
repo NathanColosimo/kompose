@@ -8,20 +8,12 @@ import { RetryAfterLinkPlugin } from "@orpc/client/plugins";
 import { notifyManager, QueryCache, QueryClient } from "@tanstack/react-query";
 import type { FetchRequestInit as ExpoFetchInit } from "expo/fetch";
 import { fetch as expoFetch } from "expo/fetch";
-import { uuidv7 } from "uuidv7";
 import { authClient } from "@/lib/auth-client";
 import { env } from "@/lib/env";
 
 // The default timer can draw a closed form a frame before its optimistic
 // rows appear. Notify subscribers before the next paint, as on the web.
 notifyManager.setScheduler(queueMicrotask);
-
-/** Correlate server traces without a native OTel SDK; see documents/otel.md. */
-function generateTraceparent(): string {
-  const traceId = uuidv7().replace(/-/gu, "");
-  const parentId = uuidv7().replace(/-/gu, "").slice(0, 16);
-  return `00-${traceId}-${parentId}-01`;
-}
 
 export function createQueryClient() {
   return new QueryClient({
@@ -72,7 +64,6 @@ const link = new RPCLink({
     if (cookies) {
       headers.set("Cookie", cookies);
     }
-    headers.set("traceparent", generateTraceparent());
     // Client timestamp for network latency measurement on the server
     headers.set("x-request-start", Date.now().toString());
     return Object.fromEntries(headers);
