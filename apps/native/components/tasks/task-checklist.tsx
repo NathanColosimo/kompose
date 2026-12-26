@@ -53,8 +53,21 @@ interface Row extends ChecklistItem {
 }
 
 let lastKey = 0;
-function rowsFor(items: ChecklistItem[]): Row[] {
+/** An item that was in `before` keeps its key there. */
+function rowsFor(items: ChecklistItem[], before: Row[] = []): Row[] {
+  const count = (list: ChecklistItem[], text: string) =>
+    list.filter((item) => item.text === text).length;
+  // Only their order tells items with the same words apart, so when one of
+  // them came or went, none is known to be the one it was.
+  const known = before.filter(
+    ({ text }) => count(before, text) === count(items, text)
+  );
   return items.map((item) => {
+    const row = known.find(({ text }) => text === item.text);
+    if (row) {
+      known.splice(known.indexOf(row), 1);
+      return { ...item, key: row.key };
+    }
     lastKey += 1;
     return { ...item, key: String(lastKey) };
   });
@@ -173,13 +186,9 @@ export function TaskChecklist({
   const [adding, setAdding] = React.useState("");
   /** An item was just swiped away: the rest close up over it. */
   const [isClosingUp, setIsClosingUp] = React.useState(false);
-
   // The checklist changed from outside this card: the task was changed on
   // another device while its page was open.
-  if (!sameItems(items, writtenItems(rows, adding))) {
-    setRows(rowsFor(items));
-    setAdding("");
-  }
+  const isOutdated = !sameItems(items, writtenItems(rows, adding));
 
   function change(nextRows: Row[], nextAdding: string, tell = onChange) {
     setIsClosingUp(false);
@@ -212,11 +221,34 @@ export function TaskChecklist({
     useRowDrag({
       enabled: rows.length > 1,
       grip: HANDLE,
-      onMove: ({ from, to }) =>
-        change(movedTo(rows, from, to), adding, onArrange),
+      onMove: (dropped, key) => {
+        // Into the list as another device left it: under the nearest row
+        // above it that is still there. If the row itself is gone or was
+        // renamed, nothing moves.
+        const now = isOutdated ? rowsFor(items, rows) : rows;
+        const others = now.filter((row) => row.key !== key);
+        const above = dropped
+          .slice(0, dropped.indexOf(key))
+          .findLast((each) => others.some((row) => row.key === each));
+        change(
+          movedTo(
+            now,
+            now.findIndex((row) => row.key === key),
+            others.findIndex((row) => row.key === above) + 1
+          ),
+          isOutdated ? "" : adding,
+          onArrange
+        );
+      },
       run: rows.map(keyOf),
       scroll: useFormScroll(),
     });
+  // While a finger has a row, the list stays as it is under it.
+  if (isOutdated && !heldId) {
+    setRows(rowsFor(items, rows));
+    setAdding("");
+  }
+
   const drawn = order ? inDragOrder(rows, order, keyOf) : rows;
   const held = rows.find((row) => row.key === heldId);
 
