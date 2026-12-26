@@ -1,9 +1,11 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import type { Task } from "@kompose/api/routers/task/contract";
+import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { atom, useAtomValue } from "jotai";
 
 /** A save that failed after its editor closed, with what was typed in it. */
 export interface FailedSave {
+  /** For an add: what was changed in it since. */
+  changes?: TaskChanges;
   /**
    * For an edit: whether what it would write has changed since it failed.
    * Sending it again would undo that.

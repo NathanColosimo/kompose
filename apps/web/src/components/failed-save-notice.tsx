@@ -18,7 +18,7 @@ export function FailedSaveNotice({
   onClose: () => void;
 }) {
   const { data: hasChanged } = useTasksQuery({
-    // The desktop command bar has no list, and a failed add needs none.
+    // An add is never too old to send. The desktop command bar has no list.
     enabled: failed.hasChanged !== undefined,
     select: (tasks) => failed.hasChanged?.(tasks) ?? false,
   });

@@ -157,7 +157,7 @@ export function TaskComposer({
   const [without, setWithout] = React.useState<ReadonlySet<string>>(new Set());
   /** The task just added, when it went to a list that isn't on screen. */
   const [added, setAdded] = React.useState<{
-    created: Promise<{ id: string; seriesMasterId: string | null }[]>;
+    id: string;
     label: string;
     list: string;
     takeBack: () => void;
@@ -193,9 +193,9 @@ export function TaskComposer({
     },
     onCreate: (task, created, takeBack) => {
       const notice = addedNotice(task, list, today);
-      setAdded(notice && { ...notice, created, takeBack, title, without });
+      setAdded(notice && { ...notice, id: task.id, takeBack, title, without });
       created.catch(() =>
-        setAdded((shown) => (shown?.created === created ? null : shown))
+        setAdded((shown) => (shown?.id === task.id ? null : shown))
       );
     },
     reading,
@@ -215,20 +215,8 @@ export function TaskComposer({
     setWithout(added.without);
     setAdded(null);
     added.takeBack();
-    added.created
-      .then((tasks) => {
-        // A task that repeats goes with every time it would have come.
-        const first =
-          tasks.find((task) => task.id === task.seriesMasterId) ?? tasks[0];
-        if (first) {
-          deleteTask.mutate({
-            id: first.id,
-            scope: first.seriesMasterId ? "following" : "this",
-          });
-        }
-      })
-      // The add failed: there is nothing to delete.
-      .catch(() => undefined);
+    // A task that repeats goes with every time it would have come.
+    deleteTask.mutate({ id: added.id, scope: "following" });
   }
 
   React.useImperativeHandle(ref, () => ({

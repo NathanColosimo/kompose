@@ -136,7 +136,8 @@ it was before, and every later write in it is made again.
 
 A new task shows, and can be changed, before the server has it, so a change
 by ID waits for that task's create (`tasksMade`). A new mutation that
-changes a task has to do that too.
+changes a task has to do that too, and say nothing on a `NeverAddedError`:
+the create's own failure says it, with the change in its words.
 
 ## Subtasks
 
