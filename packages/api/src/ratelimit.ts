@@ -15,9 +15,10 @@ class RedisRateLimiter extends BaseRedisRateLimiter {
 
 /**
  * Baseline protection against runaway clients or compromised accounts.
+ * documents/services.md has the reason for the number.
  */
 const globalLimiter = new RedisRateLimiter({
-  maxRequests: 200,
+  maxRequests: 600,
   prefix: "orpc:ratelimit:global:",
   window: 60_000,
 });
