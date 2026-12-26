@@ -2,11 +2,14 @@ import type { DeleteScope, Task } from "@kompose/api/routers/task/contract";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { GoogleEventSource } from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
-import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import {
+  newGoogleEventId,
+  useGoogleEventMutations,
+} from "@kompose/state/hooks/use-google-event-mutations";
 import { useCallback } from "react";
 import type { MenuAction } from "@/components/tasks/task-row";
 import { doneAction } from "@/components/tasks/task-row";
-import { DELETE_FAILED } from "@/hooks/use-event-editor";
+import { DELETE_FAILED, useAskFailedEvent } from "@/hooks/use-event-editor";
 import { useWorkspaceRole } from "@/lib/layout";
 import { askDeleteEvent, useAskDeleteTask } from "@/lib/scope-alert";
 
@@ -66,6 +69,7 @@ export function useBlockMenus({
     deleteEvent: { mutate: removeEvent },
   } = useGoogleEventMutations();
   const askDeleteTask = useAskDeleteTask();
+  const askFailedEvent = useAskFailedEvent();
   const menuOf = useCallback<BlockMenuOf>(
     (what, resize) => {
       const putDown = () => setLifted(null);
@@ -121,11 +125,12 @@ export function useBlockMenus({
                       colorId: event.colorId,
                       description: event.description,
                       end: event.end,
+                      id: newGoogleEventId(),
                       location: event.location,
                       start: event.start,
                       summary: event.summary,
                     },
-                    failureMessage: "Couldn't duplicate the event.",
+                    onFail: askFailedEvent,
                   }),
                 title: "Duplicate",
               },
@@ -157,6 +162,7 @@ export function useBlockMenus({
     [
       addEvent,
       askDeleteTask,
+      askFailedEvent,
       onOpenEvent,
       onOpenTask,
       onToggleTask,

@@ -1,5 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { Effect } from "effect";
+import { ConflictError } from "./src/api-client";
 import { Events } from "./src/api-client/resources/calendars/events";
 import { CalendarList } from "./src/api-client/resources/users/me/calendar-list";
 import { makeGoogleCalendarService } from "./src/client";
@@ -86,6 +87,42 @@ test("listCalendars returns calendars from every page", async () => {
   expect(list).toHaveBeenNthCalledWith(2, {
     maxResults: 250,
     pageToken: "second-page",
+  });
+});
+
+test("a create whose answer was lost changes the event Google made then, and brings it back if it was deleted", async () => {
+  const made = {
+    end: { dateTime: "2026-12-14T10:00:00-05:00" },
+    id: "019c",
+    start: { dateTime: "2026-12-14T09:00:00-05:00" },
+    summary: "Dentist",
+  };
+  const newest = { ...made, summary: "Dentist, with Ana" };
+  // Invited on Google's own page since.
+  const attendees = [{ email: "ana@example.com" }];
+  spyOn(Events.prototype, "create").mockRejectedValueOnce(
+    new ConflictError(409, {}, "Already exists", new Headers())
+  );
+  spyOn(Events.prototype, "retrieve").mockResolvedValueOnce({
+    ...made,
+    attendees,
+    guestsCanModify: true,
+    status: "cancelled",
+  });
+  const update = spyOn(Events.prototype, "update").mockResolvedValueOnce(
+    newest
+  );
+  const google = makeGoogleCalendarService("test-token");
+
+  expect(
+    await Effect.runPromise(google.createEvent("primary", newest))
+  ).toMatchObject(newest);
+  expect(update).toHaveBeenLastCalledWith(made.id, {
+    ...newest,
+    attendees,
+    calendarId: "primary",
+    guestsCanModify: true,
+    status: "confirmed",
   });
 });
 

@@ -31,6 +31,7 @@ import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
 import {
   draftFromEvent,
   eventEditorDraftAtom,
+  eventPage,
   newEventDraft,
   useEventEditor,
 } from "@/hooks/use-event-editor";
@@ -202,7 +203,7 @@ export function EventComposer({
         setEventEditorDraft(
           draftFromEvent({ ...event.calendar, event: created }, timeZone)
         );
-        router.push("/event");
+        router.push(eventPage(created));
       }
     });
   }

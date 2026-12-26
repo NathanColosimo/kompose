@@ -1,4 +1,5 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -33,7 +34,15 @@ import {
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
-import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import {
+  NeverCreatedError,
+  useIsNeverCreated,
+} from "@kompose/state/google-event-writes";
+import type { CreateGoogleEventVariables } from "@kompose/state/hooks/use-google-event-mutations";
+import {
+  newGoogleEventId,
+  useGoogleEventMutations,
+} from "@kompose/state/hooks/use-google-event-mutations";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
@@ -61,6 +70,11 @@ import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
+
+/** The page of the event in `eventEditorDraftAtom`. `askFailedSave` finds it by ID. */
+export function eventPage({ id }: Pick<GoogleEvent, "id">) {
+  return { params: { id }, pathname: "/event" as const };
+}
 
 export function calendarKey({ accountId, calendarId }: CalendarIdentifier) {
   return `${accountId}::${calendarId}`;
@@ -208,14 +222,61 @@ export const DELETE_FAILED = "Couldn't delete the event.";
 const SAVED_NOT_MOVED =
   "Saved your changes, but couldn't move the event to the other calendar.";
 
+/**
+ * Says a new event wasn't added, with what was changed in it since. `typed`
+ * is for one that wasn't: what was typed, with the title still as written.
+ */
+export function useAskFailedEvent() {
+  const { createEvent } = useGoogleEventMutations();
+  const askFailedSave = useAskFailedSave();
+  const timeZone = useAtomValue(timezoneAtom);
+  return (
+    error: Error,
+    newest: CreateGoogleEventVariables,
+    isChanged: boolean,
+    typed?:
+      | false
+      | null
+      | ({ edits: EventEdits; initialDraft: EventDraft } & Pick<
+          TitleReading,
+          "without"
+        >)
+  ) => {
+    const failedId = newest.event.id;
+    askFailedSave({
+      error,
+      // An open page holds what's typed in it, not what was saved from it:
+      // that goes from it if only the answer was lost.
+      id: isChanged ? undefined : failedId,
+      onRetry: () => createEvent.mutate(newest),
+      title: eventTitle(newest.event),
+      typed: () =>
+        typed
+          ? { ...typed, failedId, kind: "event" }
+          : {
+              edits: {},
+              failedId,
+              initialDraft: draftFromEvent(newest, timeZone),
+              kind: "event edit",
+            },
+    });
+  };
+}
+
 export function useEventEditor({
   editsState: [edits, setEdits],
+  failedId,
   initialDraft,
   onClose,
   onCreate,
   reading,
 }: {
   editsState: [EventEdits, Dispatch<SetStateAction<EventEdits>>];
+  /**
+   * The add that failed, for a new event opened again. It's sent under the
+   * same ID: when only its answer was lost, another would make two.
+   */
+  failedId?: string;
   initialDraft: EventDraft;
   onClose: () => void;
   /**
@@ -235,6 +296,7 @@ export function useEventEditor({
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
+  const askFailedEvent = useAskFailedEvent();
   const askFailedSave = useAskFailedSave();
   const queryClient = useQueryClient();
 
@@ -409,6 +471,9 @@ export function useEventEditor({
         .mutateAsync({
           accountId,
           calendarId,
+          destinationCalendarId: calendarMoved
+            ? current.calendar.calendarId
+            : undefined,
           event: {
             ...event,
             end: withEditedTime(current.sourceEvent.end, payload.end),
@@ -419,15 +484,20 @@ export function useEventEditor({
           recurrenceScope: scope,
         })
         // A failed move says so itself.
-        .then(calendarMoved ? move : undefined, (error) =>
+        .then(calendarMoved ? move : undefined, (error) => {
+          if (error instanceof NeverCreatedError) {
+            return;
+          }
           askFailedSave({
             error,
             hasChanged: async () => {
               await readAgain(queryClient, queryKey);
+              const now = newest();
+              // A copy from before Google had it always differs from Google's.
               // Gone counts too: this save can have split its series.
-              return (
-                JSON.stringify(newest()) !== JSON.stringify(current.sourceEvent)
-              );
+              return current.sourceEvent.htmlLink
+                ? JSON.stringify(now) !== JSON.stringify(current.sourceEvent)
+                : !now;
             },
             onRetry: send,
             title: savedTitle,
@@ -442,8 +512,8 @@ export function useEventEditor({
               ),
               kind: "event edit",
             }),
-          })
-        );
+          });
+        });
     send();
     onClose();
   }
@@ -473,43 +543,46 @@ export function useEventEditor({
     );
   }
 
-  const hasChanges = JSON.stringify(draft) !== JSON.stringify(initialDraft);
+  // Its page stays open when it couldn't be added, and ✓ adds it again.
+  const isLost = useIsNeverCreated(sourceEvent?.id) || failedId !== undefined;
+  const hasChanges =
+    isLost || JSON.stringify(draft) !== JSON.stringify(initialDraft);
   const canSave = savedTitle.length > 0 && endsInOrder && hasChanges;
 
   function save() {
     if (!canSave) {
       return;
     }
-    if (draft.mode === "create") {
+    if (draft.mode === "create" || isLost) {
       const create = (finalRead: ParsedTask | null) => {
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
+        const sent = {
+          // All of a lost one's repeat is new to Google.
+          ...payloadOf({ ...event, mode: "create" }, title),
+          id: failedId ?? sourceEvent?.id ?? newGoogleEventId(),
+        };
         let isTakenBack = false;
         const created = createEvent
           .mutateAsync({
             accountId: event.calendar.accountId,
             calendarId: event.calendar.calendarId,
-            event: payloadOf(event, title),
-            failureMessage: null,
+            event: sent,
+            onFail: (error, newest, isChanged) => {
+              if (!isTakenBack) {
+                // Try again sends what was changed since, and can fail too.
+                const typed = reading &&
+                  newest.event === sent && {
+                    edits,
+                    initialDraft,
+                    without: reading.without,
+                  };
+                askFailedEvent(error, newest, isChanged, typed);
+              }
+            },
           })
-          .catch((error) => {
-            if (isTakenBack) {
-              return null;
-            }
-            askFailedSave({
-              error,
-              onRetry: () => create(finalRead),
-              title,
-              typed: () => ({
-                edits,
-                initialDraft,
-                kind: "event",
-                without: reading?.without ?? new Set(),
-              }),
-            });
-            return null;
-          });
+          .catch(() => null);
         onCreate?.(event, title, created, () => {
           isTakenBack = true;
         });

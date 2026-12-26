@@ -6,6 +6,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import { invalidateGoogleEventQueries } from "../google-calendar-query-keys";
+import {
+  afterEarlierWrites,
+  GOOGLE_EVENT_WRITE_KEY,
+  NeverCreatedError,
+} from "../google-event-writes";
 import type { HeldSave } from "../held-save";
 import { HELD_WRITE_NETWORK_MODE, reportHeldSaveFailure } from "../held-save";
 
@@ -25,13 +30,17 @@ export function moveGoogleEventMutationOptions(
   { notifyError, orpc }: Pick<StateConfig, "notifyError" | "orpc">
 ) {
   return {
+    mutationKey: GOOGLE_EVENT_WRITE_KEY,
     networkMode: HELD_WRITE_NETWORK_MODE,
-    mutationFn: async ({
-      failureMessage: _failureMessage,
-      ...variables
-    }: MoveEventInput & HeldSave) => orpc.googleCal.events.move(variables),
+    mutationFn: async (variables: MoveEventInput & HeldSave) => {
+      const { failureMessage: _failureMessage, ...input } = variables;
+      await afterEarlierWrites(queryClient, variables);
+      return await orpc.googleCal.events.move(input);
+    },
     onError: (err: Error, variables: MoveEventInput & HeldSave) => {
-      reportHeldSaveFailure(notifyError, err, variables);
+      if (!(err instanceof NeverCreatedError)) {
+        reportHeldSaveFailure(notifyError, err, variables);
+      }
     },
     onSettled: (
       _data: unknown,

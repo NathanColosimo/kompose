@@ -1,6 +1,5 @@
 "use client";
 
-import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import {
   eventPeople,
@@ -44,8 +43,14 @@ import {
   EVENT_CREATE_FAILURE_MESSAGE,
   SAVE_FAILURE_MESSAGE,
 } from "@kompose/state/held-save";
-import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
-import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import type {
+  CreateGoogleEventVariables,
+  UpdateGoogleEventInput,
+} from "@kompose/state/hooks/use-google-event-mutations";
+import {
+  newGoogleEventId,
+  useGoogleEventMutations,
+} from "@kompose/state/hooks/use-google-event-mutations";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
@@ -190,7 +195,7 @@ export type CloseSaveRequest =
     }
   | {
       type: "create";
-      payload: CreateEventInput;
+      payload: Omit<CreateGoogleEventVariables, "failureMessage">;
     };
 
 function buildSharedEndFields(
@@ -997,6 +1002,7 @@ export function EventEditPopover({
                           colorId: event.colorId,
                           description: event.description,
                           end: event.end,
+                          id: newGoogleEventId(),
                           location: event.location,
                           start: event.start,
                           summary: event.summary,
@@ -1131,6 +1137,7 @@ export function EventEditPopover({
 }
 
 function buildCreatePayload(
+  id: string,
   values: EventFormValues,
   clampToStartIfNeeded: (
     s: Date | null,
@@ -1160,6 +1167,7 @@ function buildCreatePayload(
         conferenceData: conferenceData ?? undefined,
         description: values.description?.trim() || undefined,
         end: temporalPayload.endPayload,
+        id,
         location: values.location?.trim() || undefined,
         recurrence: values.recurrence?.length ? values.recurrence : undefined,
         start: temporalPayload.startPayload,
@@ -2321,6 +2329,8 @@ export function EventEditForm({
       setValue("recurrence", recurrenceSource);
     }
   }, [recurrenceSource, setValue]);
+  // One for the draft: saved again after a lost answer, it stays one event.
+  const [newId] = useState(newGoogleEventId);
   const [pendingConference, setPendingConference] = useState<
     GoogleEvent["conferenceData"] | null
   >(null);
@@ -2521,6 +2531,7 @@ export function EventEditForm({
         pendingConferenceRef.current ?? pendingConference;
       if (isCreateMode) {
         return buildCreatePayload(
+          newId,
           { ...values, summary: savedTitle(values.summary) },
           clampToStartIfNeeded,
           resolvedConference,
@@ -2549,6 +2560,7 @@ export function EventEditForm({
       isCreateMode,
       calendar?.calendar.timeZone,
       masterQuery.data,
+      newId,
       pendingConference,
       savedTitle,
     ]
