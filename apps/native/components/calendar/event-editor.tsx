@@ -267,11 +267,13 @@ function EventForm({
     canSave,
     draft,
     hasChanges,
+    ownCalendar,
     readOnlyReason,
     repeat,
     requestDelete,
     save,
     savedTitle,
+    selfIsUser,
     updateDraft,
   } = useEventEditor({
     editsState,
@@ -292,7 +294,6 @@ function EventForm({
     (option) => calendarKey(option) === calendarKey(draft.calendar)
   );
   const calendarColor = pastelizeColor(calendar?.color);
-  const ownCalendar = calendar?.accessRole === "owner";
   const sourceEvent = draft.mode === "edit" ? draft.sourceEvent : undefined;
   const meetingLink = extractMeetingLink({
     ...sourceEvent,
@@ -318,6 +319,7 @@ function EventForm({
         ownCalendar={ownCalendar}
         reason={readOnlyReason}
         repeat={repeat}
+        selfIsUser={selfIsUser}
       />
     );
   }
@@ -430,7 +432,7 @@ function EventForm({
           />
         </FormSection>
 
-        <EventGuests event={sourceEvent} />
+        <EventGuests event={sourceEvent} selfIsUser={selfIsUser} />
 
         {/* Last: it takes the height the page has left. */}
         <FormNotes

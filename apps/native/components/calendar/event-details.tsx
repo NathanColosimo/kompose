@@ -30,6 +30,7 @@ export function EventDetails({
   ownCalendar,
   reason,
   repeat,
+  selfIsUser,
 }: {
   calendarColor: string | undefined;
   calendarName: string | undefined;
@@ -39,6 +40,7 @@ export function EventDetails({
   ownCalendar: boolean;
   reason: string;
   repeat: EventRepeat;
+  selfIsUser: boolean;
 }) {
   const timeZone = useAtomValue(timezoneAtom);
   const source = draft.mode === "edit" ? draft.sourceEvent : undefined;
@@ -129,7 +131,7 @@ export function EventDetails({
           </FormSection>
         ) : null}
 
-        <EventGuests event={source} />
+        <EventGuests event={source} selfIsUser={selfIsUser} />
 
         <View className="flex-row items-start gap-2 px-4">
           <Icon as={Lock} className="text-muted-foreground mt-0.5" size={14} />

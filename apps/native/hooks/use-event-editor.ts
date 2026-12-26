@@ -516,6 +516,7 @@ export function useEventEditor({
     canSave,
     draft,
     hasChanges,
+    ownCalendar: sourceCalendarOption?.accessRole === "owner",
     readOnlyReason: sourceEvent
       ? calendarEventEditBlockReason(
           sourceEvent,
@@ -553,6 +554,16 @@ export function useEventEditor({
     save,
     /** The title a save gives the event: a new one's without what was read. */
     savedTitle,
+    /**
+     * Whether the guest Google marks as `self` is the user. It marks the
+     * calendar the event is on, and only a primary one stands for a person.
+     */
+    selfIsUser:
+      draft.mode === "edit" &&
+      googleCalendars.some(
+        ({ calendar }) =>
+          calendar.primary && calendar.id === draft.sourceCalendar.calendarId
+      ),
     updateDraft,
   };
 }
