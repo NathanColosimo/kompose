@@ -288,8 +288,16 @@ export const updateEvent = Effect.fnUntraced(function* (
   const currentEvent = yield* google.getEvent(input.calendarId, input.eventId);
   yield* ensureGoogleEventEditable(currentEvent);
   // An app older than this rule still offers it. The new series would be the
-  // user's, with all the guests on it.
-  if (input.scope === "following" && isOthersMeeting(currentEvent)) {
+  // user's, with all the guests of the old one on it, even if this occurrence
+  // comes without them.
+  if (
+    input.scope === "following" &&
+    !currentEvent.organizer?.self &&
+    (isOthersMeeting(currentEvent) ||
+      isOthersMeeting(
+        yield* google.getMasterRecurrence(input.calendarId, currentEvent)
+      ))
+  ) {
     return yield* new NonEditableGoogleEventError({
       eventId: currentEvent.id,
       message: "Only the organizer can change this and the following events.",
