@@ -24,6 +24,7 @@ import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import { usePaneSize } from "@/lib/layout";
+import { usePageInsets } from "@/lib/page-bar";
 import { useAskDeleteTask } from "@/lib/scope-alert";
 import { TagGlyph } from "./tag-glyph";
 
@@ -50,6 +51,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const [drawnRows, setDrawnRows] = React.useState(FIRST_ROWS);
   const { height: paneHeight } = usePaneSize();
+  const { paddingBottom } = usePageInsets();
   const titleRoom = useTitleRoom();
   const rowShowingButtons = React.useRef<SwipeableMethods | null>(null);
   function showRowButtons(row: SwipeableMethods) {
@@ -129,7 +131,8 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
       <Animated.ScrollView
         className="bg-background flex-1"
         contentContainerStyle={{
-          paddingBottom: 32 + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0),
+          paddingBottom:
+            32 + paddingBottom + (isNoticeShown ? UNDO_NOTICE_HEIGHT : 0),
         }}
         contentInset={{ bottom: titleRoom.bottomInset }}
         contentInsetAdjustmentBehavior="automatic"

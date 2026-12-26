@@ -40,6 +40,7 @@ import {
   SLIDE_MS,
   useIsInInspector,
 } from "@/lib/layout";
+import { usePageInsets } from "@/lib/page-bar";
 import { cn } from "@/lib/utils";
 import { whenKeyboardFree } from "@/lib/window-focus";
 
@@ -143,17 +144,18 @@ export function FormScroll({
   title: string;
 }) {
   const headerHeight = useHeaderHeight();
+  const { coveredTop, paddingBottom } = usePageInsets();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const offset = useScrollOffset(scroll);
   const rowScroll = React.useMemo(
     () => ({
-      bars: { bottom: insets.bottom, top: headerHeight },
+      bars: { bottom: insets.bottom, top: coveredTop },
       offset,
       ref: scroll,
     }),
-    [headerHeight, insets.bottom, offset, scroll]
+    [coveredTop, insets.bottom, offset, scroll]
   );
   const titleRoom = useTitleRoom();
   const reveal = React.useCallback(
@@ -167,14 +169,14 @@ export function FormScroll({
       const bottom = Keyboard.metrics()?.screenY ?? frame.bottom;
       // A row taller than the screen shows from its top, under the bar.
       const by = Math.min(
-        rect.top - frame.top - headerHeight,
+        rect.top - frame.top - coveredTop,
         rect.bottom + 16 - Math.min(frame.bottom, bottom)
       );
       if (by > 0) {
         view.scrollTo({ animated: true, y: view.scrollTop + by });
       }
     },
-    [headerHeight, scroll]
+    [coveredTop, scroll]
   );
   return (
     <>
@@ -185,8 +187,12 @@ export function FormScroll({
         // contentInset as a checklist grows overwrites iOS's keyboard inset.
         contentContainerStyle={{
           minHeight:
-            height - headerHeight - insets.bottom + titleRoom.titleBottom,
-          paddingBottom: Math.max(16 - insets.bottom, 0),
+            height -
+            headerHeight -
+            insets.bottom +
+            paddingBottom +
+            titleRoom.titleBottom,
+          paddingBottom: Math.max(16 - insets.bottom, 0) + paddingBottom,
         }}
         // Not iOS's own insets ("automatic"): when the keyboard's frame
         // changed, React Native then put a page at its top up under the bar.
@@ -339,7 +345,8 @@ export function FormTextArea({
         {`${props.value || props.placeholder || ""}\u200b`}
       </Text>
       <TextInput
-        className={cn("absolute inset-0", font)}
+        // Android pads a field and centres its text.
+        className={cn("android:p-0 android:align-top absolute inset-0", font)}
         multiline
         placeholderTextColor={placeholderColor}
         ref={field}

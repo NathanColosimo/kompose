@@ -8,7 +8,6 @@ import { slotTasks } from "@kompose/state/slot-tasks";
 import { searchTasks } from "@kompose/state/task-search";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { CalendarClock, CalendarDays, Clock } from "lucide-react-native";
@@ -26,6 +25,7 @@ import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
+import { usePageInsets } from "@/lib/page-bar";
 import { askTaskSaveScope } from "@/lib/scope-alert";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 
@@ -86,7 +86,7 @@ function ScheduleTask({
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
   const list = useAnimatedRef<FlatList>();
-  const headerHeight = useHeaderHeight();
+  const { coveredTop, paddingBottom } = usePageInsets();
   const query = text.trim();
 
   const offered = slotTasks(tasks, today);
@@ -155,7 +155,10 @@ function ScheduleTask({
         placeholder="Search tasks"
       />
       <FlatList
-        contentContainerStyle={{ paddingBottom: 24, paddingTop: SLOT_LINE_PT }}
+        contentContainerStyle={{
+          paddingBottom: 24 + paddingBottom,
+          paddingTop: SLOT_LINE_PT,
+        }}
         contentInsetAdjustmentBehavior="automatic"
         data={rows}
         keyboardDismissMode="on-drag"
@@ -183,7 +186,7 @@ function ScheduleTask({
       <View
         className="absolute inset-x-0 flex-row items-center gap-1.5 px-4"
         pointerEvents="none"
-        style={{ height: SLOT_LINE_PT, top: headerHeight }}
+        style={{ height: SLOT_LINE_PT, top: coveredTop }}
       >
         <Icon as={CalendarClock} className="text-muted-foreground" size={15} />
         <Text className="shrink text-[15px]" numberOfLines={1}>
