@@ -788,7 +788,7 @@ function rangeMinutes(when: ReturnType<typeof resolveWhen>) {
 }
 
 const FROM_WEEK_PATTERN =
-  /\b(?:start(?:ing|s)?|begin(?:ning|s)?|commencing|effective|from|as of|first(?: \w+)?)(?: (?:of|on|with))?\s+(?:this|next|following|coming)\s+week\b|\bweek (?:and )?onwards?\b/iu;
+  /\b(?:start(?:ing|s)?|begin(?:ning|s)?|commencing|kicking off|effective|from|as of|first(?: \w+)?)(?: (?:of|on|with))?\s+(?:this|next|following|coming)\s+week\b|\bweek (?:and )?onwards?\b/iu;
 
 /** Where a repeat starts. "next week" alone is its only week, not its first. */
 function repeatStart({ phrase, text: start }: SchedulePiece, text: string) {

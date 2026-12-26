@@ -1867,6 +1867,9 @@ function readMarker(
   ) {
     return read("start");
   }
+  if (text === "as" && is(tokens[i + 1], "of")) {
+    return read("start", 2);
+  }
   if (UNTIL_WORDS.has(text) && (phrase.repeat || repeating)) {
     const up = is(tokens[i + 1], "on", "to") ? 1 : 0;
     return read(text === "through" ? "through" : "until", 1 + up);
