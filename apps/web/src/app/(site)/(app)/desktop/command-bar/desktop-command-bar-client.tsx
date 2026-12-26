@@ -16,6 +16,9 @@ import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParser } from "@/lib/use-magic-task";
 
+/** Whose words this page keeps, until it's loaded again. */
+let ownerId: string | undefined;
+
 /** The native window owns sizing, so render the surface without a dialog shell. */
 export default function DesktopCommandBarClient() {
   useHydrateAtoms([[commandBarOpenAtom, true]]);
@@ -49,6 +52,16 @@ export default function DesktopCommandBarClient() {
   } else if (session?.user) {
     view = "content";
   }
+
+  // A failed task's words end with the session that typed them: signed out in
+  // the main window, the next one to sign in would send them.
+  useEffect(() => {
+    if (!ownerId) {
+      ownerId = session?.user.id;
+    } else if (view !== "feedback" && session?.user.id !== ownerId) {
+      window.location.reload();
+    }
+  }, [session, view]);
 
   useMountEffect(() => {
     if (!isDesktopRuntime()) {
