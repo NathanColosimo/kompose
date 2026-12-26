@@ -398,6 +398,31 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(await api.list({})).toEqual(before);
   });
 
+  test("a repeating task without a day comes back into its series", async () => {
+    const api = await newUser();
+    const first = await api.create({
+      recurrence: { count: 3, freq: "DAILY", interval: 1 },
+      startDate: Temporal.PlainDate.from("2026-07-01"),
+      title: "Water the plants",
+    });
+    await api.update({
+      id: first.id,
+      scope: "this",
+      task: { startDate: null },
+    });
+    const before = await api.list({});
+    const undated = byId(before, first.id);
+    await api.delete(first.id);
+    await api.restore([undated]);
+    expect(byId(await api.list({}), first.id)).toEqual(undated);
+    expect(await api.list({})).toHaveLength(3);
+    const parentTaskId = (await api.create({ title: "Garden" })).id;
+    const asSubtask = { ...undated, id: uuidv7(), parentTaskId };
+    expect(await failure(api.restore([asSubtask]))).toMatchObject({
+      message: "Repeating tasks can't have subtasks or be one.",
+    });
+  });
+
   test("a restore puts back nothing when one of the tasks can't be", async () => {
     const api = await newUser();
     const other = await (await newUser()).create({ title: "Someone else's" });
