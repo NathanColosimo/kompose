@@ -35,7 +35,7 @@ interface EventCreationState {
   isCreating: boolean;
   popover: "slot" | "event" | null;
   /** Reference to the preview element for popover positioning */
-  previewElement: HTMLDivElement | null;
+  previewElement: HTMLElement | null;
   startDateTime: Temporal.ZonedDateTime | null;
 }
 
@@ -53,7 +53,7 @@ interface EventCreationActions {
   onSlotLeave: () => void;
   onSlotMouseDown: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotMouseUp: () => void;
-  setPreviewElement: (element: HTMLDivElement | null) => void;
+  setPreviewElement: (element: HTMLElement | null) => void;
 }
 
 interface EventCreationContextValue {
@@ -338,7 +338,7 @@ export function useEventCreationState(): EventCreationContextValue {
     setState(initialState);
   }, []);
 
-  const setPreviewElement = useCallback((element: HTMLDivElement | null) => {
+  const setPreviewElement = useCallback((element: HTMLElement | null) => {
     setState((prev) => ({ ...prev, previewElement: element }));
   }, []);
 

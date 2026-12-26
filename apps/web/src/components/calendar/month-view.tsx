@@ -35,6 +35,13 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { openDayFromMonthAtom } from "@/state/calendar-navigation";
 import { DayItemRow } from "./day-item-row";
+import { EventCreationPopover } from "./event-creation/event-creation-popover";
+import { useCreateEventRequest } from "./event-creation/use-create-event-request";
+import {
+  EventCreationContext,
+  useEventCreation,
+  useEventCreationState,
+} from "./event-creation/use-event-creation";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
 import { useDayItems } from "./use-day-items";
@@ -72,6 +79,15 @@ const longDay = (day: Temporal.PlainDate) =>
  * opens that day. Arrow keys move the day, Escape closes the list.
  */
 export function MonthView() {
+  const eventCreation = useEventCreationState();
+  return (
+    <EventCreationContext.Provider value={eventCreation}>
+      <MonthGrid />
+    </EventCreationContext.Provider>
+  );
+}
+
+function MonthGrid() {
   const [selected, setSelected] = useAtom(currentDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const timeZone = useAtomValue(timezoneAtom);
@@ -121,6 +137,11 @@ export function MonthView() {
       button.focus();
     }
   }, []);
+
+  const { actions } = useEventCreation();
+  useCreateEventRequest([selected], () => {
+    actions.setPreviewElement(selectedButton.current);
+  });
 
   const pick = (day: Temporal.PlainDate) => {
     if (isListOpen && day.equals(selected)) {
@@ -216,6 +237,7 @@ export function MonthView() {
           today={today}
         />
       ) : null}
+      <EventCreationPopover />
     </div>
   );
 }

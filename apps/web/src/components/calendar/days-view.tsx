@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  currentDateAtom,
   eventWindowsAtom,
   timezoneAtom,
   todayPlainDateAtom,
@@ -24,9 +23,7 @@ import {
 import { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
 import {
-  CREATE_EVENT_REQUEST_TTL_MS,
   chooseDayCountAtom,
-  createEventRequestedAtom,
   openDayFromWeekAtom,
   openedFromWeekAtom,
   scrollToNowRequestedAtom,
@@ -37,15 +34,14 @@ import { AllDayRow } from "./all-day-row";
 import { PIXELS_PER_HOUR } from "./constants";
 import { CreationPreview } from "./event-creation/creation-preview";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
+import { useCreateEventRequest } from "./event-creation/use-create-event-request";
 import {
-  DEFAULT_EVENT_DURATION_MINUTES,
   EventCreationContext,
   useEventCreation,
   useEventCreationState,
 } from "./event-creation/use-event-creation";
 import { columnsForDay } from "./event-position";
 import { SleepBand } from "./events/sleep-band";
-import { keyboardCreateStart } from "./keyboard-create-start";
 import { DayColumn } from "./time-grid/day-column";
 import { DayHeader } from "./time-grid/day-header";
 import { GridEditContext } from "./time-grid/grid-edit";
@@ -133,55 +129,16 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     setScrollToNowRequested(false);
   }, [scrollToNowRequested, setScrollToNowRequested, timeZone]);
 
-  // Keyboard and command-bar path to a new event; slots are mouse-only.
-  const [createEventRequested, setCreateEventRequested] = useAtom(
-    createEventRequestedAtom
-  );
-  const setCurrentDate = useSetAtom(currentDateAtom);
-  useLayoutEffect(() => {
+  useCreateEventRequest(visibleDays, (start) => {
     const grid = scrollRef.current;
-    const firstDay = visibleDays[0];
-    if (!(grid && createEventRequested !== null && firstDay)) {
-      return;
+    if (grid) {
+      grid.scrollTop = Math.max(
+        0,
+        (start.hour + start.minute / 60) * PIXELS_PER_HOUR -
+          grid.clientHeight / 3
+      );
     }
-    // One left waiting (calendars never loaded) can't open an editor on
-    // some later visit.
-    if (Date.now() - createEventRequested > CREATE_EVENT_REQUEST_TTL_MS) {
-      setCreateEventRequested(null);
-      return;
-    }
-    const start = keyboardCreateStart({
-      length: Temporal.Duration.from({
-        minutes: DEFAULT_EVENT_DURATION_MINUTES,
-      }),
-      now: Temporal.Now.zonedDateTimeISO(timeZone),
-      visibleDays,
-    });
-    const startDay = start.toPlainDate();
-    if (!visibleDays.some((day) => day.equals(startDay))) {
-      // Show that day first; the request stays and runs once it's visible.
-      setCurrentDate(startDay);
-      return;
-    }
-    const result = actions.createAt(start);
-    if (result === "waiting") {
-      // Opened from another page: the calendars are still loading. The
-      // request stays and runs again once they have.
-      return;
-    }
-    setCreateEventRequested(null);
-    grid.scrollTop = Math.max(
-      0,
-      (start.hour + start.minute / 60) * PIXELS_PER_HOUR - grid.clientHeight / 3
-    );
-  }, [
-    actions,
-    createEventRequested,
-    setCreateEventRequested,
-    setCurrentDate,
-    timeZone,
-    visibleDays,
-  ]);
+  });
 
   // Track header height (dates + all-day row) to align the gutter corner
   useLayoutEffect(() => {

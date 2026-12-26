@@ -167,8 +167,9 @@ export const scrollToNowRequestedAtom = atom(false);
 /**
  * One-shot request to open the new-event popover from the keyboard ("c") or
  * the command bar, consumed by the calendar grid: today at the next half
- * hour when today is visible, else 9 AM on the first visible day. Holds the
- * time it was made (Date.now()), so one left waiting goes stale.
+ * hour when today is visible, else 9 AM on the first visible day (in Month,
+ * the selected one, and in Agenda, the one at the top). Holds the time it was
+ * made (Date.now()), so one left waiting goes stale.
  */
 export const createEventRequestedAtom = atom<number | null>(null);
 
