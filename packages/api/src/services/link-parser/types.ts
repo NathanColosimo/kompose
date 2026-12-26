@@ -61,16 +61,26 @@ export function decodeHtmlEntities(value: string): string {
   );
 }
 
+/** Puts "�" for what Postgres can't store: U+0000, and half of an emoji. */
+function toStorable(value: string): string {
+  return value.toWellFormed().replaceAll("\0", "\uFFFD");
+}
+
 function decodeOptionalString(value: string | undefined): string | undefined {
-  // Half an emoji becomes "�", since Postgres can't store it in `task.links`.
-  return value ? decodeHtmlEntities(value).toWellFormed() : value;
+  return value ? toStorable(decodeHtmlEntities(value)) : value;
 }
 
 export function normalizeLinkMetaText<T extends LinkMeta>(meta: T): T {
+  const { thumbnailUrl = "" } = meta;
   const normalized = {
     ...meta,
     description: decodeOptionalString(meta.description),
+    // Left out rather than repaired, which would give a broken address.
+    thumbnailUrl:
+      toStorable(thumbnailUrl) === thumbnailUrl ? meta.thumbnailUrl : undefined,
     title: decodeOptionalString(meta.title),
+    // Substack sends its own address for the post.
+    url: toStorable(meta.url),
   };
 
   if ("artistName" in normalized) {

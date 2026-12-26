@@ -30,8 +30,7 @@ function extractMeta(html: string, attr: string): string | undefined {
  */
 function extractImage(html: string): string | undefined {
   const image = decodeHtmlEntities(extractMeta(html, "og:image") ?? "");
-  // Half of an emoji's two codes decodes to text that Postgres can't store.
-  return image.isWellFormed() ? z.url().safeParse(image).data : undefined;
+  return z.url().safeParse(image).data;
 }
 
 export const parseUnknownLink = Effect.fn("Unknown.parseLink")(function* (
