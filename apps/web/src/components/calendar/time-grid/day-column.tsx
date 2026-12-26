@@ -8,8 +8,8 @@ import type { Temporal } from "temporal-polyfill";
 import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
 import { dropSlotAtom } from "../dnd/day-column-slots";
 import type { DayColumnDropData } from "../dnd/types";
-import { getHoursRange, SLOT_MINUTES } from "./slot-utils";
-import { TimeSlot } from "./time-slot";
+import type { DaySlotsProps } from "./day-slots";
+import { DaySlots } from "./day-slots";
 
 /**
  * The free strip at a column's right edge, in pixels: blocks stop short of
@@ -21,11 +21,9 @@ interface DayColumnProps {
   /** The column's blocks. */
   children?: React.ReactNode;
   date: Temporal.PlainDate;
-  onSlotDragMove?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotHover?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotLeave?: () => void;
-  onSlotMouseDown?: (dateTime: Temporal.ZonedDateTime) => void;
-  onSlotMouseUp?: () => void;
+  onSlotMouseDown?: DaySlotsProps["onSlotMouseDown"];
   /** Drawn above every block, such as the new-event preview. */
   overlay?: React.ReactNode;
   timeZone: string;
@@ -40,35 +38,21 @@ export const DayColumn = memo(function DayColumnInner({
   onSlotHover,
   onSlotLeave,
   onSlotMouseDown,
-  onSlotDragMove,
-  onSlotMouseUp,
   overlay,
 }: DayColumnProps) {
-  const hours = getHoursRange();
-
   return (
     <div
       className="border-border relative flex shrink-0 flex-col border-r last:border-r-0"
       data-day-column
       style={{ scrollSnapAlign: "start", width }}
     >
-      {hours.map((hour) => (
-        <div className="relative" key={hour}>
-          {SLOT_MINUTES.map((minutes) => (
-            <TimeSlot
-              date={date}
-              key={minutes}
-              minutes={minutes}
-              onSlotDragMove={onSlotDragMove}
-              onSlotHover={onSlotHover}
-              onSlotLeave={onSlotLeave}
-              onSlotMouseDown={onSlotMouseDown}
-              onSlotMouseUp={onSlotMouseUp}
-              timeZone={timeZone}
-            />
-          ))}
-        </div>
-      ))}
+      <DaySlots
+        date={date}
+        onSlotHover={onSlotHover}
+        onSlotLeave={onSlotLeave}
+        onSlotMouseDown={onSlotMouseDown}
+        timeZone={timeZone}
+      />
       <DayColumnDropTarget date={date} timeZone={timeZone} />
       {/* Blocks stop short of the right edge (COLUMN_FREE_STRIP). Their
           stacking order stays

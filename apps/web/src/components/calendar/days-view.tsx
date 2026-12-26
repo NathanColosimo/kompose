@@ -49,7 +49,7 @@ import { keyboardCreateStart } from "./keyboard-create-start";
 import { DayColumn } from "./time-grid/day-column";
 import { DayHeader } from "./time-grid/day-header";
 import { GridEditContext } from "./time-grid/grid-edit";
-import { TimeGutter } from "./time-grid/time-gutter";
+import { HourLines, TimeGutter } from "./time-grid/time-gutter";
 import { TimedBlocks } from "./time-grid/timed-blocks";
 import { useDayItems } from "./use-day-items";
 
@@ -303,9 +303,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
           // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
           data-hours-scroller=""
+          // They move under a still mouse, and it's over another time then.
+          onScroll={actions.onSlotLeave}
           ref={scrollRef}
         >
-          <div className="flex w-full">
+          <div className="relative flex w-full">
+            <HourLines />
             {visibleDays.map((day) => {
               const dayKey = day.toString();
               const pinned = pins.find((pin) => pin.day === dayKey)?.items;
@@ -313,11 +316,9 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
                 <DayColumn
                   date={day}
                   key={dayKey}
-                  onSlotDragMove={actions.onSlotDragMove}
                   onSlotHover={actions.onSlotHover}
                   onSlotLeave={actions.onSlotLeave}
                   onSlotMouseDown={actions.onSlotMouseDown}
-                  onSlotMouseUp={actions.onSlotMouseUp}
                   overlay={<CreationPreview columnDate={day} />}
                   timeZone={timeZone}
                   width={dayColumnWidth}

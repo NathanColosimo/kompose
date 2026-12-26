@@ -6,6 +6,7 @@ import {
   googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
+import { minutesFromMidnight } from "@kompose/state/day-items";
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { canWriteCalendar } from "@kompose/state/google-event-editability";
 import { useAtomValue } from "jotai";
@@ -48,11 +49,12 @@ interface EventCreationActions {
    * for a task; its Event tab says why (eventUnavailableReason).
    */
   createAt: (start: Temporal.ZonedDateTime) => CreateAtResult;
-  onSlotDragMove: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotHover: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotLeave: () => void;
-  onSlotMouseDown: (dateTime: Temporal.ZonedDateTime) => void;
-  onSlotMouseUp: () => void;
+  onSlotMouseDown: (
+    dateTime: Temporal.ZonedDateTime,
+    pointer: { clientX: number; clientY: number }
+  ) => void;
   setPreviewElement: (element: HTMLDivElement | null) => void;
 }
 
@@ -152,7 +154,7 @@ export function useEventCreationState(): EventCreationContextValue {
 
   const onSlotLeave = useCallback(() => {
     setState((prev) => {
-      if (prev.isCreating) {
+      if (prev.isCreating || !prev.hoverDateTime) {
         return prev;
       }
       return { ...prev, hoverDateTime: null };
@@ -219,7 +221,10 @@ export function useEventCreationState(): EventCreationContextValue {
   // Start at the pressed slot. The move and up listeners go on the document
   // so the drag continues while the cursor crosses existing events.
   const onSlotMouseDown = useCallback(
-    (dateTime: Temporal.ZonedDateTime) => {
+    (
+      dateTime: Temporal.ZonedDateTime,
+      pressed: { clientX: number; clientY: number }
+    ) => {
       // While the calendars load, a press waits (the calendar to create in
       // isn't known yet). Without one to write to, the chooser still opens
       // for a task; its Event tab says why there's no event.
@@ -243,7 +248,8 @@ export function useEventCreationState(): EventCreationContextValue {
         startDateTime: dateTime,
       }));
 
-      const handleDocumentMouseMove = (e: MouseEvent) => {
+      let pointer = pressed;
+      const drawToPointer = () => {
         const start = startDateTimeRef.current;
         if (!start) {
           return;
@@ -252,8 +258,8 @@ export function useEventCreationState(): EventCreationContextValue {
         // `closest()` walks up the DOM tree, so it finds the day column even
         // when the topmost element is an existing event sitting inside it.
         const target = document.elementFromPoint(
-          e.clientX,
-          e.clientY
+          pointer.clientX,
+          pointer.clientY
         ) as HTMLElement | null;
         const column = target?.closest(
           "[data-day-column]"
@@ -264,12 +270,15 @@ export function useEventCreationState(): EventCreationContextValue {
 
         const rect = column.getBoundingClientRect();
         const offsetY = Math.min(
-          Math.max(e.clientY - rect.top, 0),
+          Math.max(pointer.clientY - rect.top, 0),
           rect.height
         );
         const minutesFromTop = (offsetY / PIXELS_PER_HOUR) * 60;
-        const snappedMinutes =
-          Math.floor(minutesFromTop / MINUTES_STEP) * MINUTES_STEP;
+        // To the nearest line, as in a move: a bit past one doesn't take in
+        // the slot after it.
+        const line = Math.round(minutesFromTop / MINUTES_STEP) * MINUTES_STEP;
+        const isBelow = line > minutesFromMidnight(start);
+        const snappedMinutes = isBelow ? line - MINUTES_STEP : line;
         const clampedMinutes = Math.min(
           Math.max(snappedMinutes, 0),
           24 * 60 - MINUTES_STEP
@@ -286,6 +295,10 @@ export function useEventCreationState(): EventCreationContextValue {
 
         onSlotDragMove(snapped);
       };
+      const handleDocumentMouseMove = (e: MouseEvent) => {
+        pointer = e;
+        drawToPointer();
+      };
 
       const handleDocumentMouseUp = (e: MouseEvent) => {
         if (e.button !== 0) {
@@ -296,10 +309,13 @@ export function useEventCreationState(): EventCreationContextValue {
 
       document.addEventListener("mousemove", handleDocumentMouseMove);
       document.addEventListener("mouseup", handleDocumentMouseUp);
+      // The wheel moves the hours under a still mouse.
+      document.addEventListener("scroll", drawToPointer, true);
 
       documentListenerCleanupRef.current = () => {
         document.removeEventListener("mousemove", handleDocumentMouseMove);
         document.removeEventListener("mouseup", handleDocumentMouseUp);
+        document.removeEventListener("scroll", drawToPointer, true);
         documentListenerCleanupRef.current = null;
       };
     },
@@ -347,19 +363,15 @@ export function useEventCreationState(): EventCreationContextValue {
       cancelCreation,
       closePopover,
       createAt,
-      onSlotDragMove,
       onSlotHover,
       onSlotLeave,
       onSlotMouseDown,
-      onSlotMouseUp,
       setPreviewElement,
     }),
     [
       onSlotHover,
       onSlotLeave,
       onSlotMouseDown,
-      onSlotDragMove,
-      onSlotMouseUp,
       cancelCreation,
       closePopover,
       createAt,
