@@ -19,30 +19,25 @@ import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { useAtomValue } from "jotai";
 import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
-import { StyleSheet, useWindowDimensions } from "react-native";
+import { StyleSheet } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
+import {
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useColorScheme } from "@/lib/color-scheme-context";
-import { EASE_IN_OUT, EASE_IN_OUT_CSS } from "@/lib/easing";
 import {
   calendarBarHeightAtom,
   InspectorFirstPageContext,
   InspectorOpenContext,
-  PageLeavingContext,
   PaneSizeContext,
   SLIDE_MS,
 } from "@/lib/layout";
+import { SlideView } from "@/modules/slide-view";
 import { CommandBar } from "./command-bar";
 import { replaceInspected, splitRoutes } from "./inspected";
 import { Shortcuts, useShortcuts } from "./shortcuts";
-import {
-  isNarrowWindow,
-  lifted,
-  shiftFrom,
-  sidebarWidth,
-  useLayoutAfterSlide,
-} from "./workspace";
+import { isNarrowWindow, lifted, sidebarWidth } from "./workspace";
 
 const InspectorRouter = extendRouter(StackRouter, ({ baseRouter }) => ({
   getStateForAction(state, action, config) {
@@ -59,6 +54,8 @@ const InspectorRouter = extendRouter(StackRouter, ({ baseRouter }) => ({
 
 const NativeStack = createStandardNativeStackNavigator.NavigatorContent;
 
+const PageView = Animated.createAnimatedComponent(SlideView);
+
 /** How far the column's shadow reaches past its left edge. */
 const SHADOW_PT = 30;
 
@@ -71,7 +68,7 @@ function InspectorContent(
   >
 ) {
   const { actions, state } = props;
-  const window = useWindowDimensions();
+  const window = useSafeAreaFrame();
   const barHeight = useAtomValue(calendarBarHeightAtom);
   const { isDarkColorScheme } = useColorScheme();
   const { base, inspected } = splitRoutes(state);
@@ -87,58 +84,41 @@ function InspectorContent(
   // calendar's move and the slides: the calendar showed a sidebar's width
   // too far right, then jumped.
   const offScreen = over ? width + SHADOW_PT : width;
-  const slideIn = useMemo(() => shiftFrom(offScreen), [offScreen]);
-  const [isLaidOut, setIsLaidOut] = useState(false);
-  const [isLeaving, setIsLeaving] = useState(false);
+  // Already open when the window turned or widened, it stays in place.
+  const [isLaidOut, setIsLaidOut] = useState(page !== undefined);
   if (!page && isLaidOut) {
     setIsLaidOut(false);
-    setIsLeaving(true);
   }
-  const { foot, onSlideEnd } = useLayoutAfterSlide();
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
       <InspectorOpenContext value={isLaidOut}>
-        <PageLeavingContext value={isLeaving}>
-          <NativeStack {...props} state={base} />
-        </PageLeavingContext>
+        <NativeStack {...props} state={base} />
       </InspectorOpenContext>
       {page ? (
-        <Animated.View
+        <PageView
           className="border-border bg-background"
+          // It is off screen at once, and `SlideView` slides its picture there
+          // with the other columns. This only keeps it until that is done.
           // Closed before it slid in, it was never seen.
           exiting={
             isLaidOut
               ? new Keyframe({
-                  0: { transform: [{ translateX: 0 }] },
-                  100: {
-                    easing: EASE_IN_OUT,
-                    transform: [{ translateX: width }],
-                  },
-                })
-                  .duration(SLIDE_MS)
-                  .withCallback(() => {
-                    "worklet";
-                    scheduleOnRN(setIsLeaving, false);
-                  })
+                  0: { transform: [{ translateX: offScreen }] },
+                  100: { transform: [{ translateX: offScreen }] },
+                }).duration(2 * SLIDE_MS)
               : undefined
           }
-          onCSSAnimationEnd={onSlideEnd}
           onLayout={isLaidOut ? undefined : () => setIsLaidOut(true)}
+          slideMs={SLIDE_MS}
           style={[
             {
-              animationDuration: SLIDE_MS,
-              animationFillMode: "both",
-              animationName: isLaidOut ? slideIn : undefined,
-              animationTimingFunction: EASE_IN_OUT_CSS,
               borderLeftWidth: StyleSheet.hairlineWidth,
-              bottom: -foot,
+              bottom: 0,
               position: "absolute",
               right: 0,
               top,
-              // Where the slide starts, held after it ends (`both`), as
-              // for the sidebar.
-              transform: [{ translateX: offScreen }],
+              transform: [{ translateX: isLaidOut ? 0 : offScreen }],
               width,
             },
             over && lifted(isDarkColorScheme, "-6px 0 24px rgba(0,0,0,0.14)"),
@@ -153,7 +133,7 @@ function InspectorContent(
               <NativeStack {...props} state={inspected} />
             </PaneSizeContext>
           </InspectorFirstPageContext>
-        </Animated.View>
+        </PageView>
       ) : null}
       <CommandBar />
     </>

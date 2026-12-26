@@ -7,14 +7,9 @@ import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { Check } from "lucide-react-native";
 import { useRef } from "react";
 import type { ViewInstance } from "react-native";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { useSafeAreaFrame } from "react-native-safe-area-context";
 import { useEventSurface } from "@/components/calendar/calendar-blocks";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -64,7 +59,7 @@ export function useCalendarsPopover() {
  */
 export function CalendarsPopover() {
   const [popover, setPopover] = useAtom(calendarsPopoverAtom);
-  const window = useWindowDimensions();
+  const window = useSafeAreaFrame();
   // As a card: Esc closes it, and the calendar's keys wait.
   useShortcuts(
     popover ? { close: () => setPopover(null) } : {},

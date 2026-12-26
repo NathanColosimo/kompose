@@ -113,8 +113,6 @@ from its route params and clears them:
   On an open iPhone Duo that counts the 84 pt under its bars and clock.
   Narrower, it is drawn over the calendar and starts hidden, as iPadOS draws
   a sidebar in a narrow window. Each place keeps its own choice.
-- **Hidden beside the calendar, the sidebar's slide waits 120 ms:** the
-  calendar laying out wider under it took the slide's first 130 ms.
 - **Header buttons are drawn once the window's width has held still for
   50 ms.** Set during a resize, iOS folds them into one "•••" and keeps them
   folded.

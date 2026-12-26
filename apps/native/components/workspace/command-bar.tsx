@@ -24,10 +24,10 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { useSafeAreaFrame } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -78,7 +78,7 @@ export function CommandBar() {
 }
 
 function BarCard({ onClose }: { onClose: () => void }) {
-  const window = useWindowDimensions();
+  const window = useSafeAreaFrame();
   const router = useRouter();
   const runShortcut = use(RunShortcutContext);
   const { isDarkColorScheme } = useColorScheme();
