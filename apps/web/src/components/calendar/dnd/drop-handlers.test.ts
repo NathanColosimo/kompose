@@ -121,6 +121,14 @@ describe("calendar drops", () => {
     expect(resized?.task.durationMinutes).toBe(45);
   });
 
+  test("a drop on the sidebar doesn't send the duration, which may be out of date", () => {
+    const day = start.toPlainDate();
+    expect(buildTaskUnscheduleUpdate(task, day)?.task).toEqual({
+      startDate: day,
+      startTime: null,
+    });
+  });
+
   test("drops back where they started build no update", () => {
     expect(
       buildGoogleMoveUpdate({ ...event, type: "google-event" }, start)
