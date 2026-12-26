@@ -2,6 +2,7 @@ import { MenuView } from "@expo/ui/community/menu";
 import { Picker } from "@expo/ui/community/picker";
 import { DatePicker, Host } from "@expo/ui/swift-ui";
 import { datePickerStyle } from "@expo/ui/swift-ui/modifiers";
+import { titleKey } from "@kompose/state/task-reading";
 import { useIsFocused, useNavigation, useRoute, useRouter } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
@@ -429,9 +430,7 @@ export function FormTitleReading({
   saved: string;
   typed: string;
 }) {
-  // A capital letter alone isn't worth a line.
-  const savesAs =
-    saved !== "" && saved.toLowerCase() !== typed.trim().toLowerCase();
+  const savesAs = saved !== "" && titleKey(saved) !== titleKey(typed);
   const showsExample = example !== undefined && typed.trim() === "";
   if (!(savesAs || children || showsExample)) {
     return null;

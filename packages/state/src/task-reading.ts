@@ -2,6 +2,7 @@ import type {
   LinkMeta,
   TaskRecurrence,
 } from "@kompose/api/routers/task/contract";
+import { cleanField } from "@kompose/task-parser/fields";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Temporal } from "temporal-polyfill";
 import { dedupeLinks, getLinkDurationMinutes } from "./link-meta-utils";
@@ -16,6 +17,14 @@ export interface TaskFormValues {
   startTime: Temporal.PlainTime | null;
   tagIds: string[];
   title: string;
+}
+
+/**
+ * A title to compare with the one typed. A capital letter alone isn't worth a
+ * "Saves as", and nor is a "by" or "#" that a date or tag is about to follow.
+ */
+export function titleKey(title: string) {
+  return cleanField(title).toLowerCase();
 }
 
 export function resolvedTitle(

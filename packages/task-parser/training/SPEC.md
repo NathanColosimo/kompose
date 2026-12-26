@@ -184,7 +184,7 @@ Tags are chosen only from that list, with the list's exact spelling.
   "Errands". Zero or one tag is typical; more only when clearly separate.
 - Never pick a tag just because a word is loosely related. When unsure, no tag.
 - Every hashtag ("#work", "#Q4") and @context ("@home", "@calls") is G. It picks the matching tag
-  if the list has one, otherwise nothing.
+  if the list has one, otherwise nothing, and the app keeps the hashtag in the title.
 - A context prefix ("re: launch", "for the Hartwell project:", "Fwd:",
   "Slack:") is G when it names one of the user's tags, otherwise unlabelled.
 - The text must justify the tag. A tag never applies just because it is in

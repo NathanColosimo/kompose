@@ -13,13 +13,14 @@ const now = Temporal.ZonedDateTime.from(
 );
 const tags = [
   { id: "tag-health", name: "Health" },
+  { id: "tag-side", name: "Side project" },
   { id: "tag-work", name: "Work" },
 ];
 
-/** A reading from marked-up text; the tag classifier picks no tag itself. */
+/** A reading from marked-up text; no tag fits the classifier's limit. */
 function reading(marked: string) {
   const { spans, text } = parseMarkup(marked);
-  return parsedTask(text, now, spans, tags, [-9, -9]);
+  return parsedTask(text, now, spans, tags, []);
 }
 const without = (marked: string, ...fields: string[]) => {
   const read = reading(marked);
@@ -74,6 +75,26 @@ test("a tag taken off leaves the other tag, and its own word in the title", () =
   const read = without("[T:Stretch] [G:#health] [G:#work]", "tag-health");
   expect(read.title).toBe("Stretch #health");
   expect(read.tags.map((tag) => tag.id)).toEqual(["tag-work"]);
+});
+
+test('a "#tag" that is none of the tags stays in the title', () => {
+  const unknown = reading("[T:Call mom] [G:#newtag] [S:tomorrow]");
+  expect(unknown.title).toBe("Call mom #newtag");
+  expect(unknown.startDate?.toString()).toBe("2026-12-03");
+  expect(reading("[T:Call mom] [G:#work]").title).toBe("Call mom");
+  // Half of "#side project", on the way to it.
+  expect(reading("[T:Call mom] [G:#side] [F:proj]").title).toBe(
+    "Call mom #side proj"
+  );
+  // A time, as after "Call mom" and a tag there is.
+  const timed = reading("[T:Call mom] [G:#newtag] [S:5]");
+  expect(timed.title).toBe("Call mom #newtag");
+  expect(timed.startTime?.toString()).toBe("17:00:00");
+  const spaceless = reading("[T:Fix the logo] [G:#sideproject]");
+  expect(spaceless.title).toBe("Fix the logo");
+  expect(spaceless.tags.map((tag) => tag.id)).toEqual(["tag-side"]);
+  // The link's page gives the title.
+  expect(reading("[L:https://example.com] [G:#newtag]").title).toBe("");
 });
 
 test("the words before a part taken off go back with it, as typed", () => {

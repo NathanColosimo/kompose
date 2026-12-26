@@ -469,6 +469,7 @@ test.each([
 
 test.each([
   ["[T:Buy stamps] [S:3]", "Buy stamps 3"],
+  ["[T:#1 priority call] [S:5]", "#1 priority call 5"],
   ["[T:email bob] [U:2]", "Email bob 2"],
   ["[T:Buy stamps] [M:30]", "Buy stamps 30"],
   ["[T:Buy stamps] [S:3] [G:#errands]", "Buy stamps 3"],

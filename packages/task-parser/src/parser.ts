@@ -33,14 +33,13 @@ const TAG_WORD_PATTERN = /^(?:tags?\b:?|#|@)\s*|\s+tag$/giu;
 const NOT_NAME_PATTERN = /[^\p{L}\p{N}\s&/]/gu;
 const SEPARATOR_PATTERN = /[\s_-]+/gu;
 
-/** A tag name as typed: no emoji, "#", case, or "tag" word. */
+/** A tag name as typed: no emoji, "#", spaces, case, or "tag" word. */
 export function tagKey(name: string) {
   return name
     .replace(SEPARATOR_PATTERN, " ")
     .replace(TAG_WORD_PATTERN, "")
     .replace(NOT_NAME_PATTERN, "")
-    .replace(SEPARATOR_PATTERN, " ")
-    .trim()
+    .replace(SEPARATOR_PATTERN, "")
     .toLowerCase();
 }
 
@@ -96,23 +95,49 @@ export function parsedTask(
     .filter(({ label }) => label === "G")
     .map(({ text: name }) => tagKey(name));
   const chosen: ParsedTask["tags"] = [];
-  // Only tags that fit within the model's token limit have logits.
-  for (let i = 0; i < tagLogits.length; i += 1) {
-    const tag = tags[i];
-    if (!tag) {
-      break;
-    }
+  for (const [i, tag] of tags.entries()) {
     const key = named.length && tagKey(tag.name);
     const confidence =
       key && named.includes(key)
         ? 1
-        : 1 / (1 + Math.exp(-(tagLogits[i] ?? Number.NEGATIVE_INFINITY)));
+        : // A tag past the model's token limit has no logit.
+          1 / (1 + Math.exp(-(tagLogits[i] ?? Number.NEGATIVE_INFINITY)));
     if (confidence >= TAG_THRESHOLD) {
       chosen.push({ ...tag, confidence });
     }
   }
   chosen.sort((a, b) => b.confidence - a.confidence);
-  return { ...resolveFields({ now, spans, text }), spans, tags: chosen, text };
+  // A "#tag" that is none of them stays in the title as typed: left out, it
+  // would be lost. It isn't a title by itself: a link's page gives a better one.
+  const keys = chosen.map((tag) => tagKey(tag.name));
+  const hasTitle = spans.some(({ label }) => label === "T");
+  const read: Span[] = [];
+  for (const [index, span] of spans.entries()) {
+    const { label, start } = span;
+    if (
+      label !== "G" ||
+      !span.text.startsWith("#") ||
+      keys.includes(tagKey(span.text))
+    ) {
+      read.push(span);
+      continue;
+    }
+    // Filler after it may be the rest of a tag being typed: "#side proj".
+    const isLast = spans.slice(index + 1).every((next) => next.label === "F");
+    const end = isLast ? text.length : span.end;
+    if (hasTitle) {
+      read.push({ end, label: "T", start, text: text.slice(start, end) });
+    }
+    if (isLast) {
+      break;
+    }
+  }
+  return {
+    ...resolveFields({ now, spans: read, text }),
+    spans: read,
+    tags: chosen,
+    text,
+  };
 }
 
 export type TaskParser = ReturnType<typeof createTaskParser>;
