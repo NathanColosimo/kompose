@@ -66,7 +66,6 @@ export function buildTaskUnscheduleUpdate(
     // Just this occurrence.
     scope: "this" as const,
     task: {
-      durationMinutes: task.durationMinutes,
       startDate,
       startTime: null,
     },
