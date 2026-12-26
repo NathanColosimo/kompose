@@ -69,8 +69,9 @@ file's own comments.
   isn't sent and says nothing (`NeverCreatedError`): the create's failure
   does, with the change in its words, and those go out when it's sent again.
   It keeps its ID, as Google may have made the event and only the answer was
-  lost. The server then writes the newest words over that one. A change made
-  after the failure adds the event first.
+  lost. The server then writes only what was changed between the tries, as
+  someone can have changed the event elsewhere. The same add sent again writes
+  nothing. A change made after the failure adds the event first.
 - **A list read while one of the calendar's events is being saved is
   dropped** (`use-google-events.ts`): it can be from before the change, and
   would undo it on screen. So every write must read the list again once

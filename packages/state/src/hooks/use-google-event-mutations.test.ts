@@ -346,7 +346,7 @@ test("a create sends the event, not the editor's options", async () => {
     answer: failed,
     held: { failureMessage: "x" },
   });
-  expect(sent).toEqual([lunch]);
+  expect(sent).toEqual([{ ...lunch, earlierTries: [] }]);
 });
 
 test("a failed create says what failed, in the editor's words", async () => {

@@ -204,10 +204,18 @@ export function createGoogleEventMutationOptions(
       onFail: _onFail,
       ...variables
     }: CreateGoogleEventVariables) => {
+      const tries = queryClient
+        .getMutationCache()
+        .findAll({ mutationKey: GOOGLE_EVENT_CREATE_KEY })
+        .map(({ state }) => state.variables as CreateGoogleEventVariables)
+        .filter(({ event }) => event.id === variables.event.id)
+        .map(({ event }) => eventWithRecurrenceEnd(event));
       const create = () =>
         orpc.googleCal.events.create({
           ...variables,
           event: eventWithRecurrenceEnd(variables.event),
+          // The last of them is this one.
+          earlierTries: tries.slice(0, -1),
         });
       const sentAt = Date.now();
       try {

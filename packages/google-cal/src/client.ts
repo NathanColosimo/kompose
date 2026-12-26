@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { Context, Effect, Schema } from "effect";
 import { z } from "zod";
 import {
@@ -17,7 +18,12 @@ import type {
   NewEvent,
   RecurrenceScope,
 } from "./schema";
-import { CalendarSchema, ColorsSchema, EventSchema } from "./schema";
+import {
+  CalendarSchema,
+  ColorsSchema,
+  EventSchema,
+  NewEventInputSchema,
+} from "./schema";
 
 interface GoogleWatchChannelInput {
   address: string;
@@ -206,9 +212,14 @@ export interface GoogleCalendarService {
   readonly createCalendar: (
     calendar: CreateCalendar
   ) => Effect.Effect<Calendar, GoogleApiError | GoogleCalendarZodError>;
+  /**
+   * Google can have the event from a try whose answer was lost. Then only what
+   * was changed between `earlierTries` and this one is written.
+   */
   readonly createEvent: (
     calendarId: string,
-    event: NewEvent
+    event: NewEvent,
+    earlierTries?: NewEvent[]
   ) => Effect.Effect<Event, GoogleApiError | GoogleCalendarZodError>;
   readonly deleteCalendar: (
     calendarId: string
@@ -608,7 +619,8 @@ export function makeGoogleCalendarService(
 
   const createEvent = Effect.fn("GoogleCalendar.createEvent")(function* (
     calendarId: string,
-    event: NewEvent
+    event: NewEvent,
+    earlierTries?: NewEvent[]
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
     yield* Effect.annotateCurrentSpan(
@@ -622,24 +634,44 @@ export function makeGoogleCalendarService(
     return yield* id
       ? created.pipe(
           // Taken: Google made it on a try whose answer was lost. It can have
-          // been changed in the app since, or deleted, which keeps its ID.
+          // been changed since, here or elsewhere, or deleted, which keeps its ID.
           Effect.catchIf(
             ({ cause }) => cause instanceof ConflictError,
             () =>
               getEvent(calendarId, id).pipe(
-                Effect.flatMap((made) =>
-                  writeEventUpdate({
+                Effect.flatMap((made) => {
+                  if (!earlierTries?.length) {
+                    return Effect.succeed(made);
+                  }
+                  const changed = NewEventInputSchema.keyof().options.filter(
+                    (field) =>
+                      !isDeepStrictEqual(event[field], made[field]) &&
+                      earlierTries.some(
+                        (sent) => !isDeepStrictEqual(event[field], sent[field])
+                      )
+                  );
+                  if (changed.length === 0 && made.status !== "cancelled") {
+                    return Effect.succeed(made);
+                  }
+                  return writeEventUpdate({
                     calendarId,
-                    event: {
-                      // Invited on Google's own page since.
-                      attendees: made.attendees,
-                      ...buildThisOccurrenceUpdatePayload(event, made),
+                    event: sanitizeEventPayload({
+                      ...made,
+                      ...Object.fromEntries(
+                        changed.map((field) => [field, event[field]])
+                      ),
+                      // A new end could come before a start moved elsewhere.
+                      ...((changed.includes("start") ||
+                        changed.includes("end")) && {
+                        end: event.end,
+                        start: event.start,
+                      }),
                       status: "confirmed",
-                    },
+                    }),
                     eventId: id,
                     scope: "this",
-                  })
-                )
+                  });
+                })
               )
           )
         )
