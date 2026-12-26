@@ -190,30 +190,33 @@ export function draftFromEvent(
 
 /**
  * `opened` once its whole series has moved, which gives each event in it a new
- * id: the one on the same day by the series' own clock. "This and following"
- * starts a new series, which is `saved`, on the day it was moved to.
+ * id: the one on the same day, by the series' own clock if it was moved
+ * elsewhere. "This and following" starts a new series, which is `saved`, on
+ * the day it was moved to.
  */
 function findInSeries(
   events: GoogleEvent[],
-  { eventId, sourceCalendar, sourceEvent }: EditEventDraft,
+  { eventId, sourceEvent }: EditEventDraft,
   saved: GoogleEvent | undefined,
   timeZone: string
 ) {
+  // Dragged here with its series, not alone.
+  const isMovedHere = saved !== undefined && saved.id !== eventId;
   // Where it is in the series: one moved to another day isn't that day's own.
   const placeOf = (event: GoogleEvent) => {
     const start = event.originalStartTime ?? event.start;
-    // Not its own end, which has no time if a timed one was made all-day.
-    const inSeries = { ...event, end: start, start };
     return {
-      day: draftFromEvent(
-        { ...sourceCalendar, event: inSeries },
-        eventTimeZone(inSeries, timeZone)
-      ).startDate,
+      day: start.dateTime
+        ? Temporal.Instant.from(start.dateTime)
+            .toZonedDateTimeISO(
+              isMovedHere ? timeZone : eventTimeZone({ start }, timeZone)
+            )
+            .toPlainDate()
+        : Temporal.PlainDate.from(start.date ?? ""),
       time: Date.parse(start.dateTime ?? start.date ?? ""),
     };
   };
-  const isNewSeries =
-    saved && ![eventId, sourceEvent.recurringEventId].includes(saved.id);
+  const isNewSeries = isMovedHere && saved.id !== sourceEvent.recurringEventId;
   const series = isNewSeries ? saved.id : sourceEvent.recurringEventId;
   const opened = placeOf(isNewSeries ? saved : sourceEvent);
   const places = events
@@ -226,11 +229,11 @@ function findInSeries(
         isSameDay: day.equals(opened.day),
       };
     });
-  // A series moved here keeps its days. Moved elsewhere, past midnight or to
-  // another zone, a nearer one on another day can as well be it.
+  // A series moved here keeps its days by the phone's clock. Moved elsewhere,
+  // past midnight or to another zone, a nearer one on another day can be it.
   const nearest = Math.min(...places.map(({ away }) => away));
   return places.find(
-    ({ away, isSameDay }) => isSameDay && (saved || away === nearest)
+    ({ away, isSameDay }) => isSameDay && (isMovedHere || away === nearest)
   )?.event;
 }
 
