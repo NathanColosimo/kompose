@@ -326,6 +326,17 @@ export class GoogleCalendarZodError extends Schema.TaggedError<GoogleCalendarZod
 
 // -- Implementation --
 
+const parseResponse = <T>(schema: z.ZodType<T>, response: unknown) =>
+  Effect.gen(function* () {
+    const parsed = schema.safeParse(response);
+    if (!parsed.success) {
+      return yield* Effect.fail(
+        new GoogleCalendarZodError({ cause: parsed.error })
+      );
+    }
+    return parsed.data;
+  });
+
 export function makeGoogleCalendarService(
   accessToken: string
 ): GoogleCalendarService {
@@ -350,14 +361,7 @@ export function makeGoogleCalendarService(
       pageToken = response.nextPageToken ?? undefined;
     } while (pageToken);
 
-    const parsed = z.array(CalendarSchema).safeParse(items);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(z.array(CalendarSchema), items);
   });
 
   const listCalendarIds = Effect.fn("GoogleCalendar.listCalendarIds")(
@@ -382,14 +386,7 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
 
-    const parsed = CalendarSchema.safeParse(response);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(CalendarSchema, response);
   });
 
   const createCalendar = Effect.fn("GoogleCalendar.createCalendar")(function* (
@@ -400,14 +397,7 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
 
-    const parsed = CalendarSchema.safeParse(response);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(CalendarSchema, response);
   });
 
   const updateCalendar = Effect.fn("GoogleCalendar.updateCalendar")(function* (
@@ -420,14 +410,7 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
 
-    const parsed = CalendarSchema.safeParse(response);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(CalendarSchema, response);
   });
 
   const deleteCalendar = Effect.fn("GoogleCalendar.deleteCalendar")(function* (
@@ -442,24 +425,19 @@ export function makeGoogleCalendarService(
 
   const parseWatchChannelResponse = (response: unknown) =>
     Effect.gen(function* () {
-      const parsed = z
-        .object({
+      const channel = yield* parseResponse(
+        z.object({
           expiration: z.string().optional(),
           id: z.string().min(1),
           resourceId: z.string().min(1),
-        })
-        .safeParse(response);
-
-      if (!parsed.success) {
-        return yield* Effect.fail(
-          new GoogleCalendarZodError({ cause: parsed.error })
-        );
-      }
+        }),
+        response
+      );
 
       return {
-        channelId: parsed.data.id,
-        expiration: parsed.data.expiration,
-        resourceId: parsed.data.resourceId,
+        channelId: channel.id,
+        expiration: channel.expiration,
+        resourceId: channel.resourceId,
       } satisfies GoogleWatchChannelResult;
     });
 
@@ -547,26 +525,11 @@ export function makeGoogleCalendarService(
       pageToken = response.nextPageToken ?? undefined;
     } while (pageToken);
 
-    const parsed = z.array(EventSchema).safeParse(items);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(z.array(EventSchema), items);
   });
 
   const parseEventResponse = (response: unknown) =>
-    Effect.gen(function* () {
-      const parsed = EventSchema.safeParse(response);
-      if (!parsed.success) {
-        return yield* Effect.fail(
-          new GoogleCalendarZodError({ cause: parsed.error })
-        );
-      }
-      return parsed.data;
-    });
+    parseResponse(EventSchema, response);
 
   const getEvent = Effect.fn("GoogleCalendar.getEvent")(function* (
     calendarId: string,
@@ -1067,14 +1030,7 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
 
-    const parsed = ColorsSchema.safeParse(response);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(ColorsSchema, response);
   });
 
   const getMasterRecurrence = Effect.fn("GoogleCalendar.getMasterRecurrence")(
