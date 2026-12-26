@@ -177,6 +177,19 @@ function settingsKeptInGoogle(event: Event) {
   };
 }
 
+const REPEAT_PARTS =
+  /(?!INTERVAL=1\b)(?:FREQ|INTERVAL|COUNT|BY[A-Z]+)=[^;]+|UNTIL=\d{8}/gu;
+
+/** What a repeat says, the same for each way Google may write it. */
+function repeatParts(recurrence: string[] = []) {
+  return recurrence
+    .join(";")
+    .match(REPEAT_PARTS)
+    ?.map((part) => part.replace("=", ",").split(",").sort().join())
+    .sort()
+    .join(";");
+}
+
 function buildThisOccurrenceUpdatePayload(
   event: CreateEvent,
   currentEvent: Event
@@ -823,7 +836,13 @@ export function makeGoogleCalendarService(
     yield* Effect.annotateCurrentSpan("scope", scope);
     switch (scope) {
       case "this": {
-        const occurrence = yield* getOccurrence(calendarId, currentEvent);
+        // No app offers a new repeat for one day: this one still has a single
+        // event, as it never heard that its last save made it a series.
+        const newRepeat = repeatParts(event.recurrence);
+        const occurrence =
+          newRepeat && newRepeat !== repeatParts(currentEvent.recurrence)
+            ? currentEvent
+            : yield* getOccurrence(calendarId, currentEvent);
         return yield* writeEventUpdate({
           calendarId,
           eventId: occurrence.id,
