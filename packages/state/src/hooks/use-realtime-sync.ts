@@ -260,6 +260,9 @@ export function useRealtimeSync({
         "visibilitychange",
         handleConnectionActivity
       );
+      // Chrome keeps a page you leave for Back, but frozen: its 30 s timer
+      // never fires, and an open stream makes Chrome drop the page in 60 s.
+      realtimeWindow.addEventListener?.("pagehide", disconnect);
     }
 
     return () => {
@@ -274,6 +277,7 @@ export function useRealtimeSync({
           "visibilitychange",
           handleConnectionActivity
         );
+        realtimeWindow.removeEventListener?.("pagehide", disconnect);
       }
     };
   }, [enabled, orpc, queryClient, userId]);
