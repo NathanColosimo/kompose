@@ -1265,12 +1265,18 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         from unnest(${sql.param(subtaskIds)}::uuid[]) with ordinality as ids(id)
         group by id
       ) as requested`;
-      // Lock in ID order across drags. Even a position that looks unchanged
-      // can change while we wait for another reorder to commit.
+      // A delete locks the parent first, then cascades in any child order.
+      // Lock the parent key before siblings so the cascade can't interleave.
+      // Drags lock every submitted sibling in ID order, even positions that
+      // look unchanged before we wait for another reorder to commit.
       const siblings = sql`(
         select id, requested.position
         from ${taskTable} join ${requested} using (id)
-        where ${scope}
+        where ${scope} and exists (
+          select 1 from ${taskTable}
+          where ${taskTable.id} = ${parentTaskId} and ${taskTable.userId} = ${userId}
+          for key share
+        )
         order by id
         for no key update of ${taskTable}
       ) as siblings`;
