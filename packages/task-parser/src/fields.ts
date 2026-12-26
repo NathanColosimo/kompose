@@ -68,7 +68,7 @@ const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till|through|[-–—])\s*$/iu;
 const HOUR_DASH_RANGE = /^\d{2}[-–—]\d{2}$/u;
 /** "10 to 4", but not "ten to four until six", which has its end. */
 const HOUR_TO_RANGE =
-  /^(?:5|10|20|25|five|ten|twenty)\s+to\s+\S+(?!\S|\s+(?:to|till|until)\s)/iu;
+  /^(?:5|10|20|25|five|ten|twenty)\s+to\s+\S+(?!\S|\s+(?:to|until|'?till?|through|thru|[-–—])\s)/iu;
 const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
 const BETWEEN_CUE_PATTERN = /(?:^|\s)between\s+$/iu;
