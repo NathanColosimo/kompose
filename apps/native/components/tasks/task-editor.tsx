@@ -36,6 +36,7 @@ import {
   FormTimePicker,
   FormTitleReading,
   FormWheel,
+  MAX_TITLE_TEXT_SCALE,
   titleExampleHint,
   VALUE_FILL,
 } from "@/components/form/form";
@@ -108,14 +109,19 @@ function TagToggle({
       accessibilityRole="checkbox"
       accessibilityState={{ checked: selected }}
       className={cn(
-        "h-9 flex-row items-center gap-1.5 rounded-full border px-3 active:opacity-60",
+        "min-h-9 max-w-full flex-row items-center gap-1.5 rounded-[18px] border px-3 py-1 active:opacity-60",
         selected ? cn("border-foreground", VALUE_FILL) : "border-border"
       )}
       hitSlop={4}
       onPress={onPress}
     >
       <TagGlyph className="text-muted-foreground" size={14} tag={tag} />
-      <Text className={cn("text-[15px]", !selected && "text-muted-foreground")}>
+      <Text
+        className={cn(
+          "shrink text-[15px]",
+          !selected && "text-muted-foreground"
+        )}
+      >
         {tag.name}
       </Text>
       {selected ? <Icon as={Check} size={14} /> : null}
@@ -502,6 +508,7 @@ function TaskForm({
                 accessibilityLabel="Title"
                 className="font-sans-medium text-[26px]"
                 focusOnOpen={opensTyping}
+                maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
                 onBlur={() => setTitleFocus(false)}
                 onChangeText={(title) =>
                   updateDraft((current) => ({ ...current, title }))
