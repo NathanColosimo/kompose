@@ -109,7 +109,7 @@ export function ListRail() {
         {tags.length > 0 ? <View className="bg-border my-2 h-px w-6" /> : null}
         {tags.map((tag) => (
           <RailItem {...item(tag.id, tag.name)} key={tag.id}>
-            <TagGlyph className="text-muted-foreground" size={20} tag={tag} />
+            <TagGlyph size={20} tag={tag} />
           </RailItem>
         ))}
       </ScrollView>

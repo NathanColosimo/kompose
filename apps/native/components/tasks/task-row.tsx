@@ -208,7 +208,7 @@ export const tagDetails = (
 ) =>
   tags.map((tag) => (
     <View className="max-w-full flex-row items-center gap-1" key={tag.id}>
-      <TagGlyph className="text-muted-foreground" size={size.icon} tag={tag} />
+      <TagGlyph size={size.icon} tag={tag} />
       <Text
         className={cn("text-muted-foreground shrink", size.detail)}
         numberOfLines={1}

@@ -113,7 +113,7 @@ function TagToggle({
       hitSlop={4}
       onPress={onPress}
     >
-      <TagGlyph className="text-muted-foreground" size={14} tag={tag} />
+      <TagGlyph size={14} tag={tag} />
       <Text className={cn("text-[15px]", !selected && "text-muted-foreground")}>
         {tag.name}
       </Text>
@@ -524,11 +524,7 @@ function TaskForm({
                         className="flex-row items-center gap-1"
                         key={tag.id}
                       >
-                        <TagGlyph
-                          className="text-muted-foreground"
-                          size={13}
-                          tag={tag}
-                        />
+                        <TagGlyph size={13} tag={tag} />
                         <Text className="text-muted-foreground text-[13px]">
                           {tag.name}
                         </Text>

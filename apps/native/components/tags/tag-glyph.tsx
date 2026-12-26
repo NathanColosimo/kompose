@@ -6,13 +6,11 @@ import { useColorScheme } from "@/lib/color-scheme-context";
 import { THEME } from "@/lib/theme";
 import { tagIconMap } from "./tag-icon-map";
 
-/** A tag's icon, drawn in the tag's color when it has one. */
+/** A tag's icon, drawn in the tag's color, or muted when it has none. */
 export function TagGlyph({
-  className,
   size,
   tag,
 }: {
-  className?: string;
   size?: number;
   tag: Pick<TagSelect, "color" | "icon">;
 }) {
@@ -20,7 +18,9 @@ export function TagGlyph({
   const IconComponent = tagIconMap[tag.icon];
   const swatch = tagSwatch(tag.color);
   if (!swatch) {
-    return <Icon as={IconComponent} className={className} size={size} />;
+    return (
+      <Icon as={IconComponent} className="text-muted-foreground" size={size} />
+    );
   }
   // Same ink as the web (--tag-ink-mix): darkened on paper for contrast.
   const ink = isDarkColorScheme
