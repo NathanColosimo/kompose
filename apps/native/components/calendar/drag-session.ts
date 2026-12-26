@@ -628,6 +628,9 @@ export function useDragSession({
 
   const carriedStyle = useAnimatedStyle(() => {
     const block = taken.get();
+    // Read here too: a style follows only the values it reads itself, and
+    // the way into the other area goes on while the finger rests.
+    reshaped.get();
     return block ? session.frameOf(block, change.get()) : NO_FRAME;
   });
 

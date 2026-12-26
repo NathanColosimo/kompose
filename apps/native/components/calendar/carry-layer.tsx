@@ -204,25 +204,27 @@ export function CarryLayer({
       ref={layerRef}
       style={{ left: TIME_GUTTER_WIDTH_PT }}
     >
-      {isDrawn ? (
-        <Animated.View
-          style={[{ opacity: LIFTED_OPACITY, position: "absolute" }, style]}
-        >
-          {"source" in carried.what ? (
-            <CarriedEvent
-              carried={carried}
-              hourHeight={hourHeight}
-              source={carried.what.source}
-            />
-          ) : (
-            <CarriedTask
-              carried={carried}
-              hourHeight={hourHeight}
-              task={carried.what.task}
-            />
-          )}
-        </Animated.View>
-      ) : null}
+      {/* Mounted while it is empty too. Reanimated places a new view with the
+          style of the hook's first render, so in a view changed to since then
+          the block was elsewhere for a frame. */}
+      <Animated.View
+        style={[{ opacity: LIFTED_OPACITY, position: "absolute" }, style]}
+      >
+        {isDrawn && "source" in carried.what ? (
+          <CarriedEvent
+            carried={carried}
+            hourHeight={hourHeight}
+            source={carried.what.source}
+          />
+        ) : null}
+        {isDrawn && "task" in carried.what ? (
+          <CarriedTask
+            carried={carried}
+            hourHeight={hourHeight}
+            task={carried.what.task}
+          />
+        ) : null}
+      </Animated.View>
     </Animated.View>
   );
 }

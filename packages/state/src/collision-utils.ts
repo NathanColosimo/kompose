@@ -469,10 +469,12 @@ export function calculateCollisionLayout(
     endMinutes: Math.max(item.endMinutes, item.startMinutes + minDrawnMinutes),
   }));
   // Earlier first; for equal starts the longer item goes first, underneath.
+  // At the same time by id: a save can change the order they come in.
   const sorted = drawn.sort(
     (a, b) =>
       a.startMinutes - b.startMinutes ||
-      b.endMinutes - b.startMinutes - (a.endMinutes - a.startMinutes)
+      b.endMinutes - b.startMinutes - (a.endMinutes - a.startMinutes) ||
+      (a.id < b.id ? -1 : 1)
   );
   // Later starts render on top so stacked items keep their titles visible.
   const zIndexOf = new Map(sorted.map((item, index) => [item.id, index + 1]));

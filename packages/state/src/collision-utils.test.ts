@@ -62,6 +62,14 @@ describe("calculateCollisionLayout", () => {
     });
   });
 
+  test("gives items at the same time the same sides in any order", () => {
+    const a = item("a", at(10), at(11));
+    const b = item("b", at(10), at(11));
+    expect(calculateCollisionLayout([b, a])).toEqual(
+      calculateCollisionLayout([a, b])
+    );
+  });
+
   test("keeps a long block full width under meetings that start inside it", () => {
     // A busy morning: a 9–12 block, two meetings at 9:30, two at 10:00 and
     // 10:15, and one at 10:30.
