@@ -289,9 +289,8 @@ export function useDragSession({
     };
 
     /**
-     * Over the open tray, or for a task, the closed tray's button too. A
-     * handle is no carry: it scrolls the grid there, as anywhere at the
-     * bottom.
+     * Over the open tray, or the closed tray's button. A handle is no
+     * carry: it scrolls the grid there, as anywhere at the bottom.
      */
     const isOverTrayWith = (block: Held) => {
       "worklet";
@@ -311,7 +310,6 @@ export function useDragSession({
       const isOpen = trayHeight.get() > 0;
       return (
         block.part === "body" &&
-        (isOpen || block.toTray === true) &&
         isOverTray({
           buttonRight: trayButtonRight,
           gridBottom: bounds.get().gridBottom,
@@ -329,7 +327,7 @@ export function useDragSession({
       }
       const { x, y } = finger.get();
       return (
-        block.toTray === true &&
+        block.part === "body" &&
         trayHeight.get() === 0 &&
         !sidebarRight &&
         isOverTrayButtonCorner({
@@ -399,7 +397,11 @@ export function useDragSession({
     const changeUnder = (block: Held, last: BlockChange): BlockChange => {
       "worklet";
       if (isOverTrayWith(block)) {
-        return INTO_TRAY;
+        // The open tray says why it doesn't take an event or a block. Over
+        // the closed one's button, nothing would show where it is.
+        return block.toTray || sidebarRight || trayHeight.get() > 0
+          ? INTO_TRAY
+          : unmoved(block);
       }
       const { x, y } = finger.get();
       if (block.part !== "body") {
