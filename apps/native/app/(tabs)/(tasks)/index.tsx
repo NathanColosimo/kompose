@@ -468,12 +468,13 @@ function TaskList({
   const laterRows = React.useDeferredValue(rows);
   const laterSelected = React.useDeferredValue(selected);
   const laterCompleting = React.useDeferredValue(completing);
-  const source = isShown ? items : laterItems;
+  const isStaged = listTop !== null;
+  // A touched list too: right after a launch its deferred tasks are still none.
+  const source = isShown || isStaged ? items : laterItems;
 
   const waiting = listTop === null ? OFF_SCREEN : staged(listTop);
-  const isPlaced = listTop !== null && (laterRows > 0 || source.length === 0);
   React.useLayoutEffect(() => {
-    if (isPlaced) {
+    if (isStaged) {
       scheduleOnUI(() => {
         // The next frame: this comes just before iOS moves the list.
         requestAnimationFrame(() => {
@@ -484,7 +485,7 @@ function TaskList({
         });
       });
     }
-  }, [isPlaced, list, press]);
+  }, [isStaged, list, press]);
   const pressStyle = useAnimatedStyle(() => ({
     opacity: isListHidden(press.get(), list) ? 0 : 1,
   }));
@@ -507,7 +508,10 @@ function TaskList({
           hiddenTagId={isTag && !search ? list : null}
           isShown={isShown}
           items={source}
-          limit={isShown ? Math.max(laterRows, FIRST_ROWS) : laterRows}
+          // At once from finger down: the tap shows it, built or not.
+          limit={
+            isShown || isStaged ? Math.max(laterRows, FIRST_ROWS) : laterRows
+          }
           onShowButtons={onShowButtons}
           search={search}
           selected={isShown ? selected : laterSelected}
@@ -678,8 +682,10 @@ export default function TasksScreen() {
   const moreRows = grown.list === list ? grown.rows : 0;
   /** The height of the rows when the list on screen last drew more. */
   const grewAt = React.useRef(0);
-  // The hidden lists are built one per idle callback, in two rounds:
-  // `FIRST_ROWS` each, then the rest of `KEPT_ROWS`.
+  // The hidden lists are built one per timer, in two rounds: `FIRST_ROWS`
+  // each, then the rest of `KEPT_ROWS`. Idle callbacks run back to back in
+  // React Native, with no timer let in, and TanStack Query hands out answers
+  // in one: the calendar's events waited for every list.
   const [drawnLists, setDrawnLists] = React.useState(0);
   const isLoaded = tasksQuery.data !== undefined;
   const pane = useWorkspacePane();
@@ -694,10 +700,10 @@ export default function TasksScreen() {
     if (!isLoaded || isWaiting || drawnLists >= 2 * lists.length) {
       return;
     }
-    const idle = requestIdleCallback(() =>
+    const timer = setTimeout(() =>
       React.startTransition(() => setDrawnLists(drawnLists + 1))
     );
-    return () => cancelIdleCallback(idle);
+    return () => clearTimeout(timer);
   }, [drawnLists, isLoaded, isWaiting, lists.length]);
 
   const [searchText, setSearchText] = useAtom(taskSearchAtom);
