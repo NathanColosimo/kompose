@@ -2248,7 +2248,8 @@ export function EventEditForm({
         : Temporal.Instant.fromEpochMilliseconds(initialEndDate.getTime())
             .toZonedDateTimeISO(Temporal.Now.timeZoneId())
             .toString(),
-      endTime: isAllDay ? "" : formatTimeString(initialEndDate),
+      // An all-day event's are for when it's given a time, as on the iPhone.
+      endTime: isAllDay ? "10:00" : formatTimeString(initialEndDate),
       location: event?.location ?? "",
       recurrence: recurrenceSource,
       selectedAccountId: accountId,
@@ -2259,7 +2260,7 @@ export function EventEditForm({
         : Temporal.Instant.fromEpochMilliseconds(initialStartDate.getTime())
             .toZonedDateTimeISO(Temporal.Now.timeZoneId())
             .toString(),
-      startTime: isAllDay ? "" : formatTimeString(initialStartDate),
+      startTime: isAllDay ? "09:00" : formatTimeString(initialStartDate),
       summary: event?.summary ?? "",
     }),
     [
