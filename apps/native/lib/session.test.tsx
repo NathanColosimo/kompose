@@ -19,10 +19,23 @@ import type { Button as NativeButton } from "@/components/ui/button";
 
 let user: string | null;
 const browser = Promise.withResolvers<{ error: null }>();
+let readSession: (session: unknown) => void;
+const getCookie = mock(() => Promise.resolve(""));
 mock.module("@/lib/auth-client", () => ({
   authClient: {
+    $store: {
+      atoms: {
+        session: {
+          listen: (listener: typeof readSession) => {
+            readSession = listener;
+            return mock();
+          },
+          value: { data: null, isPending: true },
+        },
+      },
+    },
     useSession: () => ({ data: user && { user: { id: user } } }),
-    getCookie: () => "",
+    getCookie,
     getLastUsedLoginMethod: () => null,
     signIn: { social: () => browser.promise },
   },
@@ -129,6 +142,24 @@ afterEach(async () => {
   notifyManager.setScheduler(defaultScheduler);
   Reflect.deleteProperty(globalThis, "window");
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+});
+
+test("asks before anything is drawn, opens if the next cookie read fails, and another account asks for itself", async () => {
+  const asked = () => rpc.mock.calls.map(([url]) => new URL(url).pathname);
+  setTimeout(() => getCookie.mockRejectedValueOnce(new Error("locked")), 0);
+  readSession({ data: { user: { id: "A" } } });
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+  expect(asked()).toEqual([
+    "/api/rpc/tasks/list",
+    "/api/rpc/tags/list",
+    "/api/rpc/plugins/connections",
+  ]);
+  rpc.mockClear();
+  await renderAs("B");
+  expect(asked()).toContain("/api/rpc/tasks/list");
+  expect(asked()).toContain("/api/rpc/plugins/connections");
 });
 
 test("after expiry the next account never sees old connections or a late task rollback", async () => {
