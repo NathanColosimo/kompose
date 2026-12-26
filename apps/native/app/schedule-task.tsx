@@ -27,6 +27,7 @@ import { useHeldPress } from "@/hooks/use-held-press";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
+import { SWIPE_IS_NO_PRESS } from "@/lib/swipe-is-no-press";
 import { formatShortDate, spokenDuration } from "@/lib/time-format";
 
 const SLOT_LINE_PT = 32;
@@ -167,14 +168,16 @@ function ScheduleTask({
           row.type === "heading" ? (
             <TaskSectionHeading count={row.count} title={row.heading} />
           ) : (
-            <TaskChoice
-              isPastDue={
-                row.task.dueDate !== null &&
-                Temporal.PlainDate.compare(row.task.dueDate, today) < 0
-              }
-              onPress={() => place(row.task)}
-              task={row.task}
-            />
+            <View {...SWIPE_IS_NO_PRESS}>
+              <TaskChoice
+                isPastDue={
+                  row.task.dueDate !== null &&
+                  Temporal.PlainDate.compare(row.task.dueDate, today) < 0
+                }
+                onPress={() => place(row.task)}
+                task={row.task}
+              />
+            </View>
           )
         }
       />

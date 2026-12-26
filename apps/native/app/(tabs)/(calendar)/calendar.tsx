@@ -36,6 +36,7 @@ import {
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   getGoogleEventsByCalendarQueryKey,
+  getGoogleEventsQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import {
@@ -581,6 +582,30 @@ function useWorkspaceBar({
   };
 }
 
+/**
+ * Deferred: switched with the view, the new months brought a second render
+ * straight after the first. Until then they count as loading. Not months that
+ * are still in memory: a day would show its tasks first and its events after.
+ */
+function useDeferredEvents({
+  visibleCalendars,
+  windows,
+}: Parameters<typeof useGoogleEvents>[0]) {
+  const queryClient = useQueryClient();
+  const deferred = useDeferredValue(windows);
+  const areInMemory = visibleCalendars.every((calendar) =>
+    windows.every((window) =>
+      queryClient.getQueryData(getGoogleEventsQueryKey(calendar, window))
+    )
+  );
+  const shown = areInMemory ? windows : deferred;
+  const { events, isLoading } = useGoogleEvents({
+    visibleCalendars,
+    windows: shown,
+  });
+  return { events, isLoading: isLoading || shown !== windows };
+}
+
 export default function CalendarTab() {
   const { colorScheme } = useColorScheme();
   const textColor = useColor("text");
@@ -648,18 +673,15 @@ export default function CalendarTab() {
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
 
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
-  // Deferred: switched with the view, the new months brought a second render
-  // straight after the first.
-  const { events: googleEvents } = useGoogleEvents({
-    visibleCalendars: visibleCalendarIds,
-    windows: useDeferredValue(
-      {
+  const { events: googleEvents, isLoading: areEventsLoading } =
+    useDeferredEvents({
+      visibleCalendars: visibleCalendarIds,
+      windows: {
         agenda: agendaDays.windows,
         days: gridWindows,
         month: monthViewWindows,
-      }[view]
-    ),
-  });
+      }[view],
+    });
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const workouts = useAtomValue(workoutsAtom);
@@ -1282,6 +1304,7 @@ export default function CalendarTab() {
       {isAgenda ? (
         <Agenda
           earlier={agendaDays.earlier}
+          isLoading={areEventsLoading}
           items={itemsByDay}
           later={agendaDays.later}
           listRef={agendaRef}
