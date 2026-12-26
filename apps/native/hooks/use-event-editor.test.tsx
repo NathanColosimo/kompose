@@ -15,7 +15,10 @@ import type { ReactElement } from "react";
 import { act, useState } from "react";
 import type { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
-import type { EventEdits } from "@/components/calendar/calendar-editor-types";
+import type {
+  EventDraft,
+  EventEdits,
+} from "@/components/calendar/calendar-editor-types";
 
 // The native workspace ships React DOM without its optional type package.
 const render: (tree: ReactElement) => string =
@@ -126,32 +129,34 @@ const course = {
   start: { dateTime: "2026-11-09T11:00:00Z" },
   summary: "Course",
 };
-const opened = draftFromEvent({ ...source, event: course }, "UTC");
 let editor: ReturnType<typeof useEventEditor> | undefined;
-function OpenPage() {
+function OpenPage({ pressed }: { pressed: EventDraft }) {
+  const [own, setOwn] = useState(pressed);
+  const draft = useLatestDraft(own) ?? own;
+  if (draft !== own) {
+    setOwn(draft);
+  }
   editor = useEventEditor({
     editsState: useState<EventEdits>({}),
-    initialDraft: useLatestDraft(opened) ?? opened,
+    initialDraft: draft,
     onClose: () => undefined,
     reading: null,
   });
   return null;
 }
 
-test("an open event takes what changes elsewhere, and keeps what was edited", async () => {
+/** An event's page beside the calendar, which has read `october` before. */
+async function openPage(pressed: GoogleEvent, october: GoogleEvent[] = []) {
   const client = new QueryClient();
-  // It began in November, and the calendar shows January.
-  const [october, , , january] = monthWindows(
+  const opened = draftFromEvent({ ...source, event: pressed }, "UTC");
+  const months = monthWindows(
     opened.startDate.subtract({ months: 1 }),
     opened.endDate,
     "UTC"
-  );
-  const show = (now: GoogleEvent, month = january, updatedAt = Date.now()) =>
-    client.setQueryData(getGoogleEventsQueryKey(source, month), [now], {
-      updatedAt,
-    });
-  // Moved here from October, which was read before and still lists it.
-  show({ ...course, summary: "Old course" }, october, opened.readAt - 1);
+  ).map((month) => getGoogleEventsQueryKey(source, month));
+  client.setQueryData(months[0] ?? [], october, {
+    updatedAt: opened.readAt - 1,
+  });
   const requests: string[] = [];
   const store = createStore();
   store.set(timezoneAtom, "UTC");
@@ -170,30 +175,57 @@ test("an open event takes what changes elsewhere, and keeps what was edited", as
     nodeType: 9,
     addEventListener: mock(),
   });
-  const edit = (edits: EventEdits) =>
-    act(() => editor?.updateDraft((draft) => ({ ...draft, ...edits })));
   await act(() =>
     root.render(
       <Provider store={store}>
         <QueryClientProvider client={client}>
-          <OpenPage />
+          <OpenPage pressed={opened} />
         </QueryClientProvider>
       </Provider>
     )
   );
+  return {
+    async close() {
+      await act(() => root.unmount());
+      Reflect.deleteProperty(globalThis, "window");
+      Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+    },
+    edit: (edits: EventEdits) =>
+      act(() => editor?.updateDraft((draft) => ({ ...draft, ...edits }))),
+    requests,
+    /** The calendar reads the month the event ends in again. */
+    show: (...events: GoogleEvent[]) =>
+      act(async () => {
+        client.setQueryData(months.at(-1) ?? [], events);
+        await setTimeout(1);
+      }),
+    /** A change sent from this app, and what Google answers. */
+    write: (sent: Record<string, string>, saved: GoogleEvent) =>
+      act(() =>
+        client
+          .getMutationCache()
+          .build(client, { mutationFn: () => Promise.resolve(saved) })
+          .execute(sent)
+      ),
+  };
+}
+
+test("an open event takes what changes elsewhere, and keeps what was edited", async () => {
+  // Moved here from October, which still lists it. The calendar shows January.
+  const page = await openPage(course, [{ ...course, summary: "Old course" }]);
   expect(editor?.draft.summary).toBe("Course");
-  await edit({ endTime: Temporal.PlainTime.from("12:30"), location: "Room 3" });
-  await edit({ summary: "Course with" });
-  await edit({ summary: "Course" });
-  await act(async () => {
-    show({
-      ...course,
-      description: "Twelve weeks",
-      end: { dateTime: "2027-01-18T15:00:00Z" },
-      start: { dateTime: "2026-11-09T14:00:00Z" },
-      summary: "Evening course",
-    });
-    await setTimeout(1);
+  await page.edit({
+    endTime: Temporal.PlainTime.from("12:30"),
+    location: "Room 3",
+  });
+  await page.edit({ summary: "Course with" });
+  await page.edit({ summary: "Course" });
+  await page.show({
+    ...course,
+    description: "Twelve weeks",
+    end: { dateTime: "2027-01-18T15:00:00Z" },
+    start: { dateTime: "2026-11-09T14:00:00Z" },
+    summary: "Evening course",
   });
 
   expect(JSON.parse(JSON.stringify(editor?.draft))).toMatchObject({
@@ -205,8 +237,61 @@ test("an open event takes what changes elsewhere, and keeps what was edited", as
     // Edited, then put back.
     summary: "Evening course",
   });
-  expect(requests).not.toContain("googleCal.events.list");
-  await act(() => root.unmount());
-  Reflect.deleteProperty(globalThis, "window");
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  expect(page.requests).not.toContain("googleCal.events.list");
+  await page.close();
+});
+
+/** An occurrence on a day of November, as Google lists it. */
+const standup = (series: string, day: string, hour: string) => ({
+  end: { dateTime: `2026-11-${day}T${hour}:30:00Z` },
+  id: `${series}_202611${day}T${hour}0000Z`,
+  recurringEventId: series,
+  start: { dateTime: `2026-11-${day}T${hour}:00:00Z` },
+  summary: "Standup",
+});
+
+test("an open event is found again once its series has moved", async () => {
+  const page = await openPage(standup("old", "10", "09"));
+  await page.edit({ description: "Bring the numbers" });
+  // The entire series, to 2 PM.
+  await page.show(standup("old", "09", "14"), standup("old", "10", "14"));
+  expect(editor?.draft).toMatchObject({
+    description: "Bring the numbers",
+    eventId: "old_20261110T140000Z",
+  });
+
+  // This and following, to the next day: a new series.
+  const { end, start } = standup("new", "11", "14");
+  const eventId = "old_20261110T140000Z";
+  await page.write(
+    { eventId, recurrenceScope: "following" },
+    { end, id: "new", start }
+  );
+  // An answer to the invitation, before the calendar shows the new series.
+  await page.write({ eventId, scope: "all" }, standup("old", "10", "14"));
+  await page.show(
+    standup("old", "09", "14"),
+    standup("new", "11", "14"),
+    standup("new", "12", "14")
+  );
+  expect(editor?.draft).toMatchObject({
+    description: "Bring the numbers",
+    eventId: "new_20261111T140000Z",
+  });
+  await page.close();
+});
+
+test("an event moved onto another one's day isn't taken for that one", async () => {
+  // Tuesday's 9 AM, made all-day on Wednesday.
+  const moved = {
+    ...standup("old", "10", "09"),
+    end: { date: "2026-11-12" },
+    originalStartTime: { dateTime: "2026-11-10T09:00:00Z" },
+    start: { date: "2026-11-11" },
+  };
+  const page = await openPage(moved);
+  // Deleted elsewhere: only Wednesday's own is left.
+  await page.show(standup("old", "11", "09"));
+  expect(editor?.draft).toMatchObject({ eventId: moved.id });
+  await page.close();
 });
