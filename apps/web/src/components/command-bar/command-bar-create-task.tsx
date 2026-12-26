@@ -5,6 +5,7 @@ import type {
   CreateTaskInput,
   LinkMeta,
 } from "@kompose/api/routers/task/contract";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
@@ -14,9 +15,10 @@ import {
   getProviderLabel,
 } from "@kompose/state/link-meta-utils";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
-import { formatDuration } from "@kompose/state/temporal-utils";
+import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
 import type { TaskFields } from "@kompose/task-parser/fields";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
+import { useAtomValue } from "jotai";
 import {
   CalendarIcon,
   CheckIcon,
@@ -36,7 +38,6 @@ import {
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command";
-import { formatPlainDate } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
@@ -114,11 +115,6 @@ export function buildTaskDataFromParsed(
   };
 }
 
-const DATE_FORMAT: Intl.DateTimeFormatOptions = {
-  day: "numeric",
-  month: "short",
-  weekday: "short",
-};
 const TIME_FORMAT: Intl.DateTimeFormatOptions = {
   hour: "numeric",
   minute: "2-digit",
@@ -141,8 +137,12 @@ function PreviewBadge({
   );
 }
 
-function startLabel(date: Temporal.PlainDate, time: Temporal.PlainTime | null) {
-  const day = formatPlainDate(date, DATE_FORMAT);
+function startLabel(
+  date: Temporal.PlainDate,
+  time: Temporal.PlainTime | null,
+  today: Temporal.PlainDate
+) {
+  const day = formatDayLabel(date, today);
   return time ? `${day} · ${time.toLocaleString(undefined, TIME_FORMAT)}` : day;
 }
 
@@ -168,6 +168,7 @@ export function CommandBarCreateTask({
   onCreated,
   onUpdateSearch,
 }: CommandBarCreateTaskProps) {
+  const today = useAtomValue(todayPlainDateAtom);
   const { createTask } = useTaskMutations();
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? EMPTY_TAGS;
@@ -289,7 +290,7 @@ export function CommandBarCreateTask({
                 {parsed.startDate && (
                   <PreviewBadge className={smartClassName}>
                     <PlayCircleIcon className="size-3.5" />
-                    {startLabel(parsed.startDate, parsed.startTime)}
+                    {startLabel(parsed.startDate, parsed.startTime, today)}
                   </PreviewBadge>
                 )}
 
@@ -303,7 +304,7 @@ export function CommandBarCreateTask({
                 {parsed.dueDate && (
                   <PreviewBadge className={smartClassName}>
                     <CalendarIcon className="size-3.5" />
-                    Due {formatPlainDate(parsed.dueDate, DATE_FORMAT)}
+                    Due {formatDayLabel(parsed.dueDate, today)}
                   </PreviewBadge>
                 )}
 

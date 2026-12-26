@@ -18,6 +18,7 @@ import {
   createCommandBarTaskOpenRequest,
   serializeCommandBarTaskOpenRequest,
 } from "@kompose/state/task-search-routing";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue, useStore } from "jotai";
 import {
   CalendarClockIcon,
@@ -36,7 +37,6 @@ import {
   CommandItem,
 } from "@/components/ui/command";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
-import { formatPlainDate } from "@/lib/temporal-utils";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 
 interface CommandBarSearchTasksProps {
@@ -66,23 +66,16 @@ function TaskLocationIndicator({
     return (
       <span className="text-muted-foreground flex items-center gap-1 text-sm">
         <CalendarIcon className="size-3.5" />
-        {formatPlainDate(destination.date, {
-          day: "numeric",
-          month: "short",
-        })}
+        {formatDayLabel(destination.date, today)}
       </span>
     );
   }
 
   if (destination.kind === "sidebar" && destination.view === "today") {
-    const label = destination.date
-      ? formatSidebarDateLabel(destination.date, today)
-      : "Today";
-
     return (
       <span className="text-muted-foreground flex items-center gap-1 text-sm">
         <CalendarClockIcon className="size-3.5" />
-        {label}
+        {formatDayLabel(destination.date ?? today, today)}
       </span>
     );
   }
@@ -171,28 +164,6 @@ function TaskSearchResult({
   );
 }
 
-function formatSidebarDateLabel(
-  date: Temporal.PlainDate,
-  today: Temporal.PlainDate
-) {
-  const dayOffset = today.until(date, { largestUnit: "day" }).days;
-
-  if (dayOffset === 0) {
-    return "Today";
-  }
-  if (dayOffset === 1) {
-    return "Tomorrow";
-  }
-  if (dayOffset === -1) {
-    return "Yesterday";
-  }
-
-  return formatPlainDate(date, {
-    day: "numeric",
-    month: "short",
-  });
-}
-
 export function selectLocalTask(
   store: ReturnType<typeof useStore>,
   request: CommandBarTaskOpenRequest,
@@ -259,7 +230,7 @@ export function CommandBarSearchTasks({
   if (todo.length === 0 && done.length === 0) {
     return (
       <CommandEmpty>
-        {search ? "No tasks found." : "No tasks yet."}
+        {search ? `No tasks match “${search.trim()}”.` : "No tasks yet."}
       </CommandEmpty>
     );
   }
