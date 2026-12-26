@@ -106,8 +106,7 @@ from its route params and clears them:
   change is gated on that width or on a workspace column
   (`useWorkspaceRole`), so nothing changes the phone's layout.
 - **Crossing 700 pt remounts the screens:** the tabs' layout swaps its
-  navigator. The list picked survives, in an atom; a search ends, since its
-  field is drawn afresh, empty.
+  navigator. The list picked and a search survive, in atoms.
 - **Shared screens size to their column** (`usePaneSize`), not the window.
 - **The sidebar is beside the calendar while the calendar keeps 540 pt.**
   Narrower, it is drawn over the calendar and starts hidden, as iPadOS draws

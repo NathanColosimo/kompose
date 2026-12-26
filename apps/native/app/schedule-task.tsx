@@ -12,9 +12,10 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { CalendarClock, CalendarDays, Clock } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { useAnimatedRef } from "react-native-reanimated";
+import type { SearchBarCommands } from "react-native-screens";
 import { Temporal } from "temporal-polyfill";
 import { LeaveButton } from "@/components/form/form";
 import { TaskDetail, tagDetails } from "@/components/tasks/task-row";
@@ -24,6 +25,7 @@ import { NoResults } from "@/components/ui/no-results";
 import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
@@ -84,7 +86,21 @@ function ScheduleTask({
   const today = useAtomValue(todayPlainDateAtom);
   const { data: tasks = [], isPending } = useTasksQuery();
   const { updateTaskOrAsk } = useTaskMutations();
-  const [text, setText] = useState("");
+  const [text, setText] = useKeptState("search", "");
+  const bar = useRef<SearchBarCommands>(null);
+  const [first] = useState(text);
+  useEffect(() => {
+    if (!first) {
+      return;
+    }
+    // iOS draws the bar a frame after the page, with no text, and on a wide
+    // window as a button until it is focused.
+    const frame = requestAnimationFrame(() => {
+      bar.current?.setText(first);
+      bar.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [first]);
   const list = useAnimatedRef<FlatList>();
   const headerHeight = useHeaderHeight();
   const query = text.trim();
@@ -153,6 +169,7 @@ function ScheduleTask({
         onCancelButtonPress={() => setText("")}
         onChangeText={(event) => setText(event.nativeEvent.text)}
         placeholder="Search tasks"
+        ref={bar}
       />
       <FlatList
         contentContainerStyle={{ paddingBottom: 24, paddingTop: SLOT_LINE_PT }}

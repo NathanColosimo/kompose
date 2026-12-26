@@ -6,8 +6,9 @@ import {
   appendMissingPlaceholderTabDescriptors,
   appendMissingPlaceholderTabRoutes,
 } from "expo-router/build/standard-navigation/appendMissingPlaceholderTabRoutes";
+import { TabActions } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { Settings } from "lucide-react-native";
 import type { ReactElement, ReactNode } from "react";
 import {
@@ -16,11 +17,13 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useEffectEvent,
   useMemo,
   useState,
 } from "react";
 import {
   Dimensions,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -160,6 +163,8 @@ function Pane({
   children,
   height,
   left,
+  onBlur,
+  onFocus,
   pane,
   width,
 }: {
@@ -167,6 +172,9 @@ function Pane({
   height: number;
   /** Where it is in the workspace; in the flow of its parent without. */
   left?: number;
+  /** As a field in it loses or gets the keyboard. */
+  onBlur?: () => void;
+  onFocus?: () => void;
   pane: WorkspacePane;
   width: number;
 }) {
@@ -177,6 +185,8 @@ function Pane({
       <WorkspaceRoleContext value={pane.role}>
         <PaneSizeContext value={size}>
           <Animated.View
+            onBlur={onBlur}
+            onFocus={onFocus}
             style={[
               { height, width },
               left === undefined ? null : [{ position: "absolute" }, offset],
@@ -436,6 +446,7 @@ function useSidebar(windowWidth: number, inspectorOpen: boolean) {
   return {
     dragging,
     overlay: isOver || revealed,
+    setShownOver,
     shown: chosen || revealed,
     toggle,
   };
@@ -536,16 +547,23 @@ function useWorkspaceShortcuts(
   );
 }
 
+interface TabsProps {
+  jumpTo: (tab: string) => void;
+}
+
 function WorkspaceContent({
   actions,
   descriptors,
+  jumpTo,
   state,
-}: NavigatorContentProps<object>) {
+}: NavigatorContentProps<object, Record<string, never>, object, TabsProps>) {
   // Drawn afresh (the window widened from a phone's width), the sidebar's
   // list comes the drawing after the rest, so iOS's resize fades into the
   // workspace, not the phone's layout held at the new size.
   const listDrawn = useDeferredValue(true, false);
   const window = useWindowDimensions();
+  const inspectorOpen = use(InspectorOpenContext);
+  const sidebar = useSidebar(window.width, inspectorOpen);
   const keyOf = (name: string) =>
     state.routes.find((route) => route.name === name)?.key;
   // Each column's screen, drawn again only when the navigator's are.
@@ -563,6 +581,36 @@ function WorkspaceContent({
   const calendarKey = keyOf("(calendar)");
   const settingsKey = keyOf("(settings)");
   const focused = state.routes[state.index]?.name;
+  // A phone's width shows the tab in front, so that is the one typed in: a
+  // card or a search in the sidebar brings Tasks there while it is in use.
+  const store = useStore();
+  const bringToFront = (column: string) => {
+    if (focused !== column && focused !== "(settings)") {
+      jumpTo(column);
+    }
+  };
+  const leaveList = () => {
+    bringToFront("(calendar)");
+    if (!sidebar.overlay) {
+      sidebar.setShownOver(false);
+    }
+  };
+  const { toggle } = sidebar;
+  const toggleSidebar = useCallback(() => {
+    if (focused === "(tasks)") {
+      // Hidden with the keyboard, the list's field gets it back once it is in
+      // view again, without its card.
+      Keyboard.dismiss();
+    }
+    toggle();
+  }, [focused, toggle]);
+  // ✕ takes the search's field away without a blur (the sidebar's `onBlur`).
+  const onSearchChange = useEffectEvent(() => {
+    if (store.get(taskSearchAtom) === null) {
+      leaveList();
+    }
+  });
+  useEffect(() => store.sub(taskSearchAtom, () => onSearchChange()), [store]);
   // Settings is drawn from its first opening on, so a page opened in it is
   // still there the next time.
   const [settingsDrawn, setSettingsDrawn] = useState(false);
@@ -584,8 +632,6 @@ function WorkspaceContent({
 
   const { isDarkColorScheme } = useColorScheme();
   const sideWidth = sidebarWidth(window.width);
-  const inspectorOpen = use(InspectorOpenContext);
-  const sidebar = useSidebar(window.width, inspectorOpen);
   const buttonsSettled = useButtonsSettled(window.width, listDrawn);
   const besideWidth = sidebar.shown && !sidebar.overlay ? sideWidth : 0;
   const inspectorWidth = inspectorOpen ? sideWidth : 0;
@@ -611,10 +657,14 @@ function WorkspaceContent({
   );
   const cardHeight = Math.min(CARD_MAX_HEIGHT, window.height - 96);
   const noticeWidth = Math.min(NOTICE_MAX_WIDTH, shownWidth);
-  useWorkspaceShortcuts(sidebar, {
-    close: closeCard,
-    isOpen: focused === "(settings)",
-  });
+  useWorkspaceShortcuts(
+    {
+      overlay: sidebar.overlay,
+      shown: sidebar.shown,
+      toggle: toggleSidebar,
+    },
+    { close: closeCard, isOpen: focused === "(settings)" }
+  );
   // Kept while its fields are, so a column isn't drawn again for nothing.
   const panes = useMemo(() => {
     const pane = (role: WorkspaceRole): WorkspacePane => ({
@@ -623,7 +673,7 @@ function WorkspaceContent({
       role,
       sidebarOver: sidebar.overlay,
       sidebarShown: sidebar.shown,
-      toggleSidebar: sidebar.toggle,
+      toggleSidebar,
     });
     return { card: pane("card"), main: pane("main"), sidebar: pane("sidebar") };
   }, [
@@ -631,7 +681,7 @@ function WorkspaceContent({
     closeCard,
     sidebar.overlay,
     sidebar.shown,
-    sidebar.toggle,
+    toggleSidebar,
   ]);
 
   return (
@@ -649,6 +699,7 @@ function WorkspaceContent({
             <Pane
               height={window.height}
               left={besideWidth}
+              onFocus={() => bringToFront("(calendar)")}
               pane={panes.main}
               width={calendarWidth}
             >
@@ -665,7 +716,7 @@ function WorkspaceContent({
             <Pressable
               accessibilityLabel="Hide sidebar"
               className="flex-1 bg-black/20 dark:bg-black/50"
-              onPress={sidebar.toggle}
+              onPress={toggleSidebar}
             />
           </Animated.View>
         ) : null}
@@ -700,6 +751,17 @@ function WorkspaceContent({
               <ListRail />
               <Pane
                 height={window.height - FOOTER_HEIGHT}
+                onBlur={() => {
+                  if (!store.get(taskSearchAtom)) {
+                    leaveList();
+                  }
+                }}
+                onFocus={() => {
+                  bringToFront("(tasks)");
+                  // Also in a window too narrow for both: hidden, its field
+                  // would lose the keyboard, and the card would close.
+                  sidebar.setShownOver(true);
+                }}
                 pane={panes.sidebar}
                 width={sideWidth - RAIL_WIDTH}
               >
@@ -738,6 +800,12 @@ export const Workspace = createStandardRouterNavigator(
   WorkspaceContent,
   TabRouter,
   {
+    // Not `navigate`: that brings the tabs to the front as well, which closes
+    // the page open beside them.
+    createProps: ({ dispatch, state }): TabsProps => ({
+      jumpTo: (tab) =>
+        dispatch({ ...TabActions.jumpTo(tab), target: state.key }),
+    }),
     processDescriptors: appendMissingPlaceholderTabDescriptors,
     processState: appendMissingPlaceholderTabRoutes,
   }
