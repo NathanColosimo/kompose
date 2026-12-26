@@ -6,7 +6,6 @@ import { weekOf } from "./temporal-utils";
 
 /** Every month is drawn as six weeks, so each month is the same height. */
 export const MONTH_WEEKS = 6;
-const MAX_DAY_BARS = 3;
 const MAX_DAY_DOTS = 3;
 
 export function monthGridWeeks(
@@ -76,7 +75,7 @@ interface WeekDay {
   dots: MonthBar[];
   /** How many of its items have no bar on this day. */
   more: number;
-  /** The line the "+N" is on, under the day's last bar. */
+  /** The line under the day's last bar, for a "+N" there. */
   moreLine: number;
   /** How many lines of bars the day shows. */
   shownLines: number;
@@ -137,15 +136,22 @@ function weekLines(byColumn: Map<string, MonthBar>[]) {
   return placed;
 }
 
+/** How many bars a cell has room for. */
+interface BarRoom {
+  /** When they are all the day has. */
+  all: number;
+  /** With a "+N": one fewer where it is drawn under them. */
+  counted: number;
+}
+
 /**
- * `lines` is how many bars a cell has room for; a day with more gives its
- * last line to the "+N". A bar is cut where the page's `month` ends.
- * Workouts are not counted: they are loaded for one month only.
+ * A bar is cut where the page's `month` ends. Workouts are not counted:
+ * they are loaded for one month only.
  */
 export function weekBars(
   week: Temporal.PlainDate[],
   items: ItemsByDay,
-  lines: number,
+  room: BarRoom,
   month: Temporal.PlainYearMonth
 ): { bars: WeekBar[]; days: WeekDay[] } {
   const byColumn = week.map((day) => dayBars(day, items));
@@ -156,7 +162,6 @@ export function weekBars(
   );
   const placed = weekLines(byColumn.slice(0, week.length));
 
-  const room = Math.min(MAX_DAY_BARS, lines);
   const bars: WeekBar[] = [];
   const days: WeekDay[] = week.map((_, column) => {
     const lineCount = Math.max(
@@ -170,7 +175,7 @@ export function weekBars(
       dots: [...(byColumn[column]?.values() ?? [])].slice(0, MAX_DAY_DOTS),
       more: 0,
       moreLine: 0,
-      shownLines: lineCount <= room ? room : Math.min(room, lines - 1),
+      shownLines: lineCount <= room.all ? room.all : room.counted,
     };
   });
   for (const { bar, first, key, last, line } of placed) {

@@ -48,7 +48,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
 import { EASE_OUT } from "@/lib/easing";
@@ -57,6 +57,7 @@ import { usePaneSize } from "@/lib/layout";
 import { formatLongDay, plural } from "@/lib/time-format";
 import {
   MAX_CALENDAR_TEXT_SCALE,
+  TASK_MARK_PT,
   TaskMark,
   taskMarkSwatch,
   useCalendarTextScale,
@@ -91,6 +92,8 @@ const CELL_INSET_PT = 1;
 const BAR_PT = 14;
 const BAR_GAP_PT = 2;
 const BAR_RADIUS_PT = 3;
+/** The room a "+12" takes beside the day's number, before the text scale. */
+const MORE_PT = 26;
 const DOT_PT = 5;
 const DOTS_ROOM_PT = 12;
 /**
@@ -126,19 +129,27 @@ export function useMonthWindows(date: Temporal.PlainDate, timeZone: string) {
   }, [monthKey, timeZone]);
 }
 
+interface BarPlace
+  extends Pick<WeekBar, "continuesAfter" | "continuesBefore" | "isOutside"> {
+  height: number;
+  left: number;
+  top: number;
+  width: number;
+}
+
+/**
+ * One Text per item, with no views around it: an iPad's month can hold 378
+ * items, and the extra views were most of their cost.
+ */
 function Bar({
   color,
-  continuesAfter,
-  continuesBefore,
-  height,
+  place: { continuesAfter, continuesBefore, isOutside, ...frame },
   struck,
   task = false,
   title,
 }: {
   color: string | undefined;
-  continuesAfter: boolean;
-  continuesBefore: boolean;
-  height: number;
+  place: BarPlace;
   struck: boolean;
   task?: boolean;
   title: string;
@@ -146,50 +157,59 @@ function Bar({
   const surface = useEventSurface(color);
   const startRadius = continuesBefore ? 0 : BAR_RADIUS_PT;
   const endRadius = continuesAfter ? 0 : BAR_RADIUS_PT;
+  const opacity = (isOutside ? 0.4 : 1) * (struck ? 0.6 : 1);
   return (
-    <View
-      className={`flex-row overflow-hidden ${task ? "pl-0.5" : ""} ${struck ? "opacity-60" : ""}`}
-      style={{
-        backgroundColor: surface.fill,
-        borderBottomLeftRadius: startRadius,
-        borderBottomRightRadius: endRadius,
-        borderTopLeftRadius: startRadius,
-        borderTopRightRadius: endRadius,
-        height,
-      }}
-    >
-      {task ? <TaskMark color={surface.bar} done={struck} /> : null}
-      {continuesBefore || task ? null : (
-        <View style={{ backgroundColor: surface.bar, width: 2 }} />
-      )}
+    <>
       <Text
-        className={`font-sans-medium text-foreground min-w-0 flex-1 pl-[3px] text-[10px] ${struck ? "line-through" : ""}`}
+        className={`font-sans-medium text-foreground absolute text-[10px] ${task ? "pl-3" : "pl-[3px]"} ${struck ? "line-through" : ""}`}
         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
         numberOfLines={1}
-        // The system scales the line as it scales the text.
-        style={{ lineHeight: BAR_PT }}
+        style={{
+          ...frame,
+          backgroundColor: surface.fill,
+          borderBottomLeftRadius: startRadius,
+          borderBottomRightRadius: endRadius,
+          borderColor: surface.bar,
+          borderLeftWidth: continuesBefore || task ? 0 : 2,
+          borderTopLeftRadius: startRadius,
+          borderTopRightRadius: endRadius,
+          // The system scales the line as it scales the text.
+          lineHeight: BAR_PT,
+          opacity,
+        }}
       >
         {title}
       </Text>
-    </View>
+      {task ? (
+        <TaskMark
+          color={surface.bar}
+          done={struck}
+          style={{
+            left: frame.left + 2,
+            opacity,
+            position: "absolute",
+            top: frame.top + (frame.height - TASK_MARK_PT) / 2,
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 
-type BarEnds = Pick<WeekBar, "continuesAfter" | "continuesBefore">;
-
 function EventBar({
-  height,
+  place,
   source,
-  ...ends
-}: BarEnds & { height: number; source: GoogleEventSource }) {
+}: {
+  place: BarPlace;
+  source: GoogleEventSource;
+}) {
   const { background } = useGoogleEventColors(source);
   return (
     <Bar
       color={background}
-      height={height}
+      place={place}
       struck={eventReply(source.event) === "declined"}
       title={eventTitle(source.event)}
-      {...ends}
     />
   );
 }
@@ -266,15 +286,12 @@ function DayNumber({
   );
 }
 
-function daysWide(days: number) {
-  return `${(days * 100) / 7}%` as const;
-}
-
 /**
  * As a day's list opens, only transforms and opacity change, so the grid
  * follows a finger on the list without a layout.
  */
 const WeekRow = memo(function WeekRowInner({
+  dayWidth,
   index,
   items,
   lines,
@@ -286,6 +303,7 @@ const WeekRow = memo(function WeekRowInner({
   todayKey,
   weekKey,
 }: {
+  dayWidth: number;
   index: number;
   items: ItemsByDay;
   /** How many bars a cell has room for. */
@@ -307,7 +325,15 @@ const WeekRow = memo(function WeekRowInner({
   const month = Temporal.PlainYearMonth.from(monthKey);
   const first = Temporal.PlainDate.from(weekKey);
   const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));
-  const { bars, days } = weekBars(week, items, lines, month);
+  // A "+N" goes beside the day's number where there is room, and otherwise
+  // takes the last line.
+  const isMoreBeside = (dayWidth - DAY_NUMBER_PT * scale) / 2 > MORE_PT * scale;
+  const { bars, days } = weekBars(
+    week,
+    items,
+    { all: lines, counted: isMoreBeside ? lines : lines - 1 },
+    month
+  );
   const barHeight = BAR_PT * scale;
   const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>
@@ -341,43 +367,43 @@ const WeekRow = memo(function WeekRowInner({
         pointerEvents="none"
         style={[{ left: ROW_INSET_PT, right: ROW_INSET_PT }, barsStyle]}
       >
-        {bars.map(({ bar, column, isOutside, key, line, ...ends }) => (
-          <View
-            className={`absolute ${isOutside ? "opacity-40" : ""}`}
-            key={key}
-            style={{
-              left: daysWide(column),
-              // A bar that runs on meets its next part.
-              paddingLeft: ends.continuesBefore ? 0 : CELL_INSET_PT,
-              paddingRight: ends.continuesAfter ? 0 : CELL_INSET_PT,
-              top: lineTop(line),
-              width: daysWide(ends.days),
-            }}
-          >
-            {"task" in bar.item ? (
-              <Bar
-                color={taskMarkSwatch(bar.item.task)}
-                height={barHeight}
-                struck={bar.item.task.status === "done"}
-                task
-                title={bar.item.task.title}
-                {...ends}
-              />
-            ) : (
-              <EventBar height={barHeight} source={bar.item.source} {...ends} />
-            )}
-          </View>
-        ))}
+        {bars.map(({ bar, column, days: length, key, line, ...ends }) => {
+          // A bar that runs on meets its next part.
+          const insetLeft = ends.continuesBefore ? 0 : CELL_INSET_PT;
+          const insetRight = ends.continuesAfter ? 0 : CELL_INSET_PT;
+          const place = {
+            ...ends,
+            height: barHeight,
+            left: column * dayWidth + insetLeft,
+            top: lineTop(line),
+            width: length * dayWidth - insetLeft - insetRight,
+          };
+          return "task" in bar.item ? (
+            <Bar
+              color={taskMarkSwatch(bar.item.task)}
+              key={key}
+              place={place}
+              struck={bar.item.task.status === "done"}
+              task
+              title={bar.item.task.title}
+            />
+          ) : (
+            <EventBar key={key} place={place} source={bar.item.source} />
+          );
+        })}
         {days.map(({ more, moreLine }, column) =>
           more > 0 ? (
             <Text
-              className={`text-muted-foreground absolute pl-1.5 text-[10px] ${week[column]?.month === month.month ? "" : "opacity-40"}`}
+              className={`text-muted-foreground absolute px-1.5 text-[10px] ${isMoreBeside ? "text-right" : ""} ${week[column]?.month === month.month ? "" : "opacity-40"}`}
               key={week[column]?.day}
               maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
               style={{
-                left: daysWide(column),
+                left: column * dayWidth,
                 lineHeight: BAR_PT,
-                top: lineTop(moreLine),
+                top: isMoreBeside
+                  ? CELL_PADDING_PT + ((DAY_NUMBER_PT - BAR_PT) / 2) * scale
+                  : lineTop(moreLine),
+                width: dayWidth,
               }}
             >
               +{more}
@@ -487,6 +513,7 @@ export function MonthView({
   );
   const smallRowHeight = CELL_PADDING_PT + DAY_NUMBER_PT * scale + DOTS_ROOM_PT;
   const shrink = rowHeight - smallRowHeight;
+  const dayWidth = (width - 2 * ROW_INSET_PT) / 7;
 
   const listsOnOpen = width < WIDE_MONTH_PT;
   const [list, setList] = useState(() => ({ date, isOpen: listsOnOpen }));
@@ -510,9 +537,16 @@ export function MonthView({
   }
   // One month at a time: all four in one draw held the screen as Month opened,
   // and with `useDeferredValue` React draws all that is waiting in one go.
+  // Each waits for the UI thread, which takes longer to put a full month on
+  // screen than React takes to draw the next: those waiting landed together.
   useEffect(() => {
     if (withNextMonth(strip) !== strip) {
-      startTransition(() => setStrip(withNextMonth));
+      const drawNextMonth = () =>
+        startTransition(() => setStrip(withNextMonth));
+      scheduleOnUI(() => {
+        "worklet";
+        scheduleOnRN(drawNextMonth);
+      });
     }
   }, [strip]);
   const inView = monthsBetween(strip.origin, strip.month);
@@ -622,7 +656,6 @@ export function MonthView({
     "worklet";
     return rowHeight - shrink * opened;
   };
-  const dayWidth = (width - 2 * ROW_INSET_PT) / 7;
   const chosenStyle = useAnimatedStyle(() => {
     const height = rowHeightAt(open.get());
     return {
@@ -826,6 +859,7 @@ export function MonthView({
                     }}
                   >
                     <MonthPage
+                      dayWidth={dayWidth}
                       items={items}
                       lines={lines}
                       monthKey={page}
