@@ -45,8 +45,8 @@ export class TagService extends Context.Service<TagService>()("TagService", {
   only the database errors into defects, once, where it ends:
   `Effect.catchTags({ EffectDrizzleQueryError: Effect.die, SqlError: Effect.die })`.
   `SqlError` is the transaction itself failing to begin or commit.
-- The webhook services don't follow this yet: their work logs any failure,
-  and `Effect.catch` there doesn't see defects.
+- The Google webhook service doesn't follow this yet: the `Effect.catch` that
+  keeps one account's failure from stopping the others doesn't see defects.
 - Not-found cases yield errors, not null, so a result is never nullable.
 - Callers handle errors with `Effect.catchTags`, which is checked at compile
   time.
