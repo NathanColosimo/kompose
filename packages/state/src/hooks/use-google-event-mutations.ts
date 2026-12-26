@@ -144,7 +144,11 @@ function showEvent(
   return queryClient
     .getQueriesData<Event[]>({ queryKey })
     .flatMap(([key, events]) => {
-      const old = events?.find((cached) => cached.id === event.id);
+      // A series that was just made is listed as one event, until its days
+      // are read.
+      const old = events?.find(
+        ({ id }) => id === event.id || id === event.recurringEventId
+      );
       if (!(events && (old || isMonthWithEvent(key, event)))) {
         return [];
       }
