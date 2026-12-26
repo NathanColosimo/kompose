@@ -613,10 +613,7 @@ export function useDragSession({
 
   const style = useAnimatedStyle(() => {
     const block = taken.get();
-    // A body move belongs to the carry layer. If the drop resolves back
-    // to the same time, the lifted handles stay on the original block.
-    const { lengthen, minutes } =
-      block?.part === "body" ? unmoved(block) : change.get();
+    const { lengthen, minutes } = change.get();
     return {
       height: Math.max(
         (block?.height ?? 0) + (lengthen * hourHeight) / 60,
