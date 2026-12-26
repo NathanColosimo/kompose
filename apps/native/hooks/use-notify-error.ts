@@ -5,13 +5,21 @@ import { errorMessage } from "@kompose/state/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "react-native";
 import { changedFields, draftFromTask } from "@/hooks/use-task-editor";
-import { readAgain, useAskFailedSave } from "@/lib/failed-save";
+import {
+  readAgain,
+  useAskFailedSave,
+  useHasSessionEnded,
+} from "@/lib/failed-save";
 
 /** Shows a failed write. One that held what was typed in a task gives it back. */
 export function useNotifyError(): NonNullable<StateConfig["notifyError"]> {
   const queryClient = useQueryClient();
   const askFailedSave = useAskFailedSave();
+  const hasSessionEnded = useHasSessionEnded();
   return (error, failed) => {
+    if (hasSessionEnded()) {
+      return;
+    }
     const edit = failed?.edit;
     if (!edit) {
       Alert.alert(errorMessage(error));

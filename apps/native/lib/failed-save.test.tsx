@@ -33,10 +33,10 @@ mock.module("expo-router", () => ({
     getCurrentOptions: () => ({ presentation: "formSheet" }),
   }),
 }));
-let isSignedIn = true;
+let session = { id: "a" };
 mock.module("@/lib/auth-client", () => ({
   authClient: {
-    $store: { atoms: { session: { get: () => ({ data: isSignedIn }) } } },
+    $store: { atoms: { session: { get: () => ({ data: { session } }) } } },
   },
 }));
 const { draftFromEvent, newEventDraft, useEventEditor } = await import(
@@ -247,11 +247,10 @@ test.each([
   expect(alert).not.toHaveBeenCalled();
 });
 
-test("nothing asks once signed out", async () => {
-  isSignedIn = false;
+test("nothing asks once its session has ended", async () => {
   failToSave(<EditTask />);
+  session = { id: "b" };
   await new Promise((resolve) => setTimeout(resolve, 5));
-  isSignedIn = true;
   expect(alert).not.toHaveBeenCalled();
 });
 

@@ -21,6 +21,11 @@ let user: string | null;
 const browser = Promise.withResolvers<{ error: null }>();
 mock.module("@/lib/auth-client", () => ({
   authClient: {
+    $store: {
+      atoms: {
+        session: { get: () => ({ data: user && { session: { id: user } } }) },
+      },
+    },
     useSession: () => ({ data: user && { user: { id: user } } }),
     getCookie: () => "",
     getLastUsedLoginMethod: () => null,
