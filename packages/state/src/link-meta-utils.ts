@@ -17,7 +17,7 @@ export function getLinkTitle(meta: LinkMeta): string {
     meta.title ||
     // As text: the URL parser refuses some addresses URL_REGEX lets in.
     meta.url.replace(
-      /^https?:\/\/(?:[^/?#]*@)?(?:www\.)?|\/?(?:[?#].*)?$/giu,
+      /^https?:[\\/]*(?:[^\\/?#]*@)?(?:www\.)?|\/?(?:[?#].*)?$/giu,
       ""
     )
   );
