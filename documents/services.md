@@ -196,8 +196,8 @@ default).
 ## Tasks
 
 Task completion is per occurrence: a `following` update applies other edits
-to the series but applies `status` only to the selected occurrence or its
-regenerated replacement. New later occurrences start as `todo`.
+to the series but applies `status` only to the selected occurrence. New later
+occurrences start as `todo`.
 
 ## Google Calendar
 
