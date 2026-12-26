@@ -217,6 +217,29 @@ describe("disputed deadlines and recurrence", () => {
     ).toBe("2027-03-04");
   });
 
+  // Typed on a Friday.
+  test.each([
+    ["[T:write essay] [S:monday], due [U:friday]", "2026-10-30"],
+    ["[T:write essay] [S:monday] by [U:eod]", "2026-10-26"],
+    [
+      "[T:rent review] [S:jan 4] due [U:the last day of the month]",
+      "2027-01-31",
+    ],
+    ["[T:write essay] [S:monday], due [U:tomorrow]", "2026-10-24"],
+    ["[T:talk] [S:jan 20] by [U:the 5th of next month]", "2026-11-05"],
+    ["[T:talk] [S:jan 20] by [U:the friday after next]", "2026-11-06"],
+    ["[T:kickoff] [S:jan 4] by [U:end of december]", "2026-12-31"],
+  ])("a deadline beside a start: %s", (marked, due) => {
+    expect(fields(marked).dueDate).toBe(due);
+  });
+
+  test.each([
+    ["[T:gym] [R:every day from mon until fri]", "2026-10-30"],
+    ["[T:run] [R:every day from jan 1 until dec 31]", "2027-12-31"],
+  ])("a repeat ends after it starts: %s", (marked, until) => {
+    expect(fields(marked).recurrence?.until).toBe(until);
+  });
+
   test("a split elapsed range keeps its shared date", () => {
     const at = Temporal.ZonedDateTime.from(
       "2027-07-04T01:30:00-04:00[America/New_York]"

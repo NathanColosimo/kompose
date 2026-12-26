@@ -57,6 +57,14 @@ test("a repeat goes with its start", () => {
   expect(read.startDate).toBeNull();
 });
 
+test("a repeat taken off keeps its deadline after the start", () => {
+  const read = without(
+    "[T:Submit hours] [R:every monday] by [U:eod]",
+    "repeat"
+  );
+  expect(read.dueDate).toEqual(read.startDate);
+});
+
 test("a repeat taken off keeps its time", () => {
   const read = without("[T:Standup] [R:every weekday] [S:9am]", "repeat");
   expect(read.title).toBe("Standup every weekday");
@@ -135,4 +143,8 @@ test("on a given day, a time with no day of its own lands on it", () => {
   expect(call.startTime?.toString()).toBe("09:00:00");
   const dated = onDay("[T:Bibliography] [S:dec 19 3pm]");
   expect(dated.startDate?.toString()).toBe("2026-12-19");
+  const due = (marked: string) => onDay(marked).dueDate?.toString();
+  expect(due("[T:Send report] by [U:5pm]")).toBe("2026-12-07");
+  expect(due("[T:Send report] by [U:friday]")).toBe("2026-12-11");
+  expect(due("[T:Send report] in [M:2 hours] by [U:5pm]")).toBe("2026-12-02");
 });

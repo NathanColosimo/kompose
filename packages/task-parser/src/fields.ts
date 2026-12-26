@@ -1,10 +1,10 @@
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 import {
   hasWeekdayList,
   isElapsedOffset,
   parsePhrase,
 } from "./datetime/grammar";
-import { crossesMidnight } from "./datetime/resolve";
+import { comesAround, crossesMidnight } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
@@ -186,6 +186,26 @@ function resolvePieces(
     now: date.date.toZonedDateTime({ timeZone: now.timeZoneId }),
   });
   return later?.time ? { ...date, end: later.end, time: later.time } : date;
+}
+
+/**
+ * A deadline is never before the task starts if its words fit many days:
+ * "monday, due friday" typed on a Tuesday is the Friday after that Monday.
+ */
+function resolveDue(
+  pieces: ReturnType<typeof selectSchedule>,
+  from: Temporal.ZonedDateTime,
+  start: Temporal.PlainDate | undefined
+) {
+  const due = resolvePieces(pieces, from);
+  const { day, today } = pieces.phrase;
+  const isOneDay = today || (day && !comesAround(day));
+  return due &&
+    start &&
+    !isOneDay &&
+    Temporal.PlainDate.compare(due.date, start) < 0
+    ? resolvePieces(pieces, start.toZonedDateTime(from.timeZoneId))
+    : due;
 }
 
 function sentence(text: string) {
@@ -706,7 +726,7 @@ export function resolveFields({
       timeZone: now.timeZoneId,
     });
   }
-  const due = resolvePieces(duePieces, dueFrom);
+  const due = resolveDue(duePieces, dueFrom, anchor?.date ?? defaultDay);
 
   return {
     allDay: takesWholeDays(anchor),

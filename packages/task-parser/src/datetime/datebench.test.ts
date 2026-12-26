@@ -16,7 +16,7 @@ import { parseMarkup } from "../spans";
 const RIGHT: Record<string, number> = {
   absolute: 192,
   clock: 186,
-  deadlines: 196,
+  deadlines: 197,
   holidays: 191,
   offsets: 202,
   periods: 189,

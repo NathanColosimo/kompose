@@ -301,6 +301,19 @@ describe("what an event's title says that a task's doesn't", () => {
     ).toBe("2026-12-03 16:30:00");
   });
 
+  test.each([
+    ["[T:Conference] [F:all day] [S:Friday] - [U:Sunday]", "2026-12-06 null"],
+    ["[T:Trip] [F:all day] [S:Friday], ends [U:Sunday]", "2026-12-06 null"],
+    ["[T:Trip] [F:all day] [S:Friday], pay by [U:Monday]", "2026-12-04 null"],
+    ["[T:Trip] [S:Friday-Sunday], pay by [U:Thursday]", "2026-12-06 null"],
+    [
+      "[T:Focus] [F:all day] [R:weekly] from [S:Friday], join by [U:Monday]",
+      "2026-12-04 null",
+    ],
+  ])("ends on its last day, not on a deadline: %s", (marked, end) => {
+    expect(reading(marked).end).toBe(end);
+  });
+
   test("keeps 1:1 in the title, not as one o'clock", () => {
     expect(reading("[R:Weekly 1:1 Tues 2pm]")).toEqual({
       allDay: false,
