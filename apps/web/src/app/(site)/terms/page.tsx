@@ -8,9 +8,10 @@ export const metadata: Metadata = {
   title: "Terms of Service",
 };
 
-// Read the source legal doc at build time so the public page stays in sync.
+// Read at build time. The text isn't in documents/ because editing a file there
+// doesn't start a web release (documents/ci-cd.md).
 const termsSource = readFileSync(
-  join(process.cwd(), "..", "..", "documents", "terms-of-service.md"),
+  join(process.cwd(), "content", "legal", "terms-of-service.md"),
   "utf8"
 );
 
