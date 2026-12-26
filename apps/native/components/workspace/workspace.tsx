@@ -21,6 +21,7 @@ import {
 } from "react";
 import {
   Dimensions,
+  Platform,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -53,6 +54,7 @@ import {
   InspectorOpenContext,
   PaneSizeContext,
   SLIDE_MS,
+  usePaneSize,
   WORKSPACE_MIN_WIDTH,
   WorkspaceRoleContext,
 } from "@/lib/layout";
@@ -186,6 +188,36 @@ function Pane({
       </WorkspaceRoleContext>
     </WorkspacePaneContext>
   );
+}
+
+/** The close buttons of an iPad window that doesn't fill the screen. */
+const WINDOW_BUTTONS_WIDTH = 62;
+/** The clock and Wi-Fi of an iPhone Duo, open and upright. */
+const CLOCK_WIDTH = 128;
+/** No other phone's window is this wide and too narrow for the workspace. */
+const DUO_UPRIGHT_MIN_WIDTH = 600;
+
+/**
+ * The width a screen's bar has for its own title and buttons: iOS keeps them
+ * clear of what it draws in the window's top corners.
+ */
+export function useBarWidth() {
+  const { width } = usePaneSize();
+  const window = useWindowDimensions();
+  const pane = useWorkspacePane();
+  if (Platform.OS !== "ios") {
+    return width;
+  }
+  if (!Platform.isPad) {
+    return !pane && width > DUO_UPRIGHT_MIN_WIDTH ? width - CLOCK_WIDTH : width;
+  }
+  // By area: turned, an iPad may still tell the screen's size as it was.
+  const screen = Dimensions.get("screen");
+  const fillsScreen =
+    window.width * window.height === screen.width * screen.height;
+  const isBesideSidebar =
+    pane?.role === "main" && pane.sidebarShown && !pane.sidebarOver;
+  return fillsScreen || isBesideSidebar ? width : width - WINDOW_BUTTONS_WIDTH;
 }
 
 /**
