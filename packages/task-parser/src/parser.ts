@@ -112,7 +112,19 @@ export function parsedTask(
     }
   }
   chosen.sort((a, b) => b.confidence - a.confidence);
-  return { ...resolveFields({ now, spans, text }), spans, tags: chosen, text };
+  // With no other title, "#taxes" and "@dentist" that are no tag are words of it.
+  const keys = chosen.map((tag) => tagKey(tag.name));
+  const read = spans.some(({ label }) => label === "T")
+    ? spans
+    : spans.filter(
+        (span) => span.label !== "G" || keys.includes(tagKey(span.text))
+      );
+  return {
+    ...resolveFields({ now, spans: read, text }),
+    spans: read,
+    tags: chosen,
+    text,
+  };
 }
 
 export type TaskParser = ReturnType<typeof createTaskParser>;

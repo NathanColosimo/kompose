@@ -951,7 +951,8 @@ export function TaskCreateForm({
         loadingLinks={linkQueries.some((query) => query.isPending)}
         savedTitle={
           magic.parse.status === "reading" &&
-          magic.parse.task?.spans.every((span) => span.label === "T")
+          magic.parse.task?.title.toLowerCase() ===
+            magic.parse.task?.text.toLowerCase()
             ? text
             : title
         }
