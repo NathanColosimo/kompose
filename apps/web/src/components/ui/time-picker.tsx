@@ -139,6 +139,8 @@ function TimeOptions({
               onPick(active);
             } else {
               setRefused(true);
+              // Or Ctrl+Enter would save the form with the old time.
+              e.stopPropagation();
             }
           }}
           placeholder="Type a time"
