@@ -22,8 +22,11 @@ const LEADING_DIGIT_PATTERN = /^\d/u;
 const UPPER_START_PATTERN = /^\p{Lu}/u;
 const LOWER_START_PATTERN = /^\p{Ll}/u;
 const LOWER_WORD_PATTERN = /^\p{Ll}[^\p{Lu}\s]*(?:\s|$)/u;
-const EDGE_PATTERN =
-  /^(?:[\s\-–—|/,;:&+@.•·>]|(?:and|or|then)\s)+|(?:[\s\-–—|/,;:&+@•·>]|\s(?:and|or|then|for|at|by|from|until|till|starting|due|every|before|on))+$/giu;
+const START_EDGE_PATTERN = /^(?:[\s\-–—|/,;:&+@.•·>]|(?:and|or|then)\s)+/iu;
+const END_EDGE_PATTERN =
+  /(?:[\s\-–—|/,;:&+@•·>]|\s(?:and|or|then|for|at|by|from|until|till|starting|due|every|before|on))+$/iu;
+const END_PUNCTUATION_PATTERN = /[\s\-–—|/,;:&+@•·>]+$/u;
+const LETTER_OR_DIGIT_PATTERN = /[\p{L}\p{N}]/u;
 
 /** A cut-out "8 a.m" takes its last dot, and a ".5h" its first. */
 function withDots(span: Span, text: string): Span {
@@ -68,8 +71,15 @@ export function titleWithoutSpans(
     }
     at = Math.max(at, span.end);
   }
-  title += text.slice(at);
-  const tidy = tidyTitle(title);
+  const rest = text.slice(at);
+  // In "Friday plumber stopping by", the "by" leads into no date. A cue alone
+  // after the date ("Dentist Friday at") may lead into one still being typed.
+  const tidy = tidyTitle(
+    title + rest,
+    LETTER_OR_DIGIT_PATTERN.test(rest.replace(END_EDGE_PATTERN, ""))
+      ? END_PUNCTUATION_PATTERN
+      : END_EDGE_PATTERN
+  );
   // A name can hide inside a single schedule span ("Lunch on Christmas Day").
   if (!tidy) {
     const whole = removed.find((span) => dropped.has(span.label));
@@ -84,7 +94,7 @@ export function titleWithoutSpans(
 }
 
 /** Spaces, brackets and joining words left where words were cut out. */
-function tidyTitle(title: string) {
+function tidyTitle(title: string, endPattern = END_EDGE_PATTERN) {
   let tidy = title
     .replace(EMPTY_BRACKETS_PATTERN, " ")
     .replace(SPACES_PATTERN, " ")
@@ -97,7 +107,7 @@ function tidyTitle(title: string) {
     );
   for (let previous = ""; previous !== tidy; ) {
     previous = tidy;
-    tidy = tidy.replace(EDGE_PATTERN, "");
+    tidy = tidy.replace(START_EDGE_PATTERN, "").replace(endPattern, "");
   }
   return tidy;
 }
