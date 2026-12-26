@@ -34,6 +34,34 @@ export function ownPresses(
   );
 }
 
+/**
+ * After Escape ends a drag the button is still down over the item, and letting
+ * go would click it. dnd-kit stops only a click right after the drag.
+ */
+export function ignoreRelease() {
+  const released = new AbortController();
+  // Not on window: an open editor (Radix) must hear that the press outside it
+  // is over. Until then it doesn't notice Cmd+K taking the focus, and what was
+  // typed in it goes without a question.
+  document.addEventListener(
+    "click",
+    (event) => {
+      // Enter, Space and `.click()` count no presses.
+      if (event.detail > 0) {
+        event.stopPropagation();
+      }
+    },
+    { capture: true, signal: released.signal }
+  );
+  // The click follows the release at once. A lost release ends with a press.
+  for (const type of ["pointerup", "pointerdown"]) {
+    window.addEventListener(type, () => setTimeout(() => released.abort()), {
+      capture: true,
+      signal: released.signal,
+    });
+  }
+}
+
 /** The day holding the edge being dragged; an end at midnight belongs to the day before. */
 export function edgeDay(
   direction: DragDirection,
