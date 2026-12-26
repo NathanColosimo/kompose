@@ -143,6 +143,7 @@ import { BlockMenuTrigger } from "./block-menu-trigger";
 import type { EventFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
+  endDayAt,
   eventForScope,
   eventScopeSubject,
   eventStartDay,
@@ -2456,34 +2457,18 @@ export function EventEditForm({
     }
     const time = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
     editWhen(() => {
-      const { endDate, endTime, startDate, startTime } = getValues();
-      setValue(field, time, { shouldDirty: true });
-      if (!(endDate && startDate && startTime)) {
-        return;
-      }
-      // From 11 PM, "1am" is the next morning and "11:30pm" the same evening.
-      // From 8:30, "8am" is neither: its start moves next.
-      const isNextMorning = (clock: string) =>
-        Temporal.PlainTime.from(startTime).until(clock).total("hours") <= -12;
-      const startDay = pickerDateToTemporal(startDate);
-      const { days } = startDay.until(pickerDateToTemporal(endDate));
-      // A day that was saved, dragged or picked stays.
-      const keepsDay =
+      const endDate = endDayAt(
+        time,
+        getValues(),
+        // A day that was saved, dragged or picked stays.
         keepsEndDayRef.current ??
-        initialValues.startDate?.toDateString() !==
-          initialValues.endDate?.toDateString();
-      if (
-        days === 0 ||
-        (days === 1 && !keepsDay && endTime && isNextMorning(endTime))
-      ) {
+          initialValues.startDate?.toDateString() !==
+            initialValues.endDate?.toDateString()
+      );
+      setValue(field, time, { shouldDirty: true });
+      if (endDate) {
         keepsEndDayRef.current = false;
-        setValue(
-          "endDate",
-          temporalToPickerDate(
-            startDay.add({ days: isNextMorning(time) ? 1 : 0 })
-          ),
-          { shouldDirty: true }
-        );
+        setValue("endDate", endDate, { shouldDirty: true });
       }
     });
   };

@@ -133,9 +133,18 @@ export function readEventForm({
   /** In the app's time zone. */
   now: Temporal.ZonedDateTime;
   read: ParsedTask | null;
-}): { title: string | null; values: WhenValues } {
+}): {
+  title: string | null;
+  /** The title's times, from a start moved by hand, without the other edits. */
+  titleTimes: WhenValues;
+  values: WhenValues;
+} {
   if (!base.startDate) {
-    return { title: null, values: { ...base, ...edits } };
+    return {
+      title: null,
+      titleTimes: base,
+      values: { ...base, ...edits },
+    };
   }
   const times = {
     ...eventFormRange(base, base.startDate),
@@ -164,9 +173,11 @@ export function readEventForm({
           now.timeZoneId
         )
       : null;
-  const values = { ...fromTitle, ...moved, ...edits };
+  const titleTimes = { ...fromTitle, ...moved };
+  const values = { ...titleTimes, ...edits };
   return {
     title,
+    titleTimes,
     values: whenChanged(base, fromTitle).startDate
       ? withEndAfterStart(values)
       : values,

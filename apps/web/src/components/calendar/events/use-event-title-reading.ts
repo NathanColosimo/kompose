@@ -14,6 +14,7 @@ import {
 } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
 import type { EventFormValues } from "./event-edit-utils";
+import { endDayAt } from "./event-edit-utils";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
 import {
   editsAfterTaskTab,
@@ -53,20 +54,22 @@ export function useEventTitleReading({
   const applied = useRef<{ text: string; title: string | null } | null>(null);
   const show = useCallback(
     (read: ParsedTask | null) => {
-      const { values, title } = readEventForm({
+      const { edits } = when;
+      const { title, titleTimes, values } = readEventForm({
         ...when,
         read,
         now: Temporal.Now.zonedDateTimeISO(timeZone),
       });
       const shown = getValues();
-      // Until its day is picked, the end goes along to the title's day.
       if (
-        when.edits.endDate &&
+        edits.startTime &&
+        edits.endDate &&
         !keepsEndDayRef.current &&
         shown.startDate &&
         shown.endDate &&
         values.startDate
       ) {
+        // A start moved by hand took its end along. Only its day is the title's.
         values.endDate = temporalToPickerDate(
           pickerDateToTemporal(values.startDate).add(
             pickerDateToTemporal(shown.startDate).until(
@@ -74,6 +77,10 @@ export function useEventTitleReading({
             )
           )
         );
+      } else if (edits.endTime && keepsEndDayRef.current === false) {
+        // As if the end was typed after the title.
+        values.endDate =
+          endDayAt(edits.endTime, titleTimes, false) ?? titleTimes.endDate;
       }
       const changed = whenChanged(shown, values);
       for (const field of WHEN_FIELDS) {

@@ -57,6 +57,30 @@ export function eventFormRange(values: TemporalFormValues, startDate: Date) {
   };
 }
 
+/**
+ * The day of an end set to `time`, or null when it stays: it's on a later day
+ * already, or on the next one and `keepsNextDay`. From 11 PM, "1am" is the
+ * next morning and "11:30pm" the same evening. From 8:30, "8am" is neither:
+ * its start moves next.
+ */
+export function endDayAt(
+  time: string,
+  { endDate, endTime, startDate, startTime }: TemporalFormValues,
+  keepsNextDay: boolean
+) {
+  if (!(endDate && startDate && startTime)) {
+    return null;
+  }
+  const isNextMorning = (clock: string) =>
+    Temporal.PlainTime.from(startTime).until(clock).total("hours") <= -12;
+  const start = pickerDateToTemporal(startDate);
+  const { days } = start.until(pickerDateToTemporal(endDate));
+  return days === 0 ||
+    (days === 1 && !keepsNextDay && endTime && isNextMorning(endTime))
+    ? temporalToPickerDate(start.add({ days: isNextMorning(time) ? 1 : 0 }))
+    : null;
+}
+
 /** Move the form's start while retaining the shared helper's duration. */
 export function moveEventFormStart(
   values: TemporalFormValues,
