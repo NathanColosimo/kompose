@@ -143,6 +143,7 @@ import { BlockMenuTrigger } from "./block-menu-trigger";
 import type { EventFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
+  endDayAt,
   eventForScope,
   eventScopeSubject,
   eventStartDay,
@@ -2198,6 +2199,8 @@ export function EventEditForm({
   const hasUserEditedRef = useRef(false);
   /** The user used the Repeat control; only then is the repeat saved. */
   const recurrenceEditedRef = useRef(false);
+  /** Whether a new end time leaves the end's day alone. Null: if it came with a later one. */
+  const keepsEndDayRef = useRef<boolean | null>(null);
   // Days in the zone the app shows (and saves) times in.
   const timeZone = useAtomValue(timezoneAtom);
 
@@ -2289,6 +2292,7 @@ export function EventEditForm({
     base: initialValues,
     getValues,
     isWanted: isCreateMode,
+    keepsEndDayRef,
     setValue,
     summary: useWatch({ control, name: "summary" }),
   });
@@ -2306,6 +2310,7 @@ export function EventEditForm({
       return;
     }
     lastScheduleKeyRef.current = scheduleKey;
+    keepsEndDayRef.current = null;
     rebaseTitleTimes(initialValues);
     setValue("startDate", initialValues.startDate);
     setValue("startTime", initialValues.startTime);
@@ -2450,13 +2455,22 @@ export function EventEditForm({
       moveStart({ time: new Temporal.PlainTime(hours, minutes) });
       return;
     }
-    editWhen(() =>
-      setValue(
-        field,
-        `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`,
-        { shouldDirty: true }
-      )
-    );
+    const time = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+    editWhen(() => {
+      const endDate = endDayAt(
+        time,
+        getValues(),
+        // A day that was saved, dragged or picked stays.
+        keepsEndDayRef.current ??
+          initialValues.startDate?.toDateString() !==
+            initialValues.endDate?.toDateString()
+      );
+      setValue(field, time, { shouldDirty: true });
+      if (endDate) {
+        keepsEndDayRef.current = false;
+        setValue("endDate", endDate, { shouldDirty: true });
+      }
+    });
   };
 
   const handleLocationInputChange = useCallback(
@@ -2803,6 +2817,7 @@ export function EventEditForm({
                       watchedValues.startDate ?? null,
                       next
                     );
+                    keepsEndDayRef.current = true;
                     editWhen(() => {
                       field.onChange(clamped.end);
                       setValue("startDate", clamped.start, {

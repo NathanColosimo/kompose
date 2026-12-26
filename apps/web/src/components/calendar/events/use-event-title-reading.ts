@@ -4,11 +4,13 @@ import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { mergeEventEdits } from "@kompose/state/event-reading";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import { useAtomValue } from "jotai";
+import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { UseFormGetValues, UseFormSetValue } from "react-hook-form";
 import { Temporal } from "temporal-polyfill";
 import { useMagicTask } from "@/lib/use-magic-task";
 import type { EventFormValues } from "./event-edit-utils";
+import { endDays } from "./event-edit-utils";
 import type { WhenEdits, WhenValues } from "./event-title-reading";
 import {
   editsAfterTaskTab,
@@ -24,20 +26,23 @@ export function useEventTitleReading({
   base,
   getValues,
   isWanted,
+  keepsEndDayRef,
   setValue,
   summary,
 }: {
   base: WhenValues;
   getValues: UseFormGetValues<EventFormValues>;
   isWanted: boolean;
+  keepsEndDayRef: RefObject<boolean | null>;
   setValue: UseFormSetValue<EventFormValues>;
   summary: string;
 }) {
   const timeZone = useAtomValue(timezoneAtom);
-  const [when, setWhen] = useState<{ base: WhenValues; edits: WhenEdits }>({
-    base,
-    edits: {},
-  });
+  const [when, setWhen] = useState<{
+    base: WhenValues;
+    days: number;
+    edits: WhenEdits;
+  }>({ base, days: 0, edits: {} });
   const text = isWanted ? summary.trim() : "";
   const { parse, resolve } = useMagicTask(text, NO_TAGS, isWanted);
 
@@ -48,6 +53,7 @@ export function useEventTitleReading({
     (read: ParsedTask | null) => {
       const { values, title } = readEventForm({
         ...when,
+        keepsEndDay: keepsEndDayRef.current,
         read,
         now: Temporal.Now.zonedDateTimeISO(timeZone),
       });
@@ -59,7 +65,7 @@ export function useEventTitleReading({
       }
       applied.current = read && { text: read.text, title };
     },
-    [getValues, setValue, timeZone, when]
+    [getValues, keepsEndDayRef, setValue, timeZone, when]
   );
 
   useEffect(() => {
@@ -69,11 +75,12 @@ export function useEventTitleReading({
   }, [isWanted, parse.task, show]);
 
   const rebase = useCallback((values: WhenValues) => {
-    setWhen({ base: values, edits: {} });
+    setWhen({ base: values, days: 0, edits: {} });
   }, []);
   const fromTaskTab = useCallback((shown: WhenValues, values: WhenValues) => {
     setWhen(({ edits }) => ({
       base: values,
+      days: endDays(values),
       edits: editsAfterTaskTab(edits, shown, values),
     }));
   }, []);
@@ -86,9 +93,11 @@ export function useEventTitleReading({
     edit(change: () => void) {
       const before = getValues();
       change();
-      const changed = whenChanged(before, getValues());
+      const after = getValues();
+      const changed = whenChanged(before, after);
       setWhen((current) => ({
         ...current,
+        days: endDays(after),
         edits: mergeEventEdits(current.edits, changed),
       }));
     },

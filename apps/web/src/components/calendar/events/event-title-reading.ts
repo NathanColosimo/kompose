@@ -7,7 +7,12 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import type { EventFormValues } from "./event-edit-utils";
-import { eventFormRange, moveEventFormStart } from "./event-edit-utils";
+import {
+  endDayAt,
+  endDays,
+  eventFormRange,
+  moveEventFormStart,
+} from "./event-edit-utils";
 
 /** The only fields a title reading can write to the form. */
 export const WHEN_FIELDS = [
@@ -117,6 +122,40 @@ function withEndAfterStart(values: WhenValues): WhenValues {
   return { ...values, endDate: values.startDate, endMoment: undefined };
 }
 
+/** The day of an end set to `endTime` by hand, until somebody picks its day. */
+function unpickedEndDay(
+  endTime: string,
+  {
+    days,
+    edits,
+    keepsNextDay,
+    title,
+    titleTimes,
+  }: {
+    days: number;
+    edits: WhenEdits;
+    keepsNextDay: boolean;
+    title: string | null;
+    titleTimes: WhenValues;
+  }
+) {
+  const isAllDay = titleTimes.allDay && edits.allDay === undefined;
+  const lastsADay =
+    endDays(titleTimes) > Number(titleTimes.endTime < titleTimes.startTime);
+  // "all day" and "to Sunday" say the end's day themselves.
+  if (title && (isAllDay || lastsADay)) {
+    return titleTimes.endDate;
+  }
+  // A start moved by hand took its end along.
+  if (edits.startTime && edits.endDate && titleTimes.startDate) {
+    return temporalToPickerDate(
+      pickerDateToTemporal(titleTimes.startDate).add({ days })
+    );
+  }
+  // As if the end was typed after the title.
+  return endDayAt(endTime, titleTimes, keepsNextDay) ?? titleTimes.endDate;
+}
+
 /**
  * When a new event happens: `base` (the slot's times) with what its title
  * reads, then the user's own `edits`. `title` is the title without the
@@ -124,12 +163,18 @@ function withEndAfterStart(values: WhenValues): WhenValues {
  */
 export function readEventForm({
   base,
+  days = 0,
   edits,
+  keepsEndDay = true,
   now,
   read,
 }: {
   base: WhenValues;
+  /** From the start's day to the end's, as last set by hand. */
+  days?: number;
   edits: WhenEdits;
+  /** Picked: true. Null: the end's time didn't move it. */
+  keepsEndDay?: boolean | null;
   /** In the app's time zone. */
   now: Temporal.ZonedDateTime;
   read: ParsedTask | null;
@@ -164,7 +209,18 @@ export function readEventForm({
           now.timeZoneId
         )
       : null;
-  const values = { ...fromTitle, ...moved, ...edits };
+  const titleTimes = { ...fromTitle, ...moved };
+  const values = { ...titleTimes, ...edits };
+  if (edits.endTime && !keepsEndDay) {
+    values.endDate = unpickedEndDay(edits.endTime, {
+      days,
+      edits,
+      keepsNextDay: keepsEndDay === null,
+      title,
+      titleTimes,
+    });
+    return { title, values };
+  }
   return {
     title,
     values: whenChanged(base, fromTitle).startDate
