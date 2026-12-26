@@ -1,12 +1,13 @@
 import { expect, mock, test } from "bun:test";
-import { Effect } from "effect";
+import { Context, Effect, Logger, Tracer } from "effect";
+import type { AppServices } from "../runtime";
 
 mock.module("@kompose/env", () => ({
   env: { GOOGLE_WEBHOOK_TOKEN: "channel-token" },
 }));
-// The work isn't run here, so the service it would use is never touched.
+const googleWork = mock((): Effect.Effect<void> => Effect.void);
 mock.module("./webhook-service", () => ({
-  handleGoogleNotification: () => Effect.void,
+  handleGoogleNotification: googleWork,
   renewDueWatches: () => Effect.void,
 }));
 mock.module("../routers/whoop/service", () => ({ WhoopService: {} }));
@@ -55,4 +56,46 @@ test("a call the handler accepts is answered with work to run after", async () =
 
   expect(result.response.status).toBe(200);
   expect(result.work).toBeDefined();
+});
+
+test("work that crashes logs one line without the error, and fails its span", async () => {
+  googleWork.mockReturnValueOnce(Effect.die(new Error("Failed query: select")));
+  const logs: unknown[] = [];
+  const spans: Tracer.NativeSpan[] = [];
+  const { work } = await receiveWebhook(
+    "google-calendar",
+    googleCall("channel-token")
+  );
+
+  await Effect.runPromise(
+    (work ?? Effect.void).pipe(
+      Effect.withTracer(
+        Tracer.make({
+          span: (options) => {
+            const span = new Tracer.NativeSpan(options);
+            spans.push(span);
+            return span;
+          },
+        })
+      ),
+      Effect.provide(
+        Logger.layer([Logger.make(({ message }) => logs.push(message))])
+      ),
+      // The stubbed work uses no service.
+      Effect.provide(Context.empty() as Context.Context<AppServices>)
+    )
+  );
+
+  expect(logs).toEqual([
+    [
+      "WEBHOOK_WORK_FAILED",
+      {
+        error: "Defect, see the Webhook.work span",
+        source: "google-calendar",
+      },
+    ],
+  ]);
+  expect(spans).toMatchObject([
+    { name: "Webhook.work", status: { exit: { _tag: "Failure" } } },
+  ]);
 });
