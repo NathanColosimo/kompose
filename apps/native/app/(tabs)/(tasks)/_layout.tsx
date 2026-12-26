@@ -4,6 +4,7 @@ import { useWatchEditors } from "@/components/tasks/open-editor";
 import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
 import {
+  sheetRouter,
   useTabRootScreenOptions,
   useTabStackOptions,
 } from "@/lib/stack-options";
@@ -19,7 +20,7 @@ export default function TasksLayout() {
       ? sidebar
       : backgroundColor;
   return (
-    <Stack screenOptions={useTabStackOptions()}>
+    <Stack screenOptions={useTabStackOptions()} UNSTABLE_router={sheetRouter}>
       <Stack.Screen
         name="index"
         options={{

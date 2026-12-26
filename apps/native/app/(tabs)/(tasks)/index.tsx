@@ -14,7 +14,9 @@ import {
   getSystemTimeZone,
 } from "@kompose/state/temporal-utils";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import type { NativeStackNavigationProp } from "expo-router/native-stack";
+import type { ParamListBase } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue } from "jotai";
 import React from "react";
@@ -620,6 +622,7 @@ export default function TasksScreen() {
   const timeZone = getSystemTimeZone();
   const today = useAtomValue(todayPlainDateAtom);
   const router = useRouter();
+  const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
 
   const tasksQuery = useTasksQuery();
   const { deleteTask, updateTask, updateTaskOrAsk } = useTaskMutations();
@@ -998,7 +1001,7 @@ export default function TasksScreen() {
             completeAll(selectedTodo);
           }}
           onDelete={deleteSelected}
-          onPickDate={() => router.push("/pick-date")}
+          onPickDate={() => navigation.push("pick-date")}
           onSchedule={(date) => {
             setSelected(null);
             // One question can wait at a time, so tasks moved together
