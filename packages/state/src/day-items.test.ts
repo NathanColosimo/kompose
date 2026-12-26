@@ -75,6 +75,24 @@ test("an event that ends at midnight is not on the next day", () => {
   expect([...timed.keys()]).toEqual(["2026-12-02"]);
 });
 
+test("a day whose midnight the clocks skip still ends at the next midnight", () => {
+  // Cairo's clocks went from 24:00 on the 23rd to 01:00 on the 24th.
+  const { timed } = googleEventsByDay(
+    [
+      googleEvent(
+        { dateTime: "2026-04-24T22:00:00+03:00" },
+        { dateTime: "2026-04-25T00:30:00+03:00" }
+      ),
+    ],
+    [],
+    "Africa/Cairo"
+  );
+  expect(parts(timed)).toEqual({
+    "2026-04-24": ["22:00–00:00"],
+    "2026-04-25": ["00:00–00:30"],
+  });
+});
+
 test("a zero-length event at midnight is a point on its own day", () => {
   const timed = timedParts(
     "2026-12-03T00:00:00-05:00",

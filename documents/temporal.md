@@ -75,9 +75,8 @@ different object.
 
 ## Helpers
 
-Shared day-bound helpers are `packages/state/src/temporal-utils.ts`
-(`endOfDayZoned` is the exclusive end, the start of the next day). The web's
-calendar math, display and native `Date` conversions are
+Shared helpers are `packages/state/src/temporal-utils.ts`. The web's calendar
+math, display and native `Date` conversions are
 `apps/web/src/lib/temporal-utils.ts`.
 
 ## UI boundaries
@@ -124,3 +123,6 @@ payloads use offset strings with `timeZoneName: "never"` and
   references.
 - Time-zone-aware arithmetic accounts for DST, so adding calendar days is
   not adding a fixed number of hours.
+- A day ends at the start of the next date, not one day after its own start.
+  Where the clocks skip midnight (Egypt, Chile, Cuba, Lebanon, the Azores), a
+  day starts at 01:00, and adding a day to that gives 01:00.

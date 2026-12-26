@@ -129,7 +129,7 @@ export function daySegment(
 ): DaySegment | null {
   const { compare } = Temporal.ZonedDateTime;
   const dayStart = day.toZonedDateTime({ timeZone });
-  const dayEnd = dayStart.add({ days: 1 });
+  const dayEnd = day.add({ days: 1 }).toZonedDateTime({ timeZone });
   const point = compare(start, end) === 0;
   const endsBefore = point
     ? compare(start, dayStart) < 0

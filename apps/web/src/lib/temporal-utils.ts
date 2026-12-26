@@ -1,4 +1,4 @@
-import { endOfDayZoned, startOfDayZoned } from "@kompose/state/temporal-utils";
+import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 
 const TIMEZONE_OFFSET_PATTERN = /[+-]\d{2}:\d{2}$/u;
@@ -71,7 +71,7 @@ export function getDayBoundsZoned(
   timeZone: string
 ): { dayStart: Temporal.ZonedDateTime; dayEnd: Temporal.ZonedDateTime } {
   return {
-    dayEnd: endOfDayZoned(date, timeZone),
+    dayEnd: startOfDayZoned(date.add({ days: 1 }), timeZone),
     dayStart: startOfDayZoned(date, timeZone),
   };
 }

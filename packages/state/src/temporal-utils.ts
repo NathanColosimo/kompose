@@ -28,18 +28,6 @@ export function startOfDayZoned(
   });
 }
 
-/**
- * Return the exclusive end of day (start of next day) for range queries.
- */
-export function endOfDayZoned(
-  date: Temporal.PlainDate,
-  timeZone: string
-): Temporal.ZonedDateTime {
-  return date
-    .toZonedDateTime({ plainTime: Temporal.PlainTime.from("00:00"), timeZone })
-    .add({ days: 1 });
-}
-
 /** A duration for display: 30 → "30m", 90 → "1h 30m", 120 → "2h". */
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);
