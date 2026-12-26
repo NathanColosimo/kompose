@@ -643,12 +643,55 @@ function prosePart(
   return (first ? "" : joiner) + heading + span.text + context;
 }
 
+const LUNCH_PATTERN = /\blunch\b/iu;
+/** "Postpone lunch until 2": it starts at 2. */
+const PUT_OFF_PATTERN =
+  /^(?:please )?(?:move|push|postpone|delay|reschedule|shift|bump|defer|put off)\b/iu;
+const LUNCH_END_PATTERN = /(?<=^|\s)(?:until|'?till?)\s+(?<end>.*)$/iu;
+
+/** "Team lunch friday until 2" only says when lunch ends: it starts at noon. */
+function lunchUntil(spans: Span[], now: Temporal.ZonedDateTime, text: string) {
+  // `splitMeal`'s noon has no words. The model can leave "until" out of a span.
+  const words = spans.map((span) =>
+    "SUR".includes(span.label) && span.start < span.end
+      ? (UNTIL_GAP_PATTERN.exec(text.slice(0, span.start))?.[0] ?? "") +
+        span.text
+      : ""
+  );
+  const at = words.findIndex((each) => LUNCH_END_PATTERN.test(each));
+  const until = words[at] ?? "";
+  const end = LUNCH_END_PATTERN.exec(until)?.groups?.end ?? "";
+  const range = until.replace(LUNCH_END_PATTERN, "noon to $<end>");
+  const title = spans
+    .flatMap((span) => (span.label === "T" ? [span.text] : []))
+    .join(" ");
+  if (
+    // Not "until friday at 1", nor "fridays until march at 1".
+    !readWhen(range).phrase.end ||
+    parsePhrase(readWhen(until).tokens, true).repeat?.until ||
+    (resolveWhen(end, { now })?.time?.toString() ?? "") <= "12:00:00" ||
+    words.some(
+      (each) => readWhen(each.replace(LUNCH_END_PATTERN, "")).phrase.time
+    ) ||
+    !LUNCH_PATTERN.test(title) ||
+    PUT_OFF_PATTERN.test(title)
+  ) {
+    return spans;
+  }
+  return spans.flatMap((span, index): Span[] => {
+    if (index === at) {
+      return [{ ...span, label: span.label === "R" ? "R" : "S", text: range }];
+    }
+    return span.start < span.end ? [span] : [];
+  });
+}
+
 function collectFields(
   original: Span[],
   now: Temporal.ZonedDateTime,
   text: string
 ) {
-  const spans = prepareSpans(original, text);
+  const spans = lunchUntil(prepareSpans(original, text), now, text);
   const hasStart = spans.some(({ label }) => label === "S");
   const elapsed =
     (hasStart || spans.some(({ label }) => label === "M")) &&

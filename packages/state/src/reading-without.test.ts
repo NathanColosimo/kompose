@@ -42,6 +42,13 @@ test("a start taken off leaves no day or time, and its words in the title", () =
   expect(read.tags.map((tag) => tag.id)).toEqual(["tag-health"]);
 });
 
+test("a start read from an end goes too", () => {
+  const read = without("[T:Team lunch] until [U:2 tomorrow]", "start");
+  expect(read.title).toBe("Team lunch until 2 tomorrow");
+  expect(read.startDate).toBeNull();
+  expect(read.durationMinutes).toBeNull();
+});
+
 test("a length taken off keeps the day and time", () => {
   const read = without(CALL_MOM, "duration");
   expect(read.title).toBe("Call mom 30m");
