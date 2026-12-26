@@ -39,15 +39,17 @@ function generateTimeSlots(step: number): string[] {
   return slots;
 }
 
+// Shared: making one costs far more than using it, and the list has 96 times.
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
+
 function formatTimeDisplay(value: string): string {
   const [h, m] = value.split(":").map(Number);
   if (Number.isNaN(h) || Number.isNaN(m)) return value;
-  const date = new Date();
-  date.setHours(h, m, 0, 0);
-  return date.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return timeFormat.format(Date.UTC(1970, 0, 1, h, m));
 }
 
 export function TimePicker({
