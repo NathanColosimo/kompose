@@ -660,7 +660,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     const parent = await api.create(project);
     await api.create({ parentTaskId: parent.id, title: "Step" });
     const kept = await api.create({ title: "Unrelated" });
-    await api.delete(parent.id);
+    await api.delete({ id: parent.id, scope: "this" });
     expect((await api.list({})).map(({ id }) => id)).toEqual([kept.id]);
   });
 });

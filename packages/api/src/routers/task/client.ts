@@ -2,21 +2,17 @@ import { Database, DatabaseLive } from "@kompose/db";
 import type { TaskTagInsert } from "@kompose/db/schema/tag";
 import { tagTable, taskTagTable } from "@kompose/db/schema/tag";
 import type {
-  ChecklistItem,
   TaskInsert,
   TaskRecurrence,
-  TaskSelect,
   TaskUpdate,
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
 import { taskBlockTable } from "@kompose/db/schema/task-block";
-import { and, asc, EmptyFilter, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { and, EmptyFilter, eq, inArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { generateOccurrences } from "../../lib/recurrence";
 import { blockSchedule, planBlockWrite } from "./blocks";
-import { haveSameTexts } from "./checklist";
 import type {
   BlockWrite,
   DeleteScope,
@@ -25,6 +21,19 @@ import type {
 } from "./contract";
 import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
+import type { SeriesChange, SeriesRow } from "./series";
+import {
+  changedFields,
+  dayId,
+  dayInId,
+  editFollowing,
+  endSeries,
+  isRule,
+  repeatDays,
+  repeatOf,
+  ruleTasks,
+  startSeries,
+} from "./series";
 import type { TaskDates } from "./subtasks";
 import {
   clampSubtaskDate,
@@ -66,8 +75,9 @@ const taskRelations = {
 const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
 
 /**
- * The user's tasks with their tags, newest first. Params left unset don't
- * filter (Drizzle needs `EmptyFilter` there; `undefined` throws).
+ * The user's stored tasks and rules with their tags, newest first. Params left
+ * unset don't filter (Drizzle needs `EmptyFilter` there; `undefined` throws).
+ * What a rule's days can differ in is left to `ruleTasks`.
  */
 const dbSelect = (userId: string, params: TaskListParams) =>
   Effect.gen(function* () {
@@ -75,17 +85,33 @@ const dbSelect = (userId: string, params: TaskListParams) =>
     const text = params.query ? `%${escapeLike(params.query)}%` : null;
     return yield* db.query.taskTable
       .findMany({
-        limit: params.limit ?? undefined,
         orderBy: { createdAt: "desc", id: "asc" },
         where: {
-          completedAt: {
-            gte: params.completedAtMin ?? EmptyFilter,
-            lte: params.completedAtMax ?? EmptyFilter,
-          },
-          dueDate: {
-            gte: params.dueDateMin ?? EmptyFilter,
-            lte: params.dueDateMax ?? EmptyFilter,
-          },
+          AND: [
+            {
+              OR: [
+                { recurrence: { isNotNull: true } },
+                {
+                  completedAt: {
+                    gte: params.completedAtMin ?? EmptyFilter,
+                    lte: params.completedAtMax ?? EmptyFilter,
+                  },
+                  dueDate: {
+                    gte: params.dueDateMin ?? EmptyFilter,
+                    lte: params.dueDateMax ?? EmptyFilter,
+                  },
+                  recurrence: { isNull: true },
+                  startDate: {
+                    gte: params.startDateMin ?? EmptyFilter,
+                    lte: params.startDateMax ?? EmptyFilter,
+                  },
+                  status: params.status?.length
+                    ? { in: params.status }
+                    : EmptyFilter,
+                },
+              ],
+            },
+          ],
           OR: text
             ? [
                 { title: { ilike: text } },
@@ -97,11 +123,7 @@ const dbSelect = (userId: string, params: TaskListParams) =>
               ]
             : EmptyFilter,
           parentTaskId: params.parentTaskId ?? EmptyFilter,
-          startDate: {
-            gte: params.startDateMin ?? EmptyFilter,
-            lte: params.startDateMax ?? EmptyFilter,
-          },
-          status: params.status?.length ? { in: params.status } : EmptyFilter,
+          skipped: false,
           // Tasks with any of the given tags
           tags: params.tagIds?.length
             ? { id: { in: params.tagIds } }
@@ -113,49 +135,80 @@ const dbSelect = (userId: string, params: TaskListParams) =>
       .pipe(Effect.orDie);
   });
 
-const dbSelectById = (userId: string, taskId: string) =>
+/** What the days of the user's series need to know of each other. */
+const dbSelectSeriesDays = (userId: string) =>
   Effect.gen(function* () {
     const db = yield* Database;
-    return yield* db
-      .select()
-      .from(taskTable)
-      .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
+    return yield* db.query.taskTable
+      .findMany({
+        columns: {
+          originalDate: true,
+          recurrence: true,
+          seriesMasterId: true,
+          startDate: true,
+        },
+        where: { seriesMasterId: { isNotNull: true }, userId },
+      })
       .pipe(Effect.orDie);
   });
 
-const dbSelectBySeriesFrom = (
+type StoredTask = Effect.Success<ReturnType<typeof dbSelect>>[number];
+
+const listTasks = Effect.fn("TaskService.listTasks")(function* (
   userId: string,
-  seriesMasterId: string,
-  fromDate: Temporal.PlainDate
-) =>
-  Effect.gen(function* () {
-    const db = yield* Database;
-    return yield* db
-      .select()
-      .from(taskTable)
-      .where(
-        and(
-          eq(taskTable.seriesMasterId, seriesMasterId),
-          eq(taskTable.userId, userId),
-          gte(taskTable.startDate, fromDate)
-        )
-      )
-      .orderBy(asc(taskTable.startDate))
-      .pipe(Effect.orDie);
-  });
+  params: TaskListParams
+) {
+  yield* Effect.annotateCurrentSpan("userId", userId);
+  const [rows, days] = yield* Effect.all(
+    [dbSelect(userId, params), dbSelectSeriesDays(userId)],
+    { concurrency: "unbounded" }
+  );
+  const taken = new Set(
+    days.flatMap(({ originalDate, seriesMasterId }) =>
+      originalDate && seriesMasterId
+        ? [dayId(seriesMasterId, originalDate)]
+        : []
+    )
+  );
+  const today = Temporal.Now.plainDateISO("UTC");
+  const rules = days.filter(isRule);
+  return rows
+    .flatMap((row) =>
+      isRule(row) ? ruleTasks(row, params, taken, today) : row
+    )
+    .slice(0, params.limit ?? undefined)
+    .map((task) => ({
+      ...task,
+      recurrence: repeatOf(rules, task.seriesMasterId),
+    }));
+});
 
-const dbSelectByIdsWithTags = (userId: string, taskIds: string[]) =>
+/** The tasks with these IDs that have a row. */
+const getStoredTasks = (userId: string, taskIds: string[]) =>
   Effect.gen(function* () {
     if (taskIds.length === 0) {
       return [];
     }
     const db = yield* Database;
-    return yield* db.query.taskTable
+    const tasks = yield* db.query.taskTable
       .findMany({
-        where: { id: { in: taskIds }, userId },
+        where: {
+          id: { in: taskIds },
+          recurrence: { isNull: true },
+          skipped: false,
+          userId,
+        },
         with: taskRelations,
       })
       .pipe(Effect.orDie);
+    if (!tasks.some((task) => task.seriesMasterId)) {
+      return tasks;
+    }
+    const days = yield* dbSelectSeriesDays(userId);
+    return tasks.map((task) => ({
+      ...task,
+      recurrence: repeatOf(days, task.seriesMasterId),
+    }));
   });
 
 const dbInsert = (values: TaskInsertRow[]) =>
@@ -171,7 +224,7 @@ const dbInsert = (values: TaskInsertRow[]) =>
 const dbUpdate = (
   userId: string,
   taskId: string,
-  input: TaskUpdate & { isException?: boolean }
+  input: Partial<TaskInsertRow>
 ) =>
   Effect.gen(function* () {
     const db = yield* Database;
@@ -189,71 +242,6 @@ const dbDelete = (userId: string, taskId: string) =>
     return yield* db
       .delete(taskTable)
       .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
-      .pipe(Effect.orDie);
-  });
-
-const dbDeleteBySeriesFrom = (
-  userId: string,
-  seriesMasterId: string,
-  fromDate: Temporal.PlainDate
-) =>
-  Effect.gen(function* () {
-    const db = yield* Database;
-    return yield* db
-      .delete(taskTable)
-      .where(
-        and(
-          eq(taskTable.seriesMasterId, seriesMasterId),
-          eq(taskTable.userId, userId),
-          gte(taskTable.startDate, fromDate)
-        )
-      )
-      .pipe(Effect.orDie);
-  });
-
-const dbDeleteNonExceptionsBySeriesFrom = (
-  userId: string,
-  seriesMasterId: string,
-  fromDate: Temporal.PlainDate,
-  exceptTaskId: string
-) =>
-  Effect.gen(function* () {
-    const db = yield* Database;
-    return yield* db
-      .delete(taskTable)
-      .where(
-        and(
-          eq(taskTable.seriesMasterId, seriesMasterId),
-          eq(taskTable.userId, userId),
-          gte(taskTable.startDate, fromDate),
-          eq(taskTable.isException, false),
-          ne(taskTable.id, exceptTaskId)
-        )
-      )
-      .pipe(Effect.orDie);
-  });
-
-const dbUpdateBySeriesFrom = (
-  userId: string,
-  seriesMasterId: string,
-  fromDate: Temporal.PlainDate,
-  exceptTaskId: string,
-  input: TaskUpdate
-) =>
-  Effect.gen(function* () {
-    const db = yield* Database;
-    return yield* db
-      .update(taskTable)
-      .set(input)
-      .where(
-        and(
-          eq(taskTable.seriesMasterId, seriesMasterId),
-          eq(taskTable.userId, userId),
-          gte(taskTable.startDate, fromDate),
-          ne(taskTable.id, exceptTaskId)
-        )
-      )
-      .returning()
       .pipe(Effect.orDie);
   });
 
@@ -342,549 +330,120 @@ const replaceTaskTagsForTasks = (taskIds: string[], tagIds: string[]) =>
   });
 
 // ============================================================================
-// Business logic helpers
+// Repeating tasks (documents/state.md, "Repeating tasks")
 // ============================================================================
 
-/** Build task rows for a recurring series */
-function getDueDateForOccurrence(params: {
-  baseStartDate: Temporal.PlainDate;
-  baseDueDate: Temporal.PlainDate | null;
-  occurrenceDate: Temporal.PlainDate;
-}): Temporal.PlainDate | null {
-  // If the series has no due date, keep it unset for all occurrences.
-  if (!params.baseDueDate) {
-    return null;
-  }
-
-  // Preserve the original due-date offset from the series start date.
-  const offset = params.baseStartDate.until(params.baseDueDate, {
-    largestUnit: "days",
-  });
-
-  return params.occurrenceDate.add(offset);
-}
-
-/**
- * Compare recurrence objects (undefined treated as null). Postgres returns
- * jsonb keys in its own order, and toggling a weekday in an editor reorders
- * `byDay`, so both are sorted before comparing.
- */
-function isSameRecurrence(
-  a: TaskRecurrence | null | undefined,
-  b: TaskRecurrence | null | undefined
-): boolean {
-  const text = (value: TaskRecurrence | null | undefined) => {
-    if (!value) {
-      return "null";
-    }
-    const rule =
-      value.freq === "WEEKLY"
-        ? { ...value, byDay: [...value.byDay].sort() }
-        : value;
-    return JSON.stringify(rule, Object.keys(rule).sort());
-  };
-  return text(a) === text(b);
-}
-
-/**
- * Occurrence rows in a recurring series may store recurrence as null while the
- * master stores the actual pattern. When an occurrence edit submits null
- * recurrence unchanged, treat it as "no recurrence update" instead of a
- * destructive recurrence-change request.
- */
-function shouldCompareFollowingRecurrenceChange(
-  task: TaskSelect,
-  input: TaskUpdateInput
-): boolean {
-  if (input.recurrence === undefined) {
-    return false;
-  }
-
-  if (
-    task.seriesMasterId &&
-    task.recurrence === null &&
-    input.recurrence === null
-  ) {
-    return false;
-  }
-
-  return true;
-}
-
-/** Resolve recurrence for comparison (occurrences may store null while master stores pattern). */
-const resolveComparableRecurrence = Effect.fn("resolveComparableRecurrence")(
-  function* (userId: string, task: TaskSelect) {
-    if (task.recurrence || !task.seriesMasterId) {
-      return task.recurrence ?? null;
-    }
-
-    const masterTasks = yield* dbSelectById(userId, task.seriesMasterId);
-    return masterTasks[0]?.recurrence ?? null;
-  }
-);
-
-/** Whether an edit to `task` changes its series' recurrence pattern. */
-const changesSeriesRecurrence = (
-  userId: string,
-  task: TaskSelect,
-  input: TaskUpdateInput
-) =>
-  Effect.gen(function* () {
-    if (!shouldCompareFollowingRecurrenceChange(task, input)) {
-      return false;
-    }
-    const comparableRecurrence = yield* resolveComparableRecurrence(
-      userId,
-      task
-    );
-    return !isSameRecurrence(input.recurrence, comparableRecurrence);
-  });
-
-/** Remove per-occurrence fields when updating a series in bulk. */
-function buildSeriesUpdateBase(input: TaskUpdateInput): TaskUpdate {
-  return Object.fromEntries(
-    Object.entries(input).filter(
-      ([key, value]) =>
-        value !== undefined &&
-        key !== "startDate" &&
-        key !== "dueDate" &&
-        key !== "startTime" &&
-        key !== "recurrence" &&
-        key !== "tagIds"
-    )
-  ) as TaskUpdate;
-}
-
-/** Whether two dates or times are the same. `===` would compare the objects. */
-const isSame = <T extends { equals: (other: T) => boolean }>(
-  a: T | null,
-  b: T | null
-) => (a && b ? a.equals(b) : a === b);
-
-interface DueDateScaleBase {
-  baseDueDate: Temporal.PlainDate | null;
-  baseStartDate: Temporal.PlainDate;
-}
-
-interface DateScaleContext {
-  dueDateScaleBase: DueDateScaleBase | null;
-  nextStartDate: Temporal.PlainDate | null;
-  shouldClearDueDate: boolean;
-  startDateChanged: boolean;
-  startDateDelta: Temporal.Duration | null;
-}
-
-interface TimeScaleContext {
-  nextStartTime: Temporal.PlainTime | null;
-  startTimeDelta: Temporal.Duration | null;
-  startTimeMode: "none" | "clear" | "set" | "shift";
-}
-
-/** Compute date-change context for a series update. */
-function getDateScaleContext(
-  task: TaskSelect,
-  input: TaskUpdate
-): DateScaleContext {
-  // Base values from the edited occurrence.
-  const baseStartDate = task.startDate;
-  const baseDueDate = task.dueDate;
-
-  // A field left out keeps the occurrence's value; null clears it.
-  const nextStartDate =
-    input.startDate === undefined ? baseStartDate : input.startDate;
-  const nextDueDate = input.dueDate === undefined ? baseDueDate : input.dueDate;
-
-  const startDateChanged = !isSame(nextStartDate, baseStartDate);
-  const dueDateChanged = !isSame(nextDueDate, baseDueDate);
-
-  // Compute a shift delta when the start date changes.
-  let startDateDelta: Temporal.Duration | null = null;
-  if (startDateChanged && baseStartDate && nextStartDate) {
-    startDateDelta = baseStartDate.until(nextStartDate, {
-      largestUnit: "days",
-    });
-  }
-
-  // Decide how to scale due dates for this update.
-  let shouldClearDueDate = false;
-  let dueDateScaleBase: DueDateScaleBase | null = null;
-
-  if (dueDateChanged && nextDueDate === null) {
-    shouldClearDueDate = true;
-  } else if (dueDateChanged) {
-    if (nextStartDate && nextDueDate) {
-      dueDateScaleBase = {
-        baseDueDate: nextDueDate,
-        baseStartDate: nextStartDate,
-      };
-    } else if (baseStartDate && nextDueDate) {
-      dueDateScaleBase = {
-        baseDueDate: nextDueDate,
-        baseStartDate,
-      };
-    }
-  } else if (startDateChanged && baseStartDate && baseDueDate) {
-    dueDateScaleBase = { baseDueDate, baseStartDate };
-  }
-
-  return {
-    dueDateScaleBase,
-    nextStartDate,
-    shouldClearDueDate,
-    startDateChanged,
-    startDateDelta,
-  };
-}
-
-/** Compute time-change context for a series update. */
-function getTimeScaleContext(
-  task: TaskSelect,
-  input: TaskUpdate
-): TimeScaleContext {
-  const baseStartTime = task.startTime;
-  const nextStartTime =
-    input.startTime === undefined ? baseStartTime : input.startTime;
-  const startTimeChanged = !isSame(nextStartTime, baseStartTime);
-
-  // Decide how to apply the time change across the series.
-  let startTimeMode: "none" | "clear" | "set" | "shift" = "none";
-  if (startTimeChanged) {
-    if (nextStartTime) {
-      startTimeMode = baseStartTime ? "shift" : "set";
-    } else {
-      startTimeMode = "clear";
-    }
-  }
-
-  let startTimeDelta: Temporal.Duration | null = null;
-  if (startTimeMode === "shift" && baseStartTime && nextStartTime) {
-    startTimeDelta = baseStartTime.until(nextStartTime, {
-      largestUnit: "minutes",
-    });
-  }
-
-  return { nextStartTime, startTimeDelta, startTimeMode };
-}
-
-interface SeriesOccurrenceUpdateParams {
-  baseUpdate: TaskUpdate;
-  dateContext: DateScaleContext;
-  seriesTask: TaskSelect;
-  timeContext: TimeScaleContext;
-}
-
-/** Build a per-occurrence update payload for a scaled series update. */
-function buildSeriesOccurrenceUpdate(
-  params: SeriesOccurrenceUpdateParams
-): TaskUpdate {
-  // Start with non-date fields that should apply to all occurrences.
-  const update: TaskUpdate = { ...params.baseUpdate };
-
-  // Track the effective start date for this occurrence (post-shift).
-  let effectiveStartDate = params.seriesTask.startDate;
-
-  if (params.dateContext.startDateChanged) {
-    if (!params.dateContext.nextStartDate) {
-      update.startDate = null;
-      effectiveStartDate = null;
-    } else if (params.dateContext.startDateDelta && effectiveStartDate) {
-      const shifted = effectiveStartDate.add(params.dateContext.startDateDelta);
-      update.startDate = shifted;
-      effectiveStartDate = shifted;
-    } else {
-      update.startDate = params.dateContext.nextStartDate;
-      effectiveStartDate = params.dateContext.nextStartDate;
-    }
-  }
-
-  // Scale due dates based on the chosen offset strategy.
-  if (params.dateContext.shouldClearDueDate) {
-    update.dueDate = null;
-  } else if (params.dateContext.dueDateScaleBase && effectiveStartDate) {
-    update.dueDate = getDueDateForOccurrence({
-      baseDueDate: params.dateContext.dueDateScaleBase.baseDueDate,
-      baseStartDate: params.dateContext.dueDateScaleBase.baseStartDate,
-      occurrenceDate: effectiveStartDate,
-    });
-  }
-
-  // Scale start times across the series when requested.
-  if (params.timeContext.startTimeMode === "clear") {
-    update.startTime = null;
-  } else if (params.timeContext.startTimeMode === "set") {
-    update.startTime = params.timeContext.nextStartTime;
-  } else if (
-    params.timeContext.startTimeMode === "shift" &&
-    params.timeContext.startTimeDelta &&
-    params.seriesTask.startTime
-  ) {
-    update.startTime = params.seriesTask.startTime.add(
-      params.timeContext.startTimeDelta
-    );
-  }
-
-  return update;
-}
-
-/** A checklist as another occurrence of the series starts with it. */
-const unticked = (checklist: ChecklistItem[]) =>
-  checklist.map((item) => ({ ...item, done: false }));
-
-/** Build task rows for a recurring series */
-function buildRecurringTaskRows(
-  userId: string,
-  input: TaskInsert,
-  recurrence: TaskRecurrence,
-  startDate: Temporal.PlainDate
-): TaskInsertRow[] {
-  const { checklist = [] } = input;
-  const masterId = uuidv7();
-  const occurrenceDates = generateOccurrences(recurrence, startDate);
-
-  return occurrenceDates.map((date, index) => {
-    const id = index === 0 ? masterId : uuidv7();
-    return {
-      ...input,
-      checklist: index === 0 ? checklist : unticked(checklist),
-      // Keep the due date offset aligned with each occurrence's start date.
-      dueDate: getDueDateForOccurrence({
-        baseDueDate: input.dueDate ?? null,
-        baseStartDate: startDate,
-        occurrenceDate: date,
-      }),
-      id,
-      isException: false,
-      recurrence: index === 0 ? recurrence : null,
-      seriesMasterId: masterId,
-      startDate: date,
-      userId,
-    };
-  });
-}
-
-/**
- * Insert rows for more occurrences of the series `master` leads, copied from
- * it as saved. Due dates keep its start-to-due offset.
- */
-function buildOccurrenceRows(
-  master: TaskSelect,
-  masterStartDate: Temporal.PlainDate,
-  occurrenceDates: Temporal.PlainDate[]
-): TaskInsertRow[] {
-  return occurrenceDates.map((date) => ({
-    checklist: unticked(master.checklist),
-    description: master.description,
-    dueDate: getDueDateForOccurrence({
-      baseDueDate: master.dueDate,
-      baseStartDate: masterStartDate,
-      occurrenceDate: date,
-    }),
-    durationMinutes: master.durationMinutes,
-    id: uuidv7(),
-    isException: false,
-    links: master.links,
-    recurrence: null,
-    seriesMasterId: master.id,
-    startDate: date,
-    startTime: master.startTime,
-    status: "todo",
-    title: master.title,
-    userId: master.userId,
-  }));
-}
-
-/** A series occurrence with a start date, which "following" edits need. */
-type DatedSeriesTask = TaskSelect & {
-  seriesMasterId: string;
-  startDate: Temporal.PlainDate;
-};
-
-function isDatedSeriesTask(task: TaskSelect): task is DatedSeriesTask {
-  return Boolean(task.seriesMasterId && task.startDate);
-}
-
-/**
- * Repeat `task` on a new pattern, or no longer, in place of it and the later
- * occurrences. It leads the new series, from the pattern's first day unless it
- * was changed on its own. Those changed on their own stay on their day, as part
- * of that series, and get no second occurrence beside them.
- */
-const regenerateOccurrences = Effect.fn("regenerateOccurrences")(function* (
-  userId: string,
-  task: DatedSeriesTask,
-  input: TaskUpdateInput
-) {
-  yield* dbDeleteNonExceptionsBySeriesFrom(
-    userId,
-    task.seriesMasterId,
-    task.startDate,
-    task.id
-  );
-  const seriesMasterId = input.recurrence ? task.id : null;
-  const kept = yield* dbUpdateBySeriesFrom(
-    userId,
-    task.seriesMasterId,
-    task.startDate,
-    task.id,
-    // An editor saves the old pattern on an occurrence changed on its own.
-    { recurrence: null, seriesMasterId }
-  );
-
-  const dates = input.recurrence
-    ? generateOccurrences(input.recurrence, task.startDate).filter(
-        (date) =>
-          date.equals(task.startDate) ||
-          !kept.some((row) => row.startDate?.equals(date))
-      )
-    : [];
-  const startDate = task.isException
-    ? task.startDate
-    : (dates[0] ?? task.startDate);
-  const edited = yield* dbUpdate(userId, task.id, {
-    ...input,
-    dueDate: getDueDateForOccurrence({
-      baseDueDate: input.dueDate === undefined ? task.dueDate : input.dueDate,
-      baseStartDate: task.startDate,
-      occurrenceDate: startDate,
-    }),
-    seriesMasterId,
-    startDate,
-  });
-  const taskRows = edited.flatMap((master) =>
-    buildOccurrenceRows(
-      master,
-      startDate,
-      dates.filter((date) => !date.equals(startDate))
-    )
-  );
-  return taskRows.length > 0
-    ? [...edited, ...(yield* dbInsert(taskRows))]
-    : edited;
+const toSeriesRow = ({ blocks: _, tags, ...task }: StoredTask): SeriesRow => ({
+  ...task,
+  tagIds: tags.map((tag) => tag.id),
 });
 
-/** Update a recurring series by scaling date/time offsets across occurrences. */
-const updateSeriesWithScaledDates = Effect.fn("updateSeriesWithScaledDates")(
-  function* (userId: string, task: DatedSeriesTask, input: TaskUpdateInput) {
-    const seriesTasks = yield* dbSelectBySeriesFrom(
-      userId,
-      task.seriesMasterId,
-      task.startDate
-    );
-
-    // Build a base update object (exclude per-occurrence date/time fields).
-    const baseUpdate = buildSeriesUpdateBase(input);
-
-    // Compute date/time scaling rules based on the edited occurrence.
-    const dateContext = getDateScaleContext(task, input);
-    const timeContext = getTimeScaleContext(task, input);
-
-    const updatedTasks: TaskSelect[] = [];
-
-    for (const seriesTask of seriesTasks) {
-      const update = buildSeriesOccurrenceUpdate({
-        baseUpdate,
-        dateContext,
-        seriesTask,
-        timeContext,
-      });
-      // The apps send the checklist with every edit. Unless its items changed,
-      // each occurrence keeps its own.
-      if (input.checklist && seriesTask.id !== task.id) {
-        update.checklist = haveSameTexts(input.checklist, task.checklist)
-          ? seriesTask.checklist
-          : unticked(input.checklist);
-      }
-
-      // Avoid issuing a no-op update.
-      if (Object.keys(update).length === 0) {
-        updatedTasks.push(seriesTask);
-        continue;
-      }
-
-      const updated = yield* dbUpdate(userId, seriesTask.id, update);
-      updatedTasks.push(...updated);
-    }
-
-    return updatedTasks;
-  }
-);
-
-/** Convert a non-recurring task to a recurring series */
-const convertToRecurring = Effect.fn("convertToRecurring")(function* (
+/** Every row of a series: its rules and its changed days, deleted ones too. */
+const readSeries = Effect.fn("readSeries")(function* (
   userId: string,
-  task: TaskSelect,
-  input: TaskUpdateInput
+  seriesMasterId: string
 ) {
-  const seriesStartDate = input.startDate ?? task.startDate;
-  if (!seriesStartDate) {
-    return yield* Effect.fail(
-      new InvalidTaskError({
-        message: "Task must have startDate to convert",
-      })
-    );
-  }
-  if (!input.recurrence) {
-    return yield* Effect.fail(
-      new InvalidTaskError({
-        message: "Recurrence is required to convert",
-      })
-    );
-  }
-
-  // Generate occurrence dates (first one is the existing task's date)
-  const occurrenceDates = generateOccurrences(
-    input.recurrence,
-    seriesStartDate
-  );
-
-  // Update the existing task to be the master
-  const updatedMaster = yield* dbUpdate(userId, task.id, {
-    ...input,
-    isException: false,
-    seriesMasterId: task.id,
-  });
-
-  // If only one occurrence (the master), we're done
-  if (occurrenceDates.length <= 1) {
-    return updatedMaster;
-  }
-
-  // Build additional occurrence rows (skip first since that's the master)
-  const additionalRows = updatedMaster.flatMap((master) =>
-    buildOccurrenceRows(master, seriesStartDate, occurrenceDates.slice(1))
-  );
-
-  const insertedOccurrences = yield* dbInsert(additionalRows);
-  return [...updatedMaster, ...insertedOccurrences];
+  const db = yield* Database;
+  const rows = yield* db.query.taskTable
+    .findMany({ where: { seriesMasterId, userId }, with: taskRelations })
+    .pipe(Effect.orDie);
+  return rows.map(toSeriesRow);
 });
 
-/** Handle scope=following update for recurring task */
+const writeSeries = Effect.fn("writeSeries")(function* (
+  { remove, rows }: SeriesChange,
+  updatedAt = Temporal.Now.instant()
+) {
+  const db = yield* Database;
+  yield* db
+    .transaction((tx) =>
+      Effect.gen(function* () {
+        yield* tx.delete(taskTable).where(inArray(taskTable.id, remove));
+        if (rows.length > 0) {
+          yield* tx
+            .insert(taskTable)
+            .values(
+              rows.map(({ tagIds: _, ...row }) => ({ ...row, updatedAt }))
+            );
+        }
+        const tags = rows.flatMap((row) =>
+          buildTaskTagRows([row.id], row.tagIds)
+        );
+        if (tags.length > 0) {
+          yield* tx.insert(taskTagTable).values(tags);
+        }
+      })
+    )
+    // A failed query, or the transaction failing to begin or commit.
+    .pipe(
+      Effect.catchTags({
+        EffectDrizzleQueryError: Effect.die,
+        SqlError: Effect.die,
+      })
+    );
+});
+
+/** Gives a day of a series a row of its own, unless it has one. */
+const saveDay = Effect.fn("saveDay")(function* ({
+  blocks: _,
+  tags,
+  ...task
+}: StoredTask) {
+  const db = yield* Database;
+  const saved = yield* db
+    .insert(taskTable)
+    .values({ ...task, recurrence: null })
+    .onConflictDoNothing()
+    .returning({ id: taskTable.id })
+    .pipe(Effect.orDie);
+  yield* insertTaskTagsForTasks(
+    saved.map((row) => row.id),
+    tags.map((tag) => tag.id)
+  );
+});
+
+const checkRepeat = Effect.fn("checkRepeat")(function* (
+  recurrence: TaskRecurrence | undefined,
+  startDate: Temporal.PlainDate | null | undefined
+) {
+  if (!startDate) {
+    return yield* Effect.fail(
+      new InvalidTaskError({ message: "A repeating task needs a start date." })
+    );
+  }
+  if (recurrence && repeatDays({ recurrence, startDate }).next().done) {
+    return yield* Effect.fail(
+      new InvalidTaskError({ message: "This repeat ends before it starts." })
+    );
+  }
+});
+
+/** Edits a day of a series and every later one. Returns that day. */
 const updateFollowing = Effect.fn("updateFollowing")(function* (
-  userId: string,
-  task: TaskSelect,
-  input: TaskUpdateInput,
-  recurrenceChanged: boolean
+  task: SeriesRow & {
+    originalDate: Temporal.PlainDate;
+    seriesMasterId: string;
+  },
+  edit: Partial<SeriesRow>,
+  updatedAt: Temporal.Instant
 ) {
-  // Without a start date there is no "following"; edit this occurrence alone.
-  if (!isDatedSeriesTask(task)) {
-    return yield* dbUpdate(userId, task.id, { ...input, isException: true });
+  const { userId } = task;
+  const { startDate } = { ...task, ...edit };
+  if (edit.recurrence !== null) {
+    yield* checkRepeat(edit.recurrence, startDate);
   }
-
-  // Completion belongs to the selected occurrence, even when its edits
-  // apply to the series.
-  const { completedAt, status, ...seriesInput } = input;
-  let selected = task;
-  if (status && status !== task.status) {
-    selected = { ...task, isException: true };
-    yield* dbUpdate(userId, task.id, {
-      completedAt,
-      isException: true,
-      status,
-    });
-  }
-  return recurrenceChanged
-    ? yield* regenerateOccurrences(userId, selected, seriesInput)
-    : yield* updateSeriesWithScaledDates(userId, selected, seriesInput);
+  const series = yield* readSeries(userId, task.seriesMasterId);
+  const change = editFollowing(series, task, edit);
+  yield* writeSeries(change, updatedAt);
+  // A new pattern or date can give the day a new ID, or take it away: then the
+  // next one.
+  const seriesIds = new Set(change.rows.map((row) => row.seriesMasterId));
+  const tasks = yield* listTasks(userId, { startDateMin: startDate });
+  const [next] = tasks
+    .filter((other) => seriesIds.has(other.seriesMasterId))
+    .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
+  const edited = tasks.find(({ id }) => id === task.id) ?? next;
+  return edited ? [edited] : [];
 });
 
 const getTask = Effect.fn("TaskService.getTask")(function* (
@@ -892,7 +451,15 @@ const getTask = Effect.fn("TaskService.getTask")(function* (
   taskId: string
 ) {
   yield* Effect.annotateCurrentSpan("userId", userId);
-  const [task] = yield* dbSelectByIdsWithTags(userId, [taskId]);
+  const [stored] = yield* getStoredTasks(userId, [taskId]);
+  if (stored) {
+    return stored;
+  }
+  const day = dayInId(taskId);
+  const onThatDay = day
+    ? yield* listTasks(userId, { startDateMax: day, startDateMin: day })
+    : [];
+  const task = onThatDay.find(({ id }) => id === taskId);
   if (!task) {
     return yield* Effect.fail(new TaskNotFoundError({ taskId }));
   }
@@ -930,7 +497,9 @@ const checkSubtask = Effect.fn("checkSubtask")(function* (
     repeats: boolean;
   }
 ) {
-  const [parent] = yield* dbSelectByIdsWithTags(userId, [parentTaskId]);
+  const parent = yield* getTask(userId, parentTaskId).pipe(
+    Effect.catchTag("TaskNotFoundError", () => Effect.succeed(null))
+  );
   let message: string | undefined;
   if (!parent || parent.id === subtask.id) {
     message = "Parent task not found.";
@@ -982,7 +551,7 @@ const moveOpenBlocks = Effect.fn("moveOpenBlocks")(function* (
 const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   userId: string,
   next: TaskDates &
-    Pick<TaskSelect, "id" | "parentTaskId" | "status" | "title">,
+    Pick<StoredTask, "id" | "parentTaskId" | "status" | "title">,
   repeats: boolean,
   options?: {
     completeOpenSubtasks?: boolean;
@@ -1051,14 +620,6 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
 
 export class TaskService extends Context.Service<TaskService>()("TaskService", {
   make: Effect.gen(function* () {
-    const listTasks = Effect.fn("TaskService.listTasks")(function* (
-      userId: string,
-      params: TaskListParams
-    ) {
-      yield* Effect.annotateCurrentSpan("userId", userId);
-      return yield* dbSelect(userId, params);
-    });
-
     const createTask = Effect.fn("TaskService.createTask")(function* (
       userId: string,
       input: TaskInsertInput
@@ -1080,45 +641,21 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         });
       }
 
-      // Non-recurring task: simple insert
-      if (!taskInput.recurrence) {
-        const masterId = uuidv7();
-        const tasks = yield* dbInsert([{ ...taskInput, id: masterId, userId }]);
-        if (normalizedTagIds) {
-          yield* insertTaskTagsForTasks([masterId], normalizedTagIds);
-        }
-        return yield* dbSelectByIdsWithTags(
-          userId,
-          tasks.map((task) => task.id)
-        );
+      const { recurrence, ...row } = taskInput;
+      if (recurrence) {
+        yield* checkRepeat(recurrence, row.startDate);
       }
-
-      // Recurring task: validate and generate occurrences
-      if (!taskInput.startDate) {
-        return yield* Effect.fail(
-          new InvalidTaskError({
-            message: "Recurring tasks require a startDate",
-          })
-        );
+      const id = uuidv7();
+      yield* dbInsert([{ ...row, id, userId }]);
+      yield* insertTaskTagsForTasks([id], normalizedTagIds ?? []);
+      const created = yield* getStoredTasks(userId, [id]);
+      if (!recurrence) {
+        return created;
       }
-
-      const taskRows = buildRecurringTaskRows(
-        userId,
-        taskInput,
-        taskInput.recurrence,
-        taskInput.startDate
+      yield* Effect.forEach(created, (task) =>
+        writeSeries(startSeries(toSeriesRow(task), recurrence))
       );
-      const tasks = yield* dbInsert(taskRows);
-      if (normalizedTagIds) {
-        yield* insertTaskTagsForTasks(
-          tasks.map((task) => task.id),
-          normalizedTagIds
-        );
-      }
-      return yield* dbSelectByIdsWithTags(
-        userId,
-        tasks.map((task) => task.id)
-      );
+      return yield* getStoredTasks(userId, [id]);
     });
 
     const updateTask = Effect.fn("TaskService.updateTask")(function* (
@@ -1136,8 +673,14 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       yield* Effect.annotateCurrentSpan("scope", scope);
       const task = yield* getTask(userId, taskId);
 
-      const { createdAt: _createdAt, tagIds, ...rest } = input;
       const now = Temporal.Now.instant();
+      const {
+        createdAt: _createdAt,
+        recurrence,
+        tagIds,
+        updatedAt = now,
+        ...rest
+      } = input;
       const dbInput = {
         ...rest,
         ...completedAtChange(task.status, rest.status, now),
@@ -1145,12 +688,9 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       // A task with blocks is scheduled by them (documents/task-blocks.md).
       if (
         task.blocks.length > 0 &&
-        [
-          rest.durationMinutes,
-          rest.recurrence,
-          rest.startDate,
-          rest.startTime,
-        ].some((value) => value !== undefined)
+        [recurrence, rest.durationMinutes, rest.startDate, rest.startTime].some(
+          (value) => value !== undefined
+        )
       ) {
         return yield* Effect.fail(
           new InvalidTaskError({
@@ -1160,54 +700,47 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         );
       }
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
-      const recurrenceChanged =
-        scope === "following" &&
-        (yield* changesSeriesRecurrence(userId, task, dbInput));
-
       const changedSubtaskIds = yield* applySubtaskRules(
         userId,
         { ...task, ...dbInput, id: taskId },
-        Boolean(task.seriesMasterId || dbInput.recurrence),
+        Boolean(task.seriesMasterId || recurrence),
         { ...subtaskOptions, now }
       );
 
-      let updatedTasks: TaskSelect[];
-      if (task.seriesMasterId && scope === "following") {
-        updatedTasks = yield* updateFollowing(
-          userId,
-          task,
-          dbInput,
-          recurrenceChanged
-        );
-      } else if (!task.seriesMasterId && dbInput.recurrence) {
-        updatedTasks = yield* convertToRecurring(userId, task, dbInput);
-      } else {
-        // Edit this task alone, marked as an exception to its series. Tags
-        // alone don't mark it: tagging every day of a series one by one must
-        // not keep them all when its pattern changes.
-        updatedTasks = yield* dbUpdate(userId, taskId, {
-          ...dbInput,
-          updatedAt: dbInput.updatedAt ?? now,
-          ...(Object.keys(dbInput).length > 0 && { isException: true }),
-        });
-      }
-
-      // The occurrences a new pattern adds get this task's tags, unless the
-      // edit sets them.
-      const tagIdsToSet =
-        normalizedTagIds ??
-        (recurrenceChanged ? task.tags.map((tag) => tag.id) : undefined);
-      if (tagIdsToSet !== undefined) {
-        yield* replaceTaskTagsForTasks(
-          updatedTasks.map((updated) => updated.id),
-          tagIdsToSet
+      const row = toSeriesRow(task);
+      const edit = changedFields(
+        { ...row, recurrence: task.recurrence },
+        { ...dbInput, recurrence, tagIds: normalizedTagIds }
+      );
+      const { originalDate, seriesMasterId } = task;
+      if (originalDate && seriesMasterId && scope === "following") {
+        return yield* updateFollowing(
+          { ...row, originalDate, seriesMasterId },
+          edit,
+          updatedAt
         );
       }
+      if (seriesMasterId) {
+        yield* saveDay(task);
+      } else if (recurrence) {
+        const repeating = { ...row, ...edit };
+        yield* checkRepeat(recurrence, repeating.startDate);
+        yield* writeSeries(startSeries(repeating, recurrence), updatedAt);
+        return yield* getStoredTasks(userId, [taskId]);
+      }
 
-      return yield* dbSelectByIdsWithTags(userId, [
-        ...updatedTasks.map((updatedTask) => updatedTask.id),
-        ...changedSubtaskIds,
-      ]);
+      // Tags alone don't mark a day as changed on its own: tagging every day
+      // of a series one by one must not keep them all when its pattern
+      // changes.
+      yield* dbUpdate(userId, taskId, {
+        ...dbInput,
+        updatedAt,
+        ...(Object.keys(dbInput).length > 0 && { isException: true }),
+      });
+      if (normalizedTagIds !== undefined) {
+        yield* replaceTaskTagsForTasks([taskId], normalizedTagIds);
+      }
+      return yield* getStoredTasks(userId, [taskId, ...changedSubtaskIds]);
     });
 
     const deleteTask = Effect.fn("TaskService.deleteTask")(function* (
@@ -1218,28 +751,29 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       yield* Effect.annotateCurrentSpan("userId", userId);
       yield* Effect.annotateCurrentSpan("taskId", taskId);
       yield* Effect.annotateCurrentSpan("scope", scope);
-      // Get the task to check if it's recurring
-      const [task] = yield* dbSelectById(userId, taskId);
-
-      // Task already deleted or doesn't exist
-      if (!task) {
-        return;
-      }
-
-      // Non-recurring or scope=this: delete single task
-      if (!task.seriesMasterId || scope === "this") {
+      const task = yield* getTask(userId, taskId).pipe(
+        // Task already deleted or doesn't exist
+        Effect.catchTag("TaskNotFoundError", () => Effect.succeed(null))
+      );
+      if (!(task?.seriesMasterId && task.originalDate)) {
         yield* dbDelete(userId, taskId);
         return;
       }
-
-      // scope=following: delete this task and all future tasks in series
-      if (scope === "following" && task.startDate) {
-        yield* dbDeleteBySeriesFrom(
-          userId,
-          task.seriesMasterId,
-          task.startDate
-        );
+      if (scope === "following") {
+        const series = yield* readSeries(userId, task.seriesMasterId);
+        yield* writeSeries(endSeries(series, task.originalDate));
+        return;
       }
+      // The row stays, without what was in it, so its rule leaves the day out.
+      yield* saveDay(task);
+      yield* dbUpdate(userId, taskId, {
+        checklist: [],
+        description: null,
+        isException: true,
+        links: [],
+        skipped: true,
+        title: "",
+      });
     });
 
     /** Puts the parent's subtasks in the order of `subtaskIds`. */

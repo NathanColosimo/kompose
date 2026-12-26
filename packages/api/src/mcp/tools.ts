@@ -46,7 +46,7 @@ const mcpRouter = {
       openWorldHint: false,
     },
     description:
-      "Create a task. Dates are YYYY-MM-DD; startTime is HH:mm:ss in the user's local time and needs a startDate (without one the task is all-day). durationMinutes defaults to 30. tagIds come from list_tags. A recurrence rule creates the whole series; every created occurrence is returned. " +
+      "Create a task. Dates are YYYY-MM-DD; startTime is HH:mm:ss in the user's local time and needs a startDate (without one the task is all-day). durationMinutes defaults to 30. tagIds come from list_tags. A task with a recurrence repeats from its startDate, which it needs; its first occurrence is returned. " +
       SUBTASKS,
     name: "create_task",
     title: "Create task",
@@ -99,7 +99,7 @@ const mcpRouter = {
   searchTasks: tool(taskRouter.list, {
     annotations: readOnly,
     description:
-      "Search the user's tasks, newest created first. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back. For what the user got done in a period, pass completedAtMin at the start of its first day and completedAtMax at the end of its last (23:59:59.999999), in the user's local time with their UTC offset. params.parentTaskId lists one task's subtasks; every task has parentTaskId (null unless it is a subtask).",
+      "Search the user's tasks, newest created first. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back. For what the user got done in a period, pass completedAtMin at the start of its first day and completedAtMax at the end of its last (23:59:59.999999), in the user's local time with their UTC offset. Of a repeating task it finds the days around today, the next one, and those changed on their own; a date param finds every day in its period. params.parentTaskId lists one task's subtasks; every task has parentTaskId (null unless it is a subtask).",
     name: "search_tasks",
     title: "Search tasks",
   }),
@@ -120,7 +120,7 @@ const mcpRouter = {
       openWorldHint: false,
     },
     description:
-      'Update a task. Only the fields given in "task" change; pass null to clear one. A task with blocks is scheduled by them, so its startDate, startTime, durationMinutes and recurrence are refused here; move a block with update_task_block. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task; new checklist items reach the later ones unticked, but a checklist with the items the task already has leaves theirs alone: to give them that list, send it unticked to the next occurrence with "following". Returns every task that changed, including subtasks it moved or completed. ' +
+      'Update a task. Only the fields given in "task" change; pass null to clear one. A task with blocks is scheduled by them, so its startDate, startTime, durationMinutes and recurrence are refused here; move a block with update_task_block. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task; new checklist items reach the later ones unticked, but a checklist with the items the task already has leaves theirs alone: to give them that list, send it unticked to the next occurrence with "following". Returns the task, then the subtasks it moved or completed. ' +
       SUBTASKS +
       " New dates that would leave a task's subtasks outside are refused, naming them; ask the user, then retry with moveSubtasksInside: true to move them, and their open blocks, inside. Marking a task done leaves its subtasks as they are unless completeOpenSubtasks is true.",
     name: "update_task",
