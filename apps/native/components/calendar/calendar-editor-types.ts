@@ -16,6 +16,11 @@ interface EventDraftBase {
   conferenceData?: GoogleEvent["conferenceData"] | null;
   description: string;
   endDate: Temporal.PlainDate;
+  /**
+   * The end a moved start gave, for as long as `endDate` and `endTime` read
+   * as it: in the hour a DST change repeats, they could mean either half.
+   */
+  endMoment?: Temporal.Instant;
   endTime: Temporal.PlainTime | null;
   location: string;
   recurrence: string[];

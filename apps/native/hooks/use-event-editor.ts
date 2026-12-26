@@ -311,7 +311,7 @@ export function useEventEditor({
     read,
     appTimeZone
   );
-  const draft = withEventEdits(untouched, edits);
+  const draft = withEventEdits(untouched, edits, appTimeZone);
   const savedTitle = readTitle ?? typedTitle;
 
   function updateDraft(updater: (previous: EventDraft) => EventDraft) {
@@ -319,8 +319,8 @@ export function useEventEditor({
       // Read again: with `untouched` this function, and so the whole form,
       // would be a new one for every letter.
       const start = readEventTitle(initialDraft, read, appTimeZone).draft;
-      const shown = withEventEdits(start, current);
-      const next = withEventEdits(updater(shown));
+      const shown = withEventEdits(start, current, appTimeZone);
+      const next = withEventEdits(updater(shown), {}, appTimeZone);
       return shown.mode === "create"
         ? mergeEventEdits(current, changedFields(shown, next))
         : // Against the event, so a field that's put back follows it again.
@@ -443,7 +443,7 @@ export function useEventEditor({
     if (
       calendarMoved &&
       JSON.stringify(payload) ===
-        JSON.stringify(payloadOf(withEventEdits(initialDraft)))
+        JSON.stringify(payloadOf(withEventEdits(initialDraft, {}, appTimeZone)))
     ) {
       move();
       onClose();
@@ -517,8 +517,10 @@ export function useEventEditor({
     draft.endTime?.equals(DEFAULT_END_TIME)
       ? { ...draft, startTime: null, endTime: null }
       : draft;
+  // A start moved and put back leaves an `endMoment`, which is no change.
   const hasChanges =
-    JSON.stringify(draftForComparison) !== JSON.stringify(initialDraft);
+    JSON.stringify({ ...draftForComparison, endMoment: undefined }) !==
+    JSON.stringify(initialDraft);
   const canSave = savedTitle.length > 0 && endsInOrder(sentTimes) && hasChanges;
 
   // Add and Return share this callback. Reopening the composer gets a new one.
@@ -530,7 +532,7 @@ export function useEventEditor({
     if (draft.mode === "create") {
       const create = (finalRead: ParsedTask | null) => {
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
-        const event = withEventEdits(final.draft, edits);
+        const event = withEventEdits(final.draft, edits, appTimeZone);
         const title = final.title ?? typedTitle;
         if (!endsInOrder(timesOf(event))) {
           if (!reportedInvalidTime) {

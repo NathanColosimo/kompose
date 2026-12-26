@@ -11,33 +11,83 @@ import type {
 
 export function withEventEdits(
   base: EventDraft,
-  edits: EventEdits = {}
+  edits: EventEdits,
+  /** The zone the form shows (and picks) times in. */
+  timeZone: string
 ): EventDraft {
   const draft = { ...base, ...edits };
   if (base.mode === "create" && (edits.startDate || edits.startTime)) {
-    const moved = moveEventStart(base, {
-      date: edits.startDate,
-      time: !base.allDay && edits.startTime ? edits.startTime : undefined,
-    });
+    const moved = moveDraftStart(
+      { ...base, allDay: draft.allDay },
+      {
+        date: edits.startDate,
+        time: !base.allDay && edits.startTime ? edits.startTime : undefined,
+      },
+      timeZone
+    );
     draft.endDate = edits.endDate ?? moved.endDate;
     if (edits.endTime === undefined && !base.allDay) {
       draft.endTime = moved.endTime;
+    }
+    // An end set by hand isn't the one that moved with the start.
+    if (
+      moved.endTime &&
+      draft.endTime?.equals(moved.endTime) &&
+      draft.endDate.equals(moved.endDate)
+    ) {
+      draft.endMoment ??= moved.endMoment;
     }
   }
   const endDate =
     Temporal.PlainDate.compare(draft.endDate, draft.startDate) < 0
       ? draft.startDate
       : draft.endDate;
+  const { end, start } = draftMoments({ ...draft, endDate }, timeZone);
+  // In the hour a DST change repeats, an end can look early and not be.
   const endsEarlyThatDay =
     !draft.allDay &&
     draft.startTime !== null &&
     draft.endTime !== null &&
     endDate.equals(draft.startDate) &&
-    Temporal.PlainTime.compare(draft.endTime, draft.startTime) < 0;
+    Temporal.PlainTime.compare(draft.endTime, draft.startTime) < 0 &&
+    Temporal.ZonedDateTime.compare(end, start) < 0;
   return {
     ...draft,
     endDate,
     endTime: endsEarlyThatDay ? draft.startTime : draft.endTime,
+  };
+}
+
+/**
+ * `draft` with its start moved, and its end with it. A timed event keeps its
+ * length in real time, so over a clock change too; an all-day one its days.
+ */
+export function moveDraftStart(
+  draft: EventDraft,
+  next: { date?: Temporal.PlainDate; time?: Temporal.PlainTime },
+  timeZone: string
+): EventDraft {
+  const moved = draft.allDay
+    ? moveEventStart({ ...draft, startTime: null }, { date: next.date })
+    : moveEventStart(
+        { ...draft, ...draftMoments(draft, timeZone) },
+        next,
+        timeZone
+      );
+  const { endDate, startDate, startTime } = moved;
+  if (!(moved.start && moved.end)) {
+    return { ...draft, endDate, startDate };
+  }
+  // Put back at the time it opened with, the start is the event's own again.
+  const { start } = draftMoments({ ...draft, startDate, startTime }, timeZone);
+  const end = start.add(moved.start.until(moved.end));
+  return {
+    ...draft,
+    endDate: end.toPlainDate(),
+    endMoment: end.toInstant(),
+    endTime: end.toPlainTime(),
+    startDate,
+    startTime,
   };
 }
 
@@ -61,18 +111,52 @@ interface SourceTime {
   dateTime?: string | null;
 }
 
+type DraftClock = Pick<
+  EventDraft,
+  "allDay" | "endDate" | "endMoment" | "endTime" | "startDate" | "startTime"
+>;
+
+/**
+ * When a timed draft starts and ends. In the hour a DST change repeats, its
+ * dates and times alone could mean either half, so one that still reads as
+ * the end a move gave it, or as the event had it, is that instant.
+ */
+function draftMoments(
+  draft: DraftClock & { sourceEvent?: { end: SourceTime; start: SourceTime } },
+  /** The zone the form shows (and picks) times in. */
+  timeZone: string
+) {
+  const at = (
+    date: Temporal.PlainDate,
+    time: Temporal.PlainTime,
+    known: (Temporal.Instant | string | null | undefined)[]
+  ) => {
+    const clock = date.toPlainDateTime(time);
+    const moments = known.flatMap((instant) =>
+      instant ? Temporal.Instant.from(instant).toZonedDateTimeISO(timeZone) : []
+    );
+    return (
+      moments.find((moment) => moment.toPlainDateTime().equals(clock)) ??
+      clock.toZonedDateTime(timeZone)
+    );
+  };
+  return {
+    end: at(draft.endDate, draft.endTime ?? DEFAULT_END_TIME, [
+      draft.endMoment,
+      draft.sourceEvent?.end.dateTime,
+    ]),
+    start: at(draft.startDate, draft.startTime ?? DEFAULT_START_TIME, [
+      draft.sourceEvent?.start.dateTime,
+    ]),
+  };
+}
+
 /**
  * A draft's start and end as Google takes them: dates for an all-day event
- * (the end exclusive), else instants in the event's zone. The form shows
- * and picks times in the app's zone. A time the form still shows as the
- * event had it keeps the event's own instant: in the hour a DST change
- * repeats, the wall time alone could mean either.
+ * (the end exclusive), else instants in the event's zone.
  */
 export function draftTimes(
-  draft: Pick<
-    EventDraft,
-    "allDay" | "endDate" | "endTime" | "startDate" | "startTime"
-  >,
+  draft: DraftClock,
   /** The zone the form shows (and picks) times in. */
   appTimeZone: string,
   /** The zone the event keeps (`eventTimeZone`). */
@@ -87,30 +171,14 @@ export function draftTimes(
       start: { date: draft.startDate.toString() },
     };
   }
-  const at = (
-    date: Temporal.PlainDate,
-    time: Temporal.PlainTime,
-    own: SourceTime | undefined
-  ): TimedTime => {
-    const shown = own?.dateTime
-      ? Temporal.Instant.from(own.dateTime).toZonedDateTimeISO(appTimeZone)
-      : null;
-    const instant =
-      shown?.toPlainDate().equals(date) && shown.toPlainTime().equals(time)
-        ? shown.toInstant()
-        : date
-            .toZonedDateTime({ plainTime: time, timeZone: appTimeZone })
-            .toInstant();
-    return { dateTime: instant.toString(), timeZone: eventZone };
-  };
+  const { end, start } = draftMoments(
+    { ...draft, sourceEvent: source },
+    appTimeZone
+  );
   return {
     allDay: false,
-    end: at(draft.endDate, draft.endTime ?? DEFAULT_END_TIME, source?.end),
-    start: at(
-      draft.startDate,
-      draft.startTime ?? DEFAULT_START_TIME,
-      source?.start
-    ),
+    end: { dateTime: end.toInstant().toString(), timeZone: eventZone },
+    start: { dateTime: start.toInstant().toString(), timeZone: eventZone },
   };
 }
 
