@@ -1692,7 +1692,7 @@ function readDayClause(
 }
 
 /** Range words that never list days: "mon until fri" is one stretch. */
-const STRETCH_GAPS = new Set(["until", "till", "til"]);
+const STRETCH_GAPS = new Set(["until"]);
 
 /**
  * "mon-fri" is a weekly repeat's days (weekdayList). "fri 6pm - sun 6pm" or
@@ -1737,17 +1737,7 @@ const RANGE_END_TYPES = new Set<DaySpec["type"]>([
   "relative",
   "weekday",
 ]);
-const RANGE_GAPS = new Set([
-  "to",
-  "-",
-  "–",
-  "—",
-  "through",
-  "thru",
-  "until",
-  "till",
-  "til",
-]);
+const RANGE_GAPS = new Set(["to", "-", "–", "through", "until"]);
 
 /** Whether `token` joins a range's first day to its last. */
 function endsRange(token: Token | undefined) {
