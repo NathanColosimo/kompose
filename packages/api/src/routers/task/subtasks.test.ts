@@ -525,6 +525,11 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       scope: "this",
       task: { dueDate: "2026-12-18" },
     } as const;
+    // The copied start fits on the 19th, but the last open block doesn't.
+    const laterBlock = await failure(
+      api.update({ ...shrink, task: { dueDate: "2026-12-19" } })
+    );
+    expect(laterBlock.message).toContain("Draft");
     expect((await failure(api.update(shrink))).message).toContain("Draft");
 
     const changed = await api.update({ ...shrink, moveSubtasksInside: true });
