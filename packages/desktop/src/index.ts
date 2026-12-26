@@ -2,17 +2,8 @@
 export const ELECTRON_AUTH_SCHEME = "com.nathancolosimo.kompose";
 export const ELECTRON_AUTH_CLIENT_ID = "kompose-electron";
 export const DESKTOP_COMMAND_BAR_MAX_HEIGHT = 520;
-export const desktopCommandBarShortcutPresets = [
-  {
-    accelerator: "CommandOrControl+Shift+K",
-    id: "cmd_or_ctrl_shift_k",
-    label: "Cmd/Ctrl + Shift + K",
-  },
-  { accelerator: "Control+Space", id: "ctrl_space", label: "Ctrl + Space" },
-  { accelerator: "Alt+Space", id: "alt_space", label: "Alt/Option + Space" },
-] as const;
-export type DesktopCommandBarShortcutPresetId =
-  (typeof desktopCommandBarShortcutPresets)[number]["id"];
+/** An Electron accelerator, as every shortcut the two apps pass around. */
+export const DESKTOP_DEFAULT_SHORTCUT = "CommandOrControl+Shift+K";
 export interface DesktopTaskSelection {
   date?: string;
   requestId: string;
@@ -23,9 +14,10 @@ export interface DesktopTaskSelection {
 
 /** The desktop and web apps are updated together. */
 export interface DesktopBridge {
+  /** False, keeping the old keys, when the system or another app has these. */
+  changeShortcut: (accelerator: string) => Promise<boolean>;
   dismissCommandBar: () => Promise<void>;
   getReadyUpdate: () => Promise<string | null>;
-  getShortcut: () => Promise<DesktopCommandBarShortcutPresetId>;
   installUpdate: () => Promise<void>;
   onOpenCalendarDay: (callback: (date: string) => void) => () => void;
   /** Delivers a command bar selection to the main window. */
@@ -35,8 +27,9 @@ export interface DesktopBridge {
   /** Called with the version once an update has downloaded. */
   onUpdateReady: (callback: (version: string) => void) => () => void;
   openTask: (selection: DesktopTaskSelection) => Promise<void>;
+  /** `works` is false when the system or another app has the keys. */
+  readShortcut: () => Promise<{ accelerator: string; works: boolean }>;
   resizeCommandBar: (height: number) => Promise<void>;
-  setShortcut: (id: DesktopCommandBarShortcutPresetId) => Promise<void>;
   setTaskListenerReady: (ready: boolean) => Promise<void>;
   showMainWindow: () => Promise<void>;
 }
