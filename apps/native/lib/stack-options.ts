@@ -7,19 +7,6 @@ import { useColor } from "@/hooks/use-color";
 /** The header's worded buttons are in the title's face, as "Today" is. */
 export const BAR_BUTTON_FONT = { fontFamily: "Geist-Medium" };
 
-/**
- * A page draws the bar's background itself once it has scrolled
- * (`ScrolledBar`), so iOS's own fade at the top is off.
- */
-export const TAB_SCROLL_EDGE_EFFECTS = {
-  // Left to iOS, a row's words showed sharp under the tab bar and
-  // between the select bar's buttons.
-  bottom: "soft",
-  left: "automatic",
-  right: "automatic",
-  top: "hidden",
-} as const satisfies NativeStackNavigationOptions["scrollEdgeEffects"];
-
 export function useTabStackOptions(): NativeStackNavigationOptions {
   const textColor = useColor("text");
   const backgroundColor = useColor("background");
@@ -31,7 +18,14 @@ export function useTabStackOptions(): NativeStackNavigationOptions {
     headerTintColor: textColor,
     headerTitleStyle: { color: textColor, ...BAR_BUTTON_FONT },
     headerTransparent: true,
-    scrollEdgeEffects: TAB_SCROLL_EDGE_EFFECTS,
+    scrollEdgeEffects: {
+      // Left to iOS, a row's words showed sharp under the tab bar and
+      // between the select bar's buttons.
+      bottom: "soft",
+      // A page draws the bar's background itself once it has scrolled
+      // (`ScrolledBar`), so iOS's own fade is off.
+      top: "hidden",
+    },
   };
 }
 
