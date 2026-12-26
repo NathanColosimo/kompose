@@ -1250,26 +1250,40 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
       yield* Effect.annotateCurrentSpan("taskId", parentTaskId);
-      const db = yield* Database;
-      for (const [index, subtaskId] of subtaskIds.entries()) {
-        yield* db
-          .update(taskTable)
-          .set({
-            // Below zero, so a subtask added later, at 0, comes after these.
-            subtaskPosition: index - subtaskIds.length,
-            // Kept, or the reorder would move undated subtasks to the top of
-            // the Inbox, which lists the latest updated first.
-            updatedAt: sql`${taskTable.updatedAt}`,
-          })
-          .where(
-            and(
-              eq(taskTable.id, subtaskId),
-              eq(taskTable.parentTaskId, parentTaskId),
-              eq(taskTable.userId, userId)
-            )
-          )
-          .pipe(Effect.orDie);
+      if (subtaskIds.length === 0) {
+        return;
       }
+
+      const db = yield* Database;
+      const scope = and(
+        eq(taskTable.parentTaskId, parentTaskId),
+        eq(taskTable.userId, userId)
+      );
+      // Use each UUID's last slot in the full input. New subtasks at 0 follow.
+      const requested = sql`(
+        select id, max(ordinality) - 1 - ${subtaskIds.length} as position
+        from unnest(${sql.param(subtaskIds)}::uuid[]) with ordinality as ids(id)
+        group by id
+      ) as requested`;
+      // Lock in ID order across drags. Even a position that looks unchanged
+      // can change while we wait for another reorder to commit.
+      const siblings = sql`(
+        select id, requested.position
+        from ${taskTable} join ${requested} using (id)
+        where ${scope}
+        order by id
+        for no key update of ${taskTable}
+      ) as siblings`;
+      yield* db
+        .update(taskTable)
+        .set({
+          subtaskPosition: sql`siblings.position`,
+          // Reordering isn't an edit.
+          updatedAt: sql`${taskTable.updatedAt}`,
+        })
+        .from(siblings)
+        .where(and(scope, eq(taskTable.id, sql`siblings.id`)))
+        .pipe(Effect.orDie);
     });
 
     const writeBlocks = Effect.fn("TaskService.writeBlocks")(function* (
