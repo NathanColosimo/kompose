@@ -1,5 +1,5 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import { rpcSerializer } from "@kompose/api/rpc-serializer";
+import { createRpcSerializer } from "@kompose/api/rpc-serializer";
 import { isUnauthorized } from "@kompose/state/errors";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
@@ -79,7 +79,7 @@ const link = new RPCLink({
   },
   origin: env.EXPO_PUBLIC_SERVER_URL,
   plugins: [new RetryAfterLinkPlugin({ maxAttempts: 2 })],
-  serializer: rpcSerializer,
+  serializer: createRpcSerializer({ reuse: true }),
   url: "/api/rpc",
 });
 
