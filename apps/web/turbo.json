@@ -26,6 +26,9 @@
       "inputs": ["$TURBO_DEFAULT$", ".env*", "!.next/**"],
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
     },
+    "dev": {
+      "env": ["DATABASE_URL"]
+    },
     "type-check": {
       "outputs": [".next/types/**", "tsconfig.tsbuildinfo"]
     }
