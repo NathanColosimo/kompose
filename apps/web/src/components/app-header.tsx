@@ -64,14 +64,11 @@ import {
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
-import { hasUnsavedChanges } from "@/lib/unsaved-changes";
+import { refusesToLeave } from "@/lib/unsaved-changes";
 import { cn } from "@/lib/utils";
 import { sidebarRightViewAtom, toggleSidebarRightAtom } from "@/state/sidebar";
 import { TagGlyph } from "./tags/tag-glyph";
 import { TagStylePickerPopover } from "./tags/tag-style-picker";
-
-const UNSAVED =
-  "Some changes aren't saved yet. Try again once they're saved or discarded.";
 
 export function AppHeader({ user }: { user: User }) {
   return (
@@ -145,8 +142,7 @@ function UserMenu({ user }: { user: User }) {
   const { theme, setTheme } = useTheme();
 
   const handleLogout = async () => {
-    if (hasUnsavedChanges(queryClient)) {
-      toast.error(UNSAVED);
+    if (await refusesToLeave(queryClient)) {
       return;
     }
     try {
@@ -568,11 +564,9 @@ function UpdatePromptButton() {
         <AlertDialogFooter>
           <AlertDialogCancel>Later</AlertDialogCancel>
           <AlertDialogAction
-            onClick={() => {
+            onClick={async () => {
               // On Windows the installer closes the app without asking.
-              if (hasUnsavedChanges(queryClient)) {
-                toast.error(UNSAVED);
-              } else {
+              if (!(await refusesToLeave(queryClient))) {
                 desktopBridge().installUpdate();
               }
             }}

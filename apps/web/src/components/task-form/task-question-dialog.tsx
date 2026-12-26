@@ -36,7 +36,8 @@ export function TaskQuestionDialog() {
 
   return (
     <AlertDialog onOpenChange={() => setQuestion(null)} open>
-      <AlertDialogContent>
+      {/* The editor that asked has closed, and its edits are only here. */}
+      <AlertDialogContent data-unsaved>
         <AlertDialogHeader>
           <AlertDialogTitle>{question.title}</AlertDialogTitle>
           <AlertDialogDescription>{question.message}</AlertDialogDescription>

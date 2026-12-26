@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 
+/** On this channel the desktop popup answers whether it holds a change. */
+export const POPUP_HOLDS_UNSAVED = "popup-holds-unsaved";
+
 /**
  * Whether this window holds a change that closing it would lose: one the
  * server hasn't confirmed, or one that failed and is still in a notice or an
@@ -17,6 +20,36 @@ export function hasUnsavedChanges(queryClient: QueryClient) {
     toast.getToasts().some((notice) => "jsx" in notice) ||
     document.querySelector("[data-unsaved]") !== null
   );
+}
+
+/**
+ * For what can't be stopped halfway, like signing out: whether this window or
+ * the desktop popup holds an unsaved change. Then it also says so.
+ */
+export async function refusesToLeave(queryClient: QueryClient) {
+  if (hasUnsavedChanges(queryClient)) {
+    toast.error(
+      "Some changes aren't saved yet. Try again once they're saved or discarded."
+    );
+    return true;
+  }
+  if (!isDesktopRuntime()) {
+    return false;
+  }
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  const channel = new BroadcastChannel(POPUP_HOLDS_UNSAVED);
+  channel.addEventListener("message", ({ data }) => resolve(data));
+  channel.postMessage("any?");
+  // One that couldn't load doesn't answer, and holds nothing.
+  setTimeout(resolve, 1000, false);
+  const isUnsaved = await promise;
+  channel.close();
+  if (isUnsaved) {
+    toast.error(
+      "Something from the command bar isn't saved yet. Open it to save or discard it, then try again."
+    );
+  }
+  return isUnsaved;
 }
 
 /** Closing, reloading or quitting asks first while something is unsaved. */
