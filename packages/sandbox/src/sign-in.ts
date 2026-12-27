@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { files, url } from "./sandbox.ts";
+import { keeper, url } from "./sandbox.ts";
 
 /**
  * Sign in to this checkout's sandbox as a browser does, through the app's own
@@ -10,7 +9,11 @@ import { files, url } from "./sandbox.ts";
 export async function signIn(email: string) {
   // The daemon's own address is plain HTTP, so there is no certificate to
   // trust. The app still needs to see the sandbox's address as the origin.
-  const daemon = `http://127.0.0.1:${readFileSync(files.port, "utf8")}`;
+  const port = keeper()?.port;
+  if (!port) {
+    throw new Error("This checkout has no sandbox. Run `bun sandbox up`.");
+  }
+  const daemon = `http://127.0.0.1:${port}`;
   // Each sign-in comes from its own address, as different people's do: the
   // app allows one address three sign-ins in ten seconds.
   const from = { "x-forwarded-for": `10.${randomBytes(3).join(".")}` };
