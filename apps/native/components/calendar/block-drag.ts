@@ -293,7 +293,10 @@ export function snapBlockResize({
   travelMinutes: number;
 }): BlockChange {
   "worklet";
-  if (Math.round(travelMinutes / SLOT_MINUTES) === 0) {
+  if (
+    (edge === "start" && endMinutes < SLOT_MINUTES) ||
+    Math.round(travelMinutes / SLOT_MINUTES) === 0
+  ) {
     return { allDay: false, days: 0, lengthen: 0, minutes: 0 };
   }
   const from = edge === "start" ? startMinutes : endMinutes;
