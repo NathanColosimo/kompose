@@ -7,7 +7,7 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, openSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import net from "node:net";
@@ -20,6 +20,7 @@ import {
   DAEMON_PORT,
   files,
   hasPortless,
+  keeper,
   name,
   remove,
   root,
@@ -186,7 +187,10 @@ const daemon = http.createServer(async (request, response) => {
 daemon.listen(hasPortless ? 0 : DAEMON_PORT, "127.0.0.1");
 await once(daemon, "listening");
 const daemonPort = (daemon.address() as AddressInfo).port;
-writeFileSync(files.port, `${daemonPort}`);
+writeFileSync(
+  files.daemon,
+  JSON.stringify({ pid: process.pid, port: daemonPort })
+);
 
 // `sandbox up` waits for one message: nothing, or why the sandbox can't start.
 try {
@@ -208,14 +212,14 @@ setInterval(async () => {
   }
   // Two `sandbox up` at once start two daemons, and the later one's port is
   // on file. The other leaves, or it would stop the containers when idle.
-  const onFile = existsSync(files.port) && readFileSync(files.port, "utf8");
-  if (onFile !== `${daemonPort}`) {
-    // With no port on file, `.sandbox` was deleted and no daemon is left to
+  const onFile = keeper();
+  if (onFile?.port !== daemonPort) {
+    // With nothing on file, `.sandbox` was deleted and no daemon is left to
     // stop the containers.
     await (onFile ? inTurn(stopServer) : sleep());
     // The two registered their names in either order.
     if (onFile) {
-      await routeTo(Number(onFile));
+      await routeTo(onFile.port);
     }
     process.exit();
   }

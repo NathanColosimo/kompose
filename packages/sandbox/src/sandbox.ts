@@ -1,6 +1,7 @@
 /** What one sandbox is called, where it keeps its files and how it is set up. */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -24,13 +25,30 @@ const pathHash = createHash("sha256").update(root).digest("hex").slice(0, 4);
 export const name = `${folder}-${pathHash}`;
 
 /** Git-ignored. Removed by `sandbox down`. */
-const state = path.join(root, ".sandbox");
+const stateOf = (checkout: string) => path.join(checkout, ".sandbox");
+const daemonFile = (checkout: string) =>
+  path.join(stateOf(checkout), "daemon.json");
+const state = stateOf(root);
 export const files = {
-  port: path.join(state, "port"),
+  daemon: daemonFile(root),
   daemonLog: path.join(state, "daemon.log"),
   serverLog: path.join(state, "server.log"),
   state,
 };
+
+/**
+ * The process that looks after a checkout's sandbox, and the port its daemon
+ * listens on. A daemon writes both at once, so they are always one daemon's.
+ */
+export function keeper(
+  checkout = root
+): { pid: number; port: number } | undefined {
+  try {
+    return JSON.parse(readFileSync(daemonFile(checkout), "utf8"));
+  } catch {
+    // No sandbox was started in this checkout, or `.sandbox` was deleted.
+  }
+}
 
 export const run = promisify(execFile);
 
