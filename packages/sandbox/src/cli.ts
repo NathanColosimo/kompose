@@ -1,12 +1,20 @@
 /** `bun sandbox <command>`: this checkout's own copy of the whole app. */
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  openSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import {
   address,
   buildEnv,
+  compose,
   files,
+  keeper,
   name,
   PROJECT_PREFIX,
   remove,
@@ -18,15 +26,15 @@ import {
 
 /** Stop this checkout's daemon and server, if they run. The data stays. */
 async function stopDaemon() {
-  if (!existsSync(files.port)) {
+  const daemon = keeper();
+  if (!daemon) {
     return;
   }
   // A daemon that is gone refuses the connection, and another sandbox's
   // daemon that got the same port doesn't know this sandbox's path.
-  await fetch(
-    `http://127.0.0.1:${readFileSync(files.port, "utf8")}${STOP_PATH}`,
-    { method: "POST" }
-  ).catch(() => undefined);
+  await fetch(`http://127.0.0.1:${daemon.port}${STOP_PATH}`, {
+    method: "POST",
+  }).catch(() => undefined);
 }
 
 async function startDaemon() {
@@ -73,13 +81,37 @@ async function sandboxes() {
     }));
 }
 
-/** Clear away sandboxes whose checkout was deleted without `sandbox down`. */
-async function removeOrphans() {
-  const orphans = (await sandboxes()).filter(
-    (sandbox) => !existsSync(sandbox.checkout)
+/** Whether the process that looks after a checkout's sandbox still runs. */
+function isKept(checkout: string) {
+  const pid = keeper(checkout)?.pid;
+  if (!pid) {
+    return false;
+  }
+  try {
+    // Signal 0 sends nothing. It fails when there is no such process.
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Clear away what nothing else will: the sandbox of a checkout that was
+ * deleted without `sandbox down`, and the running containers of a sandbox
+ * whose daemon was killed, which only that daemon would have put to sleep.
+ */
+async function tidy() {
+  // Another checkout's command may be doing the same right now.
+  await Promise.allSettled(
+    (await sandboxes()).map(async (sandbox) => {
+      if (!existsSync(sandbox.checkout)) {
+        await remove(sandbox.name);
+      } else if (sandbox.state === "awake" && !isKept(sandbox.checkout)) {
+        await compose(sandbox.name, "stop");
+      }
+    })
   );
-  // Another checkout's command may be removing the same ones right now.
-  await Promise.allSettled(orphans.map((sandbox) => remove(sandbox.name)));
 }
 
 const commands: Record<string, () => Promise<void>> = {
@@ -95,6 +127,12 @@ const commands: Record<string, () => Promise<void>> = {
       throw new Error("The build failed.");
     }
     // A new daemon each time, so it runs this checkout's code as it is now.
+    // Between the two, this command looks after the sandbox, or another
+    // checkout's command would take its containers for abandoned.
+    const old = keeper();
+    if (old) {
+      writeFileSync(files.daemon, JSON.stringify({ ...old, pid: process.pid }));
+    }
     await stopDaemon();
     await startDaemon();
     console.log(`\nSandbox ready at ${url}`);
@@ -123,7 +161,7 @@ if (!command) {
   process.exit(2);
 }
 try {
-  await removeOrphans();
+  await tidy();
   await command();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
