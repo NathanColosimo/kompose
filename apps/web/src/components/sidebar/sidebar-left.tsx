@@ -201,7 +201,7 @@ interface TaskSection {
   tone?: "overdue";
 }
 
-interface EditingRow {
+interface PinnedRow {
   id: string;
   index: number;
   label: string;
@@ -209,27 +209,38 @@ interface EditingRow {
   tone?: "overdue";
 }
 
-// Moving between sections keeps the keyed row. If the task leaves this
-// view entirely, keep its live row in the old position until dismissal.
-export function sectionsWithEditor(
+/**
+ * The sections with each pinned row where it was, whatever its task's day or
+ * status is now, so nothing moves under an open editor or the pointer.
+ */
+export function sectionsWithPins(
   sections: TaskSection[],
-  editing?: EditingRow,
-  task?: Task
+  pins: PinnedRow[],
+  tasks: Task[]
 ) {
-  const visible = sections.filter(({ tasks }) => tasks.length > 0);
-  if (
-    !(editing && task) ||
-    visible.some(({ tasks }) => tasks.some(({ id }) => id === task.id))
-  ) {
-    return visible;
-  }
-  const { label, tone, index, section } = editing;
-  const group = visible.findIndex((item) => item.label === label);
-  if (group < 0) {
-    visible.splice(section, 0, { label, tone, tasks: [task] });
-  } else {
-    const tasks = visible[group].tasks.toSpliced(index, 0, task);
-    visible[group] = { label, tone, tasks };
+  const visible = sections
+    .map((section) => ({
+      ...section,
+      tasks: section.tasks.filter(
+        ({ id }) => !pins.some((pin) => pin.id === id)
+      ),
+    }))
+    .filter((section) => section.tasks.length > 0);
+  // From the top, since an index counts the pinned rows above it.
+  for (const { id, index, label, section, tone } of pins.toSorted(
+    (a, b) => a.section - b.section || a.index - b.index
+  )) {
+    const task = tasks.find((candidate) => candidate.id === id);
+    // Deleted, or placed already: an answered row whose editor is open has two.
+    if (!task || visible.some((item) => item.tasks.includes(task))) {
+      continue;
+    }
+    const group = visible.find((item) => item.label === label);
+    if (group) {
+      group.tasks.splice(index, 0, task);
+    } else {
+      visible.splice(section, 0, { label, tasks: [task], tone });
+    }
   }
   return visible;
 }
@@ -246,16 +257,16 @@ function TaskSections({
   hiddenTagId?: string;
   sections: TaskSection[];
 }) {
-  const [pins, setPins] = useState<EditingRow[]>([]);
-  const [editingRow] = pins;
-  const { data: editedTask } = useTasksQuery({
-    select: (tasks) => tasks.find(({ id }) => id === editingRow?.id),
+  const [pins, setPins] = useState<PinnedRow[]>([]);
+  const { data: pinnedTasks = [] } = useTasksQuery({
+    select: (tasks) =>
+      tasks.filter(({ id }) => pins.some((pin) => pin.id === id)),
   });
-  const visibleSections = sectionsWithEditor(sections, editingRow, editedTask);
+  const visibleSections = sectionsWithPins(sections, pins, pinnedTasks);
 
-  /** A row's editor calls this when it opens, through `GridEditContext`, and
-   * calls what it returns when it closes. */
-  function pinRow(row: EditingRow) {
+  /** A row's editor calls this when it opens, and "Worked today?" when it's
+   * pressed, through `GridEditContext`. What it returns lets the row go. */
+  function pinRow(row: PinnedRow) {
     setPins((current) => [...current, row]);
     return () => setPins((current) => current.filter((pin) => pin !== row));
   }
@@ -265,8 +276,8 @@ function TaskSections({
   }
 
   return (
-    // Keep every keyed task under the same parent. Marking a block worked
-    // can move its row out of Overdue while its editor has unsaved work.
+    // Keep every keyed task under the same parent, so a row that moves
+    // between sections keeps its editor and any unsaved work in it.
     <div className="flex flex-col px-2 pt-2 pb-4">
       {visibleSections.flatMap(({ label, tasks, tone }, section) => [
         label ? (

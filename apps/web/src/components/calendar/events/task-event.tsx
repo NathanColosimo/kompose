@@ -8,9 +8,6 @@ import {
   nowZonedDateTimeAtom,
   timezoneAtom,
 } from "@kompose/state/atoms/current-date";
-import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
-import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
-import { checklistProgress } from "@kompose/state/checklist";
 import type { TaskSegment } from "@kompose/state/day-items";
 import {
   useTaskBlocks,
@@ -20,19 +17,10 @@ import type { BlockState } from "@kompose/state/task-blocks";
 import { blockState, blockStateLabel } from "@kompose/state/task-blocks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import {
-  CalendarCheck,
-  CircleCheck,
-  CircleDashed,
-  CornerDownRight,
-  ListChecks,
-  ListTree,
-} from "lucide-react";
+import { CircleCheck, CircleDashed } from "lucide-react";
 import { memo, useCallback, useRef } from "react";
 
-import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import { tagIconMap } from "../../tags/tag-icon-map";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { TaskEditPopover } from "../../task-form/task-edit-popover";
 import { useBlockFeedback } from "../../task-form/use-block-feedback";
@@ -43,7 +31,6 @@ import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
 import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
 import { GRIP_PROPS } from "../event-position";
-import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 
 export function taskMarkSwatch(task: Task) {
@@ -78,54 +65,8 @@ export function opensFromSearch({
   return !block || block.id === mirroredBlock(task.blocks)?.id;
 }
 
-/**
- * A subtask's parent, the task's first tag plus a count of the rest, its due
- * date, checklist and subtasks.
- */
-export function taskDetails(
-  task: Task,
-  subtasks: SubtaskFacts | undefined
-): BlockDetail[] {
-  const details: BlockDetail[] = [];
-  if (subtasks?.parentTitle !== undefined) {
-    details.push({
-      icon: CornerDownRight,
-      label: subtasks.parentTitle || "(No title)",
-    });
-  }
-  const [first, ...rest] = task.tags;
-  if (first) {
-    details.push({
-      icon: tagIconMap[first.icon],
-      label: rest.length > 0 ? `${first.name} +${rest.length}` : first.name,
-    });
-  }
-  if (task.dueDate) {
-    details.push({
-      icon: CalendarCheck,
-      label: `Due ${formatPlainDate(task.dueDate, { day: "numeric", month: "short" })}`,
-      needsLabel: true,
-    });
-  }
-  const checklist = checklistProgress(task.checklist);
-  if (checklist) {
-    details.push({
-      icon: ListChecks,
-      label: `${checklist.done}/${checklist.total}`,
-      needsLabel: true,
-    });
-  }
-  if (subtasks?.total) {
-    details.push({
-      icon: ListTree,
-      label: `${subtasks.done}/${subtasks.total}`,
-      needsLabel: true,
-    });
-  }
-  return details;
-}
-
-function BlockStatus({
+/** "Worked 1h?" as a button, for a block that has ended, or "Worked 1h". */
+export function BlockStatus({
   block,
   iconOnly,
   taskId,
@@ -265,7 +206,6 @@ export const TaskEvent = memo(function TaskEventInner({
     segmentEnd.since(segmentStart).total({ unit: "minutes" })
   );
   const isDone = task.status === "done";
-  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   // Under 30 minutes visible, the block is one centered line.
   const visibleMinutes = Math.min(segmentDurationMinutes, uncoveredMinutes);
   const isShort = visibleMinutes < 30;
@@ -334,8 +274,9 @@ export const TaskEvent = memo(function TaskEventInner({
               onClickCapture={onClickCapture}
             >
               <BlockContent
-                description={task.description}
-                details={taskDetails(task, subtasks)}
+                // From an hour and a half, notes fit under the rest without
+                // crowding it.
+                description={visibleMinutes < 90 ? null : task.description}
                 end={segmentEnd}
                 shownEnd={taskEnd}
                 shownStart={taskStart}
