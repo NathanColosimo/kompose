@@ -216,8 +216,9 @@ setInterval(async () => {
     await remove(name);
     process.exit();
   }
-  // Two `sandbox up` at once start two daemons, and the later one's port is
-  // on file. The other leaves, or it would stop the containers when idle.
+  // An `up` after `.sandbox` was deleted starts a second daemon, and the
+  // later one's port is on file. The other leaves, or it would stop the
+  // containers when idle.
   const onFile = keeper();
   if (onFile?.port !== daemonPort) {
     // With nothing on file, `.sandbox` was deleted and no daemon is left to
