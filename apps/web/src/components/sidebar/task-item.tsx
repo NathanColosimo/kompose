@@ -9,11 +9,8 @@ import {
   useTaskBlocks,
   useTaskMutations,
 } from "@kompose/state/hooks/use-tasks";
-import { blockMinutes, blockState } from "@kompose/state/task-blocks";
-import {
-  formatDuration,
-  formatScheduledAt,
-} from "@kompose/state/temporal-utils";
+import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
+import { formatScheduledAt } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { RefObject } from "react";
 import { memo, useContext, useId, useRef } from "react";
@@ -145,7 +142,6 @@ function TaskFacts({
   const subtaskFacts = useAtomValue(subtaskFactsAtomFamily(task.id));
   const today = now.toPlainDate();
   const { startDate, startTime } = task;
-  const { total, worked } = blockMinutes(task);
   const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
   const isAsking = block && blockState(block, now) === "unmarked";
 
@@ -160,19 +156,10 @@ function TaskFacts({
       ? formatTime(start)
       : formatScheduledAt(start, today);
   }
-  let length: string | null = null;
-  if (worked) {
-    length =
-      worked === total
-        ? `${formatDuration(worked)} worked`
-        : `${formatDuration(worked)} of ${formatDuration(total)}`;
-  } else if (
+  // The length every new task starts with says nothing about this one.
+  const hasOwnLength =
     task.blocks.length > 0 ||
-    // The length every new task starts with says nothing about this one.
-    total !== EMPTY_TASK_FORM_VALUES.durationMinutes
-  ) {
-    length = formatDuration(total);
-  }
+    task.durationMinutes !== EMPTY_TASK_FORM_VALUES.durationMinutes;
 
   return (
     <>
@@ -187,7 +174,9 @@ function TaskFacts({
       <FactsLine>
         {when ? <span>{when}</span> : null}
         <DueFact task={task} />
-        {length && !isAsking ? <span>{length}</span> : null}
+        {hasOwnLength && !isAsking ? (
+          <span>{blockTotalLabel(task)}</span>
+        ) : null}
         <StepsFact task={task} />
         {tags.map((tag) => (
           <span className="[&+&]:-ml-1" key={tag.id}>

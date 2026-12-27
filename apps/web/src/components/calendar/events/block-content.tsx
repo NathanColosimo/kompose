@@ -223,7 +223,8 @@ export function BlockContent({
         <div
           className={cn(
             "flex items-center text-[11px]/4",
-            !hasTwoTitleLines && "absolute top-0 right-0"
+            // The "Worked 1h?" button's height, so answering moves no notes.
+            hasTwoTitleLines ? "h-5" : "absolute top-0 right-0"
           )}
         >
           {status}

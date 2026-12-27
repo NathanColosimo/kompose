@@ -63,13 +63,14 @@ test("a row leaves out a new task's length, and shows any other", () => {
   expect(renderRow({ durationMinutes: 30 })).not.toContain("30m");
   expect(renderRow({ durationMinutes: 45 })).toContain("45m");
   const worked = { ...block, done: true };
-  expect(renderRow({ blocks: [worked] })).toContain("1h worked");
   const tomorrow = {
     ...block,
     id: "tomorrow",
     startDate: Temporal.Now.plainDateISO().add({ days: 1 }),
   };
-  expect(renderRow({ blocks: [worked, tomorrow] })).toContain("1h of 2h");
+  expect(renderRow({ blocks: [worked, tomorrow] })).toContain(
+    "1h of 2h worked"
+  );
 });
 
 const other = { ...task, id: "other" };

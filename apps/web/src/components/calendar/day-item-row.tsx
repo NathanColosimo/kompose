@@ -184,7 +184,8 @@ function TaskItem({
           details={
             <span className="flex min-w-0 items-center gap-2.5" id={detailsId}>
               {block && blockState(block, now) !== "planned" ? (
-                <span className="shrink-0">
+                // The button's height, so answering moves no row below it.
+                <span className="flex h-5 shrink-0 items-center">
                   <BlockStatus
                     block={block}
                     editorButtonRef={editorButtonRef}
