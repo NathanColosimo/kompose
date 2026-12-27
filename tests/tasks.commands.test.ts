@@ -164,7 +164,7 @@ const any = fc.oneof(
 const pair = fc.tuple(any, any).map(([one, two]) => new Step(one, two));
 
 /** A replay: FC_SEED, FC_PATH and FC_REPLAY_PATH from the failure's report. */
-const { FC_PATH, FC_REPLAY_PATH, FC_RUNS, FC_SEED } = process.env;
+const { FC_NO_SHRINK, FC_PATH, FC_REPLAY_PATH, FC_RUNS, FC_SEED } = process.env;
 
 const run = (steps: fc.Arbitrary<Step>[], twice: boolean) =>
   fc.assert(
@@ -186,6 +186,7 @@ const run = (steps: fc.Arbitrary<Step>[], twice: boolean) =>
         }, commands)
     ),
     {
+      endOnFailure: FC_NO_SHRINK === "1",
       numRuns: Number(FC_RUNS ?? 100),
       ...(FC_SEED && { seed: Number(FC_SEED) }),
       ...(FC_PATH && { path: FC_PATH }),
