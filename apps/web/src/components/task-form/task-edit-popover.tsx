@@ -124,7 +124,7 @@ interface TaskEditPopoverProps {
   task: Task;
 }
 
-const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
+export const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
   checklist: [],
   description: "",
   dueDate: null,

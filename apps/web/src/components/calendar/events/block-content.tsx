@@ -217,13 +217,8 @@ export function BlockContent({
         >
           {title}
         </span>
-        <span
-          className={cn(
-            META,
-            "flex h-[14px] shrink-0 flex-wrap items-center gap-x-1.5 overflow-hidden tabular-nums"
-          )}
-        >
-          <span className="max-w-full truncate">{timeRange}</span>
+        <span className={cn(META, "shrink-0 truncate tabular-nums")}>
+          {timeRange}
         </span>
         <div
           className={cn(

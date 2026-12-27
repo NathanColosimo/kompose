@@ -104,7 +104,7 @@ export function BlockStatus({
       )}
       onClick={() => {
         // This button goes with the question.
-        editorButtonRef.current?.focus();
+        editorButtonRef.current?.focus({ preventScroll: true });
         updateBlock.mutate({
           block: { done: true },
           blockId: block.id,

@@ -24,7 +24,10 @@ import { formatPlainDate, formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
-import { TaskEditPopover } from "../task-form/task-edit-popover";
+import {
+  EMPTY_TASK_FORM_VALUES,
+  TaskEditPopover,
+} from "../task-form/task-edit-popover";
 import { DueFact, FactsLine, StepsFact } from "../task-form/task-facts";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -128,9 +131,6 @@ export const TaskItem = memo(function TaskItemInner({
   );
 });
 
-/** A new task's length, which says nothing about this one. */
-const DEFAULT_MINUTES = 30;
-
 /** Its own component, so the clock redraws this and not the whole row. */
 function TaskFacts({
   editorButtonRef,
@@ -162,8 +162,15 @@ function TaskFacts({
   }
   let length: string | null = null;
   if (worked) {
-    length = `${formatDuration(worked)} of ${formatDuration(total)}`;
-  } else if (task.blocks.length > 0 || total !== DEFAULT_MINUTES) {
+    length =
+      worked === total
+        ? `${formatDuration(worked)} worked`
+        : `${formatDuration(worked)} of ${formatDuration(total)}`;
+  } else if (
+    task.blocks.length > 0 ||
+    // The length every new task starts with says nothing about this one.
+    total !== EMPTY_TASK_FORM_VALUES.durationMinutes
+  ) {
     length = formatDuration(total);
   }
 
@@ -234,7 +241,7 @@ function WorkedQuestion({
           signal: pinned.signal,
         });
         // The button goes with the question.
-        editorButtonRef.current?.focus();
+        editorButtonRef.current?.focus({ preventScroll: true });
         updateBlock.mutate({
           block: { done: true },
           blockId: block.id,
