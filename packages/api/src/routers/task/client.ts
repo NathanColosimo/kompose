@@ -17,13 +17,13 @@ import { uuidv7 } from "uuidv7";
 import { generateOccurrences } from "../../lib/recurrence";
 import { blockSchedule, planBlockWrite } from "./blocks";
 import { haveSameTexts } from "./checklist";
+import { completedAtChange } from "./completion";
 import type {
   BlockWrite,
   DeleteScope,
   TaskListParams,
   UpdateScope,
 } from "./contract";
-import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
 import type { TaskDates } from "./subtasks";
 import {
