@@ -17,10 +17,10 @@ services:
     environment:
       POSTGRES_PASSWORD: sandbox
       POSTGRES_INITDB_ARGS: --no-sync
-    # With the line above, nothing waits for the disk: a first start took 9 s
-    # on a hard disk and not 43 s, and writes are many times faster. A machine
-    # that loses power can lose the last second of writes, or the whole
-    # database if it was still being set up, which `sandbox down` clears.
+    # With the line above, a write doesn't wait for the disk: a first start
+    # took 9 s on a hard disk and not 43 s, and writes are many times faster.
+    # A machine that loses power can lose the last second of writes, or the
+    # whole database if it was only just set up, which `sandbox down` clears.
     command: [ "postgres", "-c", "synchronous_commit=off" ]
     ports:
       - "127.0.0.1::5432"

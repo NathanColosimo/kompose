@@ -106,7 +106,13 @@ async function wake() {
       "--hostname",
       "127.0.0.1",
     ],
-    { cwd: path.join(root, "apps/web"), env, stdio: ["ignore", log, log] }
+    {
+      cwd: path.join(root, "apps/web"),
+      env: { ...env, SANDBOX_SERVER: "1" },
+      // The fourth is a channel that closes when the daemon ends, even when
+      // it is killed. guard.ts ends the server then: nothing else would.
+      stdio: ["ignore", log, log, "ipc"],
+    }
   );
   await answering(child, port);
   server = { port, process: child };

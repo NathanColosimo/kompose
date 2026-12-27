@@ -38,7 +38,8 @@ export const files = {
 
 /**
  * The process that looks after a checkout's sandbox, and the port its daemon
- * listens on. A daemon writes both at once, so they are always one daemon's.
+ * listens on. Both are the daemon's, except while `sandbox up` swaps one
+ * daemon for the next and puts its own process there.
  */
 export function keeper(
   checkout = root

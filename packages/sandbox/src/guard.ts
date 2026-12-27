@@ -9,6 +9,11 @@ import net from "node:net";
 // it skips them. It is not a documented option: check it when upgrading Next.
 process.env.__NEXT_PROCESSED_ENV = "true";
 
+// The server goes when its daemon does. See where daemon.ts starts it.
+if (process.env.SANDBOX_SERVER) {
+  process.once("disconnect", () => process.exit());
+}
+
 const THIS_MACHINE = /^(?:localhost|.*\.localhost|127(?:\.\d+){3}|::1)$/u;
 
 const connect = net.Socket.prototype.connect;
