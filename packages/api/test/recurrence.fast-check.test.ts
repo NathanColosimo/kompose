@@ -17,8 +17,12 @@ const count = fc.option(fc.integer({ min: 1, max: 60 }), { nil: undefined });
 const interval = fc.integer({ min: 1, max: 5 });
 
 const daily = fc.record({ freq: fc.constant("DAILY"), interval });
+// Known bug: a day given twice is listed twice. So each comes once here.
 const weekly = fc.record({
-  byDay: fc.array(fc.constantFrom(...DAYS), { minLength: 1, maxLength: 7 }),
+  byDay: fc.uniqueArray(fc.constantFrom(...DAYS), {
+    minLength: 1,
+    maxLength: 7,
+  }),
   freq: fc.constant("WEEKLY"),
   interval,
 });

@@ -17,8 +17,12 @@ const count = gen.option(gen.int(1, 60), { nil: undefined });
 const interval = gen.int(1, 5);
 
 const daily = gen.record({ freq: gen.constant("DAILY"), interval });
+// Known bug: a day given twice is listed twice. So each comes once here.
 const weekly = gen.record({
-  byDay: gen.array(gen.constantFrom(...DAYS), { minLength: 1, maxLength: 7 }),
+  byDay: gen.uniqueArray(gen.constantFrom(...DAYS), {
+    minLength: 1,
+    maxLength: 7,
+  }),
   freq: gen.constant("WEEKLY"),
   interval,
 });

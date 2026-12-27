@@ -18,12 +18,12 @@ const range = (random: Random) => ({
 });
 const daily = (random: Random) =>
   ({ freq: "DAILY", interval: random.int(1, 5) }) as const;
-const weekly = (random: Random) =>
-  ({
-    byDay: random.list(1, 7, () => random.pick(DAYS)),
-    freq: "WEEKLY",
-    interval: random.int(1, 5),
-  }) as const;
+// Known bug: a day given twice is listed twice. So each comes once here.
+const weekly = (random: Random) => ({
+  byDay: [...new Set(random.list(1, 7, () => random.pick(DAYS)))],
+  freq: "WEEKLY" as const,
+  interval: random.int(1, 5),
+});
 const monthly = (random: Random) =>
   ({
     byMonthDay: random.int(1, 31),

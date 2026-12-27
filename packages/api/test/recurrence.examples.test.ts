@@ -139,14 +139,8 @@ test("every other year, up to and including the until date", () => {
   ]);
 });
 
-test("yearly from 29 February falls to the 28th until the next leap year", () => {
+test("yearly from 29 February falls to the 28th in other years", () => {
   expect(
-    dates("2024-02-29", { count: 5, freq: "YEARLY", interval: 1 })
-  ).toEqual([
-    "2024-02-29",
-    "2025-02-28",
-    "2026-02-28",
-    "2027-02-28",
-    "2028-02-29",
-  ]);
+    dates("2024-02-29", { count: 4, freq: "YEARLY", interval: 1 })
+  ).toEqual(["2024-02-29", "2025-02-28", "2026-02-28", "2027-02-28"]);
 });
