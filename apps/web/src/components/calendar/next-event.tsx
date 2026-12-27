@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 const LATE_MS = 10 * 60_000;
 
 /** The event today that starts closest to now, and the milliseconds until then. */
-export function nextEvent(
+function nextEvent(
   events: { event: GoogleEvent }[],
   now: Temporal.ZonedDateTime
 ) {
@@ -44,7 +44,7 @@ export function nextEvent(
   return next;
 }
 
-export function startsIn(wait: number) {
+function startsIn(wait: number) {
   if (wait <= 0) {
     return "now";
   }
