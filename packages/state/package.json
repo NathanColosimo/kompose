@@ -16,6 +16,7 @@
     }
   },
   "scripts": {
+    "test": "bun test",
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
@@ -35,8 +36,10 @@
     "uuidv7": "catalog:"
   },
   "devDependencies": {
+    "@anomaly/tear": "0.4.0",
     "@kompose/config": "workspace:*",
     "@types/node": "catalog:",
-    "@types/react": "catalog:"
+    "@types/react": "catalog:",
+    "fast-check": "5.0.1"
   }
 }
