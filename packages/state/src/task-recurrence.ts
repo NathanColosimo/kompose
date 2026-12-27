@@ -13,6 +13,7 @@ import {
   listedTasks,
   newRule,
   repeatDays,
+  startSeries,
 } from "@kompose/api/routers/task/series";
 import { Temporal } from "temporal-polyfill";
 
@@ -244,6 +245,21 @@ export function taskRecurrenceEquals(
     JSON.stringify(normalizeRecurrenceForCompare(a)) ===
     JSON.stringify(normalizeRecurrenceForCompare(b))
   );
+}
+
+/** The days of a new series, as the server lists them once `task` repeats. */
+export function startSeriesDays(
+  task: Task,
+  recurrence: TaskRecurrence,
+  newSeriesId: string
+): Task[] {
+  const [first, rule] = startSeries(task, recurrence, newSeriesId).rows;
+  const taken = new Set(
+    first.originalDate ? [dayId(newSeriesId, first.originalDate)] : []
+  );
+  // The server lists from its own date, which is UTC's.
+  const today = Temporal.Now.plainDateISO("UTC");
+  return [{ ...first, recurrence }, ...listedTasks(rule, {}, taken, today)];
 }
 
 /**

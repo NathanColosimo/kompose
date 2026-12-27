@@ -415,7 +415,7 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
   },
   edit: Partial<SeriesRow>,
   updatedAt: Temporal.Instant,
-  newSeriesId = uuidv7()
+  newSeriesId: string
 ) {
   const { userId } = task;
   const { startDate } = { ...task, ...edit };
@@ -647,7 +647,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         return created;
       }
       yield* Effect.forEach(created, (task) =>
-        writeSeries(startSeries(toSeriesRow(task), recurrence))
+        writeSeries(startSeries(toSeriesRow(task), recurrence, uuidv7()))
       );
       return yield* getStoredTasks(userId, [id]);
     });
@@ -658,7 +658,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       input: TaskUpdateInput,
       scope: UpdateScope,
       {
-        newSeriesId,
+        newSeriesId = uuidv7(),
         ...subtaskOptions
       }: {
         completeOpenSubtasks?: boolean;
@@ -697,7 +697,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           })
         );
       }
-      if (newSeriesId && scope === "following") {
+      if (scope === "following" || recurrence) {
         const db = yield* Database;
         const used = yield* db
           .select({ id: taskTable.id })
@@ -740,7 +740,10 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       } else if (recurrence) {
         const repeating = { ...row, ...edit };
         yield* checkRepeat(recurrence, repeating.startDate);
-        yield* writeSeries(startSeries(repeating, recurrence), updatedAt);
+        yield* writeSeries(
+          startSeries(repeating, recurrence, newSeriesId),
+          updatedAt
+        );
         return yield* getStoredTasks(userId, [taskId]);
       }
 

@@ -177,8 +177,9 @@ What the rest of the code can count on:
 - **This and following** changes only the fields that differ from the edited
   day, since the editors send all of them. A new pattern replaces the later
   days but keeps those changed on their own (`isException`).
-- **The apps run `series.ts` too,** on the days they have listed, to show an
-  edit before the server answers. So it can't import the database.
+- **The apps run `series.ts` too,** on the days they have listed and for a new
+  repeat, to show an edit before the server answers. So it can't import the
+  database.
 
 ## Checklists on repeating tasks
 

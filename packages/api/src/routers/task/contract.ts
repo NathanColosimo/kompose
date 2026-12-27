@@ -172,7 +172,7 @@ export const taskContract = {
           .uuidv7()
           .toLowerCase()
           .describe(
-            'The seriesMasterId of the later occurrences when "following" changes the repeat or the dates. Leave out to let the server assign it.'
+            'The seriesMasterId of the occurrences a first repeat makes, or a "following" that changes the repeat or the dates. Leave out to let the server assign it.'
           )
           .optional(),
       })

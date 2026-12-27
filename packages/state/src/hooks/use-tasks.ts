@@ -15,7 +15,7 @@ import type {
   UpdateTaskInput,
 } from "@kompose/api/routers/task/contract";
 import { completedAtChange } from "@kompose/api/routers/task/contract";
-import { changedFields } from "@kompose/api/routers/task/series";
+import { changedFields, dayId } from "@kompose/api/routers/task/series";
 import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
@@ -42,7 +42,11 @@ import { useStateConfig } from "../config";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion } from "../subtasks";
 import { outsideParent, questionBeforeUpdate } from "../subtasks";
-import { editFollowingDays, haveTaskTagIdsChanged } from "../task-recurrence";
+import {
+  editFollowingDays,
+  haveTaskTagIdsChanged,
+  startSeriesDays,
+} from "../task-recurrence";
 
 /**
  * For `onSettled` of every save that changes what the task list shows, a
@@ -117,10 +121,6 @@ export function useTaskMutations() {
     onSettled,
     mutationFn: (task: CreateTaskInput) => orpc.tasks.create(task),
     onMutate: async (task: CreateTaskInput) => {
-      if (task.recurrence) {
-        return { optimisticId: undefined, previousTasks: undefined };
-      }
-
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
 
@@ -157,24 +157,39 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
+      const newSeriesId = uuidv7();
+      const added =
+        task.recurrence && task.startDate
+          ? startSeriesDays(optimisticTask, task.recurrence, newSeriesId)
+          : [optimisticTask];
       queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => [
-        optimisticTask,
+        ...added,
         ...(old ?? []),
       ]);
 
-      return { optimisticId, previousTasks };
+      return { newSeriesId, optimisticId, previousTasks };
     },
-    onSuccess: (createdTasks, _variables, context) => {
-      if (!context?.optimisticId) {
-        return;
-      }
+    onSuccess: (createdTasks, _variables, { newSeriesId, optimisticId }) => {
+      const seriesMasterId = createdTasks[0]?.seriesMasterId;
       queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => {
         if (!old) {
           return createdTasks;
         }
-        return old.flatMap((task) =>
-          task.id === context.optimisticId ? createdTasks : task
-        );
+        return old.flatMap((task) => {
+          if (task.id === optimisticId) {
+            return createdTasks;
+          }
+          // The other days of a repeating one, under the server's IDs.
+          return seriesMasterId &&
+            task.seriesMasterId === newSeriesId &&
+            task.originalDate
+            ? {
+                ...task,
+                id: dayId(seriesMasterId, task.originalDate),
+                seriesMasterId,
+              }
+            : task;
+        });
       });
     },
   });
@@ -252,11 +267,15 @@ export function useTaskMutations() {
         );
         return { previousTasks };
       }
+      const shown =
+        task.recurrence && updated.startDate && !seriesMasterId
+          ? startSeriesDays(updated, task.recurrence, newSeriesId)
+          : updated;
       queryClient.setQueryData<Task[]>(
         TASKS_QUERY_KEY,
-        previousTasks.map((t) => {
+        previousTasks.flatMap((t) => {
           if (t.id === id) {
-            return updated;
+            return shown;
           }
           if (t.parentTaskId !== id) {
             return t;

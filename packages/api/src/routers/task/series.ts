@@ -240,11 +240,12 @@ export function newRule<Row extends SeriesDay>(
 }
 
 /** Makes `task` the first day of a series. */
-export function startSeries(
-  task: SeriesRow,
-  recurrence: TaskRecurrence
-): SeriesChange {
-  const rule = newRule(task, recurrence, uuidv7());
+export function startSeries<Row extends SeriesDay>(
+  task: Row,
+  recurrence: TaskRecurrence,
+  newSeriesId: string
+): { remove: string[]; rows: [first: Row, rule: Row] } {
+  const rule = newRule(task, recurrence, newSeriesId);
   const { dueDate, seriesMasterId, startDate } = rule;
   const first = {
     ...task,
