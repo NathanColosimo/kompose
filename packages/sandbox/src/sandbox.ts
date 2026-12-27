@@ -34,6 +34,8 @@ export const files = {
   daemonLog: path.join(state, "daemon.log"),
   serverLog: path.join(state, "server.log"),
   state,
+  /** The process ID of the `sandbox up` that runs now. */
+  up: path.join(state, "up"),
 };
 
 /**
