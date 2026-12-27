@@ -25,27 +25,14 @@ const META =
 export interface BlockDetail {
   icon: LucideIcon;
   label: string;
-  /**
-   * Show only with the whole label: the icon alone says nothing (a due
-   * date's icon without its date).
-   */
-  needsLabel?: boolean;
   /** Prefix of the label to keep with the icon, such as a strain score. */
   short?: string;
-}
-
-/** Two details can read alike ("0/1" checked and "0/1" subtasks), never with one icon. */
-export function detailKey({
-  icon,
-  label,
-}: Pick<BlockDetail, "icon" | "label">) {
-  return `${icon.displayName}:${label}`;
 }
 
 interface BlockContentProps {
   /** Free text under everything else, shown in whatever room is left. */
   description?: string | null;
-  /** Extra facts after the time, such as a meeting link, place, or tag. */
+  /** Extra facts after the time, such as a meeting link or a place. */
   details?: BlockDetail[];
   /** End of the visible part; with `start` it sets how much fits. */
   end: Temporal.ZonedDateTime;
@@ -84,11 +71,10 @@ function titleClampClass(isTall: boolean, hasTwoTitleLines: boolean) {
  * A detail on a line that wraps onto a hidden second line, so anything that
  * doesn't fit drops out whole, in order. The icon and label are separate
  * items: the icon stays when only it fits, and the label shows only when
- * all of it fits. A detail that needs its label is one item, shown whole or
- * not at all. Once something drops, everything after it drops too, so
+ * all of it fits. Once something drops, everything after it drops too, so
  * nothing leaves a gap.
  */
-function InlineDetail({ icon: Icon, label, needsLabel, short }: BlockDetail) {
+function InlineDetail({ icon: Icon, label, short }: BlockDetail) {
   const icon = <Icon aria-hidden className="size-3 shrink-0" />;
   if (short) {
     // Let the unit wrap away whole. Cancel the line gap so the label's
@@ -104,14 +90,6 @@ function InlineDetail({ icon: Icon, label, needsLabel, short }: BlockDetail) {
           <span className="-ml-1.5 shrink-0 whitespace-pre">{unit}</span>
         ) : null}
       </>
-    );
-  }
-  if (needsLabel) {
-    return (
-      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-        {icon}
-        {label}
-      </span>
     );
   }
   // -ml-0.5 pulls the label to 4px from its icon inside the line's 6px gap.
@@ -133,10 +111,7 @@ function BlockDetails({
   isTall: boolean;
 }) {
   const detailRows = details.map(({ icon: Icon, label }) => (
-    <span
-      className="flex min-w-0 items-center gap-1"
-      key={detailKey({ icon: Icon, label })}
-    >
+    <span className="flex min-w-0 items-center gap-1" key={label}>
       <Icon aria-hidden className="size-3 shrink-0" />
       <span className="truncate">{label}</span>
     </span>
@@ -191,7 +166,7 @@ export function BlockContent({
     struck ? "text-muted-foreground line-through" : ""
   );
   const detailsInline = details.map((detail) => (
-    <InlineDetail key={detailKey(detail)} {...detail} />
+    <InlineDetail key={detail.label} {...detail} />
   ));
 
   if (minutes < 30) {
@@ -220,7 +195,6 @@ export function BlockContent({
   const timeRange = formatTimeRange(shownStart ?? start, shownEnd ?? end);
   // From 45 minutes (60px) a two-line title still leaves room for the time.
   const hasTwoTitleLines = minutes >= 45;
-  const detailsBesideTime = isTall ? null : detailsInline;
   const detailsBelowTime = (
     <BlockDetails
       description={isCovered ? null : description}
@@ -243,19 +217,14 @@ export function BlockContent({
         >
           {title}
         </span>
-        <span
-          className={cn(
-            META,
-            "flex h-[14px] shrink-0 flex-wrap items-center gap-x-1.5 overflow-hidden tabular-nums"
-          )}
-        >
-          <span className="max-w-full truncate">{timeRange}</span>
-          {detailsBesideTime}
+        <span className={cn(META, "shrink-0 truncate tabular-nums")}>
+          {timeRange}
         </span>
         <div
           className={cn(
             "flex items-center text-[11px]/4",
-            !hasTwoTitleLines && "absolute top-0 right-0"
+            // The "Worked 1h?" button's height, so answering moves no notes.
+            hasTwoTitleLines ? "h-5" : "absolute top-0 right-0"
           )}
         >
           {status}
@@ -308,7 +277,7 @@ export function BlockContent({
           ) : (
             <span className="max-w-full truncate">{timeRange}</span>
           )}
-          {detailsBesideTime}
+          {isTall ? null : detailsInline}
         </span>
         {/* A narrow block's start time, once there's room under the title
             ("10:25"; the hour labels give AM or PM). */}
