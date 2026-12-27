@@ -48,6 +48,7 @@ import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useMutationState } from "@tanstack/react-query";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
+import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
   CalendarOption,
@@ -56,6 +57,7 @@ import type {
   EventDraft,
   EventEdits,
 } from "@/components/calendar/calendar-editor-types";
+import type { DraftTimes } from "@/components/calendar/event-times";
 import { draftTimes, withEventEdits } from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
@@ -239,6 +241,13 @@ export function useLatestDraft(draft: EventDraft | null) {
 
 export type EventTitleReading = Pick<TitleReading, "parse" | "resolve">;
 
+// Across a DST change, wall times can be in order while their instants aren't.
+function endsInOrder(times: DraftTimes) {
+  return times.allDay
+    ? Temporal.PlainDate.compare(times.end.date, times.start.date) > 0
+    : Temporal.Instant.compare(times.end.dateTime, times.start.dateTime) >= 0;
+}
+
 /** Undefined keeps the series' pattern; an empty list means "doesn't repeat". */
 function recurrenceToSend(
   draft: EventDraft,
@@ -384,15 +393,10 @@ export function useEventEditor({
   // An existing event keeps its own zone (Google repeats a series in its
   // start's zone); a new one takes the app's.
   const seriesTimeZone = eventTimeZone(sourceEvent, appTimeZone);
-  const sentTimes = draftTimes(draft, appTimeZone, seriesTimeZone, sourceEvent);
-  // The form keeps the end after the start; this also covers the hour a DST
-  // change repeats, read from the same instants as the save.
-  const endsInOrder = sentTimes.allDay
-    ? Temporal.PlainDate.compare(sentTimes.end.date, sentTimes.start.date) > 0
-    : Temporal.Instant.compare(
-        sentTimes.end.dateTime,
-        sentTimes.start.dateTime
-      ) >= 0;
+  function timesOf(from: EventDraft) {
+    return draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
+  }
+  const sentTimes = timesOf(draft);
 
   const sentRecurrence = recurrenceToSend(draft, seriesRecurrence);
   const calendarMoved =
@@ -400,7 +404,7 @@ export function useEventEditor({
     draft.calendar.calendarId !== draft.sourceCalendar.calendarId;
 
   function payloadOf(from: EventDraft, summary?: string) {
-    const times = draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
+    const times = timesOf(from);
     return {
       colorId: from.colorId ?? undefined,
       conferenceData: from.conferenceData ?? undefined,
@@ -501,8 +505,10 @@ export function useEventEditor({
   }
 
   const hasChanges = JSON.stringify(draft) !== JSON.stringify(initialDraft);
-  const canSave = savedTitle.length > 0 && endsInOrder && hasChanges;
+  const canSave = savedTitle.length > 0 && endsInOrder(sentTimes) && hasChanges;
 
+  // Add and Return share this callback. Reopening the composer gets a new one.
+  let reportedInvalidTime = false;
   function save() {
     if (!canSave) {
       return;
@@ -512,6 +518,16 @@ export function useEventEditor({
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
+        if (!endsInOrder(timesOf(event))) {
+          if (!reportedInvalidTime) {
+            reportedInvalidTime = true;
+            Alert.alert(
+              CREATE_FAILED,
+              `“${title}” would end before it starts. Try again with a different time.`
+            );
+          }
+          return;
+        }
         const created = createEvent
           .mutateAsync({
             accountId: event.calendar.accountId,
