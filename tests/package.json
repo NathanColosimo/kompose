@@ -8,10 +8,12 @@
     "type-check": "tsc --noEmit"
   },
   "devDependencies": {
+    "@anomaly/tear": "^0.4.0",
     "@kompose/api": "workspace:*",
     "@kompose/config": "workspace:*",
     "@kompose/sandbox": "workspace:*",
     "@orpc/client": "catalog:",
+    "fast-check": "^5.0.1",
     "web": "workspace:*"
   }
 }

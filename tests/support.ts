@@ -10,8 +10,7 @@ import { RPCLink } from "@orpc/client/fetch";
  * accounts it needs, so no two tests share data and they can run in any
  * order, at the same time, against a sandbox that has been used before.
  */
-export async function account() {
-  const email = `${randomUUID()}@kompose.test`;
+export async function account(email = `${randomUUID()}@kompose.test`) {
   const { address, headers } = await signIn(email);
   const api: AppRouterClient = createORPCClient(
     new RPCLink({
