@@ -4,7 +4,6 @@ import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { AllDayLayout } from "@kompose/state/all-day-bars";
 import { MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
-import { subtaskFactsAtom } from "@kompose/state/atoms/tasks";
 import type {
   AllDayGoogleEvent,
   AllDayItem,
@@ -292,7 +291,6 @@ export function AllDayRow({
 }) {
   const scale = useCalendarTextScale();
   const isOverRow = useAtomValue(carriedOverRowAtom);
-  const subtaskFacts = useAtomValue(subtaskFactsAtom);
   const { count, days, dayWidth } = pager;
   const inView = new Set(
     days.filter((day) => day.inView).map((day) => day.slot)
@@ -383,7 +381,6 @@ export function AllDayRow({
                 done={item.task.status === "done"}
                 onPress={() => onOpenTask(item.task)}
                 onToggleDone={() => onToggleTask(item.task)}
-                subtasks={subtaskFacts.get(item.task.id)}
                 title={item.task.title}
                 width={width}
               />

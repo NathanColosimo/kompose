@@ -2,22 +2,21 @@
 
 import { expect, test } from "bun:test";
 import {
-  checklistProgress,
   oneLine,
   sameItems,
   savesAtOnce,
+  taskSteps,
   writtenItems,
 } from "./checklist";
 
 const flights = { done: false, text: "Book flights" };
 const passport = { done: true, text: "Renew passport" };
 
-test("progress counts the ticked items, and is null with no checklist", () => {
-  expect(checklistProgress([flights, passport, passport])).toEqual({
-    done: 2,
-    total: 3,
-  });
-  expect(checklistProgress([])).toBeNull();
+test("steps count checklist items and subtasks together, and are null with neither", () => {
+  const task = { checklist: [flights, passport] };
+  expect(taskSteps(task, { done: 1, total: 4 })).toEqual({ done: 2, total: 6 });
+  expect(taskSteps(task)).toEqual({ done: 1, total: 2 });
+  expect(taskSteps({ checklist: [] })).toBeNull();
 });
 
 test("an editor writes the item being added, and not a row whose text was cleared", () => {
