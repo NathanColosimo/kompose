@@ -686,14 +686,15 @@ export function FormChoice({
   );
 }
 
+/** From Sunday, as the calendar's weeks are. */
 const WEEKDAYS = [
+  { label: "Sunday", short: "S", value: "SU" },
   { label: "Monday", short: "M", value: "MO" },
   { label: "Tuesday", short: "T", value: "TU" },
   { label: "Wednesday", short: "W", value: "WE" },
   { label: "Thursday", short: "T", value: "TH" },
   { label: "Friday", short: "F", value: "FR" },
   { label: "Saturday", short: "S", value: "SA" },
-  { label: "Sunday", short: "S", value: "SU" },
 ] as const;
 
 export function FormWeekdays({

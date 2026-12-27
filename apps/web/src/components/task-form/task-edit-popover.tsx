@@ -519,8 +519,15 @@ function TaskEditForm({
     ? outsideParent({ blocks: task.blocks, dueDate, startDate }, parent)
     : null;
   const saveBlocked = Boolean(recurrence && !startDate) || datesError !== null;
+  // Whether it repeated when the Repeat panel opened, until that closes. If
+  // Subtasks left at a pick, the editor would shrink behind the panel.
+  const [repeatedBefore, setRepeatedBefore] = useState<boolean | null>(null);
   // One level deep, and a repeating task has no subtasks.
-  const canHaveSubtasks = !(task.parentTaskId || isRecurring || recurrence);
+  const canHaveSubtasks = !(
+    task.parentTaskId ||
+    isRecurring ||
+    (repeatedBefore ?? recurrence)
+  );
 
   /** Save the edits, plus any status change, and close immediately. */
   const commitUpdate = useCallback(
@@ -705,17 +712,24 @@ function TaskEditForm({
                   })
               : undefined
           }
+          onRepeatOpenChange={(isOpen) =>
+            setRepeatedBefore(isOpen ? recurrence !== null : null)
+          }
           setField={(name, value) =>
             setValue(name, value, { shouldDirty: true })
           }
           subtasks={
             canHaveSubtasks ? (
-              <TaskSubtasks
-                onAdd={onAddSubtask}
-                onOpen={onShowTask}
-                parent={task}
-                subtasks={subtasks}
-              />
+              // With a repeat picked it leaves as the panel closes, and a press
+              // in it would lose the focus.
+              <div inert={recurrence !== null}>
+                <TaskSubtasks
+                  onAdd={onAddSubtask}
+                  onOpen={onShowTask}
+                  parent={task}
+                  subtasks={subtasks}
+                />
+              </div>
             ) : null
           }
           timeSection={
@@ -966,6 +980,7 @@ function TaskFields({
   hasBlocks = false,
   onArrangeChecklist,
   onMakeSubtask,
+  onRepeatOpenChange,
   values,
   setField,
   savedTitle,
@@ -988,6 +1003,7 @@ function TaskFields({
   onArrangeChecklist?: (checklist: ChecklistItem[]) => void;
   /** Make a subtask titled as a checklist item, which leaves the list. */
   onMakeSubtask?: (item: ChecklistItem) => void;
+  onRepeatOpenChange?: (isOpen: boolean) => void;
   savedTitle?: string;
   loadingLinks?: boolean;
   editForm?: UseFormReturn<TaskFormValues>;
@@ -996,6 +1012,8 @@ function TaskFields({
   timeSection?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
+  const today = useAtomValue(todayPlainDateAtom);
+  const [startIsRepeats, setStartIsRepeats] = useState(false);
   const setChecklist = (next: ChecklistItem[]) => setField("checklist", next);
   const { startDate, startTime, dueDate, durationMinutes, links, recurrence } =
     values;
@@ -1070,6 +1088,7 @@ function TaskFields({
               onSelect={(date) => {
                 const start = date ? pickerDateToTemporal(date) : null;
                 setField("startDate", start);
+                setStartIsRepeats(false);
                 if (!start) {
                   setField("startTime", null);
                 }
@@ -1168,8 +1187,16 @@ function TaskFields({
 
         {canRepeat ? (
           <RecurrenceEditor
-            onChange={(value) => setField("recurrence", value)}
-            referenceDate={startDate}
+            onChange={(value) => {
+              setField("recurrence", value);
+              // A repeat needs a day to count from; "Never" takes it back.
+              if (value ? !startDate : startIsRepeats) {
+                setField("startDate", value && today);
+                setStartIsRepeats(value !== null);
+              }
+            }}
+            onOpenChange={onRepeatOpenChange}
+            start={startDate ?? today}
             value={recurrence}
           />
         ) : null}
