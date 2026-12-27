@@ -30,6 +30,7 @@ import {
   clampSubtaskDate,
   isSubtaskInsideParent,
   parentRangeMessage,
+  subtaskBounds,
 } from "./subtasks";
 
 type TaskInsertRow = typeof taskTable.$inferInsert;
@@ -990,6 +991,17 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
     now: Temporal.Instant;
   }
 ) {
+  const { dueDate, startDate } = subtaskBounds(next);
+  if (
+    next.parentTaskId === null &&
+    !repeats &&
+    !options?.completeOpenSubtasks &&
+    startDate === null &&
+    dueDate === null
+  ) {
+    return [];
+  }
+
   const { query } = yield* Database;
   const subtasks = yield* query.taskTable
     .findMany({
