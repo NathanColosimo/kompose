@@ -21,7 +21,8 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
-import { blockDetail } from "@kompose/state/task-blocks";
+import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
+import { blockDetail, blockState } from "@kompose/state/task-blocks";
 import { formatDayLabel, formatDue } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
@@ -48,6 +49,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { TabTitle } from "@/components/tab-title";
+import { WorkedButton } from "@/components/tasks/task-row";
 import { BottomFade } from "@/components/ui/bottom-fade";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
@@ -89,6 +91,8 @@ interface RowDetail {
   danger?: boolean;
   icon?: LucideIcon;
   label: string;
+  /** Makes "Worked 1h?" a button. */
+  onWorked?: () => void;
   /** What VoiceOver says for it, where `label` is too terse ("2/5"). */
   spoken?: string;
 }
@@ -215,12 +219,17 @@ function ItemRow({
 }) {
   const surface = useEventSurface(color);
   const held = useHeldPress();
+  const onWorked = details.find((detail) => detail.onWorked)?.onWorked;
   return (
     <View className="bg-background">
       <Pressable
+        accessibilityActions={
+          onWorked && [{ label: "Mark worked", name: "worked" }]
+        }
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
         className={`flex-row py-2 ${held.isHeld ? "opacity-60" : "active:opacity-60"}`}
+        onAccessibilityAction={onWorked}
         onPress={() => {
           held.hold();
           onPress();
@@ -245,7 +254,7 @@ function ItemRow({
             {formatPlainTime(start.toPlainTime())}
           </Text>
         ) : null}
-        <View className="min-w-0 flex-1 gap-0.5">
+        <View className="min-w-0 flex-1">
           <Text
             className={`text-[17px] leading-[22px] ${struck ? "text-muted-foreground line-through" : ""}`}
             numberOfLines={2}
@@ -258,7 +267,13 @@ function ItemRow({
                 const tint = detail.danger
                   ? "text-destructive"
                   : "text-muted-foreground";
-                return (
+                return detail.onWorked ? (
+                  <WorkedButton
+                    key={detail.label}
+                    label={detail.label}
+                    onPress={detail.onWorked}
+                  />
+                ) : (
                   <View
                     className="max-w-full flex-row items-center gap-1"
                     key={detail.label}
@@ -267,7 +282,7 @@ function ItemRow({
                       <Icon as={detail.icon} className={tint} size={13} />
                     ) : null}
                     <Text
-                      className={`shrink text-[13px] ${tint}`}
+                      className={`shrink text-[13px] leading-5 ${tint}`}
                       numberOfLines={1}
                     >
                       <MatchText search={search} text={detail.label} />
@@ -336,11 +351,17 @@ export function TaskRow({
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
-  const details: RowDetail[] = blockDetail(
-    times?.block ?? null,
-    now,
-    BLOCK_STATE_ICONS
-  );
+  const { updateBlock } = useTaskBlocks();
+  const block = times?.block ?? null;
+  const details: RowDetail[] = blockDetail(block, now, BLOCK_STATE_ICONS);
+  if (block && blockState(block, now) === "unmarked") {
+    details[0].onWorked = () =>
+      updateBlock.mutate({
+        block: { done: true },
+        blockId: block.id,
+        taskId: task.id,
+      });
+  }
   if (task.dueDate) {
     details.push({
       danger: !isDone && Temporal.PlainDate.compare(task.dueDate, today) < 0,
