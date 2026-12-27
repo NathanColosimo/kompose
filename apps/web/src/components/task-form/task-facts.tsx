@@ -1,7 +1,7 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
-import { checklistProgress } from "@kompose/state/checklist";
+import { taskSteps } from "@kompose/state/checklist";
 import { formatDue } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { ListChecks } from "lucide-react";
@@ -40,19 +40,16 @@ export function DueFact({ task }: { task: Task }) {
   );
 }
 
-/** Checklist items and subtasks, counted together. */
 export function StepsFact({ task }: { task: Task }) {
-  const checklist = checklistProgress(task.checklist);
-  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
-  const total = (checklist?.total ?? 0) + (subtasks?.total ?? 0);
-  if (total === 0) {
+  const steps = taskSteps(task, useAtomValue(subtaskFactsAtomFamily(task.id)));
+  if (!steps) {
     return null;
   }
   return (
     <span className="flex items-center gap-1">
       <ListChecks aria-hidden className="size-3" />
       <span className="sr-only">Steps done</span>
-      {(checklist?.done ?? 0) + (subtasks?.done ?? 0)}/{total}
+      {steps.done}/{steps.total}
     </span>
   );
 }

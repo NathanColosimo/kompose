@@ -11,7 +11,7 @@ import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { taskMinutes } from "@kompose/state/day-items";
 import { slotTasks } from "@kompose/state/slot-tasks";
-import { formatDuration } from "@kompose/state/temporal-utils";
+import { formatDue, formatDuration } from "@kompose/state/temporal-utils";
 import { Stack } from "expo-router/stack";
 import { atom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
@@ -112,7 +112,7 @@ function chipDate(
   if (task.dueDate) {
     return {
       isLate: Temporal.PlainDate.compare(task.dueDate, today) < 0,
-      label: `Due ${formatShortDate(task.dueDate)}`,
+      label: formatDue(task.dueDate, today),
     };
   }
   return task.startDate

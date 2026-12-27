@@ -27,6 +27,9 @@ import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 export interface TaskDraft extends TaskFormValues {
   status: "todo" | "in_progress" | "done";
 }
+/** The length a new task starts with. */
+export const NEW_TASK_MINUTES = 30;
+
 export function newTaskDraft(
   given: Pick<TaskDraft, "dueDate" | "startDate" | "startTime" | "tagIds">
 ): TaskDraft {
@@ -34,7 +37,7 @@ export function newTaskDraft(
     ...given,
     checklist: [],
     description: "",
-    durationMinutes: 30,
+    durationMinutes: NEW_TASK_MINUTES,
     links: [],
     recurrence: null,
     status: "todo",

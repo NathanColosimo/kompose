@@ -1,22 +1,17 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
-import { checklistProgress } from "@kompose/state/checklist";
+import { taskSteps } from "@kompose/state/checklist";
 import { lineWith } from "@kompose/state/match-parts";
 import { blockTotalLabel } from "@kompose/state/task-blocks";
 import { matchedNotes } from "@kompose/state/task-search";
-import { formatScheduledAt } from "@kompose/state/temporal-utils";
+import { formatDue, formatScheduledAt } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import {
-  CalendarClock,
-  CalendarDays,
   Check,
-  Clock,
-  CornerDownRight,
   ListChecks,
-  ListTree,
   Repeat,
   Sun,
   Sunrise,
@@ -24,7 +19,7 @@ import {
   Undo2,
 } from "lucide-react-native";
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { FadeOut, LinearTransition } from "react-native-reanimated";
@@ -41,10 +36,11 @@ import { Icon } from "@/components/ui/icon";
 import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
+import { NEW_TASK_MINUTES } from "@/hooks/use-task-editor";
 import { impactHaptic } from "@/lib/haptics";
 import { HOVER, useSurfaceClass, useWorkspaceRole } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
-import { formatShortDate, spokenDuration } from "@/lib/time-format";
+import { formatPlainTime, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 import type { BlockMenuHandle, BlockMenuItem } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
@@ -157,7 +153,7 @@ const ROW_SIZES = {
   list: {
     circle: 26,
     circleTop: 8,
-    detail: "text-[13px]",
+    detail: "text-[13px] leading-5",
     icon: 13,
     inset: 54,
     padding: "py-3",
@@ -166,7 +162,7 @@ const ROW_SIZES = {
   sidebar: {
     circle: 22,
     circleTop: 5,
-    detail: "text-[12px]",
+    detail: "text-[12px] leading-5",
     icon: 12,
     inset: 50,
     padding: "py-2.5",
@@ -186,35 +182,48 @@ export function TaskDetail({
 }: {
   children: string;
   danger?: boolean;
-  icon: LucideIcon;
+  icon?: LucideIcon;
   label?: string;
 }) {
   const tint = danger ? "text-destructive" : "text-muted-foreground";
   const size = useRowSize();
   return (
     <View className="flex-row items-center gap-1">
-      <Icon as={icon} className={tint} size={size.icon} />
-      <Text accessibilityLabel={label} className={cn(size.detail, tint)}>
+      {icon ? <Icon as={icon} className={tint} size={size.icon} /> : null}
+      <Text
+        accessibilityLabel={label}
+        className={cn(size.detail, tint)}
+        numberOfLines={1}
+      >
         {children}
       </Text>
     </View>
   );
 }
 
+/** Tags as their icons, and by name where the name is what a search found. */
 export const tagDetails = (
   tags: Task["tags"],
   search: string,
   size: { detail: string; icon: number } = ROW_SIZES.list
 ) =>
   tags.map((tag) => (
-    <View className="max-w-full flex-row items-center gap-1" key={tag.id}>
+    <View
+      accessibilityLabel={tag.name}
+      className="min-h-5 max-w-full flex-row items-center gap-1"
+      // A view that only lays out is flattened away, and its label with it.
+      collapsable={false}
+      key={tag.id}
+    >
       <TagGlyph className="text-muted-foreground" size={size.icon} tag={tag} />
-      <Text
-        className={cn("text-muted-foreground shrink", size.detail)}
-        numberOfLines={1}
-      >
-        <MatchText search={search} text={tag.name} />
-      </Text>
+      {lineWith(tag.name, search) ? (
+        <Text
+          className={cn("text-muted-foreground shrink", size.detail)}
+          numberOfLines={1}
+        >
+          <MatchText search={search} text={tag.name} />
+        </Text>
+      ) : null}
     </View>
   ));
 
@@ -235,61 +244,71 @@ function TaskDetails({
   task: Task;
   today: Temporal.PlainDate;
 }) {
-  const checklist = checklistProgress(task.checklist);
+  const steps = taskSteps(task, subtasks);
   const size = useRowSize();
+  const { fontScale } = useWindowDimensions();
+  const isTagFound = tags.some((tag) => lineWith(tag.name, search));
   return (
-    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-      {subtasks?.parentTitle === undefined ? null : (
-        <TaskDetail
-          icon={CornerDownRight}
-          label={`Subtask of ${subtasks.parentTitle || "(No title)"}`}
-        >
-          {subtasks.parentTitle || "(No title)"}
-        </TaskDetail>
-      )}
-      <TaskDetail
-        icon={Clock}
-        label={
-          task.blocks.length ? undefined : spokenDuration(task.durationMinutes)
-        }
-      >
-        {blockTotalLabel(task)}
-      </TaskDetail>
+    // One line, with what matters most first: in a search, the tag it found.
+    // What doesn't fit wraps onto a second line that's cut off, so it drops
+    // out whole.
+    <View
+      className="flex-row flex-wrap items-center gap-x-2.5 overflow-hidden"
+      style={{ maxHeight: 20 * fontScale }}
+    >
+      {isTagFound ? tagDetails(tags, search, size) : null}
       {scheduled ? (
-        <TaskDetail icon={CalendarClock}>
-          {formatScheduledAt(scheduled, today)}
+        <TaskDetail>
+          {/* A time with no day is today's. */}
+          {task.startDate?.equals(today)
+            ? formatPlainTime(scheduled.toPlainTime())
+            : formatScheduledAt(scheduled, today)}
         </TaskDetail>
       ) : null}
       {task.dueDate ? (
-        <TaskDetail danger={isPastDue} icon={CalendarDays}>
-          {`Due ${formatShortDate(task.dueDate)}`}
+        <TaskDetail danger={isPastDue}>
+          {formatDue(task.dueDate, today)}
         </TaskDetail>
       ) : null}
-      {checklist ? (
+      {/* The length every new task starts with says nothing about this one. */}
+      {task.blocks.length > 0 || task.durationMinutes !== NEW_TASK_MINUTES ? (
+        <TaskDetail
+          label={
+            task.blocks.length
+              ? undefined
+              : spokenDuration(task.durationMinutes)
+          }
+        >
+          {blockTotalLabel(task)}
+        </TaskDetail>
+      ) : null}
+      {steps ? (
         <TaskDetail
           icon={ListChecks}
-          label={`${checklist.done} of ${checklist.total} checklist items done`}
+          label={`${steps.done} of ${steps.total} steps done`}
         >
-          {`${checklist.done}/${checklist.total}`}
-        </TaskDetail>
-      ) : null}
-      {subtasks?.total ? (
-        <TaskDetail
-          icon={ListTree}
-          label={`${subtasks.done} of ${subtasks.total} subtasks done`}
-        >
-          {`${subtasks.done}/${subtasks.total}`}
+          {`${steps.done}/${steps.total}`}
         </TaskDetail>
       ) : null}
       {task.seriesMasterId ? (
-        <Icon
-          accessibilityLabel="Repeats"
-          as={Repeat}
-          className="text-muted-foreground"
-          size={size.icon}
-        />
+        <View className="min-h-5 justify-center">
+          <Icon
+            accessibilityLabel="Repeats"
+            as={Repeat}
+            className="text-muted-foreground"
+            size={size.icon}
+          />
+        </View>
       ) : null}
-      {tagDetails(tags, search, size)}
+      {isTagFound ? null : tagDetails(tags, search, size)}
+      {subtasks?.parentTitle === undefined ? null : (
+        <Text
+          className={cn("text-muted-foreground min-w-24 flex-1", size.detail)}
+          numberOfLines={1}
+        >
+          in {subtasks.parentTitle || "(No title)"}
+        </Text>
+      )}
     </View>
   );
 }
@@ -479,7 +498,7 @@ export const TaskRow = React.memo(function TaskRowInner({
               accessibilityElementsHidden={selected !== null}
               accessibilityRole="button"
               className={cn(
-                "gap-1 pr-4 active:opacity-60",
+                "pr-4 active:opacity-60",
                 size.padding,
                 held.isHeld && "opacity-60"
               )}
