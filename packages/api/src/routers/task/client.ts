@@ -33,6 +33,9 @@ import {
 } from "./subtasks";
 
 type TaskInsertRow = typeof taskTable.$inferInsert;
+type TaskUpdateRow = Omit<TaskUpdate, "checklist"> & {
+  checklist?: TaskUpdate["checklist"] | typeof taskTable.checklist;
+};
 
 type SystemManagedTaskField = "createdAt" | "updatedAt";
 type TaskInsertInput = Omit<TaskInsert, "createdAt" | "updatedAt"> & {
@@ -168,11 +171,7 @@ const dbInsert = (values: TaskInsertRow[]) =>
       .pipe(Effect.orDie);
   });
 
-const dbUpdate = (
-  userId: string,
-  taskId: string,
-  input: TaskUpdate & { isException?: boolean }
-) =>
+const dbUpdate = (userId: string, taskId: string, input: TaskUpdateRow) =>
   Effect.gen(function* () {
     const db = yield* Database;
     return yield* db
@@ -781,17 +780,17 @@ const updateSeriesWithScaledDates = Effect.fn("updateSeriesWithScaledDates")(
     const updatedTasks: TaskSelect[] = [];
 
     for (const seriesTask of seriesTasks) {
-      const update = buildSeriesOccurrenceUpdate({
+      const update: TaskUpdateRow = buildSeriesOccurrenceUpdate({
         baseUpdate,
         dateContext,
         seriesTask,
         timeContext,
       });
-      // The apps send the checklist with every edit. Unless its items changed,
-      // each occurrence keeps its own.
+      // The apps send the checklist even on a rename. Keep concurrent ticks
+      // and still use RETURNING to exclude missing tasks from tag replacement.
       if (input.checklist && seriesTask.id !== task.id) {
         update.checklist = haveSameTexts(input.checklist, task.checklist)
-          ? seriesTask.checklist
+          ? taskTable.checklist
           : unticked(input.checklist);
       }
 
