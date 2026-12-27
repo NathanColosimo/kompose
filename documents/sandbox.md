@@ -25,9 +25,9 @@ Run `bun sandbox up` again after changing code. It needs Docker running
 - **It cleans up after itself.** T3 Code runs `bun sandbox down` when a thread
   settles (`t3.json`). If a checkout is deleted some other way, its sandbox
   removes its containers within a minute, and every `bun sandbox` command
-  removes containers whose checkout is gone. It also stops the containers of
-  a sandbox whose daemon was killed, since only that daemon would have put
-  them to sleep.
+  removes containers whose checkout is gone. A daemon that is killed takes
+  its server with it, and the next `bun sandbox` command in any checkout
+  stops its containers, since only that daemon would have put them to sleep.
 
 Logs are in `.sandbox/` in the checkout: `server.log` (the server's output,
 replaced at each start) and `daemon.log`.
