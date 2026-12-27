@@ -23,6 +23,7 @@ function renderTask(tags: Task["tags"]) {
     id: "task",
     isException: false,
     links: [],
+    originalDate: null,
     parentTaskId: null,
     recurrence: null,
     seriesMasterId: null,

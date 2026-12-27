@@ -15,6 +15,7 @@ import type {
   UpdateTaskInput,
 } from "@kompose/api/routers/task/contract";
 import { completedAtChange } from "@kompose/api/routers/task/contract";
+import { changedFields } from "@kompose/api/routers/task/series";
 import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
@@ -41,6 +42,7 @@ import { useStateConfig } from "../config";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion } from "../subtasks";
 import { outsideParent, questionBeforeUpdate } from "../subtasks";
+import { editFollowingDays, haveTaskTagIdsChanged } from "../task-recurrence";
 
 /**
  * For `onSettled` of every save that changes what the task list shows, a
@@ -98,7 +100,12 @@ export function useTaskMutations() {
     context?: { previousTasks?: Task[] }
   ) => {
     notifyError?.(err);
-    if (context?.previousTasks) {
+    // With other writes on their way, the old list would hide those too. The
+    // read after the last one shows what was saved.
+    if (
+      context?.previousTasks &&
+      queryClient.isMutating({ mutationKey: TASK_WRITE_KEY }) === 1
+    ) {
       queryClient.setQueryData(TASKS_QUERY_KEY, context.previousTasks);
     }
   };
@@ -136,6 +143,7 @@ export function useTaskMutations() {
         id: optimisticId,
         isException: false,
         links: task.links ?? [],
+        originalDate: null,
         parentTaskId: task.parentTaskId ?? null,
         recurrence: null,
         seriesMasterId: null,
@@ -182,6 +190,7 @@ export function useTaskMutations() {
       completeOpenSubtasks,
       id,
       moveSubtasksInside,
+      newSeriesId = uuidv7(),
       task,
       scope,
     }: UpdateTaskInput) => {
@@ -196,21 +205,53 @@ export function useTaskMutations() {
       if (error) {
         throw new Error(error);
       }
-      if (scope !== "this") {
-        return {};
-      }
       queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       const updated: Task = {
         ...next,
         ...completedAtChange(before.status, task.status, now),
+        // The server doesn't mark a day for a change to its tags alone.
+        isException:
+          before.isException ||
+          Object.keys(task).some((key) => key !== "tagIds"),
         tags:
           task.tagIds === undefined
             ? before.tags
             : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id)),
         updatedAt: task.updatedAt ?? now,
       };
+      const { originalDate, recurrence, seriesMasterId } = before;
+      if (
+        scope === "following" &&
+        originalDate &&
+        recurrence &&
+        seriesMasterId
+      ) {
+        const { tagIds: _, ...fields } = task;
+        const edit = changedFields(before, {
+          ...fields,
+          ...completedAtChange(before.status, task.status, now),
+        });
+        if (
+          haveTaskTagIdsChanged(
+            before.tags.map((tag) => tag.id),
+            updated.tags.map((tag) => tag.id)
+          )
+        ) {
+          edit.tags = updated.tags;
+        }
+        queryClient.setQueryData<Task[]>(
+          TASKS_QUERY_KEY,
+          editFollowingDays(
+            previousTasks,
+            { ...before, originalDate, recurrence, seriesMasterId },
+            edit,
+            newSeriesId
+          )
+        );
+        return { previousTasks };
+      }
       queryClient.setQueryData<Task[]>(
         TASKS_QUERY_KEY,
         previousTasks.map((t) => {
@@ -250,7 +291,9 @@ export function useTaskMutations() {
       if (question) {
         setQuestion(question);
       } else {
-        sendUpdate(update);
+        // The app names the series a new repeat or new dates make, so the days
+        // it shows at once are the ones the server saves.
+        sendUpdate({ ...update, newSeriesId: uuidv7() });
       }
     },
     [queryClient, sendUpdate, setQuestion]
@@ -283,23 +326,25 @@ export function useTaskMutations() {
 
   const deleteTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
+    // After the edits before it, which can make the days it deletes.
+    scope: { id: "task-edit" },
     onError: undo,
     onSettled,
     mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) =>
       await orpc.tasks.delete({ id, scope }),
     onMutate: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
-      // Only optimistic update for scope="this" (single task)
-      if (scope !== "this") {
-        return { previousTasks: undefined };
-      }
-
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previousTasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
+      const task = previousTasks?.find((t) => t.id === id);
+      const from = scope === "following" ? task?.originalDate : null;
 
-      queryClient.setQueryData<Task[]>(
-        TASKS_QUERY_KEY,
-        // The server deletes a task's subtasks with it.
-        (old) => old?.filter((t) => t.id !== id && t.parentTaskId !== id)
+      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
+        old?.filter((t) =>
+          from && t.originalDate && t.seriesMasterId === task?.seriesMasterId
+            ? Temporal.PlainDate.compare(t.originalDate, from) < 0
+            : // The server deletes a task's subtasks with it.
+              t.id !== id && t.parentTaskId !== id
+        )
       );
 
       return { previousTasks };

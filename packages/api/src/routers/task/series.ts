@@ -10,14 +10,17 @@ import type { TaskListParams } from "./contract";
  * its own only when something is changed on it. See "Repeating tasks" in
  * documents/state.md.
  */
-export interface SeriesRow extends TaskSelect {
+export interface SeriesRow extends SeriesDay {
   tagIds: string[];
 }
 
+/** A row, or a day of the apps' list, which never has a skipped one. */
+type SeriesDay = Omit<TaskSelect, "skipped"> & { skipped?: boolean };
+
 /** The rows of a series to delete, and those to insert in their place. */
-export interface SeriesChange {
+export interface SeriesChange<Row = SeriesRow> {
   remove: string[];
-  rows: SeriesRow[];
+  rows: Row[];
 }
 
 const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
@@ -119,7 +122,7 @@ function onDay<T extends Pick<TaskSelect, "dueDate" | "startDate">>(
  * either end of the days. A search without dates only finds those around today
  * and the next.
  */
-export function listedTasks<Row extends TaskSelect>(
+export function listedTasks<Row extends SeriesDay>(
   row: Row,
   params: TaskListParams,
   taken: ReadonlySet<string>,
@@ -187,10 +190,10 @@ export function listedTasks<Row extends TaskSelect>(
 }
 
 /** The fields of `edit` that `task` has another value for. */
-export function changedFields(
-  task: SeriesRow,
-  edit: Partial<SeriesRow>
-): Partial<SeriesRow> {
+export function changedFields<Row extends object>(
+  task: Row,
+  edit: Partial<Row>
+): Partial<Row> {
   // Postgres returns jsonb keys in its own order, and toggling a weekday in an
   // editor reorders `byDay`.
   const text = (value: unknown) =>
@@ -208,17 +211,20 @@ export function changedFields(
   return Object.fromEntries(
     Object.entries(edit).filter(
       ([key, value]) =>
-        value !== undefined &&
-        text(value) !== text(task[key as keyof SeriesRow])
+        value !== undefined && text(value) !== text(task[key as keyof Row])
     )
-  );
+  ) as Partial<Row>;
 }
 
 /**
- * The rule of a new series that repeats `task`, from the pattern's first day on
- * or after its own.
+ * The rule of a series that repeats `task`, from the pattern's first day on or
+ * after its own.
  */
-function newRule(task: SeriesRow, recurrence: TaskRecurrence): SeriesRow {
+export function newRule<Row extends SeriesDay>(
+  task: Row,
+  recurrence: TaskRecurrence,
+  seriesMasterId: string
+): Row {
   const [first] = task.startDate ? repeatDays(recurrence, task.startDate) : [];
   return {
     ...(first ? onDay(task, first) : task),
@@ -228,7 +234,7 @@ function newRule(task: SeriesRow, recurrence: TaskRecurrence): SeriesRow {
     isException: false,
     originalDate: null,
     recurrence,
-    seriesMasterId: uuidv7(),
+    seriesMasterId,
     status: "todo",
   };
 }
@@ -238,7 +244,7 @@ export function startSeries(
   task: SeriesRow,
   recurrence: TaskRecurrence
 ): SeriesChange {
-  const rule = newRule(task, recurrence);
+  const rule = newRule(task, recurrence, uuidv7());
   const { dueDate, seriesMasterId, startDate } = rule;
   const first = {
     ...task,
@@ -256,13 +262,13 @@ export function startSeries(
  * Ends a series before `day`. `rows` are the rule that ends there, if one
  * does, and `rest` is the series from `day` on.
  */
-export function endSeries(
-  series: readonly SeriesRow[],
+export function endSeries<Row extends SeriesDay>(
+  series: readonly Row[],
   day: Temporal.PlainDate
-): SeriesChange & { rest: SeriesRow[] } {
+): SeriesChange<Row> & { rest: Row[] } {
   const remove: string[] = [];
-  const rows: SeriesRow[] = [];
-  const rest: SeriesRow[] = [];
+  const rows: Row[] = [];
+  const rest: Row[] = [];
   for (const row of series) {
     const { recurrence, startDate } = row;
     const rowDay = recurrence ? startDate : row.originalDate;
@@ -295,6 +301,12 @@ export function endSeries(
   }
   return { remove, rest, rows };
 }
+
+/** A day that a new pattern keeps: changed on its own, or with progress. */
+export const isOwnDay = (row: SeriesDay) =>
+  row.isException ||
+  row.status !== "todo" ||
+  row.checklist.some((item) => item.done);
 
 /** The pattern after its days move from `from` to `to`. */
 function movedPattern(
@@ -333,28 +345,23 @@ function movedPattern(
  * changed on their own stay, or with progress: a done task made to repeat.
  * Without a pattern, `edited` stays too.
  */
-function onNewPattern(
-  edited: SeriesRow,
-  days: SeriesRow[],
-  recurrence: TaskRecurrence | null
-): SeriesRow[] {
+function onNewPattern<Row extends SeriesDay>(
+  edited: Row,
+  days: Row[],
+  recurrence: TaskRecurrence | null,
+  seriesMasterId: string
+): Row[] {
   const kept = [edited, ...days].filter(
-    (row) =>
-      (row === edited && !recurrence) ||
-      row.isException ||
-      row.status !== "todo" ||
-      row.checklist.some((item) => item.done)
+    (row) => (row === edited && !recurrence) || isOwnDay(row)
   );
   if (!recurrence) {
     return kept
       .filter((row) => !row.skipped)
       .map((row) => ({ ...row, seriesMasterId: null }));
   }
-  const rule = newRule(edited, recurrence);
-  const { seriesMasterId } = rule;
   // The new pattern leaves out the days its kept ones are on now.
   return [
-    rule,
+    newRule(edited, recurrence, seriesMasterId),
     ...kept.map((row) => ({
       ...row,
       originalDate: row.startDate,
@@ -366,13 +373,15 @@ function onNewPattern(
 /**
  * Changes one day of a series and every later one. `edit` holds only fields
  * that change. `status` and ticks only ever change on `task`, and a new pattern
- * keeps the days that were changed on their own.
+ * keeps the days that were changed on their own. A new pattern or new dates
+ * make a new series, `newSeriesId`.
  */
-export function editFollowing(
-  series: readonly SeriesRow[],
-  task: SeriesRow & { originalDate: Temporal.PlainDate },
-  edit: Partial<SeriesRow>
-): SeriesChange {
+export function editFollowing<Row extends SeriesDay>(
+  series: readonly Row[],
+  task: Row & { originalDate: Temporal.PlainDate },
+  edit: Partial<Row>,
+  newSeriesId: string
+): SeriesChange<Row> {
   const {
     checklist,
     completedAt,
@@ -383,7 +392,7 @@ export function editFollowing(
     ...fields
   } = edit;
   const { remove, rest, rows } = endSeries(series, task.originalDate);
-  const edited: SeriesRow = {
+  const edited: Row = {
     // Its due date moves with its start, unless it changes too.
     ...(startDate ? onDay(task, startDate) : task),
     ...edit,
@@ -392,7 +401,7 @@ export function editFollowing(
   const others = rest.filter((row) => row.id !== task.id);
 
   if (recurrence !== undefined) {
-    rows.push(...onNewPattern(edited, others, recurrence));
+    rows.push(...onNewPattern(edited, others, recurrence, newSeriesId));
     return { remove, rows };
   }
 
@@ -402,7 +411,7 @@ export function editFollowing(
   const datesChange = startDate !== undefined || dueDate !== undefined;
   const itemsChange = checklist && !haveSameTexts(checklist, task.checklist);
   // Days that move can meet the ones before, so they need IDs of their own.
-  const seriesMasterId = move.blank ? task.seriesMasterId : uuidv7();
+  const seriesMasterId = move.blank ? task.seriesMasterId : newSeriesId;
   for (const row of others) {
     const next = {
       ...row,

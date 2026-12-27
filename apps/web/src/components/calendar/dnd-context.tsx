@@ -243,7 +243,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     })
   );
 
-  const { updateTask, updateTaskOrAsk } = useTaskMutations();
+  const { updateTaskOrAsk } = useTaskMutations();
   const { updateBlock } = useTaskBlocks();
   const { updateEvent: updateGoogleEventMutation } = useGoogleEventMutations();
 
@@ -723,9 +723,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const confirmTaskScope = useCallback(() => {
     if (pendingUpdate) {
-      updateTask.mutate({ ...pendingUpdate.update, scope: taskScope });
+      updateTaskOrAsk({ ...pendingUpdate.update, scope: taskScope });
     }
-  }, [pendingUpdate, taskScope, updateTask]);
+  }, [pendingUpdate, taskScope, updateTaskOrAsk]);
 
   const googleDialog = pendingGoogleUpdate
     ? googleDropScopes(

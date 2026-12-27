@@ -30,6 +30,7 @@ const task: Task = {
   dueDate: null,
   isException: false,
   links: [],
+  originalDate: null,
   parentTaskId: null,
   recurrence: null,
   seriesMasterId: null,

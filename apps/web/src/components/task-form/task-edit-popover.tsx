@@ -35,6 +35,7 @@ import { resolvedTitle, withReading } from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
+  taskRecurrenceEquals,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue } from "jotai";
@@ -511,6 +512,9 @@ function TaskEditForm({
   } = form;
 
   useSyncedSchedule(task, setValue);
+  // A change to "this and following" days ends the repeat before them. If that
+  // comes in while this is open, the form's old repeat isn't an edit.
+  const [openedRecurrence] = useState(task.recurrence);
 
   const startDate = useWatch({ control, name: "startDate" });
   const dueDate = useWatch({ control, name: "dueDate" });
@@ -550,7 +554,9 @@ function TaskEditForm({
           // these for it.
           ...(task.blocks.length === 0 && {
             durationMinutes: normalizedDuration,
-            recurrence: values.recurrence,
+            ...(!taskRecurrenceEquals(openedRecurrence, values.recurrence) && {
+              recurrence: values.recurrence,
+            }),
             startDate: values.startDate,
             startTime: values.startTime,
           }),
@@ -561,7 +567,7 @@ function TaskEditForm({
       });
       onClose();
     },
-    [onClose, task, updateTaskOrAsk]
+    [onClose, openedRecurrence, task, updateTaskOrAsk]
   );
 
   /** Whether saving `values` needs the scope dialog, or which scope it uses. */
@@ -591,10 +597,10 @@ function TaskEditForm({
         isRecurring,
         nextRecurrence: values.recurrence,
         nextTagIds: values.tagIds,
-        previousRecurrence: task.recurrence,
+        previousRecurrence: openedRecurrence,
         previousTagIds: task.tags.map((tag) => tag.id),
       }),
-    [isRecurring, task]
+    [isRecurring, openedRecurrence, task]
   );
 
   /** Save through the scope question when the task repeats. */

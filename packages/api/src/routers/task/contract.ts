@@ -168,6 +168,13 @@ export const taskContract = {
             "When new dates would leave subtasks outside the task's dates, move those subtasks' dates, and their open blocks, to the nearest day inside instead of refusing the update."
           )
           .optional(),
+        newSeriesId: z
+          .uuidv7()
+          .toLowerCase()
+          .describe(
+            'The seriesMasterId of the later occurrences when "following" changes the repeat or the dates. Leave out to let the server assign it.'
+          )
+          .optional(),
       })
     )
     // The task, then each subtask it moved or completed.

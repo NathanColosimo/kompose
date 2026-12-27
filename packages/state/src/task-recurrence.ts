@@ -1,9 +1,19 @@
 import { haveSameTexts } from "@kompose/api/routers/task/checklist";
 import type {
   ChecklistItem,
+  Task,
   TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import {
+  dayId,
+  dayInId,
+  editFollowing,
+  isOwnDay,
+  listedTasks,
+  newRule,
+  repeatDays,
+} from "@kompose/api/routers/task/series";
 import { Temporal } from "temporal-polyfill";
 
 export const TASK_RECURRENCE_DAYS = [
@@ -234,6 +244,81 @@ export function taskRecurrenceEquals(
     JSON.stringify(normalizeRecurrenceForCompare(a)) ===
     JSON.stringify(normalizeRecurrenceForCompare(b))
   );
+}
+
+/**
+ * `tasks` as the server lists them once it has saved `edit` for `task` and the
+ * later days of its series. It runs the server's own `editFollowing`, on each
+ * listed day as a row and one rule from `task`'s day on.
+ */
+export function editFollowingDays(
+  tasks: Task[],
+  task: Task & {
+    originalDate: Temporal.PlainDate;
+    recurrence: TaskRecurrence;
+    seriesMasterId: string;
+  },
+  edit: Partial<Task>,
+  newSeriesId: string
+): Task[] {
+  const { originalDate, recurrence, seriesMasterId } = task;
+  const days = tasks
+    .filter((day) => day.seriesMasterId === seriesMasterId && day.originalDate)
+    .map((day) => ({ ...day, recurrence: null }));
+  const { remove, rows } = editFollowing<Task>(
+    [
+      newRule({ ...task, startDate: originalDate }, recurrence, seriesMasterId),
+      ...days,
+    ],
+    task,
+    edit,
+    newSeriesId
+  );
+  const rule = rows.find((row) => row.recurrence);
+  const shown: Task[] = rows
+    .filter((row) => row !== rule)
+    .map((row) => ({
+      ...row,
+      // In a new series, a day without changes of its own gets a new ID.
+      id:
+        row.seriesMasterId === newSeriesId &&
+        row.originalDate &&
+        dayInId(row.id) &&
+        !isOwnDay(row)
+          ? dayId(newSeriesId, row.originalDate)
+          : row.id,
+      recurrence: rule?.recurrence ?? null,
+    }));
+  if (rule && edit.recurrence) {
+    const taken = new Set(
+      shown.flatMap((day) =>
+        day.originalDate ? dayId(newSeriesId, day.originalDate) : []
+      )
+    );
+    // A day of the old pattern that isn't listed was deleted, and stays so. The
+    // pattern can end before a listed day that was changed on its own.
+    const listed = days.map((day) => String(day.originalDate));
+    const until =
+      days
+        .filter((day) => !isOwnDay(day))
+        .map((day) => String(day.originalDate))
+        .sort()
+        .at(-1) ?? String(originalDate);
+    for (const day of repeatDays({ ...recurrence, until }, originalDate)) {
+      if (!listed.includes(String(day))) {
+        taken.add(dayId(newSeriesId, day));
+      }
+    }
+    // The server lists from its own date, which is UTC's.
+    const today = Temporal.Now.plainDateISO("UTC");
+    shown.push(...listedTasks(rule, {}, taken, today));
+  }
+  return tasks.flatMap((other) => {
+    if (other.id === task.id) {
+      return shown;
+    }
+    return remove.includes(other.id) ? [] : other;
+  });
 }
 
 export function haveTaskTagIdsChanged(

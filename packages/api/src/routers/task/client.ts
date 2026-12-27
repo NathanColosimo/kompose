@@ -414,7 +414,8 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
     seriesMasterId: string;
   },
   edit: Partial<SeriesRow>,
-  updatedAt: Temporal.Instant
+  updatedAt: Temporal.Instant,
+  newSeriesId = uuidv7()
 ) {
   const { userId } = task;
   const { startDate } = { ...task, ...edit };
@@ -422,7 +423,7 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
     yield* checkRepeat(edit.recurrence, startDate);
   }
   const series = yield* readSeries(userId, task.seriesMasterId);
-  const change = editFollowing(series, task, edit);
+  const change = editFollowing(series, task, edit, newSeriesId);
   yield* writeSeries(change, updatedAt);
   // A new pattern or date can give the day a new ID, or take it away: then the
   // next one.
@@ -656,9 +657,13 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       taskId: string,
       input: TaskUpdateInput,
       scope: UpdateScope,
-      subtaskOptions: {
+      {
+        newSeriesId,
+        ...subtaskOptions
+      }: {
         completeOpenSubtasks?: boolean;
         moveSubtasksInside?: boolean;
+        newSeriesId?: string;
       }
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
@@ -692,6 +697,22 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
           })
         );
       }
+      if (newSeriesId && scope === "following") {
+        const db = yield* Database;
+        const used = yield* db
+          .select({ id: taskTable.id })
+          .from(taskTable)
+          .where(eq(taskTable.seriesMasterId, newSeriesId))
+          .limit(1)
+          .pipe(Effect.orDie);
+        if (used.length > 0) {
+          return yield* Effect.fail(
+            new InvalidTaskError({
+              message: "newSeriesId is in use. Leave it out.",
+            })
+          );
+        }
+      }
       const normalizedTagIds = yield* resolveTagIdsForUser(userId, tagIds);
       const changedSubtaskIds = yield* applySubtaskRules(
         userId,
@@ -710,7 +731,8 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         return yield* updateFollowing(
           { ...row, originalDate, seriesMasterId },
           edit,
-          updatedAt
+          updatedAt,
+          newSeriesId
         );
       }
       if (seriesMasterId) {

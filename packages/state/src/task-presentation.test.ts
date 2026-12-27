@@ -44,6 +44,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     id: "task",
     isException: false,
     links: [],
+    originalDate: null,
     parentTaskId: null,
     recurrence: null,
     seriesMasterId: null,

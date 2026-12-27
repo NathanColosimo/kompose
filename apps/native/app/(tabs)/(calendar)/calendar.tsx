@@ -879,7 +879,7 @@ export default function CalendarTab() {
       // and changes only this one, as on the web.
       if (task.seriesMasterId && !change.tray) {
         putBack();
-        askTaskSaveScope((scope) => mutateTask({ ...update, scope }));
+        askTaskSaveScope((scope) => updateTaskOrAsk({ ...update, scope }));
         return;
       }
       // As for a parent whose move would leave subtasks outside its dates.
@@ -891,7 +891,14 @@ export default function CalendarTab() {
       }
       mutateTask(update, { onError: putBack });
     },
-    [askTaskQuestion, mutateBlock, mutateTask, tasksQuery.data, timeZone]
+    [
+      askTaskQuestion,
+      mutateBlock,
+      mutateTask,
+      tasksQuery.data,
+      timeZone,
+      updateTaskOrAsk,
+    ]
   );
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();

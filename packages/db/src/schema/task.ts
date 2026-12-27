@@ -164,6 +164,7 @@ const temporalColumns = {
   completedAt: () => instantSchema,
   createdAt: () => instantSchema,
   dueDate: () => plainDateSchema,
+  originalDate: () => plainDateSchema,
   startDate: () => plainDateSchema,
   startTime: () => plainTimeSchema,
   updatedAt: () => instantSchema,
@@ -175,8 +176,8 @@ export const taskSelectSchema = createSelectSchema(taskTable, temporalColumns)
     links: z.array(linkMetaSchema),
     recurrence: taskRecurrenceSchema.nullable(),
   })
-  // How a series is stored is the task service's own business.
-  .omit({ originalDate: true, skipped: true });
+  // A list never has a skipped day.
+  .omit({ skipped: true });
 
 // Drizzle types an overridden column as required on an insert, though each
 // of these can be left out.

@@ -231,7 +231,10 @@ export function useTaskEditor({
         // these for it.
         ...(target.blocks.length === 0 && {
           durationMinutes,
-          recurrence,
+          // Only when it changed, as on the web.
+          ...(!taskRecurrenceEquals(target.recurrence, recurrence) && {
+            recurrence,
+          }),
           startDate,
           startTime,
         }),
