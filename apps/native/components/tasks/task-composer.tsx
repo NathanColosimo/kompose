@@ -357,7 +357,7 @@ export function TaskComposer({
           </ComposerChips>
         ) : null}
       </FormTitleReading>
-      {added ? (
+      {added && !title && without.size === 0 ? (
         <View className="flex-row items-center gap-3 pt-2 pb-1">
           <Pressable
             accessibilityHint="Shows that list"
