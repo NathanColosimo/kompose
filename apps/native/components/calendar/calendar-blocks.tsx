@@ -1130,13 +1130,15 @@ function useBlockDrag(
       onDrop: (next, canceled) => {
         const putBack = () => session.undo(() => setResized(null));
         const { end, start } = changedTimes(times.start, times.end, next);
-        // Where the clocks skip an hour, the grid lets a handle take away more
-        // time than the block has.
-        const isEmpty = end.epochMilliseconds <= start.epochMilliseconds;
+        // A handle moves by elapsed minutes. Across a clock change it can
+        // take away the whole block or move its start onto another day.
+        const isInvalid =
+          end.epochMilliseconds <= start.epochMilliseconds ||
+          !start.toPlainDate().equals(times.start.toPlainDate());
         const dropped =
-          canceled || next.lengthen === 0 || isEmpty ? null : next;
+          canceled || next.lengthen === 0 || isInvalid ? null : next;
         setResized(dropped);
-        if (isEmpty) {
+        if (isInvalid) {
           putBack();
         }
         latestDrag.current?.onEnd(dropped, putBack);
