@@ -258,7 +258,7 @@ export function carriedTimes(
     }),
     timeZone,
   });
-  return { end: start.add({ minutes: from.length }), start };
+  return { end: start.add({ minutes: Math.max(0, from.length) }), start };
 }
 
 /** Keep the visible piece at pickup, even when another block covers its start. */
