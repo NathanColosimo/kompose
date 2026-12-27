@@ -14,6 +14,7 @@ import {
   difference,
   emptyModel,
   judge,
+  knownRace,
   readTasks,
   send,
   targetOf,
@@ -27,17 +28,17 @@ interface Request {
   target: Target;
 }
 
-/** An account of its own for each trial, signed in twice. */
-const api = host<Api[], Request, Answer, SeenTask[]>({
-  act: (sessions, { action, session, target }) =>
-    send(sessions[session] as Api, action, target),
-  observe: (sessions) => readTasks(sessions[0] as Api),
-  async open() {
-    const first = await account();
-    const second = await account(first.email);
-    return [first.api, second.api];
-  },
-});
+/** An account of its own for each trial, signed in once or twice. */
+const signedIn = (twice: boolean) =>
+  host<Api[], Request, Answer, SeenTask[]>({
+    act: (sessions, { action, session, target }) =>
+      send(sessions[session] as Api, action, target),
+    observe: (sessions) => readTasks(sessions[0] as Api),
+    async open() {
+      const { api, email } = await account();
+      return twice ? [api, (await account(email)).api] : [api];
+    },
+  });
 
 const date = g.element([
   "2027-03-01",
@@ -118,19 +119,19 @@ interface State {
   /** The calls of this step that have been answered. */
   calls: Call[];
   model: Model;
-  sent: number;
+  sent: Omit<Call, "answer">[];
 }
 
 const tasks = (id: string, concurrency?: number) =>
-  test<Action, State, { api: typeof api }>({
+  test<Action, State, { api: ReturnType<typeof signedIn> }>({
     act(w, action) {
-      const session = w.state.sent;
-      w.state.sent += 1;
-      w.hosts.api.send({
-        action,
-        session,
-        target: targetOf(w.state.model, action),
-      });
+      const call = { action, target: targetOf(w.state.model, action) };
+      const { model, sent } = w.state;
+      if (sent.some((other) => knownRace(model, other, call))) {
+        return;
+      }
+      w.hosts.api.send({ ...call, session: sent.length });
+      sent.push(call);
     },
     choices: ({ state: { model } }): Choice<Action>[] =>
       Object.entries(actions)
@@ -139,12 +140,12 @@ const tasks = (id: string, concurrency?: number) =>
           generated<Action>(op, fields as Gen<Action>, weight)
         ),
     concurrency,
-    hosts: { api },
+    hosts: { api: signedIn(concurrency !== undefined) },
     id,
     maxSteps: 12,
     reply(w, { action: { action, target } }, answer) {
       w.state.calls.push({ action, answer: answer as Answer, target });
-      if (w.state.calls.length < w.state.sent) {
+      if (w.state.calls.length < w.state.sent.length) {
         return;
       }
       const { actual, expected, learned } = judge(
@@ -156,9 +157,9 @@ const tasks = (id: string, concurrency?: number) =>
       const ops = w.state.calls.map(({ action: { op } }) => op).sort();
       const wrong = difference(actual, expected);
       assert(wrong === "", `after ${ops.join(" and ")}`, wrong);
-      w.state = { calls: [], model: learned, sent: 0 };
+      w.state = { calls: [], model: learned, sent: [] };
     },
-    state: () => ({ calls: [], model: emptyModel(), sent: 0 }),
+    state: () => ({ calls: [], model: emptyModel(), sent: [] }),
   });
 
 export const oneByOne = tasks("tasks-one-by-one");

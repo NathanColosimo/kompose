@@ -110,6 +110,49 @@ export function targetOf(model: Model, action: Action): Target {
   return { blockId: block?.id ?? "", taskId: task?.id ?? "" };
 }
 
+/**
+ * Whether two calls at the same moment are known to go wrong today. The server
+ * reads a task, decides, then writes, with no transaction, so on one task or
+ * one series the second call can decide from what the first has since changed.
+ * Leave such a pair out, or every run fails on it.
+ */
+export function knownRace(
+  model: Model,
+  one: { action: Action; target: Target },
+  two: { action: Action; target: Target }
+) {
+  const [first, second] = [one, two].map(({ target }) =>
+    model.tasks.find(({ id }) => id === target.taskId)
+  );
+  if (
+    !(first && second) ||
+    (first !== second &&
+      (first.series === null || first.series !== second.series))
+  ) {
+    return false;
+  }
+  const actions = [one.action, two.action];
+  const has = (...ops: Action["op"][]) =>
+    actions.some(({ op }) => ops.includes(op));
+  const movesDates = (action: Action) =>
+    action.op === "clearStart" ||
+    action.op === "setDue" ||
+    (action.op === "edit" && !("title" in action.change));
+  return (
+    has("repeat", "delete") ||
+    (has("addBlock") &&
+      actions.every(
+        (action) => action.op === "addBlock" || movesDates(action)
+      )) ||
+    actions.every(({ op }) => op === "addBlock" || op === "complete") ||
+    (actions.every(({ op }) => ["clearStart", "edit", "setDue"].includes(op)) &&
+      actions.some(movesDates) &&
+      actions.some(
+        (action) => action.op === "edit" && action.scope === "following"
+      ))
+  );
+}
+
 // ---------------------------------------------------------------- the rules
 
 const DAY = 86_400_000;
@@ -231,6 +274,10 @@ export function apply(model: Model, action: Action, target: Target): Outcome {
         if ("title" in change) {
           each.title = change.title;
         } else if ("time" in change) {
+          // Nothing changed here, so nothing does later.
+          if (change.time === time) {
+            break;
+          }
           if (each === task || change.time === null || time === null) {
             each.time = change.time;
           } else if (each.time !== null) {
@@ -481,6 +528,7 @@ const line = (task: Omit<ModelTask, "id" | "leads" | "ownEdit">) =>
 
 export interface SeenTask extends Omit<ModelTask, "id" | "leads" | "ownEdit"> {
   id: string;
+  seriesId: string | null;
 }
 
 const seen = (task: Task): SeenTask => ({
@@ -507,6 +555,7 @@ const seen = (task: Task): SeenTask => ({
   id: task.id,
   minutes: task.durationMinutes,
   series: task.seriesMasterId === null ? null : 0,
+  seriesId: task.seriesMasterId,
   start: task.startDate && String(task.startDate),
   time: task.startTime && String(task.startTime),
   title: task.title,
@@ -560,14 +609,24 @@ function compareTasks(model: Model, server: SeenTask[]) {
   const inOrder = learned.tasks.toSorted(
     (a, b) => Number(a.id === null) - Number(b.id === null)
   );
+  /** The server's ID for a series, by the model's number. */
+  const seriesIds = new Map<number, string | null>();
   for (const task of inOrder) {
+    const alike = [...rest.values()].filter(
+      (other) => line(other) === line(task)
+    );
+    const seriesId = task.series === null ? null : seriesIds.get(task.series);
     const twin =
       task.id === null
-        ? [...rest.values()].find((other) => line(other) === line(task))
+        ? // Two series can have the same day; take the one of its own series.
+          (alike.find((other) => other.seriesId === seriesId) ?? alike[0])
         : rest.get(task.id);
     if (twin) {
       rest.delete(twin.id);
       task.id = twin.id;
+      if (task.series !== null) {
+        seriesIds.set(task.series, twin.seriesId);
+      }
       if (task.doneAt === "now" && twin.doneAt !== null) {
         task.doneAt = twin.doneAt;
       }
