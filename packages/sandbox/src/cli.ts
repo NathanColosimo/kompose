@@ -5,12 +5,12 @@ import {
   existsSync,
   mkdirSync,
   openSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { setTimeout as wait } from "node:timers/promises";
+import { DatabaseSync } from "node:sqlite";
 import {
   address,
   buildEnv,
@@ -83,7 +83,12 @@ async function sandboxes() {
     }));
 }
 
-function runs(pid: number) {
+/** Whether the process that looks after a checkout's sandbox still runs. */
+function isKept(checkout: string) {
+  const pid = keeper(checkout)?.pid;
+  if (!pid) {
+    return false;
+  }
   try {
     // Signal 0 sends nothing. It fails when there is no such process.
     process.kill(pid, 0);
@@ -93,46 +98,28 @@ function runs(pid: number) {
   }
 }
 
-/** Whether the process that looks after a checkout's sandbox still runs. */
-function isKept(checkout: string) {
-  const pid = keeper(checkout)?.pid;
-  return pid !== undefined && runs(pid);
-}
-
 /**
- * Wait for any other `sandbox up` in this checkout to finish. Two at once
- * start two daemons. On a first start only one of them can create the
- * containers and the tables, and the one that fails stops the containers.
+ * Wait for any other `sandbox up` or `down` in this checkout to finish. Two
+ * `up` at once start two daemons. On a first start only one of them can
+ * create the containers and the tables, and the one that fails stops the
+ * containers.
  */
-async function oneAtATime() {
-  let said = false;
-  while (true) {
-    try {
-      mkdirSync(files.state, { recursive: true });
-      // Fails when the file is there.
-      writeFileSync(files.up, `${process.pid}`, { flag: "wx" });
-      break;
-    } catch {
-      // Another `up` has it, or one that was killed left it behind.
-    }
-    let other = 0;
-    try {
-      other = Number(readFileSync(files.up, "utf8"));
-    } catch {
-      // That `up` finished just now.
-    }
-    if (other && !runs(other)) {
-      rmSync(files.up, { force: true });
-      continue;
-    }
-    if (!said) {
-      console.log("Waiting for another `bun sandbox up` in this checkout.");
-      said = true;
-    }
-    // biome-ignore lint/performance/noAwaitInLoops: one look at a time
-    await wait(250);
+function oneAtATime() {
+  // SQLite's lock on a file is the system's, which lets go of it when this
+  // process ends, even if it is killed. The file is outside `.sandbox`, which
+  // `down` deletes while another command may wait.
+  const lock = new DatabaseSync(
+    path.join(tmpdir(), `${PROJECT_PREFIX}${name}.lock`),
+    { timeout: 100 }
+  );
+  try {
+    lock.exec("BEGIN EXCLUSIVE");
+  } catch {
+    console.log("Waiting for another `bun sandbox` command in this checkout.");
+    lock.exec("PRAGMA busy_timeout = 2147483647; BEGIN EXCLUSIVE");
   }
-  process.once("exit", () => rmSync(files.up, { force: true }));
+  // A connection that nothing refers to is closed, which gives up the lock.
+  process.once("exit", () => lock.close());
 }
 
 /**
@@ -156,7 +143,7 @@ async function tidy() {
 const commands: Record<string, () => Promise<void>> = {
   /** Build this checkout and serve the build. Run it again after a change. */
   async up() {
-    await oneAtATime();
+    oneAtATime();
     const build = spawnSync(
       path.join(root, "node_modules/.bin/turbo"),
       // A build prints errors for the database and Redis it can't reach.
@@ -180,6 +167,7 @@ const commands: Record<string, () => Promise<void>> = {
 
   /** Stop everything and delete this sandbox's data. */
   async down() {
+    oneAtATime();
     await stopDaemon();
     await remove(name);
     rmSync(files.state, { force: true, recursive: true });
