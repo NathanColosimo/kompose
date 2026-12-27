@@ -72,16 +72,19 @@ export function resizedRange({
     const latest = end.subtract({ minutes: MINUTES_STEP });
     const upper =
       Temporal.ZonedDateTime.compare(latest, dayEnd) < 0 ? latest : dayEnd;
+    if (Temporal.ZonedDateTime.compare(upper, dayStart) < 0) {
+      return null;
+    }
     return { end, start: clampZonedDateTime(target, dayStart, upper) };
   }
   const from =
     Temporal.ZonedDateTime.compare(start, dayStart) > 0 ? start : dayStart;
+  const lower = from.add({ minutes: MINUTES_STEP });
+  if (Temporal.ZonedDateTime.compare(lower, dayEnd) > 0) {
+    return null;
+  }
   return {
-    end: clampZonedDateTime(
-      target,
-      from.add({ minutes: MINUTES_STEP }),
-      dayEnd
-    ),
+    end: clampZonedDateTime(target, lower, dayEnd),
     start,
   };
 }
