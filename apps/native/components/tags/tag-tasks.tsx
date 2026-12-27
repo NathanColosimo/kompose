@@ -43,7 +43,8 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
   const { mutate: remove } = deleteTask;
   const { doneTasks, overdueTasks, todoTasks } = useTagTaskSections(tag.id);
 
-  const { completing, isNoticeShown, toggleDone, undoNotice } = useTaskTicks();
+  const { completing, isNoticeShown, markWorked, toggleDone, undoNotice } =
+    useTaskTicks();
   const askDeleteTask = useAskDeleteTask();
 
   const scroll = useAnimatedRef<Animated.ScrollView>();
@@ -68,6 +69,7 @@ export function TagTasks({ tag }: { tag: TagSelect }) {
         task: startDate ? { startDate } : { startDate: null, startTime: null },
       }),
     onToggleDone: toggleDone,
+    onWorked: markWorked,
   };
 
   const sections: {

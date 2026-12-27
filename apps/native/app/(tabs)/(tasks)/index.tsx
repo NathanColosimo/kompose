@@ -755,8 +755,14 @@ export default function TasksScreen() {
     });
   }
 
-  const { completeAll, completing, isNoticeShown, toggleDone, undoNotice } =
-    useTaskTicks();
+  const {
+    completeAll,
+    completing,
+    isNoticeShown,
+    markWorked,
+    toggleDone,
+    undoNotice,
+  } = useTaskTicks();
   const askDeleteTask = useAskDeleteTask();
 
   const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
@@ -822,6 +828,7 @@ export default function TasksScreen() {
       });
     },
     onToggleDone: toggleDone,
+    onWorked: markWorked,
   };
 
   // The bar works out `isOnAll`: a function here that its props call during

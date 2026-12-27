@@ -1,13 +1,15 @@
-import type { Task } from "@kompose/api/routers/task/contract";
+import { mirroredBlock } from "@kompose/api/routers/task/blocks";
+import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
+import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { taskSteps } from "@kompose/state/checklist";
 import { lineWith } from "@kompose/state/match-parts";
-import { blockTotalLabel } from "@kompose/state/task-blocks";
+import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
 import { matchedNotes } from "@kompose/state/task-search";
 import { formatDue, formatScheduledAt } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import {
   Check,
@@ -40,7 +42,11 @@ import { NEW_TASK_MINUTES } from "@/hooks/use-task-editor";
 import { impactHaptic } from "@/lib/haptics";
 import { HOVER, useSurfaceClass, useWorkspaceRole } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
-import { formatPlainTime, spokenDuration } from "@/lib/time-format";
+import {
+  formatPlainTime,
+  formatShortDate,
+  spokenDuration,
+} from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 import type { BlockMenuHandle, BlockMenuItem } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
@@ -52,6 +58,7 @@ export interface TaskRowActions {
   /** A list with no select mode leaves it out, and the menu has no Select. */
   onSelect?: (task: Task) => void;
   onToggleDone: (task: Task) => void;
+  onWorked: (task: Task, block: TaskBlock) => void;
 }
 
 const ROW_MOVE_MS = 180;
@@ -201,6 +208,37 @@ export function TaskDetail({
   );
 }
 
+/**
+ * "Worked 1h?" on a row that opens the task. VoiceOver takes the row as one
+ * thing, so the row needs this as an accessibility action too.
+ */
+export function WorkedButton({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  const size = useRowSize();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      // The margin takes back the border: it is as tall as a line of facts.
+      className="border-foreground/20 dark:border-foreground/30 -my-px shrink rounded-md border px-1.5 active:opacity-60"
+      // None at the top, where the title is: a tap there opens the task.
+      hitSlop={{ bottom: 12, left: 8, right: 8 }}
+      onPress={() => {
+        impactHaptic("Light");
+        onPress();
+      }}
+    >
+      <Text className={size.detail} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 /** Tags as their icons, and by name where the name is what a search found. */
 export const tagDetails = (
   tags: Task["tags"],
@@ -228,20 +266,25 @@ export const tagDetails = (
   ));
 
 function TaskDetails({
+  asked,
   isPastDue,
-  scheduled,
+  onWorked,
   search,
   subtasks,
   tags,
   task,
+  timeZone,
   today,
 }: {
+  /** The block to ask about: "Worked today?". */
+  asked: TaskBlock | null;
   isPastDue: boolean;
-  scheduled: Temporal.ZonedDateTime | null;
+  onWorked: () => void;
   search: string;
   subtasks: SubtaskFacts | undefined;
   tags: Task["tags"];
   task: Task;
+  timeZone: string;
   today: Temporal.PlainDate;
 }) {
   const steps = taskSteps(task, subtasks);
@@ -249,66 +292,81 @@ function TaskDetails({
   const { fontScale } = useWindowDimensions();
   const isTagFound = tags.some((tag) => lineWith(tag.name, search));
   return (
-    // One line, with what matters most first: in a search, the tag it found.
-    // What doesn't fit wraps onto a second line that's cut off, so it drops
-    // out whole.
-    <View
-      className="flex-row flex-wrap items-center gap-x-2.5 overflow-hidden"
-      style={{ maxHeight: 20 * fontScale }}
-    >
-      {isTagFound ? tagDetails(tags, search, size) : null}
-      {scheduled ? (
-        <TaskDetail>
-          {/* A time with no day is today's. */}
-          {task.startDate?.equals(today)
-            ? formatPlainTime(scheduled.toPlainTime())
-            : formatScheduledAt(scheduled, today)}
-        </TaskDetail>
+    <View className="flex-row items-center gap-2.5">
+      {asked ? (
+        <WorkedButton
+          label={`Worked ${asked.startDate.equals(today) ? "today" : formatShortDate(asked.startDate)}?`}
+          onPress={onWorked}
+        />
       ) : null}
-      {task.dueDate ? (
-        <TaskDetail danger={isPastDue}>
-          {formatDue(task.dueDate, today)}
-        </TaskDetail>
-      ) : null}
-      {/* The length every new task starts with says nothing about this one. */}
-      {task.blocks.length > 0 || task.durationMinutes !== NEW_TASK_MINUTES ? (
-        <TaskDetail
-          label={
-            task.blocks.length
-              ? undefined
-              : spokenDuration(task.durationMinutes)
-          }
-        >
-          {blockTotalLabel(task)}
-        </TaskDetail>
-      ) : null}
-      {steps ? (
-        <TaskDetail
-          icon={ListChecks}
-          label={`${steps.done} of ${steps.total} steps done`}
-        >
-          {`${steps.done}/${steps.total}`}
-        </TaskDetail>
-      ) : null}
-      {task.seriesMasterId ? (
-        <View className="min-h-5 justify-center">
-          <Icon
-            accessibilityLabel="Repeats"
-            as={Repeat}
-            className="text-muted-foreground"
-            size={size.icon}
-          />
-        </View>
-      ) : null}
-      {isTagFound ? null : tagDetails(tags, search, size)}
-      {subtasks?.parentTitle === undefined ? null : (
-        <Text
-          className={cn("text-muted-foreground min-w-24 flex-1", size.detail)}
-          numberOfLines={1}
-        >
-          in {subtasks.parentTitle || "(No title)"}
-        </Text>
-      )}
+      {/* One line, with what matters most first: in a search, the tag it
+          found. What doesn't fit wraps onto a second line that's cut off, so
+          it drops out whole. */}
+      <View
+        className="flex-1 flex-row flex-wrap items-center gap-x-2.5 overflow-hidden"
+        style={{ maxHeight: 20 * fontScale }}
+      >
+        {isTagFound ? tagDetails(tags, search, size) : null}
+        {task.startDate && task.startTime && !asked ? (
+          <TaskDetail>
+            {task.startDate.equals(today)
+              ? formatPlainTime(task.startTime)
+              : formatScheduledAt(
+                  task.startDate.toZonedDateTime({
+                    plainTime: task.startTime,
+                    timeZone,
+                  }),
+                  today
+                )}
+          </TaskDetail>
+        ) : null}
+        {task.dueDate ? (
+          <TaskDetail danger={isPastDue}>
+            {formatDue(task.dueDate, today)}
+          </TaskDetail>
+        ) : null}
+        {/* The length every new task starts with says nothing about this one. */}
+        {!asked &&
+        (task.blocks.length > 0 ||
+          task.durationMinutes !== NEW_TASK_MINUTES) ? (
+          <TaskDetail
+            label={
+              task.blocks.length
+                ? undefined
+                : spokenDuration(task.durationMinutes)
+            }
+          >
+            {blockTotalLabel(task)}
+          </TaskDetail>
+        ) : null}
+        {steps ? (
+          <TaskDetail
+            icon={ListChecks}
+            label={`${steps.done} of ${steps.total} steps done`}
+          >
+            {`${steps.done}/${steps.total}`}
+          </TaskDetail>
+        ) : null}
+        {task.seriesMasterId ? (
+          <View className="min-h-5 justify-center">
+            <Icon
+              accessibilityLabel="Repeats"
+              as={Repeat}
+              className="text-muted-foreground"
+              size={size.icon}
+            />
+          </View>
+        ) : null}
+        {isTagFound ? null : tagDetails(tags, search, size)}
+        {subtasks?.parentTitle === undefined ? null : (
+          <Text
+            className={cn("text-muted-foreground min-w-24 flex-1", size.detail)}
+            numberOfLines={1}
+          >
+            in {subtasks.parentTitle || "(No title)"}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }
@@ -340,6 +398,21 @@ function useTapped(listDone: boolean) {
   return [tapped ?? listDone, setTapped] as const;
 }
 
+/** `block`, once it has ended without being marked worked. */
+function useAskedBlock(block: TaskBlock | undefined) {
+  // An atom of its own, so the clock redraws only a row that starts to ask.
+  const asked = React.useMemo(
+    () =>
+      atom((get) =>
+        block && blockState(block, get(nowZonedDateTimeAtom)) === "unmarked"
+          ? block
+          : null
+      ),
+    [block]
+  );
+  return useAtomValue(asked);
+}
+
 // Memoized: each chip tap tells a list's rows whether it is on screen, and
 // no row's own props change then.
 export const TaskRow = React.memo(function TaskRowInner({
@@ -368,14 +441,8 @@ export const TaskRow = React.memo(function TaskRowInner({
 }) {
   const swipeable = React.useRef<SwipeableMethods>(null);
   const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
-  const scheduled =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({
-          plainTime: task.startTime,
-          timeZone,
-        })
-      : null;
   const [isDone, setTapped] = useTapped(completing || task.status === "done");
+  const asked = useAskedBlock(isDone ? undefined : mirroredBlock(task.blocks));
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   // Finishing a parent with open subtasks asks first (`useTaskTicks`), and
   // the row shows the tick once it's answered.
@@ -430,6 +497,12 @@ export const TaskRow = React.memo(function TaskRowInner({
       setTapped(!isDone);
     }
     React.startTransition(() => actions.onToggleDone(task));
+  }
+
+  function markWorked() {
+    if (asked) {
+      actions.onWorked(task, asked);
+    }
   }
 
   const row = (
@@ -495,6 +568,9 @@ export const TaskRow = React.memo(function TaskRowInner({
         <Link asChild href={`/task/${task.id}`} onPress={held.hold}>
           <Link.Trigger>
             <Pressable
+              accessibilityActions={
+                asked ? [{ label: "Mark worked", name: "worked" }] : undefined
+              }
               accessibilityElementsHidden={selected !== null}
               accessibilityRole="button"
               className={cn(
@@ -502,6 +578,7 @@ export const TaskRow = React.memo(function TaskRowInner({
                 size.padding,
                 held.isHeld && "opacity-60"
               )}
+              onAccessibilityAction={markWorked}
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
               onPressOut={endPagePress}
               style={{ ...HOVER, paddingLeft: size.inset }}
@@ -517,12 +594,14 @@ export const TaskRow = React.memo(function TaskRowInner({
               </Text>
               <MatchedNotes search={search} task={task} />
               <TaskDetails
+                asked={asked}
                 isPastDue={isPastDue}
-                scheduled={scheduled}
+                onWorked={markWorked}
                 search={search}
                 subtasks={subtasks}
                 tags={tags}
                 task={task}
+                timeZone={timeZone}
                 today={today}
               />
             </Pressable>
