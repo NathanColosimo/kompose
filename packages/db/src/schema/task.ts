@@ -160,15 +160,6 @@ export const taskTable = pgTable(
   ]
 );
 
-/** How a series is stored, which only the task service reads... */
-const storageColumns = { originalDate: true, skipped: true } as const;
-/** ...and writes. */
-const seriesColumns = {
-  ...storageColumns,
-  isException: true,
-  seriesMasterId: true,
-} as const;
-
 const temporalColumns = {
   completedAt: () => instantSchema,
   createdAt: () => instantSchema,
@@ -184,7 +175,8 @@ export const taskSelectSchema = createSelectSchema(taskTable, temporalColumns)
     links: z.array(linkMetaSchema),
     recurrence: taskRecurrenceSchema.nullable(),
   })
-  .omit(storageColumns);
+  // How a series is stored is the task service's own business.
+  .omit({ originalDate: true, skipped: true });
 
 // Drizzle types an overridden column as required on an insert, though each
 // of these can be left out.
@@ -201,7 +193,13 @@ export const taskInsertSchema = createInsertSchema(taskTable, {
     links: z.array(linkMetaSchema).optional(),
     recurrence: taskRecurrenceSchema.nullable().optional(),
   })
-  .omit({ ...seriesColumns, id: true });
+  .omit({
+    id: true,
+    isException: true,
+    originalDate: true,
+    seriesMasterId: true,
+    skipped: true,
+  });
 
 export const taskUpdateSchema = createUpdateSchema(taskTable, temporalColumns)
   .safeExtend({
@@ -209,7 +207,12 @@ export const taskUpdateSchema = createUpdateSchema(taskTable, temporalColumns)
     links: z.array(linkMetaSchema).optional(),
     recurrence: taskRecurrenceSchema.nullable().optional(),
   })
-  .omit(seriesColumns);
+  .omit({
+    isException: true,
+    originalDate: true,
+    seriesMasterId: true,
+    skipped: true,
+  });
 
 export type TaskSelect = typeof taskTable.$inferSelect;
 export type TaskInsert = Omit<typeof taskTable.$inferInsert, "id">;

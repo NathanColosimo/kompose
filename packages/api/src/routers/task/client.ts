@@ -28,10 +28,8 @@ import {
   dayInId,
   editFollowing,
   endSeries,
-  isRule,
+  listedTasks,
   repeatDays,
-  repeatOf,
-  ruleTasks,
   startSeries,
 } from "./series";
 import type { TaskDates } from "./subtasks";
@@ -77,7 +75,7 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
 /**
  * The user's stored tasks and rules with their tags, newest first. Params left
  * unset don't filter (Drizzle needs `EmptyFilter` there; `undefined` throws).
- * What a rule's days can differ in is left to `ruleTasks`.
+ * What a rule's days can differ in is left to `listedTasks`.
  */
 const dbSelect = (userId: string, params: TaskListParams) =>
   Effect.gen(function* () {
@@ -135,21 +133,32 @@ const dbSelect = (userId: string, params: TaskListParams) =>
       .pipe(Effect.orDie);
   });
 
-/** What the days of the user's series need to know of each other. */
-const dbSelectSeriesDays = (userId: string) =>
+/** The repeat of each of the user's series, and the IDs of days with a row. */
+const readRepeats = (userId: string) =>
   Effect.gen(function* () {
     const db = yield* Database;
-    return yield* db.query.taskTable
+    const rows = yield* db.query.taskTable
       .findMany({
         columns: {
           originalDate: true,
           recurrence: true,
           seriesMasterId: true,
-          startDate: true,
         },
+        orderBy: { startDate: "asc" },
         where: { seriesMasterId: { isNotNull: true }, userId },
       })
       .pipe(Effect.orDie);
+    const repeats = new Map<string | null, TaskRecurrence>();
+    const taken = new Set<string>();
+    for (const { originalDate, recurrence, seriesMasterId } of rows) {
+      if (recurrence) {
+        // A series' rules share one pattern, and the last has its end.
+        repeats.set(seriesMasterId, recurrence);
+      } else if (seriesMasterId && originalDate) {
+        taken.add(dayId(seriesMasterId, originalDate));
+      }
+    }
+    return { repeats, taken };
   });
 
 type StoredTask = Effect.Success<ReturnType<typeof dbSelect>>[number];
@@ -159,27 +168,17 @@ const listTasks = Effect.fn("TaskService.listTasks")(function* (
   params: TaskListParams
 ) {
   yield* Effect.annotateCurrentSpan("userId", userId);
-  const [rows, days] = yield* Effect.all(
-    [dbSelect(userId, params), dbSelectSeriesDays(userId)],
+  const [rows, { repeats, taken }] = yield* Effect.all(
+    [dbSelect(userId, params), readRepeats(userId)],
     { concurrency: "unbounded" }
   );
-  const taken = new Set(
-    days.flatMap(({ originalDate, seriesMasterId }) =>
-      originalDate && seriesMasterId
-        ? [dayId(seriesMasterId, originalDate)]
-        : []
-    )
-  );
   const today = Temporal.Now.plainDateISO("UTC");
-  const rules = days.filter(isRule);
   return rows
-    .flatMap((row) =>
-      isRule(row) ? ruleTasks(row, params, taken, today) : row
-    )
+    .flatMap((row) => listedTasks(row, params, taken, today))
     .slice(0, params.limit ?? undefined)
     .map((task) => ({
       ...task,
-      recurrence: repeatOf(rules, task.seriesMasterId),
+      recurrence: repeats.get(task.seriesMasterId) ?? null,
     }));
 });
 
@@ -204,21 +203,11 @@ const getStoredTasks = (userId: string, taskIds: string[]) =>
     if (!tasks.some((task) => task.seriesMasterId)) {
       return tasks;
     }
-    const days = yield* dbSelectSeriesDays(userId);
+    const { repeats } = yield* readRepeats(userId);
     return tasks.map((task) => ({
       ...task,
-      recurrence: repeatOf(days, task.seriesMasterId),
+      recurrence: repeats.get(task.seriesMasterId) ?? null,
     }));
-  });
-
-const dbInsert = (values: TaskInsertRow[]) =>
-  Effect.gen(function* () {
-    const db = yield* Database;
-    return yield* db
-      .insert(taskTable)
-      .values(values)
-      .returning()
-      .pipe(Effect.orDie);
   });
 
 const dbUpdate = (
@@ -411,7 +400,7 @@ const checkRepeat = Effect.fn("checkRepeat")(function* (
       new InvalidTaskError({ message: "A repeating task needs a start date." })
     );
   }
-  if (recurrence && repeatDays({ recurrence, startDate }).next().done) {
+  if (recurrence && repeatDays(recurrence, startDate).next().done) {
     return yield* Effect.fail(
       new InvalidTaskError({ message: "This repeat ends before it starts." })
     );
@@ -646,7 +635,11 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         yield* checkRepeat(recurrence, row.startDate);
       }
       const id = uuidv7();
-      yield* dbInsert([{ ...row, id, userId }]);
+      const db = yield* Database;
+      yield* db
+        .insert(taskTable)
+        .values({ ...row, id, userId })
+        .pipe(Effect.orDie);
       yield* insertTaskTagsForTasks([id], normalizedTagIds ?? []);
       const created = yield* getStoredTasks(userId, [id]);
       if (!recurrence) {

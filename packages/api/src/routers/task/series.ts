@@ -1,7 +1,7 @@
 import type { TaskRecurrence, TaskSelect } from "@kompose/db/schema/task";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { haveSameTexts, unticked } from "./checklist";
+import { haveSameTexts } from "./checklist";
 import type { TaskListParams } from "./contract";
 
 /**
@@ -14,11 +14,6 @@ export interface SeriesRow extends TaskSelect {
   tagIds: string[];
 }
 
-interface Repeat {
-  recurrence: TaskRecurrence;
-  startDate: Temporal.PlainDate;
-}
-
 /** The rows of a series to delete, and those to insert in their place. */
 export interface SeriesChange {
   remove: string[];
@@ -27,17 +22,11 @@ export interface SeriesChange {
 
 const WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
 
-const isBefore = (a: Temporal.PlainDate, b: Temporal.PlainDate) =>
-  Temporal.PlainDate.compare(a, b) < 0;
-
-export function isRule<
-  Row extends Pick<TaskSelect, "recurrence" | "seriesMasterId" | "startDate">,
->(row: Row): row is Row & Repeat & { seriesMasterId: string } {
-  return row.recurrence !== null;
-}
-
 /** Every day the pattern falls on, from the start of startDate's week or month. */
-function* patternDays({ recurrence, startDate }: Repeat) {
+function* patternDays(
+  recurrence: TaskRecurrence,
+  startDate: Temporal.PlainDate
+) {
   // A longer way from the start doesn't fit in a PlainDate, or an ID.
   for (let step = 0; step < 100_000; step += recurrence.interval) {
     switch (recurrence.freq) {
@@ -72,15 +61,18 @@ function* patternDays({ recurrence, startDate }: Repeat) {
 }
 
 /** The days of a repeat, earliest first. Without an end, take what you need. */
-export function* repeatDays(repeat: Repeat) {
-  const { count = Number.POSITIVE_INFINITY, until } = repeat.recurrence;
+export function* repeatDays(
+  recurrence: TaskRecurrence,
+  startDate: Temporal.PlainDate
+) {
+  const { count = Number.POSITIVE_INFINITY, until } = recurrence;
   const last = Temporal.PlainDate.from(until ?? "9999-12-31");
   let days = 0;
-  for (const day of patternDays(repeat)) {
-    if (isBefore(day, repeat.startDate)) {
+  for (const day of patternDays(recurrence, startDate)) {
+    if (Temporal.PlainDate.compare(day, startDate) < 0) {
       continue;
     }
-    if (days === count || isBefore(last, day)) {
+    if (days === count || Temporal.PlainDate.compare(day, last) > 0) {
       return;
     }
     days += 1;
@@ -90,26 +82,6 @@ export function* repeatDays(repeat: Repeat) {
 
 /** How many days of a repeat a list shows before today, and from today on. */
 const LISTED_DAYS = 52;
-
-/** The days of a repeat to list. Start dates asked for replace either end. */
-function listedDays(
-  repeat: Repeat,
-  { startDateMax, startDateMin }: TaskListParams,
-  today: Temporal.PlainDate
-) {
-  const from = startDateMin ?? today;
-  const before: Temporal.PlainDate[] = [];
-  const ahead: Temporal.PlainDate[] = [];
-  for (const day of repeatDays(repeat)) {
-    if (
-      startDateMax ? isBefore(startDateMax, day) : ahead.length === LISTED_DAYS
-    ) {
-      break;
-    }
-    (isBefore(day, from) ? before : ahead).push(day);
-  }
-  return startDateMin ? ahead : [...before.slice(-LISTED_DAYS), ...ahead];
-}
 
 /**
  * The ID of a day without a row, which it keeps once it gets one: the
@@ -142,15 +114,21 @@ function onDay<T extends Pick<TaskSelect, "dueDate" | "startDate">>(
 }
 
 /**
- * The days of `rule` a list shows, without those that have a row (`taken`,
- * by ID). A search without dates only finds those around today and the next.
+ * The tasks a list shows for a row: a rule's days, without those that have a
+ * row (`taken`, by ID), or the task itself. Start dates asked for replace
+ * either end of the days. A search without dates only finds those around today
+ * and the next.
  */
-export function ruleTasks<Row extends TaskSelect & Repeat>(
-  rule: Row & { seriesMasterId: string },
+export function listedTasks<Row extends TaskSelect>(
+  row: Row,
   params: TaskListParams,
   taken: ReadonlySet<string>,
   today: Temporal.PlainDate
-) {
+): Row[] {
+  const { recurrence, seriesMasterId, startDate } = row;
+  if (!(recurrence && seriesMasterId && startDate)) {
+    return [row];
+  }
   const { dueDateMax, dueDateMin, startDateMax, startDateMin } = params;
   if (
     params.completedAtMax ||
@@ -159,19 +137,35 @@ export function ruleTasks<Row extends TaskSelect & Repeat>(
   ) {
     return [];
   }
-  const tasks = listedDays(rule, params, today)
+  const before: Temporal.PlainDate[] = [];
+  const ahead: Temporal.PlainDate[] = [];
+  for (const day of repeatDays(recurrence, startDate)) {
+    if (
+      startDateMax
+        ? Temporal.PlainDate.compare(day, startDateMax) > 0
+        : ahead.length === LISTED_DAYS
+    ) {
+      break;
+    }
+    if (Temporal.PlainDate.compare(day, startDateMin ?? today) < 0) {
+      before.push(day);
+    } else {
+      ahead.push(day);
+    }
+  }
+  const tasks = [...(startDateMin ? [] : before.slice(-LISTED_DAYS)), ...ahead]
     .map((day) => ({
-      ...onDay(rule, day),
-      id: dayId(rule.seriesMasterId, day),
+      ...onDay(row, day),
+      id: dayId(seriesMasterId, day),
       originalDate: day,
     }))
     .filter(
       ({ dueDate, id }) =>
-        !(
-          taken.has(id) ||
-          (dueDateMin && !(dueDate && !isBefore(dueDate, dueDateMin))) ||
-          (dueDateMax && !(dueDate && !isBefore(dueDateMax, dueDate)))
-        )
+        !taken.has(id) &&
+        (!dueDateMin ||
+          (dueDate && Temporal.PlainDate.compare(dueDate, dueDateMin) >= 0)) &&
+        (!dueDateMax ||
+          (dueDate && Temporal.PlainDate.compare(dueDate, dueDateMax) <= 0))
     );
   const searches = Object.values(params).some((param) => param != null);
   if (!searches || dueDateMax || dueDateMin || startDateMax || startDateMin) {
@@ -180,33 +174,25 @@ export function ruleTasks<Row extends TaskSelect & Repeat>(
   // Where the user is, it can be the day before or after.
   const yesterday = today.subtract({ days: 1 });
   const tomorrow = today.add({ days: 1 });
-  const near = tasks.filter((task) => !isBefore(task.startDate, yesterday));
-  const next = near.findIndex((task) => !isBefore(task.startDate, tomorrow));
+  const near = tasks.filter(
+    (task) => Temporal.PlainDate.compare(task.startDate, yesterday) >= 0
+  );
+  const next = near.findIndex(
+    (task) => Temporal.PlainDate.compare(task.startDate, tomorrow) >= 0
+  );
   if (near.length === 0) {
     return tasks.slice(-1);
   }
   return next === -1 ? near : near.slice(0, next + 1);
 }
 
-/** The repeat of a series. Its rules share one pattern; the last has its end. */
-export const repeatOf = (
-  rules: readonly Pick<
-    TaskSelect,
-    "recurrence" | "seriesMasterId" | "startDate"
-  >[],
-  seriesMasterId: string | null
-): TaskRecurrence | null =>
-  rules
-    .filter(isRule)
-    .filter((rule) => rule.seriesMasterId === seriesMasterId)
-    .sort((a, b) => Temporal.PlainDate.compare(a.startDate, b.startDate))
-    .at(-1)?.recurrence ?? null;
-
-/**
- * Whether two values of a task's field are the same. Postgres returns jsonb
- * keys in its own order, and toggling a weekday in an editor reorders `byDay`.
- */
-function isSame(a: unknown, b: unknown): boolean {
+/** The fields of `edit` that `task` has another value for. */
+export function changedFields(
+  task: SeriesRow,
+  edit: Partial<SeriesRow>
+): Partial<SeriesRow> {
+  // Postgres returns jsonb keys in its own order, and toggling a weekday in an
+  // editor reorders `byDay`.
   const text = (value: unknown) =>
     JSON.stringify(value ?? null, (_key, part) => {
       if (Array.isArray(part)) {
@@ -218,19 +204,12 @@ function isSame(a: unknown, b: unknown): boolean {
         ? Object.fromEntries(Object.entries(part).sort())
         : part;
     });
-  return text(a) === text(b);
-}
-
-/** The fields of `edit` that `task` has another value for. */
-export function changedFields(
-  task: SeriesRow,
-  edit: Partial<SeriesRow>
-): Partial<SeriesRow> {
   // Object.entries and fromEntries widen the keys to string.
   return Object.fromEntries(
     Object.entries(edit).filter(
       ([key, value]) =>
-        value !== undefined && !isSame(value, task[key as keyof SeriesRow])
+        value !== undefined &&
+        text(value) !== text(task[key as keyof SeriesRow])
     )
   );
 }
@@ -240,12 +219,10 @@ export function changedFields(
  * or after its own.
  */
 function newRule(task: SeriesRow, recurrence: TaskRecurrence): SeriesRow {
-  const [first] = task.startDate
-    ? repeatDays({ recurrence, startDate: task.startDate })
-    : [];
+  const [first] = task.startDate ? repeatDays(recurrence, task.startDate) : [];
   return {
     ...(first ? onDay(task, first) : task),
-    checklist: unticked(task.checklist),
+    checklist: task.checklist.map((item) => ({ ...item, done: false })),
     completedAt: null,
     id: uuidv7(),
     isException: false,
@@ -255,10 +232,6 @@ function newRule(task: SeriesRow, recurrence: TaskRecurrence): SeriesRow {
     status: "todo",
   };
 }
-
-/** Whether a task has progress, which belongs to one day of a series alone. */
-const isStarted = ({ checklist, status }: SeriesRow) =>
-  status !== "todo" || checklist.some((item) => item.done);
 
 /** Makes `task` the first day of a series. */
 export function startSeries(
@@ -270,7 +243,7 @@ export function startSeries(
   const first = {
     ...task,
     dueDate,
-    isException: isStarted(task),
+    isException: false,
     originalDate: startDate,
     recurrence: null,
     seriesMasterId,
@@ -291,16 +264,21 @@ export function endSeries(
   const rows: SeriesRow[] = [];
   const rest: SeriesRow[] = [];
   for (const row of series) {
-    const rowDay = isRule(row) ? row.startDate : row.originalDate;
-    if (rowDay && !isBefore(rowDay, day)) {
+    const { recurrence, startDate } = row;
+    const rowDay = recurrence ? startDate : row.originalDate;
+    if (rowDay && Temporal.PlainDate.compare(rowDay, day) >= 0) {
       remove.push(row.id);
       rest.push(row);
-    } else if (isRule(row)) {
-      const next = repeatDays(row).find((each) => !isBefore(each, day));
+    } else if (recurrence && startDate) {
+      const next = repeatDays(recurrence, startDate).find(
+        (each) => Temporal.PlainDate.compare(each, day) >= 0
+      );
       if (next) {
-        const { count, until, ...pattern } = row.recurrence;
+        const { count, until, ...pattern } = recurrence;
         // A count would start again with the new rule.
-        const end = count ? repeatDays(row).toArray().at(-1) : until;
+        const end = count
+          ? repeatDays(recurrence, startDate).toArray().at(-1)
+          : until;
         const dayBefore = day.subtract({ days: 1 });
         remove.push(row.id);
         rows.push({
@@ -351,15 +329,22 @@ function movedPattern(
 }
 
 /**
- * `edited` and the days after it on a new pattern, or on none. Of those `days`
- * only the ones changed on their own stay.
+ * `edited` and the days after it on a new pattern, or on none. Only the ones
+ * changed on their own stay, or with progress: a done task made to repeat.
+ * Without a pattern, `edited` stays too.
  */
 function onNewPattern(
   edited: SeriesRow,
   days: SeriesRow[],
   recurrence: TaskRecurrence | null
 ): SeriesRow[] {
-  const kept = [edited, ...days].filter((row) => row.isException);
+  const kept = [edited, ...days].filter(
+    (row) =>
+      (row === edited && !recurrence) ||
+      row.isException ||
+      row.status !== "todo" ||
+      row.checklist.some((item) => item.done)
+  );
   if (!recurrence) {
     return kept
       .filter((row) => !row.skipped)
@@ -404,7 +389,6 @@ export function editFollowing(
     ...edit,
     recurrence: null,
   };
-  edited.isException ||= recurrence === null || isStarted(edited);
   const others = rest.filter((row) => row.id !== task.id);
 
   if (recurrence !== undefined) {
@@ -423,7 +407,9 @@ export function editFollowing(
     const next = {
       ...row,
       ...fields,
-      ...(itemsChange && { checklist: unticked(checklist) }),
+      ...(itemsChange && {
+        checklist: checklist.map((item) => ({ ...item, done: false })),
+      }),
       originalDate: row.originalDate?.add(move) ?? null,
       seriesMasterId,
     };
@@ -431,13 +417,21 @@ export function editFollowing(
       next.startDate = row.startDate.add(move);
       next.dueDate = dueAfter && next.startDate.add(dueAfter);
     }
-    if (isRule(row)) {
-      const { recurrence: pattern, startDate: from } = row;
-      next.recurrence = movedPattern(pattern, from, from.add(move));
+    if (row.recurrence && row.startDate) {
+      next.recurrence = movedPattern(
+        row.recurrence,
+        row.startDate,
+        row.startDate.add(move)
+      );
     }
     rows.push(next);
   }
-  if (edited.isException || others.length < rest.length) {
+  // A day without a row needs one only for progress of its own.
+  if (
+    status ||
+    checklist?.some((item) => item.done) ||
+    others.length < rest.length
+  ) {
     const originalDate = task.originalDate.add(move);
     rows.push({ ...edited, originalDate, seriesMasterId });
   }
