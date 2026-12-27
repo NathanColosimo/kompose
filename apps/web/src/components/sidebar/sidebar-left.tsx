@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { GridEditContext } from "@/components/calendar/time-grid/grid-edit";
 import { TagGlyph } from "@/components/tags/tag-glyph";
@@ -258,6 +258,7 @@ function TaskSections({
   sections: TaskSection[];
 }) {
   const [pins, setPins] = useState<PinnedRow[]>([]);
+  const holds = useRef(0);
   const { data: pinnedTasks = [] } = useTasksQuery({
     select: (tasks) =>
       tasks.filter(({ id }) => pins.some((pin) => pin.id === id)),
@@ -265,10 +266,17 @@ function TaskSections({
   const visibleSections = sectionsWithPins(sections, pins, pinnedTasks);
 
   /** A row's editor calls this when it opens, and "Worked today?" when it's
-   * pressed, through `GridEditContext`. What it returns lets the row go. */
+   * pressed, through `GridEditContext`. What it returns lets the row go. They
+   * all go with the last one: a row that left sooner would move the others. */
   function pinRow(row: PinnedRow) {
+    holds.current += 1;
     setPins((current) => [...current, row]);
-    return () => setPins((current) => current.filter((pin) => pin !== row));
+    return () => {
+      holds.current -= 1;
+      if (holds.current === 0) {
+        setPins([]);
+      }
+    };
   }
 
   if (visibleSections.length === 0) {

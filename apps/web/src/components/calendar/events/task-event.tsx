@@ -18,6 +18,7 @@ import { blockState, blockStateLabel } from "@kompose/state/task-blocks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CircleCheck, CircleDashed } from "lucide-react";
+import type { RefObject } from "react";
 import { memo, useCallback, useRef } from "react";
 
 import { cn } from "@/lib/utils";
@@ -68,10 +69,12 @@ export function opensFromSearch({
 /** "Worked 1h?" as a button, for a block that has ended, or "Worked 1h". */
 export function BlockStatus({
   block,
+  editorButtonRef,
   iconOnly,
   taskId,
 }: {
   block: TaskBlock;
+  editorButtonRef: RefObject<HTMLButtonElement | null>;
   iconOnly: boolean;
   taskId: string;
 }) {
@@ -100,6 +103,8 @@ export function BlockStatus({
         iconOnly ? "size-4 p-0" : "max-w-full px-1"
       )}
       onClick={() => {
+        // This button goes with the question.
+        editorButtonRef.current?.focus();
         updateBlock.mutate({
           block: { done: true },
           blockId: block.id,
@@ -285,6 +290,7 @@ export const TaskEvent = memo(function TaskEventInner({
                   block && state !== "planned" ? (
                     <BlockStatus
                       block={block}
+                      editorButtonRef={editorButtonRef}
                       iconOnly={visibleMinutes < 45}
                       taskId={task.id}
                     />

@@ -12,11 +12,12 @@ import { cn } from "@/lib/utils";
 /**
  * What a task's row in the sidebar or a day's list says about it, on one
  * line, with what matters most first. What doesn't fit wraps onto a second
- * line that's hidden, so it drops out whole.
+ * line that's hidden, so it drops out whole. A line always keeps its first
+ * item, so that is an empty one: the first fact can then wrap too.
  */
 export function FactsLine({ children }: { children: ReactNode }) {
   return (
-    <span className="flex h-5 min-w-0 flex-wrap items-center gap-x-2.5 overflow-hidden text-xs/5 whitespace-nowrap tabular-nums empty:hidden">
+    <span className="flex h-5 min-w-0 flex-wrap items-center gap-x-2.5 overflow-hidden text-xs/5 whitespace-nowrap tabular-nums before:-mr-2.5 before:h-5 empty:hidden">
       {children}
     </span>
   );

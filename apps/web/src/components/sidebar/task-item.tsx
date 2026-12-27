@@ -113,7 +113,7 @@ export const TaskItem = memo(function TaskItemInner({
             </button>
           </TaskEditPopover>
           <div
-            className="text-muted-foreground pointer-events-none flex items-center gap-2.5 pr-2"
+            className="text-muted-foreground flex items-center gap-2 pr-1"
             id={factsId}
           >
             <TaskFacts
@@ -213,7 +213,7 @@ function WorkedQuestion({
   const { updateBlock } = useTaskBlocks();
   return (
     <Button
-      className="text-foreground border-foreground/20 dark:border-foreground/30 pointer-events-auto relative z-10 px-1.5 text-xs pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+      className="text-foreground border-foreground/20 dark:border-foreground/30 relative z-10 px-1 text-xs pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
       onClick={({ currentTarget }) => {
         // The task's next block can be on another day, which takes its row
         // elsewhere. It stays until the pointer or focus is outside the list,

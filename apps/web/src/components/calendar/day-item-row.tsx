@@ -15,7 +15,7 @@ import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
 import type { KeyboardEvent } from "react";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
@@ -145,6 +145,7 @@ function TaskItem({
   task: Task;
 }) {
   const editorButtonRef = useRef<HTMLButtonElement>(null);
+  const detailsId = useId();
   const { updateTaskOrAsk } = useTaskMutations();
   const now = useAtomValue(nowZonedDateTimeAtom);
   const block = segment?.block ?? null;
@@ -181,11 +182,12 @@ function TaskItem({
         <ListRowBody
           bar={block ? eventColor(ink) : undefined}
           details={
-            <span className="flex min-w-0 items-center gap-2.5">
+            <span className="flex min-w-0 items-center gap-2.5" id={detailsId}>
               {block && blockState(block, now) !== "planned" ? (
                 <span className="shrink-0">
                   <BlockStatus
                     block={block}
+                    editorButtonRef={editorButtonRef}
                     iconOnly={false}
                     taskId={task.id}
                   />
@@ -207,6 +209,7 @@ function TaskItem({
               task={task}
             >
               <button
+                aria-describedby={detailsId}
                 aria-keyshortcuts={block ? undefined : "Space"}
                 aria-label={
                   segment

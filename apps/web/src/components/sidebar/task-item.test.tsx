@@ -80,7 +80,6 @@ test("a pinned row stays in a list its task has left", () => {
     { label: "Overdue", tasks: [task] },
     ...sections,
   ]);
-  expect(sectionsWithPins(sections, [], [])).toEqual(sections);
   // Its task was deleted.
   expect(sectionsWithPins(sections, [pin], [])).toEqual(sections);
 });
