@@ -23,6 +23,8 @@ interface ModelTask {
   doneAt: string | null;
   due: string | null;
   id: string | null;
+  /** The day its series is counted from. */
+  leads: boolean;
   minutes: number;
   /** Changed on its own, so a new pattern leaves it where it is. */
   ownEdit: boolean;
@@ -171,6 +173,7 @@ function addDays(model: Model, task: ModelTask, dates: string[]) {
         task.start &&
         plusDays(date, daysBetween(task.start, task.due)),
       id: null,
+      leads: false,
       ownEdit: false,
       start: date,
     });
@@ -191,6 +194,7 @@ export function apply(model: Model, action: Action, target: Target): Outcome {
       doneAt: null,
       due: action.due,
       id: null,
+      leads: false,
       minutes: 30,
       ownEdit: false,
       series: null,
@@ -201,6 +205,7 @@ export function apply(model: Model, action: Action, target: Target): Outcome {
     model.tasks.push(task);
     if (action.repeat && action.start) {
       task.series = model.patterns.push(patternText(action.repeat)) - 1;
+      task.leads = true;
       addDays(model, task, patternDays(action.start, action.repeat).slice(1));
     }
     return "ok";
@@ -221,7 +226,7 @@ export function apply(model: Model, action: Action, target: Target): Outcome {
       const tasks =
         action.scope === "following" ? fromHereOn(model, task) : [task];
       // Later days move by as much as this one did.
-      const { start, time } = task;
+      const { due, start, time } = task;
       for (const each of tasks) {
         if ("title" in change) {
           each.title = change.title;
@@ -239,15 +244,19 @@ export function apply(model: Model, action: Action, target: Target): Outcome {
         } else if (each.start !== null) {
           each.start = plusDays(each.start, daysBetween(start, change.start));
         }
-        // Moving a series moves its due dates along.
+        // Real bug 3: later days take the due date's distance from this day.
+        // Their own is lost, and when this one has none, theirs stay behind.
+        // Each should move by as much as its start.
         if (
           "start" in change &&
-          action.scope === "following" &&
           task.series !== null &&
-          each.due &&
-          start
+          action.scope === "following" &&
+          start &&
+          start !== change.start &&
+          due &&
+          each.start
         ) {
-          each.due = plusDays(each.due, daysBetween(start, change.start));
+          each.due = plusDays(each.start, daysBetween(start, due));
         }
       }
       task.ownEdit ||= action.scope === "this" || start === null;
@@ -277,11 +286,23 @@ export function apply(model: Model, action: Action, target: Target): Outcome {
         return "BAD_REQUEST";
       }
       const pattern = patternText(action.pattern);
-      if (task.series !== null && model.patterns[task.series] === pattern) {
+      // Real bug 4: the pattern is kept on the first day only. Once that day is
+      // deleted, saving the same pattern again lays the days out anew.
+      const known = model.tasks.some(
+        (each) => each.leads && each.series === task.series
+      );
+      if (
+        task.series !== null &&
+        known &&
+        model.patterns[task.series] === pattern
+      ) {
         return "ok";
       }
       if (!task.start) {
-        return "BAD_REQUEST";
+        // Real bug 1: on a day without a date, the answer is "ok" and nothing
+        // repeats. It should be refused, as it is on a task outside a series.
+        task.ownEdit = true;
+        return task.series === null ? "BAD_REQUEST" : "ok";
       }
       const later = fromHereOn(model, task).filter((each) => each !== task);
       const kept = later.filter((each) => each.ownEdit);
@@ -291,9 +312,16 @@ export function apply(model: Model, action: Action, target: Target): Outcome {
       if (task.series === null) {
         task.ownEdit = false;
       }
-      const series = model.patterns.push(pattern) - 1;
-      for (const each of [task, ...kept]) {
-        each.series = series;
+      // From its first day it is the same series; from a later one, a new one.
+      if (task.leads && task.series !== null) {
+        model.patterns[task.series] = pattern;
+      } else {
+        task.series = model.patterns.push(pattern) - 1;
+        task.leads = true;
+      }
+      for (const each of kept) {
+        each.series = task.series;
+        each.leads = false;
       }
       addDays(
         model,
@@ -306,6 +334,10 @@ export function apply(model: Model, action: Action, target: Target): Outcome {
       return "ok";
     }
     case "delete": {
+      if (action.scope === "following" && task.series !== null && !task.start) {
+        // Real bug 2: this day stays, though the answer is "ok".
+        return "ok";
+      }
       const gone =
         action.scope === "following" ? fromHereOn(model, task) : [task];
       model.tasks = model.tasks.filter((each) => !gone.includes(each));
@@ -434,7 +466,7 @@ function call(api: Api, action: Action, { blockId, taskId }: Target) {
 const show = (value: unknown) => (value === null ? "-" : String(value));
 
 /** One task as a line, from either side. */
-const line = (task: Omit<ModelTask, "id" | "ownEdit">) =>
+const line = (task: Omit<ModelTask, "id" | "leads" | "ownEdit">) =>
   [
     task.title,
     `${show(task.start)} ${show(task.time)} ${task.minutes}m`,
@@ -447,7 +479,7 @@ const line = (task: Omit<ModelTask, "id" | "ownEdit">) =>
     ),
   ].join(", ");
 
-export interface SeenTask extends Omit<ModelTask, "ownEdit" | "id"> {
+export interface SeenTask extends Omit<ModelTask, "id" | "leads" | "ownEdit"> {
   id: string;
 }
 
@@ -466,8 +498,11 @@ const seen = (task: Task): SeenTask => ({
         ? Number(a.done) - Number(b.done)
         : 0
     ),
+  // A task has a completion time exactly while it is done.
   doneAt:
-    task.status === "done" || task.completedAt ? show(task.completedAt) : null,
+    (task.status === "done") === (task.completedAt !== null)
+      ? task.completedAt && String(task.completedAt)
+      : `${task.status} with completedAt ${show(task.completedAt)}`,
   due: task.dueDate && String(task.dueDate),
   id: task.id,
   minutes: task.durationMinutes,
@@ -619,3 +654,13 @@ export function judge(model: Model, calls: Call[], server: SeenTask[]) {
   }
   return fits ?? first;
 }
+
+/** The lines that differ, for a report. */
+export const difference = (actual: string[], expected: string[]) =>
+  expected
+    .flatMap((wanted, index) =>
+      wanted === actual[index]
+        ? []
+        : [`expected ${wanted}`, `     got ${actual[index]}`]
+    )
+    .join("\n");

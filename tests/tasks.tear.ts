@@ -1,5 +1,5 @@
 import type { Choice, Gen } from "@anomaly/tear/mbt";
-import { expect, g, generated, host, test } from "@anomaly/tear/mbt";
+import { assert, g, generated, host, test } from "@anomaly/tear/mbt";
 import { account } from "./support";
 import type {
   Action,
@@ -11,6 +11,7 @@ import type {
 } from "./tasks.model";
 import {
   applies,
+  difference,
   emptyModel,
   judge,
   readTasks,
@@ -151,7 +152,10 @@ const tasks = (id: string, concurrency?: number) =>
         w.state.calls,
         w.snapshots.api
       );
-      expect(actual, "tasks").toEqual(expected);
+      // Named by the actions: tear takes failures with one name as one bug.
+      const ops = w.state.calls.map(({ action: { op } }) => op).sort();
+      const wrong = difference(actual, expected);
+      assert(wrong === "", `after ${ops.join(" and ")}`, wrong);
       w.state = { calls: [], model: learned, sent: 0 };
     },
     state: () => ({ calls: [], model: emptyModel(), sent: 0 }),
