@@ -2,7 +2,7 @@ import * as Order from "effect/Order";
 import { Temporal } from "temporal-polyfill";
 import type { BlockWrite, Task, TaskBlock } from "./contract";
 
-const MAX_BLOCK_MINUTES = 24 * 60;
+export const MAX_BLOCK_MINUTES = 24 * 60;
 
 /**
  * The block a task's own startDate, startTime and durationMinutes copy: its

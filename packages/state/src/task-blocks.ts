@@ -1,3 +1,4 @@
+import { MAX_BLOCK_MINUTES } from "@kompose/api/routers/task/blocks";
 import type {
   BlockSlot,
   Task,
@@ -113,10 +114,24 @@ export function suggestedBlock(
   };
 }
 
-/** How many blocks a task this long can be split into: none is shorter
- * than 15 minutes. */
-export function splitCounts(durationMinutes: number) {
-  return [2, 3, 4].filter((count) => durationMinutes >= count * 15);
+function splitMinutes({ durationMinutes }: BlockSlot, count: number) {
+  const each = Math.floor(durationMinutes / count);
+  return { each, first: durationMinutes - each * (count - 1) };
+}
+
+export function splitCounts(task: BlockSlot, parent?: TaskDates) {
+  return [2, 3, 4].filter((count) => {
+    const { each, first } = splitMinutes(task, count);
+    if (each < 15 || first > MAX_BLOCK_MINUTES) {
+      return false;
+    }
+    if (!parent) {
+      return true;
+    }
+    // The saved start already fits, and the blocks fall on consecutive days.
+    const last = task.startDate.add({ days: count - 1 });
+    return last.equals(clampSubtaskDate(last, parent));
+  });
 }
 
 /**
@@ -125,10 +140,9 @@ export function splitCounts(durationMinutes: number) {
  * moves them where they belong.
  */
 export function equalSplit(task: BlockSlot, count: number) {
-  const each = Math.floor(task.durationMinutes / count);
+  const { each, first } = splitMinutes(task, count);
   return Array.from({ length: count }, (_, index) => ({
-    durationMinutes:
-      index === 0 ? task.durationMinutes - each * (count - 1) : each,
+    durationMinutes: index === 0 ? first : each,
     // Named here, so a second edit can target a block still being saved.
     id: uuidv7(),
     startDate: task.startDate.add({ days: index }),

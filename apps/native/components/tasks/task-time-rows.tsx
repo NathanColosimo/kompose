@@ -50,7 +50,7 @@ export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
     return null;
   }
   const slot = { durationMinutes, startDate, startTime };
-  const splits = splitCounts(durationMinutes);
+  const splits = task.blocks.length ? [] : splitCounts(slot, parent);
 
   return (
     <FormSection footer={adding.error ?? undefined} footerIsError title="Time">
@@ -86,7 +86,7 @@ export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
           >
             Add time
           </FormChip>
-          {task.blocks.length === 0 && splits.length > 0 ? (
+          {splits.length > 0 ? (
             <FormMenu
               accessibilityLabel="Split into blocks"
               label="Split"

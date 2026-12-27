@@ -85,7 +85,7 @@ export function TaskTimeSection({
   const slot = { durationMinutes, startDate, startTime };
   const narrowSide = blocks.length ? "top" : "bottom";
   const minutes = blockMinutes(task);
-  const splits = splitCounts(durationMinutes);
+  const splits = blocks.length ? [] : splitCounts(slot, parent);
 
   return (
     <section
@@ -140,7 +140,7 @@ export function TaskTimeSection({
             </PopoverContent>
           ) : null}
         </Popover>
-        {!blocks.length && splits.length > 0 ? (
+        {splits.length > 0 ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" type="button" variant="ghost">
