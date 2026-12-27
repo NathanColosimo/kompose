@@ -642,12 +642,14 @@ export default function TasksScreen() {
   const list = lists.includes(picked) ? picked : "inbox";
   const scrollRef = React.useRef<ScrollViewInstance>(null);
   const headerHeight = useHeaderHeight();
+  const grewAt = React.useRef(0);
   const committedList = React.useRef(list);
   const pane = useWorkspacePane();
   const inSidebar = pane?.role === "sidebar";
   React.useLayoutEffect(() => {
     if (committedList.current !== list) {
       committedList.current = list;
+      grewAt.current = 0;
       swap.set(null);
       // The rail stays in reach as a list scrolls: the next one opened as far
       // down, with its name out of sight.
@@ -659,8 +661,6 @@ export default function TasksScreen() {
   const [grown, setGrown] = React.useState({ list, rows: 0 });
   // Another list, picked here or in the workspace's rail, starts with none.
   const moreRows = grown.list === list ? grown.rows : 0;
-  /** The height of the rows when the list on screen last drew more. */
-  const grewAt = React.useRef(0);
   // The hidden lists are built one per idle callback, in two rounds:
   // `FIRST_ROWS` each, then the rest of `KEPT_ROWS`.
   const [drawnLists, setDrawnLists] = React.useState(0);
@@ -888,9 +888,10 @@ export default function TasksScreen() {
           const height = scroll.contentSize.height;
           const toEnd =
             height - scroll.contentOffset.y - scroll.layoutMeasurement.height;
-          // Once for each height: a list with no more rows doesn't grow.
+          // Scroll events can repeat the old height until the deferred rows draw.
           if (
             toEnd < scroll.layoutMeasurement.height &&
+            KEPT_ROWS + moreRows < items.length &&
             height !== grewAt.current
           ) {
             grewAt.current = height;
