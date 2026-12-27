@@ -12,9 +12,9 @@ import { LinkParseError, roundToNearest15Min } from "../types";
 // ============================================================================
 
 const YOUTUBE_VIDEO_ID_PATTERNS = [
-  /^https?:\/\/(?:www\.)?youtube\.com\/watch\?(?:.*&)?v=(?<videoId>[a-zA-Z0-9_-]{11})/u,
-  /^https?:\/\/youtu\.be\/(?<videoId>[a-zA-Z0-9_-]{11})/u,
-  /^https?:\/\/(?:www\.)?youtube\.com\/shorts\/(?<videoId>[a-zA-Z0-9_-]{11})/u,
+  /^https?:\/\/(?:www\.)?youtube\.com\/watch\?(?:[^#]*&)?v=(?<videoId>[\w-]{11})(?![\w-])/u,
+  /^https?:\/\/youtu\.be\/(?<videoId>[\w-]{11})(?![\w-])/u,
+  /^https?:\/\/(?:www\.)?youtube\.com\/shorts\/(?<videoId>[\w-]{11})(?![\w-])/u,
 ];
 
 const youtubeVideoItem = z.object({
