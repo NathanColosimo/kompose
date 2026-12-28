@@ -1,4 +1,4 @@
-import { tagIconNames } from "@kompose/api/routers/tag/contract";
+import { tagIconNames } from "@kompose/api/routers/tag/colors";
 import { View } from "react-native";
 import { FormChoice, FormChoiceGrid, VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
