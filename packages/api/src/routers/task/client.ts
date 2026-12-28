@@ -585,20 +585,20 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   };
   const selectedIds: string[] = [];
   for (const subtask of subtasks) {
-    const complete = finish && subtask.status !== "done";
-    const edit = complete ? completion : { updatedAt: options.now };
+    const completionEdit = finish && subtask.status !== "done" && completion;
     if (outside.includes(subtask)) {
       yield* moveOpenBlocks(subtask.id, next);
       yield* copyScheduleFromBlocks(userId, subtask.id, {
-        ...edit,
+        ...completionEdit,
+        updatedAt: options.now,
         dueDate: clampSubtaskDate(subtask.dueDate, next),
         startDate: clampSubtaskDate(subtask.startDate, next),
       });
-    } else if (!complete) {
+    } else if (!completionEdit) {
       continue;
     } else if (hasMoves) {
       // Moves commit separately. A failed completion must stop later moves.
-      yield* dbUpdate(userId, subtask.id, edit);
+      yield* dbUpdate(userId, subtask.id, completionEdit);
     }
     selectedIds.push(subtask.id);
   }
