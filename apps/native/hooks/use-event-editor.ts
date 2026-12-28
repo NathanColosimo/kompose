@@ -53,7 +53,12 @@ import type {
   EventEdits,
 } from "@/components/calendar/calendar-editor-types";
 import type { DraftTimes } from "@/components/calendar/event-times";
-import { draftTimes, withEventEdits } from "@/components/calendar/event-times";
+import {
+  DEFAULT_END_TIME,
+  DEFAULT_START_TIME,
+  draftTimes,
+  withEventEdits,
+} from "@/components/calendar/event-times";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
 import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
@@ -443,7 +448,16 @@ export function useEventEditor({
     );
   }
 
-  const hasChanges = JSON.stringify(draft) !== JSON.stringify(initialDraft);
+  // Switching to timed and back leaves the default clocks on an all-day draft.
+  const draftForComparison =
+    initialDraft.mode === "edit" &&
+    draft.allDay &&
+    draft.startTime?.equals(DEFAULT_START_TIME) &&
+    draft.endTime?.equals(DEFAULT_END_TIME)
+      ? { ...draft, startTime: null, endTime: null }
+      : draft;
+  const hasChanges =
+    JSON.stringify(draftForComparison) !== JSON.stringify(initialDraft);
   const canSave = savedTitle.length > 0 && endsInOrder(sentTimes) && hasChanges;
 
   // Add and Return share this callback. Reopening the composer gets a new one.
