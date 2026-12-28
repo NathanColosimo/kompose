@@ -148,6 +148,9 @@ export function useCarryGesture({
     enabled: canCarry || onMenu !== undefined,
     // Two fingers are a pinch, which zooms the grid.
     maxPointers: 1,
+    // Only the hold picks a block up. The library also starts a pan that moved
+    // exactly as far as a hold may.
+    minDistance: 10_000,
     onActivate: (event) => {
       "worklet";
       if (!canCarry && onMenu) {
