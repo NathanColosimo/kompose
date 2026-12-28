@@ -8,7 +8,7 @@ import type {
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
 import { taskBlockTable } from "@kompose/db/schema/task-block";
-import { and, EmptyFilter, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, EmptyFilter, eq, inArray, ne, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
@@ -566,7 +566,8 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   const outside = subtasks.filter(
     (subtask) => !isSubtaskInsideParent(subtask, next)
   );
-  if (outside.length > 0 && !options?.moveSubtasksInside) {
+  const hasMoves = outside.length > 0;
+  if (hasMoves && !options?.moveSubtasksInside) {
     return yield* Effect.fail(
       new InvalidTaskError({
         message: parentRangeMessage(next, outside),
@@ -577,30 +578,62 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
     return [];
   }
   const finish = options.completeOpenSubtasks && next.status === "done";
-  const changed: string[] = [];
+  const completion: TaskUpdate = {
+    completedAt: options.now,
+    status: "done",
+    updatedAt: options.now,
+  };
+  const selectedIds: string[] = [];
   for (const subtask of subtasks) {
-    const move = outside.includes(subtask);
     const complete = finish && subtask.status !== "done";
-    if (!(move || complete)) {
-      continue;
-    }
-    const edit: TaskUpdate = {
-      updatedAt: options.now,
-      ...(complete && { completedAt: options.now, status: "done" }),
-    };
-    if (move) {
+    const edit = complete ? completion : { updatedAt: options.now };
+    if (outside.includes(subtask)) {
       yield* moveOpenBlocks(subtask.id, next);
       yield* copyScheduleFromBlocks(userId, subtask.id, {
         ...edit,
         dueDate: clampSubtaskDate(subtask.dueDate, next),
         startDate: clampSubtaskDate(subtask.startDate, next),
       });
-    } else {
+    } else if (!complete) {
+      continue;
+    } else if (hasMoves) {
+      // Moves commit separately. A failed completion must stop later moves.
       yield* dbUpdate(userId, subtask.id, edit);
     }
-    changed.push(subtask.id);
+    selectedIds.push(subtask.id);
   }
-  return changed;
+  if (hasMoves || selectedIds.length === 0) {
+    return selectedIds;
+  }
+
+  const db = yield* Database;
+  // A delete locks the parent, then cascades in any child order. Lock
+  // the parent first, then siblings by ID to agree with other batches.
+  const parentId = db
+    .select({ id: taskTable.id })
+    .from(taskTable)
+    .where(and(eq(taskTable.id, next.id), eq(taskTable.userId, userId)))
+    .for("key share");
+  const eligible = db
+    .select({ id: taskTable.id })
+    .from(taskTable)
+    .where(
+      and(
+        inArray(taskTable.id, selectedIds),
+        eq(taskTable.userId, userId),
+        eq(taskTable.parentTaskId, parentId),
+        ne(taskTable.status, "done")
+      )
+    )
+    .orderBy(asc(taskTable.id))
+    .for("no key update");
+  const completed = yield* db
+    .update(taskTable)
+    .set(completion)
+    .where(inArray(taskTable.id, eligible))
+    .returning({ id: taskTable.id })
+    .pipe(Effect.orDie);
+  return completed.map(({ id }) => id);
 });
 
 // ============================================================================
