@@ -151,7 +151,8 @@ export function EventComposer({
   function open(day: Temporal.PlainDate, minutes: number, slot: string | null) {
     expanding.current = null;
     const expanded = composer.open();
-    const shown = expanded || isAdded.current ? EMPTY_DRAFT : { edits, without };
+    const shown =
+      expanded || isAdded.current ? EMPTY_DRAFT : { edits, without };
     isAdded.current = false;
     if (at.current === null) {
       parked.current.plus = shown;
