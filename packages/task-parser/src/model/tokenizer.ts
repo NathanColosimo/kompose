@@ -3,6 +3,8 @@ interface Piece {
   end: number;
   id: number;
   start: number;
+  /** UTF-16 start before normalization, shared by all pieces of a word. */
+  wordStart: number;
 }
 
 const MAX_WORD_CHARS = 100;
@@ -60,7 +62,9 @@ export class WordPiece {
     }
     if (mapped) {
       for (const piece of pieces) {
+        // Every normalized code unit has an original start and end.
         piece.start = mapped.starts[piece.start] as number;
+        piece.wordStart = mapped.starts[piece.wordStart] as number;
         piece.end = mapped.ends[piece.end - 1] as number;
       }
     }
@@ -83,7 +87,12 @@ export class WordPiece {
         if (id === undefined) {
           break;
         }
-        pieces.push({ end: start + to, id, start: start + from });
+        pieces.push({
+          end: start + to,
+          id,
+          start: start + from,
+          wordStart: start,
+        });
         from = to;
       }
       if (from === word.length) {
@@ -91,6 +100,6 @@ export class WordPiece {
       }
     }
     pieces.length = first;
-    pieces.push({ end, id: this.#unk, start });
+    pieces.push({ end, id: this.#unk, start, wordStart: start });
   }
 }

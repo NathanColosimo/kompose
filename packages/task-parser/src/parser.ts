@@ -1,6 +1,7 @@
 import { Temporal } from "temporal-polyfill";
 import type { TaskFields } from "./fields";
 import { resolveFields } from "./fields";
+import type { Encoded } from "./model/features";
 import { decodeSpans, encode, viterbi } from "./model/features";
 import type { KernelModule } from "./model/kernel";
 import { Kernel } from "./model/kernel";
@@ -19,8 +20,10 @@ export interface ParsedTask extends TaskFields {
   spans: Span[];
   /** Chosen tags, most confident first. */
   tags: (TagOption & { confidence: number })[];
-  /** Exactly what the model read. Live previews can lag behind typing. */
+  /** Original input. Live previews can lag behind typing. */
   text: string;
+  /** Where to keep the remaining input verbatim when resolving task fields. */
+  unread?: Encoded["unread"];
 }
 
 /**
@@ -74,7 +77,7 @@ export function createTaskParser(
     );
     const logits = forward(encoded);
     const spans = decodeSpans(encoded, viterbi(encoded, logits.spans), text);
-    return parsedTask(text, now, spans, tags, logits.tags);
+    return parsedTask(text, now, spans, tags, logits.tags, encoded.unread);
   };
 }
 
@@ -88,7 +91,8 @@ export function parsedTask(
   now: Temporal.ZonedDateTime,
   spans: Span[],
   tags: TagOption[],
-  tagLogits: ArrayLike<number>
+  tagLogits: ArrayLike<number>,
+  unread?: Encoded["unread"]
 ): ParsedTask {
   // A tag span that spells out a tag ("#work", "🧹 chores" for
   // "chores") picks it whatever the classifier says.
@@ -112,7 +116,13 @@ export function parsedTask(
     }
   }
   chosen.sort((a, b) => b.confidence - a.confidence);
-  return { ...resolveFields({ now, spans, text }), spans, tags: chosen, text };
+  return {
+    ...resolveFields({ now, spans, text, unread }),
+    spans,
+    tags: chosen,
+    text,
+    ...(unread && { unread }),
+  };
 }
 
 export type TaskParser = ReturnType<typeof createTaskParser>;

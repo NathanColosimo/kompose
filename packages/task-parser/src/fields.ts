@@ -14,6 +14,7 @@ import {
   tokenize,
 } from "./datetime/tokens";
 import { parseDuration } from "./duration";
+import type { Encoded } from "./model/features";
 import type { TaskRecurrence } from "./recurrence";
 import type { Label, Span } from "./spans";
 import { isClockOnly, readWhen, resolveWhen } from "./when";
@@ -47,6 +48,13 @@ const JOINER_PATTERN =
  */
 const TRAILING_JOINER_PATTERN =
   /(?:[\s,;:&+/\u2013\u2014-]|\s(?:for|at|by|from|until|till|starting|due|every|before|and|or)\b)+$/iu;
+
+// Before more title text, remove only detached cues. A final "++" or
+// a URL's trailing dash still belongs to the preceding word.
+const TRAILING_CUE = new RegExp(
+  String.raw`(?=\s)${TRAILING_JOINER_PATTERN.source}`,
+  TRAILING_JOINER_PATTERN.flags
+);
 
 /** "to" left over from "remind me to …" when the filler span stops early. */
 const LEADING_TO_PATTERN = /^to\s+(?!do\b)(?=\S+\s+\S)/iu;
@@ -471,37 +479,119 @@ function appendSchedule(
   schedule.pieces.push(piece);
 }
 
-function proseJoiner(span: Span, previous: Span | undefined, text: string) {
+function proseJoiner(
+  span: Span,
+  previous: Span | undefined,
+  text: string,
+  cutoff: number
+) {
   if (!previous || previous.end === span.start) {
-    return "";
+    // Adjacent fields can leave the next title word far from its prefix.
+    const afterNote = previous?.label === "D" && cutoff < text.length;
+    return afterNote && !LINK_SPACE.test(span.text) ? " " : "";
   }
   const gap = text.slice(previous.end, span.start);
-  return previous.label === span.label && JOINER_PATTERN.test(gap) ? gap : " ";
+  const join =
+    JOINER_PATTERN.test(gap) ||
+    (cutoff < text.length && POSSESSIVE_GAP.test(gap));
+  return previous.label === span.label && join ? gap : " ";
 }
 
 function cleanField(text: string) {
   return text.trim().replace(TRAILING_JOINER_PATTERN, "");
 }
 
+// A tag name can end with a cue word. Only clean what follows the tag.
+function cleanPrefix(text: string, range: ProseRange) {
+  const keep = range.tagEnd ?? 0;
+  return (
+    text.slice(0, keep) + text.slice(keep).replace(TRAILING_CUE, "")
+  ).trim();
+}
+
 const BEFORE_DEADLINE = /^\s+before\s+$/iu;
 const POSSESSIVE_DAY = /^(?<day>\S+?)['’]s(?:\s+(?<event>.+))?$/iu;
 const POSSESSIVE_GAP = /^['’]s\s+$/iu;
+const EVENT_START =
+  /^(?<day>[^'’]+?)(?<suffix>['’]s)\s+(?:\d+(?:(?:[:.]\d\d)*\s*[ap]m\b|[:.]\d\d(?:[:-]\d+)*|\.\d+)|\S(?:[\p{L}\p{M}\p{N}]|[-‐‑]\p{L})*)/iu;
+
+const DASH = /\p{Pd}/u;
+
+interface ProseRange {
+  cutoff: number;
+  end: number;
+  last: "T" | "D" | null;
+  linkStart?: number;
+  noteContinues?: boolean;
+  tagEnd?: number;
+}
+
+/** Inspect the whole first word, even if the deadline owns only part of it.
+ * A restored gap can overlap the suffix without interrupting the word. */
+function eventStart(text: string, span: Span, range: ProseRange, next?: Span) {
+  const { cutoff, linkStart } = range;
+  const match =
+    cutoff < text.length
+      ? EVENT_START.exec(text.slice(span.start, linkStart))
+      : null;
+  const { day, suffix } = match?.groups ?? {};
+  if (!(match && day && suffix)) {
+    return;
+  }
+  const dayEnd = span.start + day.length;
+  const end = dayEnd + suffix.length;
+  const eventEnd = span.start + match[0].length;
+  const interrupted = cutoff < eventEnd && (!next || next.end > cutoff);
+  const overlaps = next?.label === "T" && next.start <= end;
+  if (
+    dayEnd <= Math.min(span.end, cutoff) &&
+    (interrupted || overlaps || span.end > end)
+  ) {
+    // A completed name ends with its own field, even after a dismissal.
+    const last =
+      interrupted || overlaps ? Math.max(span.end, eventEnd) : span.end;
+    const words = text.slice(end, last).trim();
+    // Classify the part already read, or the first part of an unread name.
+    // A continuation can complete a clock but cannot turn a name into one.
+    const head = text.slice(end, span.end).trim() || words.split(DASH, 1)[0];
+    const event =
+      head && head !== words && !namesTime(head, true) ? head : words;
+    return { day, end, event, interrupted };
+  }
+}
+
+const NUMBERED_NAME = /^\p{N}+\p{L}/u;
+
+function namesTime(event: string, recovering: boolean) {
+  const { phrase, tokens } = readWhen(event);
+  // A name can begin with an ordinal ("first fitting") or a number ("3D").
+  const { day, time } = phrase;
+  const name =
+    recovering &&
+    tokens.at(-1)?.kind === "word" &&
+    ((day?.type === "monthDay" && day.months === null) ||
+      (time && NUMBERED_NAME.test(event)));
+  return ((day || time) && !name) || phrase.part || phrase.repeat;
+}
 
 /** "before Friday’s review" keeps "before review" even if the model
  * included the name in the deadline. "before today’s 3 pm" is just a time. */
 function deadlineContext(
-  previous: Span,
+  range: ProseRange,
   due: Span,
   next: Span | undefined,
-  text: string
+  text: string,
+  continued: ReturnType<typeof eventStart>
 ) {
-  if (!BEFORE_DEADLINE.test(text.slice(previous.end, due.start))) {
+  const cue = text.slice(range.end, due.start);
+  const before = BEFORE_DEADLINE.test(cue);
+  if (!(before || (continued && ONLY_SPACE.test(cue)))) {
     return "";
   }
-  const name = POSSESSIVE_DAY.exec(due.text)?.groups;
-  const split =
-    next?.label === previous.label &&
-    POSSESSIVE_GAP.test(text.slice(due.end, next.start));
+  const labelled = POSSESSIVE_DAY.exec(due.text)?.groups;
+  const name = continued ?? labelled;
+  const resumes = next?.label === range.last;
+  const split = resumes && POSSESSIVE_GAP.test(text.slice(due.end, next.start));
   if (!(name || split)) {
     return "";
   }
@@ -513,13 +603,25 @@ function deadlineContext(
   ) {
     return "";
   }
-  if (!name?.event) {
-    return next?.label === previous.label ? " before" : "";
+  // A separate cue returns when the same field resumes after the day.
+  const dayOnly = labelled ? !labelled.event : split;
+  const joiner = before && resumes && dayOnly ? " before" : "";
+  if (!name?.event || namesTime(name.event, !!continued)) {
+    range.end = continued?.end ?? range.end;
+    if (continued?.interrupted) {
+      range.cutoff = range.end;
+    }
+    return joiner;
   }
-  const { phrase } = readWhen(name.event);
-  return phrase.day || phrase.time || phrase.part || phrase.repeat
-    ? ""
-    : ` before ${name.event}`;
+  if (!continued) {
+    return ` before ${name.event}`;
+  }
+  // Keep every character of the event name the deadline already owns.
+  if (range.last === "D") {
+    recoverWord(range, text, continued.end, due.end, "D");
+  }
+  range.end = Math.max(continued.end, Math.min(due.end, range.cutoff));
+  return cue.trimEnd() + text.slice(continued.end, range.end);
 }
 
 const NOTE_LABEL = /^\.\s+(?!notes?\b|description\b)(?<heading>\p{L}+:\s+)$/iu;
@@ -539,27 +641,139 @@ function noteHeading(spans: Span[], index: number, text: string) {
 }
 
 /** The part of a title or description carried by this span and its gaps. */
-function prosePart(
+function appendProse(
+  prose: { D: string; T: string },
   span: Span,
   spans: Span[],
   index: number,
-  first: boolean,
-  text: string
+  text: string,
+  range: ProseRange
 ) {
-  const heading = span.label === "D" ? noteHeading(spans, index, text) : "";
-  const joiner = heading ? ". " : proseJoiner(span, spans[index - 1], text);
   const due = spans[index + 1];
-  const context =
-    due?.label === "U"
-      ? deadlineContext(span, due, spans[index + 2], text)
-      : "";
-  return (first ? "" : joiner) + heading + span.text + context;
+  const label = span.label === "D" ? "D" : "T";
+  const heading = noteHeading(spans, index, text);
+  if (label === "D" && (due?.end ?? text.length) > range.cutoff) {
+    recoverWord(range, text, span.start, span.end, label);
+  }
+  const end = Math.min(range.cutoff, span.end);
+  const words =
+    range.cutoff === text.length
+      ? span.text
+      : text.slice(Math.max(range.end, span.start), end);
+  const joiner = proseJoiner(span, spans[index - 1], text, range.cutoff);
+  // A moved note value takes its heading but leaves its joiner in Notes.
+  if (label === "D" && span.start === range.cutoff) {
+    prose.D += joiner;
+    range.cutoff -= heading.length;
+  }
+  if (!words.trim()) {
+    // Moving a later value does not leave a cue dangling in earlier notes.
+    range.noteContinues ||= label === "D";
+    return;
+  }
+  range.end = end;
+  range.last = label;
+  const separator = heading ? ". " : joiner;
+  prose[label] += (prose[label] && separator) + heading + words;
+  if (span.restoredTag) {
+    range.tagEnd = prose.T.length;
+  }
+  const next = spans[index + 2];
+  const restored = due?.label === "T" && due.start === end;
+  const continued =
+    restored || due?.label === "U"
+      ? eventStart(text, due, range, next)
+      : undefined;
+  if (due?.label === "U") {
+    prose[label] += deadlineContext(range, due, next, text, continued);
+  } else if (continued?.interrupted) {
+    // The dismissed date and its interrupted suffix are title again.
+    range.cutoff = end;
+  }
+  if (label === "D" && range.cutoff < text.length) {
+    // A restored date can complete the note's connector from the title.
+    range.noteContinues =
+      (restored && !!continued) ||
+      ONLY_SPACE.test(text.slice(range.end, range.cutoff));
+  }
+}
+
+const STARTS_SYMBOL = /^[\p{P}\p{S}]/u;
+const ENDS_SYMBOL = /[\p{P}\p{S}]$/u;
+const WORD_PERIOD = /[\p{L}\p{N}]\p{M}*\.$/u;
+const AMOUNT_PERIOD = /\p{Sc}[\p{N}.,]+\.$/u;
+const STARTS_LETTER = /^\p{L}/u;
+const NUMBER_SEPARATOR = /\p{N}[.,]$/u;
+const STARTS_NUMBER = /^\p{N}/u;
+const LAST_WORD = /(?<!\S)\S+$/u;
+// In a range such as "9:30-9:45", a split after the dash belongs to the second clock.
+const LAST_CLOCK = /(?<![^\s–—-])[^\s–—-]+(?:\s+[aph](?:\.m?)?)?\s*$/iu;
+const FIRST_WORD = /^[^\s\p{Ps}\p{Pi}]+/u;
+const BARE_INITIAL = /^[ap](?!\.?m\b)/iu;
+const SECOND_CLOCK = /[-–—]\d.*$/u;
+const DOTTED_END = /\.m$/iu;
+
+// A partial clock can already read as a time. An interrupted clock
+// consumes at least one token from the next word when read together.
+function splitClock(head: string, word: string) {
+  // A separate "a" can start the next instruction. A period can
+  // finish "p.m." but also follow an already complete "pm".
+  const next = word.replace(TRAILING_PUNCTUATION_PATTERN, "");
+  if (BARE_INITIAL.test(next) || !(next || DOTTED_END.test(head))) {
+    return false;
+  }
+  // A spaced suffix must complete one clock before any range dash.
+  const spaced = head.trimEnd() !== head;
+  const part = spaced ? next.replace(SECOND_CLOCK, "") : word;
+  const tokens = tokenize(head + part);
+  return (
+    tokens[0]?.kind === "time" &&
+    (!spaced || tokens.length === 1) &&
+    tokens.length <= tokenize(part).length
+  );
+}
+
+/** WordPiece can separate punctuation inside a clock or a note value.
+ * Only move text owned by this field into the literal title. */
+function recoverWord(
+  range: ProseRange,
+  text: string,
+  start: number,
+  end: number,
+  field: "D" | "time"
+) {
+  const { cutoff } = range;
+  if (cutoff >= text.length || start >= cutoff) {
+    return;
+  }
+  // A colon left outside the schedule span can still be the last token.
+  const pattern = field === "D" ? LAST_WORD : LAST_CLOCK;
+  const head = pattern.exec(text.slice(start, cutoff))?.[0];
+  const word = FIRST_WORD.exec(text.slice(cutoff, range.linkStart))?.[0] ?? "";
+  const tail =
+    field === "D" ? word.replace(TRAILING_PUNCTUATION_PATTERN, "") : word;
+  if (!(head && tail) || cutoff - head.length >= end) {
+    return;
+  }
+  const split =
+    field === "D"
+      ? STARTS_SYMBOL.test(tail) ||
+        ENDS_SYMBOL.test(head.replace(TRAILING_PUNCTUATION_PATTERN, "")) ||
+        (WORD_PERIOD.test(head) &&
+          !AMOUNT_PERIOD.test(head) &&
+          STARTS_LETTER.test(tail)) ||
+        (NUMBER_SEPARATOR.test(head) && STARTS_NUMBER.test(tail))
+      : splitClock(head, tail);
+  if (split) {
+    range.cutoff -= head.length;
+  }
 }
 
 function collectFields(
   original: Span[],
   now: Temporal.ZonedDateTime,
-  text: string
+  text: string,
+  unread?: Encoded["unread"]
 ) {
   const spans = prepareSpans(original, text);
   const hasStart = spans.some(({ label }) => label === "S");
@@ -567,6 +781,12 @@ function collectFields(
     (hasStart || spans.some(({ label }) => label === "M")) &&
     ELAPSED_CUE.test(text.normalize("NFKC"));
   const prose = { D: "", M: "", R: "", T: "" };
+  const range: ProseRange = {
+    cutoff: text.length,
+    end: 0,
+    last: null,
+    ...unread,
+  };
   const schedule: Record<"S" | "U", Schedule> = {
     S: { pieces: [] },
     U: { pieces: [] },
@@ -581,6 +801,9 @@ function collectFields(
     const offset = elapsed ? collectOffset(spans, index, text, hasStart) : null;
     const span = offset?.span ?? current;
     const { label } = span;
+    if (label === "S" || label === "U" || label === "R") {
+      recoverWord(range, text, span.start, span.end, "time");
+    }
     switch (label) {
       case "S":
       case "U":
@@ -588,7 +811,7 @@ function collectFields(
         break;
       case "D":
       case "T":
-        prose[label] += prosePart(span, spans, index, !prose[label], text);
+        appendProse(prose, span, spans, index, text, range);
         break;
       case "M":
       case "R":
@@ -611,9 +834,9 @@ function collectFields(
   return {
     hasStart,
     prose,
-    links: spans
-      .filter(({ label }) => label === "L")
-      .map(({ text: link }) => toLink(link)),
+    range,
+    spans,
+    links: spans.filter(({ label }) => label === "L"),
     startPieces: selectSchedule(schedule.S, correction),
     duePieces: selectSchedule(schedule.U, correction),
     dueSpan: schedule.U.first,
@@ -664,12 +887,81 @@ function scheduleAnchor(
   return onSlot ? selected.toZonedDateTime(now.timeZoneId) : now;
 }
 
+const WORD_GAP = /^\s+$/u;
+const LINK_SPACE = /^\s+/u;
+// Normalization can leave a combining mark just after the labelled word.
+const TITLE_GAP = /^[\s\p{M}]*$/u;
+
+/** Omit active links by position. A comma after a link stays attached. */
+function withoutLinks(text: string, links: Span[], from: number, to: number) {
+  let cursor = from;
+  let result = "";
+  const part = (end: number) => {
+    const words = text.slice(cursor, end);
+    return cursor === from ? words : words.replace(LINK_SPACE, " ");
+  };
+  for (const link of links) {
+    if (link.start >= cursor && link.end <= to) {
+      result += part(link.start).trimEnd();
+      cursor = link.end;
+    }
+  }
+  return result + part(to);
+}
+
+function resolveTitle(
+  { links, prose, range, spans }: ReturnType<typeof collectFields>,
+  text: string
+) {
+  const { cutoff, end } = range;
+  if (cutoff === text.length) {
+    return sentence(cleanField(prose.T).replace(LEADING_TO_PATTERN, ""));
+  }
+  const gap = withoutLinks(text, links, end, cutoff);
+  const continues =
+    range.last === "T" && (TITLE_GAP.test(gap) || JOINER_PATTERN.test(gap));
+  const start = continues ? end : Math.max(end, cutoff);
+  const tail = withoutLinks(text, links, start, text.length).trimEnd();
+  const first = spans.find((s) => s.label === "T");
+  if (!(first && prose.T)) {
+    return tail.trimStart();
+  }
+  const clipped = spans.some((s) => s.label === "T" && s.end > cutoff);
+  const prefix =
+    continues || clipped ? prose.T.trimStart() : cleanPrefix(prose.T, range);
+  const title = continues
+    ? prefix + tail
+    : `${prefix.trimEnd()} ${tail.trimStart()}`;
+
+  // A partial last word can already belong to the request. A restored
+  // field starts at the previous end and owns its gap.
+  const [filler, head, next] = spans;
+  const request =
+    filler?.label === "F" &&
+    first === head &&
+    !TRAILING_PUNCTUATION_PATTERN.test(filler.text) &&
+    WORD_GAP.test(text.slice(filler.end, first.start));
+  const split =
+    next?.label === "T" &&
+    next.start === cutoff &&
+    WORD_GAP.test(text.slice(first.end, cutoff));
+  const last = split ? next.end : first.end;
+  const source = cleanField(
+    text.slice(first.start, request ? last : Math.min(first.end, cutoff))
+  );
+  const skip = first.restoredTag
+    ? 0
+    : (LEADING_TO_PATTERN.exec(source)?.[0].length ?? 0);
+  return sentence(title.slice(skip).trimStart());
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   defaultDay,
   now: reference,
   spans: original,
   text,
+  unread,
 }: {
   /** A selected day anchors a time or repeat with no start day of its own. */
   defaultDay?: Temporal.PlainDate;
@@ -677,9 +969,10 @@ export function resolveFields({
   spans: Span[];
   /** The input, so split fields keep their punctuation. */
   text: string;
+  unread?: Encoded["unread"];
 }): TaskFields {
-  const fields = collectFields(original, reference, text);
-  const { prose, links, startPieces, duePieces, dueSpan } = fields;
+  const fields = collectFields(original, reference, text, unread);
+  const { prose, range, links, startPieces, duePieces, dueSpan } = fields;
   const now = scheduleAnchor(fields, reference, defaultDay);
   const repeatText = cleanField(prose.R);
   const repeat = repeatText
@@ -707,18 +1000,19 @@ export function resolveFields({
     });
   }
   const due = resolvePieces(duePieces, dueFrom);
+  const note = range.noteContinues ? prose.D.trim() : cleanField(prose.D);
 
   return {
     allDay: takesWholeDays(anchor),
-    description: sentence(cleanField(prose.D)) || null,
+    description: sentence(note) || null,
     dueDate: due?.date ?? anchor?.lastDay ?? null,
     durationMinutes:
       parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor ?? null),
-    links,
+    links: links.map(({ text: link }) => toLink(link)),
     recurrence: anchor?.recurrence ?? null,
     startDate: anchor?.date ?? null,
     startTime: repeat?.time ?? start?.time ?? null,
-    title: sentence(cleanField(prose.T).replace(LEADING_TO_PATTERN, "")),
+    title: resolveTitle(fields, text),
   };
 }
 

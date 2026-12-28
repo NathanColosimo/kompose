@@ -30,11 +30,11 @@ export function readingWithout(
   now: Temporal.ZonedDateTime,
   defaultDay?: Temporal.PlainDate
 ): ParsedTask {
-  const { text } = given;
+  const { text, unread } = given;
   const read = defaultDay
     ? {
         ...given,
-        ...resolveFields({ defaultDay, now, spans: given.spans, text }),
+        ...resolveFields({ ...given, defaultDay, now }),
       }
     : given;
   if (without.size === 0) {
@@ -58,10 +58,11 @@ export function readingWithout(
       keepsTime && span.label === "R" ? splitRepeatTime(span) : [span]
     );
   const spans = sorted.map((span, index) => {
+    const tag = span.label === "G" && offTags.has(tagKey(span.text));
     if (
       !(
         labels.has(span.label) ||
-        (span.label === "G" && offTags.has(tagKey(span.text))) ||
+        tag ||
         // An event's "all day" is filler, but part of when it is.
         (labels.has("S") && span.label === "F" && isAllDayWords(span.text))
       )
@@ -74,13 +75,14 @@ export function readingWithout(
     return {
       end: span.end,
       label: "T" as const,
+      ...(tag && unread && { restoredTag: true as const }),
       start,
       text: text.slice(start, span.end),
     };
   });
   // A part taken off takes off only its own. Read again, "9am" left by a repeat
   // would be the next 9 AM, maybe on another day than the repeat's first.
-  const fields = resolveFields({ defaultDay, now, spans, text });
+  const fields = resolveFields({ defaultDay, now, spans, text, unread });
   const start = without.has("start") ? fields : read;
   return {
     ...fields,
@@ -91,5 +93,6 @@ export function readingWithout(
     startTime: start.startTime,
     tags,
     text,
+    ...(unread && { unread }),
   };
 }
