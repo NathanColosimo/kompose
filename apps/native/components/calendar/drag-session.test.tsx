@@ -100,6 +100,7 @@ function hold(
   const frame = { height: (end - start) * 60, left: 0, top: 0, width: 110 };
   session.grab(
     {
+      by: "finger",
       endMinutes: end * 60,
       fromRow: false,
       height: frame.height,
