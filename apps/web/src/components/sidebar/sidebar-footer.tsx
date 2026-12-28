@@ -415,10 +415,13 @@ function CreateTagRow({
     if (!name || createTag.isPending) {
       return;
     }
-    const clearSubmittedDraft = () => {
-      setDraft((current) => (current === draft ? EMPTY_TAG : current));
-    };
-    createTag.mutate({ ...draft, name }, { onSuccess: clearSubmittedDraft });
+    createTag.mutate(
+      { ...draft, name },
+      {
+        onSuccess: () =>
+          setDraft((current) => (current === draft ? EMPTY_TAG : current)),
+      }
+    );
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
