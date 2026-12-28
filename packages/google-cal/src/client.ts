@@ -655,13 +655,12 @@ export function makeGoogleCalendarService(
     master: Event
   ) =>
     Effect.gen(function* () {
-      // Preserve the master date, but apply edited times and duration.
-      const { start: mergedStart, end: mergedEnd } = mergeStartEnd(
-        master.start,
-        master.end,
-        event.start,
-        event.end
-      );
+      // Preserve the master date, but apply edited times and duration. One that
+      // no longer repeats takes the edited date too.
+      const { start: mergedStart, end: mergedEnd } =
+        master.recurrence?.length === 0
+          ? event
+          : mergeStartEnd(master.start, master.end, event.start, event.end);
 
       const recurrence = event.recurrence?.length
         ? event.recurrence
