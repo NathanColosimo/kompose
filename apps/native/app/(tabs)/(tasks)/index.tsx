@@ -267,11 +267,7 @@ function ListChips({
                   size={15}
                 />
               ) : (
-                <TagGlyph
-                  className="text-muted-foreground"
-                  size={15}
-                  tag={tag}
-                />
+                <TagGlyph size={15} tag={tag} />
               )}
               <Text className={cn("text-[15px]", active && "text-background")}>
                 {tag.name}

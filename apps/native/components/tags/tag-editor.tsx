@@ -106,7 +106,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
       <FormScroll
         heading={(titleLayout) => (
           <View className="flex-row items-center gap-3 px-1">
-            <TagGlyph className="text-muted-foreground" size={24} tag={draft} />
+            <TagGlyph size={24} tag={draft} />
             <View className="flex-1">
               <FormTextArea
                 accessibilityLabel="Name"

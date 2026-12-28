@@ -253,7 +253,7 @@ export const tagDetails = (
       collapsable={false}
       key={tag.id}
     >
-      <TagGlyph className="text-muted-foreground" size={size.icon} tag={tag} />
+      <TagGlyph size={size.icon} tag={tag} />
       {lineWith(tag.name, search) ? (
         <Text
           className={cn("text-muted-foreground shrink", size.detail)}
