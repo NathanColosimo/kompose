@@ -251,12 +251,19 @@ const dbUpdate = (
       .pipe(Effect.orDie);
   });
 
-const dbDelete = (userId: string, taskId: string) =>
+const dbDelete = (userId: string, taskId: string, scope: DeleteScope) =>
   Effect.gen(function* () {
     const db = yield* Database;
     return yield* db
       .delete(taskTable)
-      .where(and(eq(taskTable.id, taskId), eq(taskTable.userId, userId)))
+      .where(
+        and(
+          eq(taskTable.id, taskId),
+          eq(taskTable.userId, userId),
+          // A retry can miss the task but still match its skipped row.
+          scope === "this" ? eq(taskTable.skipped, false) : undefined
+        )
+      )
       .pipe(Effect.orDie);
   });
 
@@ -800,7 +807,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         Effect.catchTag("TaskNotFoundError", () => Effect.succeed(null))
       );
       if (!(task?.seriesMasterId && task.originalDate)) {
-        yield* dbDelete(userId, taskId);
+        yield* dbDelete(userId, taskId, scope);
         return;
       }
       if (scope === "following") {
