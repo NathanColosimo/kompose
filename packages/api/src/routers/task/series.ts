@@ -60,13 +60,15 @@ function* patternDays(
   }
 }
 
+const LAST_DATE = Temporal.PlainDate.from("9999-12-31");
+
 /** The days of a repeat, earliest first. Without an end, take what you need. */
 export function* repeatDays(
   recurrence: TaskRecurrence,
   startDate: Temporal.PlainDate
 ) {
   const { count = Number.POSITIVE_INFINITY, until } = recurrence;
-  const last = Temporal.PlainDate.from(until ?? "9999-12-31");
+  const last = until == null ? LAST_DATE : Temporal.PlainDate.from(until);
   let days = 0;
   for (const day of patternDays(recurrence, startDate)) {
     if (Temporal.PlainDate.compare(day, startDate) < 0) {
@@ -115,9 +117,9 @@ function onDay<T extends Pick<TaskSelect, "dueDate" | "startDate">>(
 
 /**
  * The tasks a list shows for a row: a rule's days, without those that have a
- * row (`taken`, by ID), or the task itself. Start dates asked for replace
- * either end of the days. A search without dates only finds those around today
- * and the next.
+ * row (`taken`, by ID), or the task itself. Start and due dates can replace
+ * either end of the default window. A search without dates only finds those
+ * around today and the next.
  */
 export function listedTasks<Row extends TaskSelect>(
   row: Row,
@@ -129,7 +131,6 @@ export function listedTasks<Row extends TaskSelect>(
   if (!(recurrence && seriesMasterId && startDate)) {
     return [row];
   }
-  const { dueDateMax, dueDateMin, startDateMax, startDateMin } = params;
   if (
     params.completedAtMax ||
     params.completedAtMin ||
@@ -137,38 +138,62 @@ export function listedTasks<Row extends TaskSelect>(
   ) {
     return [];
   }
-  const before: Temporal.PlainDate[] = [];
-  const ahead: Temporal.PlainDate[] = [];
-  for (const day of repeatDays(recurrence, startDate)) {
-    if (
-      startDateMax
-        ? Temporal.PlainDate.compare(day, startDateMax) > 0
-        : ahead.length === LISTED_DAYS
-    ) {
-      break;
+  const { compare } = Temporal.PlainDate;
+  const { dueDateMax, dueDateMin, startDateMax, startDateMin } = params;
+  let first = startDateMin;
+  let last = startDateMax;
+  if (dueDateMin || dueDateMax) {
+    if (!row.dueDate) {
+      return [];
     }
-    if (Temporal.PlainDate.compare(day, startDateMin ?? today) < 0) {
-      before.push(day);
-    } else {
-      ahead.push(day);
+    const dueAfter = startDate.until(row.dueDate);
+    const min = dueDateMin?.subtract(dueAfter);
+    const max = (dueDateMax ?? LAST_DATE).subtract(dueAfter);
+    if (min && (!first || compare(min, first) > 0)) {
+      first = min;
+    }
+    last ??= LAST_DATE;
+    if (compare(max, last) < 0) {
+      last = max;
     }
   }
-  const tasks = [...(startDateMin ? [] : before.slice(-LISTED_DAYS)), ...ahead]
-    .map((day) => ({
-      ...onDay(row, day),
-      id: dayId(seriesMasterId, day),
-      originalDate: day,
-    }))
-    .filter(
-      ({ dueDate, id }) =>
-        !taken.has(id) &&
-        (!dueDateMin ||
-          (dueDate && Temporal.PlainDate.compare(dueDate, dueDateMin) >= 0)) &&
-        (!dueDateMax ||
-          (dueDate && Temporal.PlainDate.compare(dueDate, dueDateMax) <= 0))
-    );
-  const searches = Object.values(params).some((param) => param != null);
-  if (!searches || dueDateMax || dueDateMin || startDateMax || startDateMin) {
+  if (first && last && compare(first, last) > 0) {
+    return [];
+  }
+
+  const occurrence = (day: Temporal.PlainDate) => {
+    const id = dayId(seriesMasterId, day);
+    return taken.has(id) ? [] : [{ ...onDay(row, day), id, originalDate: day }];
+  };
+  const dated = first || last;
+  const maxAhead = startDateMax || dueDateMax ? undefined : LISTED_DAYS;
+  const before: Temporal.PlainDate[] = [];
+  const matches = [];
+  let daysAhead = 0;
+  for (const day of repeatDays(recurrence, startDate)) {
+    if (last && compare(day, last) > 0) {
+      break;
+    }
+    if (first && compare(day, first) < 0) {
+      continue;
+    }
+    // A due minimum can reach into the past without using up the days ahead.
+    if (compare(day, startDateMin ?? today) >= 0) {
+      daysAhead += 1;
+    } else if (!first) {
+      if (before.length === LISTED_DAYS) {
+        before.shift();
+      }
+      before.push(day);
+      continue;
+    }
+    matches.push(...occurrence(day));
+    if (daysAhead === maxAhead || (dated && matches.length === params.limit)) {
+      break;
+    }
+  }
+  const tasks = [...before.flatMap(occurrence), ...matches];
+  if (dated || !Object.values(params).some((param) => param != null)) {
     return tasks;
   }
   // Where the user is, it can be the day before or after.

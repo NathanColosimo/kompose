@@ -170,10 +170,10 @@ What the rest of the code can count on:
 - **A day's ID never depends on having a row:** it is the series' ID with
   the date for its last eight digits (`dayId`), so ticking a day keeps its
   ID.
-- **A list goes 52 days of the repeat back and 52 ahead.** Every day comes
-  with the list the apps keep, so a longer window costs the phone: ten daily
-  tasks a year ahead were 4,190 tasks. Start dates in the request reach any
-  day.
+- **A list defaults to 52 days of the repeat back and 52 ahead.** Every day
+  comes with the list the apps keep, so a longer window costs the phone: ten
+  daily tasks a year ahead were 4,190 tasks. Start or due dates in the
+  request can extend either end.
 - **This and following** changes only the fields that differ from the edited
   day, since the editors send all of them. A new pattern replaces the later
   days but keeps those changed on their own (`isException`).
