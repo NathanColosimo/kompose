@@ -8,6 +8,7 @@ import {
 const unchanged: EventSaveChanges = {
   calendarMoved: false,
   dateMoved: false,
+  othersMeeting: false,
   patternChanged: false,
   seriesRuleLoaded: true,
 };
