@@ -1,15 +1,26 @@
 import { createContext } from "@kompose/api/context";
 import { appRouter } from "@kompose/api/routers/index";
-import { rpcSerializer } from "@kompose/api/rpc-serializer";
+import { MAX_BATCH_SIZE, rpcSerializer } from "@kompose/api/rpc-serializer";
 import { trace } from "@opentelemetry/api";
 import { RateLimitHandlerPlugin } from "@orpc/ratelimit";
 import { RPCHandler } from "@orpc/server/fetch";
+import { BatchHandlerPlugin } from "@orpc/server/plugins";
 import type { NextRequest } from "next/server";
 
 const tracer = trace.getTracer("kompose-api");
 
 const rpcHandler = new RPCHandler(appRouter, {
-  plugins: [new RateLimitHandlerPlugin()],
+  plugins: [
+    new RateLimitHandlerPlugin(),
+    // A tab opened with a web app that batches keeps batching, whatever is
+    // live now. Without this plugin, every read it sends that way fails.
+    new BatchHandlerPlugin({
+      // Vercel compresses by content type, and doesn't list the plugin's own.
+      // The client decodes by another header.
+      headers: { "content-type": "application/json" },
+      maxSize: MAX_BATCH_SIZE,
+    }),
+  ],
   serializer: rpcSerializer,
 });
 

@@ -57,3 +57,10 @@ export const createRpcSerializer = ({ reuse }: { reuse: boolean }) =>
  * an agent, sends and gets the ISO text.
  */
 export const rpcSerializer = createRpcSerializer({ reuse: false });
+
+/**
+ * The most calls in one batch, for the RPC handler and the web's link. Only
+ * raise it: an open tab keeps the number it loaded with, and a batch over the
+ * handler's own fails whole.
+ */
+export const MAX_BATCH_SIZE = 30;
