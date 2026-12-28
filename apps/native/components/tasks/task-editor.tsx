@@ -569,7 +569,13 @@ function TaskForm({
           ) : null}
         </FormSection>
 
-        {task ? <TaskTimeRows parent={parent} task={task} /> : null}
+        {task ? (
+          <TaskTimeRows
+            draftRepeats={Boolean(draft.recurrence)}
+            parent={parent}
+            task={task}
+          />
+        ) : null}
 
         <TaskChecklist
           items={draft.checklist}
