@@ -1392,6 +1392,9 @@ function TaskCheckbox({
       accessibilityLabel={title}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: done }}
+      // The row stretches it: without a limit, a touch anywhere down a long
+      // block's left edge marks the task done.
+      className="max-h-5"
       hitSlop={8}
       onPress={(event) => {
         event.stopPropagation();
