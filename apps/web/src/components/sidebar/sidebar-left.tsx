@@ -503,7 +503,9 @@ export function SidebarLeft({ user }: { user: User }) {
 
   const isSidebarLoading =
     (tasksQuery.data === undefined && tasksQuery.error == null) ||
-    (tagsQuery.data === undefined && tagsQuery.error == null);
+    (activeViewSelection.type === "tag" &&
+      tagsQuery.data === undefined &&
+      tagsQuery.error == null);
 
   const { setNodeRef, isOver } = useDroppable({
     data: {
