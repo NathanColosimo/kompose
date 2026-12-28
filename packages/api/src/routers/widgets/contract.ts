@@ -29,6 +29,7 @@ const blockSchema = z.discriminatedUnion("kind", [
     title: z.string(),
   }),
   z.object({
+    canExtend: z.boolean().optional(),
     color: colorSchema,
     done: z.boolean(),
     end: instantSchema,

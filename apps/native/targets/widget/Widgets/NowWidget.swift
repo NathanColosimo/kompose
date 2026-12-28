@@ -52,8 +52,10 @@ struct CurrentBlock: View {
         Button(intent: SetTaskDoneIntent(taskID: block.id, done: true)) {
           Pill(title: "Done", height: 28)
         }
-        Button(intent: ExtendTaskIntent(taskID: block.id)) {
-          Pill(title: "+15m", height: 28)
+        if block.canExtend != false {
+          Button(intent: ExtendTaskIntent(taskID: block.id)) {
+            Pill(title: "+15m", height: 28)
+          }
         }
       } else if let meeting = block.meeting {
         Button(intent: OpenLinkIntent(url: meeting.url)) {

@@ -42,6 +42,7 @@ struct Snapshot: Codable {
     var meeting: Meeting?
     /// Tasks only.
     var done: Bool?
+    var canExtend: Bool?
   }
 
   struct TaskItem: Codable, Identifiable {

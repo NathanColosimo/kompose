@@ -147,6 +147,7 @@ function taskItems(tasks: Task[], now: Temporal.ZonedDateTime): CalendarItems {
     }
     const block = {
       ...shared,
+      ...(task.blocks.length > 0 && { canExtend: false }),
       done: task.status === "done",
       end: instantString(start.add({ minutes: task.durationMinutes })),
       id: task.id,
