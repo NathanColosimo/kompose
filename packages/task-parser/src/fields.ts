@@ -192,9 +192,15 @@ function sentence(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-function toLink(text: string) {
+/** The address of a link's words. Null if it can't be one ("https://["). */
+export function toLink(text: string) {
   const trimmed = text.replace(TRAILING_PUNCTUATION_PATTERN, "");
-  return SCHEME_PATTERN.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const link = SCHEME_PATTERN.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    return new URL(link).hostname ? link : null;
+  } catch {
+    return null;
+  }
 }
 
 const VERSION_LEAD =
@@ -613,7 +619,7 @@ function collectFields(
     prose,
     links: spans
       .filter(({ label }) => label === "L")
-      .map(({ text: link }) => toLink(link)),
+      .flatMap(({ text: link }) => toLink(link) ?? []),
     startPieces: selectSchedule(schedule.S, correction),
     duePieces: selectSchedule(schedule.U, correction),
     dueSpan: schedule.U.first,
