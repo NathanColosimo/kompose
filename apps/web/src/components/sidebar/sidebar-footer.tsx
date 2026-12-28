@@ -1,12 +1,12 @@
 "use client";
 
 import type {
-  CreateTagInput,
   TagSelect,
   UpdateTagInput,
 } from "@kompose/api/routers/tag/contract";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import type { User } from "better-auth";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { TagStylePickerPopover } from "@/components/tags/tag-style-picker";
@@ -245,10 +245,7 @@ function TagsMenu() {
         )}
 
         <div className="border-t px-1.5 py-1">
-          <CreateTagRow
-            isPending={createTag.isPending}
-            onCreate={(input) => createTag.mutateAsync(input)}
-          />
+          <CreateTagRow createTag={createTag} />
         </div>
       </PopoverContent>
     </Popover>
@@ -395,37 +392,33 @@ function TagRow({
   );
 }
 
-const NEW_TAG_STYLE = { color: null, icon: "Tag" } as const;
+const EMPTY_TAG: Pick<TagSelect, "color" | "icon" | "name"> = {
+  color: null,
+  icon: "Tag",
+  name: "",
+};
 
 function CreateTagRow({
-  onCreate,
-  isPending,
+  createTag,
 }: {
-  onCreate: (input: CreateTagInput) => Promise<unknown>;
-  isPending: boolean;
+  createTag: ReturnType<typeof useTags>["createTag"];
 }) {
   const [active, setActive] = useState(false);
-  const [name, setName] = useState("");
-  const [style, setStyle] =
-    useState<Pick<TagSelect, "color" | "icon">>(NEW_TAG_STYLE);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState(EMPTY_TAG);
 
-  const inputCallbackRef = useCallback((el: HTMLInputElement | null) => {
-    inputRef.current = el;
-    if (el) {
-      el.focus();
-    }
-  }, []);
+  const updateDraft = (change: Partial<typeof draft>) => {
+    setDraft((current) => replaceEqualDeep(current, { ...current, ...change }));
+  };
 
-  const handleCreate = async () => {
-    const trimmed = name.trim();
-    if (!trimmed || isPending) {
+  const handleCreate = () => {
+    const name = draft.name.trim();
+    if (!name || createTag.isPending) {
       return;
     }
-    await onCreate({ ...style, name: trimmed });
-    setName("");
-    setStyle(NEW_TAG_STYLE);
-    inputRef.current?.focus();
+    const clearSubmittedDraft = () => {
+      setDraft((current) => (current === draft ? EMPTY_TAG : current));
+    };
+    createTag.mutate({ ...draft, name }, { onSuccess: clearSubmittedDraft });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -434,7 +427,7 @@ function CreateTagRow({
       handleCreate();
     } else if (e.key === "Escape") {
       e.preventDefault();
-      setName("");
+      updateDraft({ name: "" });
       setActive(false);
     }
   };
@@ -458,12 +451,7 @@ function CreateTagRow({
 
   return (
     <div className="flex h-8 items-center gap-1 rounded-md px-1.5">
-      <TagStylePickerPopover
-        onChange={(change) =>
-          setStyle((current) => ({ ...current, ...change }))
-        }
-        value={style}
-      >
+      <TagStylePickerPopover onChange={updateDraft} value={draft}>
         <Button
           aria-label="Pick icon and color for the new tag"
           className="text-muted-foreground"
@@ -471,17 +459,17 @@ function CreateTagRow({
           type="button"
           variant="ghost"
         >
-          <TagGlyph className="size-3.5" tag={style} />
+          <TagGlyph className="size-3.5" tag={draft} />
         </Button>
       </TagStylePickerPopover>
 
       <Input
+        autoFocus
         className="h-6 flex-1 bg-transparent"
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => updateDraft({ name: e.target.value })}
         onKeyDown={handleKeyDown}
         placeholder="Tag name"
-        ref={inputCallbackRef}
-        value={name}
+        value={draft.name}
       />
     </div>
   );
