@@ -2,9 +2,13 @@ import { usePreventRemove, useRouter } from "expo-router";
 import { Alert } from "react-native";
 import { useIsInInspector } from "@/lib/layout";
 
-export function askDiscard(discard: () => void) {
+/** Cancel unfinished validation and return how to resume editing. */
+export type OnDiscardPrompt = () => () => void;
+
+export function askDiscard(discard: () => void, onPrompt?: OnDiscardPrompt) {
+  const keepEditing = onPrompt?.();
   Alert.alert("Discard changes?", undefined, [
-    { style: "cancel", text: "Keep editing" },
+    { onPress: keepEditing, style: "cancel", text: "Keep editing" },
     { onPress: discard, style: "destructive", text: "Discard" },
   ]);
 }
@@ -16,7 +20,10 @@ export function askDiscard(discard: () => void) {
  * own Back, which the guard would take over, and asks from its own Back
  * (`DiscardChangesBack`).
  */
-export function useLeaveGuard(hasChanges: boolean) {
+export function useLeaveGuard(
+  hasChanges: boolean,
+  onDiscardPrompt?: OnDiscardPrompt
+) {
   const router = useRouter();
   const allow = usePreventRemove(
     useIsInInspector() && hasChanges,
@@ -24,7 +31,7 @@ export function useLeaveGuard(hasChanges: boolean) {
       askDiscard(() => {
         allow();
         repeat();
-      })
+      }, onDiscardPrompt)
   );
   return () => {
     allow();

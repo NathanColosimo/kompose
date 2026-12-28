@@ -18,6 +18,7 @@ import {
   FormTimePicker,
 } from "@/components/form/form";
 import { useColor } from "@/hooks/use-color";
+import type { UpdateEventDraft } from "@/hooks/use-event-editor";
 import { formatPlainTime } from "@/lib/time-format";
 
 export function EventTimeRows({
@@ -31,7 +32,7 @@ export function EventTimeRows({
   openPicker: EventPicker | null;
   today: Temporal.PlainDate;
   togglePicker: (picker: EventPicker) => void;
-  updateDraft: (updater: (current: EventDraft) => EventDraft) => void;
+  updateDraft: UpdateEventDraft;
 }) {
   const textColor = useColor("text");
   const backgroundColor = useColor("background");
@@ -39,11 +40,10 @@ export function EventTimeRows({
   const endTime = draft.allDay ? null : draft.endTime;
 
   // Moving the start keeps the event's length.
-  function moveStart(next: {
-    date?: Temporal.PlainDate;
-    time?: Temporal.PlainTime;
-  }) {
-    updateDraft((current) => {
+  function moveStart(
+    next: { date: Temporal.PlainDate } | { time: Temporal.PlainTime }
+  ) {
+    const move = (current: EventDraft) => {
       const moved = moveEventStart(current, next);
       return {
         ...current,
@@ -52,7 +52,12 @@ export function EventTimeRows({
         startDate: moved.startDate,
         startTime: moved.startTime,
       };
-    });
+    };
+    updateDraft(move, (fields) =>
+      "date" in next
+        ? fields.startDate?.equals(next.date)
+        : fields.startTime?.equals(next.time)
+    );
   }
 
   return (
@@ -143,7 +148,10 @@ export function EventTimeRows({
           <DayPicker
             minimum={draft.startDate}
             onChange={(endDate) =>
-              updateDraft((current) => ({ ...current, endDate }))
+              updateDraft(
+                (current) => ({ ...current, endDate }),
+                (fields) => fields.endDate?.equals(endDate)
+              )
             }
             today={today}
             value={draft.endDate}
@@ -158,7 +166,10 @@ export function EventTimeRows({
                   : undefined
               }
               onChange={(time) =>
-                updateDraft((current) => ({ ...current, endTime: time }))
+                updateDraft(
+                  (current) => ({ ...current, endTime: time }),
+                  (fields) => fields.endTime?.equals(time)
+                )
               }
               value={endTime}
             />

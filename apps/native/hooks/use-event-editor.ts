@@ -43,6 +43,7 @@ import {
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
@@ -226,6 +227,7 @@ export function useEventEditor({
   initialDraft,
   onClose,
   onCreate,
+  pageFocused,
   reading,
 }: {
   editsState: [EventEdits, Dispatch<SetStateAction<EventEdits>>];
@@ -240,6 +242,8 @@ export function useEventEditor({
     title: string,
     created: Promise<GoogleEvent | null>
   ) => void;
+  /** Only the full page can keep a manual schedule open for correction. */
+  pageFocused?: boolean;
   reading: EventTitleReading | null;
 }) {
   const appTimeZone = useAtomValue(timezoneAtom);
@@ -256,14 +260,69 @@ export function useEventEditor({
   const draft = withEventEdits(untouched, edits);
   const savedTitle = readTitle ?? typedTitle;
 
-  function updateDraft(updater: (previous: EventDraft) => EventDraft) {
+  // A preview refresh replaces the toolbar callback, but an already started
+  // reading still belongs to the same page until an edit or dismissal.
+  const [prompt, setPrompt] = useState({ open: false });
+  const page = useRef<{
+    save?: () => void;
+    pending?: CreateEventDraft;
+  } | null>(null);
+  useLayoutEffect(() => {
+    if (
+      pageFocused &&
+      appTimeZone &&
+      !prompt.open &&
+      initialDraft.mode === "create"
+    ) {
+      page.current = {};
+      return () => {
+        page.current = null;
+      };
+    }
+  }, [appTimeZone, initialDraft, pageFocused, prompt]);
+
+  function beforeDiscard() {
+    // The page stays focused through the question. Keep editing
+    // must rearm Save even if React batches both prompt updates.
+    page.current = null;
+    setPrompt({ open: true });
+    return () => setPrompt({ open: false });
+  }
+
+  function updateDraft(
+    updater: (previous: EventDraft) => EventDraft,
+    samePick?: (fields: EventEdits) => boolean | undefined
+  ) {
+    // A matching preview alone can still be the first manual choice.
+    const pending = page.current?.pending;
+    if (pending && samePick?.(edits) && samePick(pending)) {
+      return;
+    }
+    if (page.current) {
+      page.current = {};
+    }
     setEdits((current) => {
       const shown = withEventEdits(untouched, current);
       const changed = changedFields(shown, withEventEdits(updater(shown)));
+      // Keep a repeat the user confirmed even if it matches the title.
+      if (shown.mode === "create" && changed.recurrenceEdited) {
+        changed.recurrence ??= shown.recurrence;
+      }
       return shown.mode === "create"
         ? mergeEventEdits(current, changed)
         : { ...current, ...changed };
     });
+  }
+
+  function applyField<
+    K extends "colorId" | "description" | "location" | "summary",
+  >(field: K, value: EventDraft[K]) {
+    // A delayed control can still refer to an earlier render.
+    const pending = page.current?.pending;
+    if (pending && value === pending[field]) {
+      return;
+    }
+    updateDraft((current) => ({ ...current, [field]: value }));
   }
 
   const sourceEvent = draft.mode === "edit" ? draft.sourceEvent : undefined;
@@ -285,11 +344,20 @@ export function useEventEditor({
   const repeatRule = getPrimaryRecurrenceRule(recurrence);
   const repeatPattern = parseGoogleEventRecurrenceRule(repeatRule);
 
+  function submittedRepeat() {
+    const pending = page.current?.pending;
+    return pending?.recurrenceEdited ? pending.recurrence : undefined;
+  }
+
   /** Sets the series' rule (null: doesn't repeat), keeping its other lines. */
   function setRepeatRule(rule: string | null) {
+    const submitted = submittedRepeat();
+    if (submitted && rule === (getPrimaryRecurrenceRule(submitted) ?? null)) {
+      return;
+    }
     updateDraft((current) => ({
       ...current,
-      recurrence: setPrimaryRecurrenceRule(recurrence, rule),
+      recurrence: setPrimaryRecurrenceRule(submitted ?? recurrence, rule),
       recurrenceEdited: true,
     }));
   }
@@ -307,6 +375,10 @@ export function useEventEditor({
       const picked = calendarOptions.find(
         (option) => calendarKey(option) === key
       );
+      const pending = page.current?.pending;
+      if (pending && key === calendarKey(pending.calendar)) {
+        return;
+      }
       if (picked) {
         updateDraft((current) => ({
           ...current,
@@ -458,7 +530,30 @@ export function useEventEditor({
       : draft;
   const hasChanges =
     JSON.stringify(draftForComparison) !== JSON.stringify(initialDraft);
-  const canSave = savedTitle.length > 0 && endsInOrder(sentTimes) && hasChanges;
+  const canSave =
+    !prompt.open &&
+    savedTitle.length > 0 &&
+    endsInOrder(sentTimes) &&
+    hasChanges;
+
+  const pendingReading = reading && reading.parse.status !== "done";
+  const manualSchedule =
+    edits.allDay !== undefined ||
+    edits.startDate !== undefined ||
+    edits.startTime !== undefined ||
+    edits.endDate !== undefined ||
+    edits.endTime !== undefined;
+
+  function canSubmit(owner: typeof page.current) {
+    return (
+      pageFocused === undefined || (owner?.save === save && !owner.pending)
+    );
+  }
+
+  function accept() {
+    page.current = null;
+    onClose();
+  }
 
   // Add and Return share this callback. Reopening the composer gets a new one.
   let reportedInvalidTime = false;
@@ -467,13 +562,24 @@ export function useEventEditor({
       return;
     }
     if (draft.mode === "create") {
+      const owner = page.current;
+      if (!canSubmit(owner)) {
+        return;
+      }
+      const wait = owner && manualSchedule && pendingReading;
+      if (wait) {
+        owner.pending = draft;
+      } else {
+        accept();
+      }
+
       const create = (finalRead: ParsedTask | null) => {
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits);
         const title = final.title ?? typedTitle;
         const times = timesOf(event);
         if (!endsInOrder(times)) {
-          if (!reportedInvalidTime) {
+          if (wait || !reportedInvalidTime) {
             reportedInvalidTime = true;
             Alert.alert(
               CREATE_FAILED,
@@ -481,6 +587,9 @@ export function useEventEditor({
             );
           }
           return;
+        }
+        if (wait) {
+          accept();
         }
         const created = createEvent
           .mutateAsync({
@@ -492,10 +601,24 @@ export function useEventEditor({
           .catch(() => null);
         onCreate?.(event, title, created);
       };
-      onClose();
-      if (reading && reading.parse.status !== "done") {
-        // ✓ can beat the model's first load; wait for its reading of the title.
-        reading.resolve().then(create);
+      if (pendingReading) {
+        // An unavailable model returns null and keeps the typed title.
+        const finish = (result: ParsedTask | null | undefined) => {
+          if (wait) {
+            if (page.current !== owner) {
+              return;
+            }
+            owner.pending = undefined;
+          }
+          if (result === undefined) {
+            Alert.alert(CREATE_FAILED, "Couldn't read the title. Try again.");
+            return;
+          }
+          create(result);
+        };
+        reading
+          .resolve()
+          .then(finish, owner ? () => finish(undefined) : undefined);
       } else {
         create(reading?.parse.task ?? null);
       }
@@ -511,6 +634,12 @@ export function useEventEditor({
       series.retry
     );
   }
+
+  useLayoutEffect(() => {
+    if (page.current) {
+      page.current.save = save;
+    }
+  });
 
   function requestDelete() {
     if (draft.mode !== "edit") {
@@ -545,6 +674,8 @@ export function useEventEditor({
   });
 
   return {
+    applyField,
+    beforeDiscard: draft.mode === "create" ? beforeDiscard : undefined,
     calendarMenu,
     calendarOptions,
     canSave,
@@ -570,13 +701,17 @@ export function useEventEditor({
       timeZone: seriesTimeZone,
       /** The series' rule can't be used yet (loading, or its load failed). */
       unavailable: series.ruleUnavailable,
-      update: (patch: Partial<EventRecurrencePattern>) =>
+      update: (patch: Partial<EventRecurrencePattern>) => {
+        // A wheel can return after the user changed another part of the rule.
+        const rule = getPrimaryRecurrenceRule(submittedRepeat() ?? recurrence);
+        const pattern =
+          rule === repeatRule
+            ? repeatPattern
+            : parseGoogleEventRecurrenceRule(rule);
         setRepeatRule(
-          buildGoogleEventRecurrenceRule(
-            { ...repeatPattern, ...patch },
-            repeatRule
-          )
-        ),
+          buildGoogleEventRecurrenceRule({ ...pattern, ...patch }, rule)
+        );
+      },
       words: describeEventRecurrence({
         rules: repeatShown.rules,
         start: repeatDay,
@@ -592,3 +727,4 @@ export function useEventEditor({
 }
 
 export type EventRepeat = ReturnType<typeof useEventEditor>["repeat"];
+export type UpdateEventDraft = ReturnType<typeof useEventEditor>["updateDraft"];

@@ -52,9 +52,10 @@ and their composers have
   soft one left a title's words showing between the buttons and behind the
   clock, and the hard one draws a band, lighter than the page, on a page
   that hasn't scrolled.
-- **Saves are optimistic.** ✓ closes the page at once, and a failed write
-  rolls back and shows the app's error alert. Nothing holds a page open to
-  wait for a save.
+- **Saves are optimistic.** A new event with a hand-picked schedule stays
+  open until the title has been read and the final times are valid, so the
+  user can correct them. No page waits for the write. A failed write rolls
+  back and shows the app's error alert.
 - **Something small that only shows is a short sheet**
   (`useShortSheetScreenOptions`), a short choice is a native menu, and a
   question is a native `Alert` (`lib/scope-alert.ts`).

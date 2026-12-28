@@ -5,6 +5,7 @@ import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-co
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { getMapsSearchUrl } from "@kompose/state/locations";
 import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
+import { useIsFocused } from "expo-router";
 import { useAtomValue } from "jotai";
 import { ArrowUpRight, MapPin } from "lucide-react-native";
 import React from "react";
@@ -262,6 +263,8 @@ function EventForm({
   const today = Temporal.Now.plainDateISO(useAtomValue(timezoneAtom));
 
   const {
+    applyField,
+    beforeDiscard,
     calendarMenu,
     calendarOptions,
     canSave,
@@ -277,9 +280,10 @@ function EventForm({
     editsState,
     initialDraft,
     onClose: () => leave(),
+    pageFocused: useIsFocused(),
     reading,
   });
-  const leave = useLeaveGuard(hasChanges);
+  const leave = useLeaveGuard(hasChanges, beforeDiscard);
 
   const [openPicker, setOpenPicker] = React.useState<EventPicker | null>(null);
   function togglePicker(picker: EventPicker) {
@@ -333,9 +337,7 @@ function EventForm({
               accessibilityLabel="Title"
               className="font-sans-medium text-[26px]"
               focusOnOpen={opensTyping}
-              onChangeText={(summary) =>
-                updateDraft((current) => ({ ...current, summary }))
-              }
+              onChangeText={(summary) => applyField("summary", summary)}
               onLayout={titleLayout}
               placeholder="Event title"
               submitBehavior="blurAndSubmit"
@@ -381,9 +383,7 @@ function EventForm({
           <EventLocationRows
             location={draft.location}
             mapsUrl={mapsUrl}
-            onChange={(location) =>
-              updateDraft((current) => ({ ...current, location }))
-            }
+            onChange={(location) => applyField("location", location)}
           />
           <FormRow
             label="Calendar"
@@ -395,9 +395,7 @@ function EventForm({
             accountId={draft.calendar.accountId}
             calendarColor={calendarColor}
             colorId={draft.colorId ?? null}
-            onPick={(colorId) =>
-              updateDraft((current) => ({ ...current, colorId }))
-            }
+            onPick={(colorId) => applyField("colorId", colorId)}
             onToggle={() => togglePicker("color")}
             open={openPicker === "color"}
           />
@@ -434,9 +432,7 @@ function EventForm({
 
         {/* Last: it takes the height the page has left. */}
         <FormNotes
-          onChangeText={(description) =>
-            updateDraft((current) => ({ ...current, description }))
-          }
+          onChangeText={(description) => applyField("description", description)}
           value={draft.description}
         />
       </FormScroll>
@@ -445,6 +441,7 @@ function EventForm({
         hasChanges={hasChanges}
         name="Event"
         onDelete={draft.mode === "edit" ? requestDelete : undefined}
+        onDiscardPrompt={beforeDiscard}
         onSave={save}
       />
     </>

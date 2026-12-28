@@ -30,6 +30,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
+import type { OnDiscardPrompt } from "@/components/form/leave-guard";
 import { askDiscard } from "@/components/form/leave-guard";
 import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
@@ -844,7 +845,13 @@ export function FormWheel<TValue extends string>({
  * has nothing under it to go back to, so it gets ✕; the guard asks first
  * there (`useLeaveGuard`).
  */
-export function LeaveButton({ hasChanges = false }: { hasChanges?: boolean }) {
+export function LeaveButton({
+  hasChanges = false,
+  onDiscardPrompt,
+}: {
+  hasChanges?: boolean;
+  onDiscardPrompt?: OnDiscardPrompt;
+}) {
   const router = useRouter();
   const firstPage = React.use(InspectorFirstPageContext);
   const { key } = useRoute();
@@ -859,7 +866,7 @@ export function LeaveButton({ hasChanges = false }: { hasChanges?: boolean }) {
         <Stack.Toolbar.Button
           accessibilityLabel="Back"
           icon="chevron.backward"
-          onPress={() => askDiscard(() => router.back())}
+          onPress={() => askDiscard(() => router.back(), onDiscardPrompt)}
         />
       ) : (
         <Stack.Toolbar.Button
@@ -877,6 +884,7 @@ export function EditorBar({
   hasChanges,
   name,
   onDelete,
+  onDiscardPrompt,
   onSave,
 }: {
   canSave: boolean;
@@ -885,6 +893,7 @@ export function EditorBar({
   name: string;
   /** Asks to delete the saved one. Without it, the page adds a new one. */
   onDelete?: () => void;
+  onDiscardPrompt?: OnDiscardPrompt;
   onSave: () => void;
 }) {
   const noun = name.toLowerCase();
@@ -907,7 +916,7 @@ export function EditorBar({
           title: onDelete ? name : `New ${noun}`,
         }}
       />
-      <LeaveButton hasChanges={hasChanges} />
+      <LeaveButton hasChanges={hasChanges} onDiscardPrompt={onDiscardPrompt} />
       <Stack.Toolbar placement="right">
         {onDelete ? (
           <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
