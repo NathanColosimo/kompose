@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "effect": "catalog:",
+    "rrule-temporal": "catalog:",
     "temporal-polyfill": "catalog:",
     "zod": "catalog:"
   },

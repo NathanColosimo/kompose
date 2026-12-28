@@ -2,8 +2,9 @@ import { Context, Effect, Schema } from "effect";
 import { z } from "zod";
 import { GoogleCalendar as GoogleCalendarClient } from "./api-client";
 import {
+  recurrenceAfterSplit,
   sanitizeEventPayload,
-  truncateRecurrenceForFollowing,
+  splitRecurrence,
 } from "./recurrence-utils";
 import type {
   Calendar,
@@ -654,13 +655,12 @@ export function makeGoogleCalendarService(
     master: Event
   ) =>
     Effect.gen(function* () {
-      // Preserve the master date, but apply edited times and duration.
-      const { start: mergedStart, end: mergedEnd } = mergeStartEnd(
-        master.start,
-        master.end,
-        event.start,
-        event.end
-      );
+      // Preserve the master date, but apply edited times and duration. One that
+      // no longer repeats takes the edited date too.
+      const { start: mergedStart, end: mergedEnd } =
+        master.recurrence?.length === 0
+          ? event
+          : mergeStartEnd(master.start, master.end, event.start, event.end);
 
       const recurrence = event.recurrence?.length
         ? event.recurrence
@@ -714,25 +714,30 @@ export function makeGoogleCalendarService(
       const occurrenceStart = new Date(startIso);
       const masterStart = new Date(masterStartIso);
 
+      // With the repeat set to none, this one event goes on, as it is.
+      const next =
+        event.recurrence?.length === 0
+          ? { ...currentEvent, id: master.id, recurrence: [] }
+          : master;
       // First occurrence → "following" is the same as "all"
       if (occurrenceStart.getTime() <= masterStart.getTime()) {
-        return yield* updateEventAll(calendarId, event, master);
+        return yield* updateEventAll(calendarId, event, next);
       }
 
       const originalRecurrence = [...master.recurrence];
-      const recurrence = event.recurrence?.length
-        ? event.recurrence
-        : master.recurrence;
-
-      const truncatedRecurrence = truncateRecurrenceForFollowing(
-        master.recurrence,
-        occurrenceStart,
-        Boolean(master.start.date)
+      const { ended, rest } = splitRecurrence(
+        originalRecurrence,
+        master.start,
+        occurrenceStart
+      );
+      const recurrence = recurrenceAfterSplit(
+        event.recurrence ?? originalRecurrence,
+        rest
       );
 
       const truncatedPayload = sanitizeEventPayload({
         ...master,
-        recurrence: truncatedRecurrence,
+        recurrence: ended,
       });
       yield* writeEventUpdate({
         calendarId,
@@ -742,9 +747,9 @@ export function makeGoogleCalendarService(
       });
 
       const newSeriesPayload = sanitizeEventPayload({
-        ...master,
+        ...next,
         ...event,
-        ...settingsKeptInGoogle(master),
+        ...settingsKeptInGoogle(next),
         recurrence,
       });
       const createRequest = createEventRequest(calendarId, newSeriesPayload);
@@ -894,10 +899,10 @@ export function makeGoogleCalendarService(
 
       const occurrenceStart = new Date(originalStartIso);
 
-      const truncatedRecurrence = truncateRecurrenceForFollowing(
+      const { ended } = splitRecurrence(
         master.recurrence,
-        occurrenceStart,
-        Boolean(master.start.date)
+        master.start,
+        occurrenceStart
       );
 
       yield* Effect.tryPromise({
@@ -905,7 +910,7 @@ export function makeGoogleCalendarService(
           client.calendars.events.update(master.id, {
             ...sanitizeEventPayload({
               ...master,
-              recurrence: truncatedRecurrence,
+              recurrence: ended,
             }),
             calendarId,
           }),
@@ -1038,10 +1043,10 @@ export function makeGoogleCalendarService(
 
       // 1) Cut off the original series up to the edited occurrence.
       const originalRecurrence = [...master.recurrence];
-      const truncatedRecurrence = truncateRecurrenceForFollowing(
+      const { ended, rest } = splitRecurrence(
         master.recurrence,
-        occurrenceStart,
-        Boolean(master.start.date)
+        master.start,
+        occurrenceStart
       );
 
       const truncatedMasterResponse = yield* Effect.tryPromise({
@@ -1049,7 +1054,7 @@ export function makeGoogleCalendarService(
           client.calendars.events.update(master.id, {
             ...sanitizeEventPayload({
               ...master,
-              recurrence: truncatedRecurrence,
+              recurrence: ended,
             }),
             calendarId,
           }),
@@ -1062,7 +1067,7 @@ export function makeGoogleCalendarService(
       const newSeriesPayload = sanitizeEventPayload({
         ...master,
         ...currentEvent,
-        recurrence: master.recurrence,
+        recurrence: recurrenceAfterSplit(originalRecurrence, rest),
       });
 
       const restoreMasterRecurrence = Effect.tryPromise({
