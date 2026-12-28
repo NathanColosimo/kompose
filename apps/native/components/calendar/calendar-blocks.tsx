@@ -1160,7 +1160,7 @@ function useBlockDrag(
             edge,
             onGrab: (at) => {
               "worklet";
-              if (session.grab({ ...taken, part: edge }, at)) {
+              if (session.grab({ ...taken, by: carried.by, part: edge }, at)) {
                 scheduleOnRN(holdHandle);
               }
             },
