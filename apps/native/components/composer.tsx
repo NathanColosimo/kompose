@@ -54,12 +54,14 @@ export function pageSlid() {
   handedOff?.();
 }
 
-export function useComposer() {
+export function useComposer(onClosed?: () => void) {
   const field = React.useRef<TextInputInstance>(null);
-  const [isOpen, setIsOpen] = React.useState(false);
+  // Callbacks keep the opening they rendered for. Closing invalidates them
+  // before the next render, even if the same slot immediately opens again.
+  const [opening, setOpening] = React.useState<object | null>(null);
+  const active = React.useRef<typeof opening>(null);
   const [isHandedOff, setIsHandedOff] = React.useState(false);
-  // From ⤢ until the page has slid over the card (`handOff`).
-  const isHandingOff = React.useRef(false);
+  const finishHandOff = React.useRef<(() => void) | null>(null);
 
   // 1 while the composer is open, and on its way there and back.
   const shown = useSharedValue(0);
@@ -84,7 +86,11 @@ export function useComposer() {
   // Set by `open` until its field is focused, once the card is drawn whole:
   // setting a keyboard up holds the main thread, and an undrawn card with it.
   const isFocusDue = useSharedValue(false);
-  const focusField = () => field.current?.focus();
+  const focusField = () => {
+    if (active.current) {
+      field.current?.focus();
+    }
+  };
   useAnimatedReaction(
     () => isFocusDue.get() && shown.get() >= DRAWN_AT,
     (isDrawn) => {
@@ -109,7 +115,7 @@ export function useComposer() {
     });
     const hides = Keyboard.addListener("keyboardWillHide", () => {
       // Handed off, the card holds still as the page slides over it.
-      if (!isHandingOff.current) {
+      if (!finishHandOff.current) {
         lift.set(withSpring(0, KEYBOARD_SPRING));
       }
     });
@@ -119,70 +125,95 @@ export function useComposer() {
     };
   }, [lift]);
 
+  /** Finish any outstanding handoff before the caller restores the next draft. */
   function open() {
+    const finish = finishHandOff.current;
+    finish?.();
+    const next = {};
+    active.current = next;
     setIsHandedOff(false);
     drag.set(0);
     lift.set(lastKeyboardHeight);
-    rides.set(lastKeyboardHeight === 0);
+    rides.set(lastKeyboardHeight === 0 && !field.current?.isFocused());
     shown.set(withTiming(1, { duration: 200, easing: EASE_OUT }));
     isFocusDue.set(true);
-    setIsOpen(true);
+    setOpening(next);
+    return Boolean(finish);
   }
 
-  // Open exactly as long as the field has the keyboard, so closing is a blur.
-  function close() {
-    field.current?.blur();
+  function whileOpen<Args extends unknown[]>(action: (...args: Args) => void) {
+    return (...args: Args) => {
+      if (opening && opening === active.current) {
+        action(...args);
+      }
+    };
   }
+
   function focused() {
+    const owner = active.current;
+    if (!owner) {
+      field.current?.blur();
+      return;
+    }
     setTimeout(() => {
-      if (keyboard.height.get() === 0) {
+      if (owner === active.current && keyboard.height.get() === 0) {
         rides.set(false);
       }
     }, NO_KEYBOARD_MS);
   }
-  function closed() {
+
+  // A shortcut can beat focus, in which case blur produces no event.
+  const close = whileOpen(() => {
+    active.current = null;
     isFocusDue.set(false);
     rides.set(false);
     // Handed off, the card stays while the page slides over it.
-    if (!isHandingOff.current) {
+    if (!finishHandOff.current) {
       shown.set(withTiming(0, { duration: 150, easing: EASE_OUT }));
     }
-    setIsOpen(false);
-  }
+    setOpening(null);
+    onClosed?.();
+    field.current?.blur();
+  });
 
   // Closed, so the field blurs, before the slide: a field still focused as
   // the slide began got the keyboard back when the page went back.
   // `then` runs once the page has slid in (`pageSlid`). React hides the card:
   // shared values don't reach a screen while another is pushed over it.
   function handOff(then: () => void) {
-    isHandingOff.current = true;
-    close();
     const slid = () => {
-      handedOff = null;
+      if (finishHandOff.current !== slid) {
+        return;
+      }
+      if (handedOff === slid) {
+        handedOff = null;
+      }
       clearTimeout(timer);
-      isHandingOff.current = false;
+      finishHandOff.current = null;
       shown.set(0);
       setIsHandedOff(true);
       then();
     };
     const timer = setTimeout(slid, HAND_OFF_MS);
     handedOff = slid;
+    finishHandOff.current = slid;
+    close();
   }
 
   return {
     close,
-    closed,
     drag,
     field,
     focused,
     handOff,
     isHandedOff,
-    isOpen,
+    isOpen: opening !== null,
     keyboard,
     lift,
     open,
     rides,
     shown,
+    whileOpen,
   };
 }
 
@@ -194,9 +225,8 @@ export function Composer({
   children,
   composer,
   fieldLabel,
-  onAdd,
+  onAdd: add,
   onChangeText,
-  onClosed,
   onExpand,
   onExpandPressIn,
   placeholder,
@@ -209,7 +239,6 @@ export function Composer({
   fieldLabel: string;
   onAdd: () => void;
   onChangeText: (text: string) => void;
-  onClosed?: () => void;
   onExpand: () => void;
   onExpandPressIn: () => void;
   placeholder: string;
@@ -230,6 +259,7 @@ export function Composer({
     rides,
     shown,
   } = composer;
+  const onAdd = composer.whileOpen(add);
   // As the web's new-task and new-event forms: Esc closes as a tap outside
   // does, ⌘↩ adds. A card, so its field doesn't hold Esc back.
   useShortcuts(
@@ -342,10 +372,7 @@ export function Composer({
                     !value && "font-sans"
                   )}
                   multiline
-                  onBlur={() => {
-                    composer.closed();
-                    onClosed?.();
-                  }}
+                  onBlur={close}
                   onChangeText={onChangeText}
                   onFocus={composer.focused}
                   onSubmitEditing={onAdd}
@@ -363,8 +390,8 @@ export function Composer({
                 accessibilityRole="button"
                 className="size-9 items-center justify-center rounded-full active:opacity-60"
                 hitSlop={4}
-                onPress={onExpand}
-                onPressIn={onExpandPressIn}
+                onPress={composer.whileOpen(onExpand)}
+                onPressIn={composer.whileOpen(onExpandPressIn)}
                 onPressOut={endPagePress}
               >
                 <Icon

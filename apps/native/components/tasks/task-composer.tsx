@@ -143,7 +143,6 @@ export function TaskComposer({
   const today = useAtomValue(todayPlainDateAtom);
   const { tagsQuery } = useTags();
   const { deleteTask } = useTaskMutations();
-  const composer = useComposer();
 
   const [linkedGiven, setLinkedGiven] = React.useState<NewTaskGiven | null>(
     null
@@ -163,6 +162,10 @@ export function TaskComposer({
     title: string;
     without: ReadonlySet<string>;
   } | null>(null);
+  const composer = useComposer(() => {
+    setLinkedGiven(null);
+    setAdded(null);
+  });
   React.useEffect(() => {
     if (!added) {
       return;
@@ -190,10 +193,10 @@ export function TaskComposer({
       impactHaptic("Light");
       clear();
     },
-    onCreate: (task, created) => {
+    onCreate: composer.whileOpen((task, created) => {
       const notice = addedNotice(task, list, today);
       setAdded(notice && { ...notice, created, title, without });
-    },
+    }),
     reading,
     task: null,
   });
@@ -226,6 +229,7 @@ export function TaskComposer({
 
   React.useImperativeHandle(ref, () => ({
     open: (linked) => {
+      composer.open();
       if (linked) {
         setLinkedGiven(linked.given);
         if (linked.text) {
@@ -240,7 +244,6 @@ export function TaskComposer({
           );
         }
       }
-      composer.open();
     },
   }));
 
@@ -306,10 +309,6 @@ export function TaskComposer({
       onChangeText={(text) => {
         setEdits({ title: text });
         // The next task is being typed.
-        setAdded(null);
-      }}
-      onClosed={() => {
-        setLinkedGiven(null);
         setAdded(null);
       }}
       onExpand={expand}

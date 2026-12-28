@@ -105,6 +105,9 @@ export function EventComposer({
     slot: (Draft & { at: string }) | null;
   }>({ plus: EMPTY_DRAFT, slot: null });
 
+  // The draft the page is built on as ⤢ is pressed, which it then opens on.
+  const expanding = React.useRef<EventDraft | null>(null);
+
   const startDay = start?.day ?? today;
   const initialDraft = newEventDraft(calendar, startDay, start?.minutes ?? 0);
   const reading = useEventTitleReading({
@@ -146,7 +149,9 @@ export function EventComposer({
 
   /** `slot` is the slot tapped, or null for +. */
   function open(day: Temporal.PlainDate, minutes: number, slot: string | null) {
-    const shown = isAdded.current ? EMPTY_DRAFT : { edits, without };
+    expanding.current = null;
+    const expanded = composer.open();
+    const shown = expanded || isAdded.current ? EMPTY_DRAFT : { edits, without };
     isAdded.current = false;
     if (at.current === null) {
       parked.current.plus = shown;
@@ -163,7 +168,6 @@ export function EventComposer({
     setWithout(next.without);
     added.hide();
     setStart({ day, minutes });
-    composer.open();
   }
   React.useImperativeHandle(ref, () => ({
     open: (day, minutes) => open(day, minutes, null),
@@ -208,8 +212,6 @@ export function EventComposer({
     };
   }
 
-  // The draft the page is built on as ⤢ is pressed, which it then opens on.
-  const expanding = React.useRef<EventDraft | null>(null);
   function prepareExpand() {
     expanding.current = { ...initialDraft, calendar: draft.calendar };
     setEventEditorDraft(expanding.current);
