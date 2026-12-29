@@ -31,7 +31,11 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { resolvedTitle, withReading } from "@kompose/state/task-reading";
+import {
+  resolvedTitle,
+  TASK_TITLE_EXAMPLE,
+  withReading,
+} from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
@@ -959,6 +963,17 @@ export function TaskCreateForm({
   );
 }
 
+/** Under a new task's title, as on the phone. */
+function titleNote(typed: string, saved: string): string | null {
+  if (!(typed || saved)) {
+    return `Try “${TASK_TITLE_EXAMPLE}”`;
+  }
+  // A capital letter alone isn't worth a line.
+  return saved.toLowerCase() === typed.toLowerCase()
+    ? null
+    : `Saves as ${saved}`;
+}
+
 function TaskFields({
   canRepeat = true,
   datesError,
@@ -995,6 +1010,7 @@ function TaskFields({
   timeSection?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
+  const titleNoteId = useId();
   const setChecklist = (next: ChecklistItem[]) => setField("checklist", next);
   const { startDate, startTime, dueDate, durationMinutes, links, recurrence } =
     values;
@@ -1002,6 +1018,7 @@ function TaskFields({
     <>
       <div>
         <Input
+          aria-describedby={savedTitle === undefined ? undefined : titleNoteId}
           onChange={(e) => setField("title", e.target.value)}
           placeholder="Task title"
           value={values.title}
@@ -1009,13 +1026,10 @@ function TaskFields({
         {savedTitle !== undefined && (
           <p
             className="text-muted-foreground h-5 truncate pt-1 text-xs"
+            id={titleNoteId}
             title={savedTitle}
           >
-            {/* A capital letter alone isn't worth a line, as on the phone. */}
-            {savedTitle &&
-            savedTitle.toLowerCase() !== values.title.trim().toLowerCase()
-              ? `Saves as ${savedTitle}`
-              : null}
+            {titleNote(values.title.trim(), savedTitle)}
           </p>
         )}
       </div>
