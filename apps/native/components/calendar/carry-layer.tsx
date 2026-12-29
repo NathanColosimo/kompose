@@ -3,7 +3,6 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type { GoogleEventSource } from "@kompose/state/day-items";
 import { minutesFromMidnight } from "@kompose/state/day-items";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
@@ -12,7 +11,7 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import type { AnimatedRef } from "react-native-reanimated";
-import Animated from "react-native-reanimated";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import { carriedSegment } from "./block-drag";
 import {
@@ -28,7 +27,7 @@ import {
 } from "./calendar-blocks";
 import type { Carried } from "./carry";
 import { carriedAtom } from "./carry";
-import { blockFrame, taskDetails, useGoogleEventColors } from "./day-column";
+import { blockFrame, useGoogleEventColors } from "./day-column";
 import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
 import { useGridDrag } from "./drag-session";
 
@@ -37,6 +36,30 @@ const noop = () => undefined;
 interface CardShape extends ReturnType<typeof blockFrame> {
   lifted: boolean;
   width: number;
+}
+
+/** The card from the grid's top down, so its title shows and the all-day row does. */
+function CardInGrid({
+  children,
+  shift,
+}: {
+  children: ReactNode;
+  /** How far under the block's place the card is drawn. */
+  shift: number;
+}) {
+  const { carriedAbove } = useGridDrag();
+  const style = useAnimatedStyle(() => ({
+    top: Math.max(carriedAbove.get() - shift, 0),
+  }));
+  return (
+    // A block's ring in the page colour, as on the grid.
+    <Animated.View
+      className="bg-background absolute right-0 bottom-0 left-0 rounded-md p-px"
+      style={style}
+    >
+      {children}
+    </Animated.View>
+  );
 }
 
 function CarriedShape({
@@ -88,10 +111,9 @@ function CarriedShape({
       className="absolute right-0 left-0"
       style={{ top: shift, bottom: hours.height - height - shift }}
     >
-      {/* A block's ring in the page colour, as on the grid. */}
-      <View className="bg-background h-full rounded-md p-px">
+      <CardInGrid shift={shift}>
         {block({ ...frame, height, lifted, width: hours.width })}
-      </View>
+      </CardInGrid>
       <TimeTag
         blockHeight={height}
         label={formatTimeRange(piece.start, piece.end)}
@@ -153,7 +175,6 @@ function CarriedTask({
 }) {
   const color = taskTagSwatch(task.tags);
   const done = task.status === "done";
-  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   return (
     <CarriedShape
       bar={(width) => (
@@ -162,7 +183,6 @@ function CarriedTask({
           done={done}
           onPress={noop}
           onToggleDone={noop}
-          subtasks={subtasks}
           title={task.title}
           width={width}
         />
@@ -173,7 +193,6 @@ function CarriedTask({
           carried
           color={color}
           description={task.description}
-          details={taskDetails(task, subtasks)}
           done={done}
           onToggleDone={noop}
           title={task.title}

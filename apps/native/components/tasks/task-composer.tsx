@@ -3,6 +3,7 @@ import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import type { ReadField } from "@kompose/state/reading-without";
+import { TASK_TITLE_EXAMPLE } from "@kompose/state/task-reading";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
@@ -45,8 +46,6 @@ import { formatPlainTime, spokenDuration } from "@/lib/time-format";
 const NOTICE_MS = 5000;
 /** By this long after the composer opens, its keyboard is up. */
 const KEYBOARD_UP_MS = 700;
-
-export const TASK_TITLE_EXAMPLE = "Call mom tomorrow 4pm 30m";
 
 export interface TaskComposerHandle {
   /**
@@ -211,14 +210,12 @@ export function TaskComposer({
     setWithout(added.without);
     setAdded(null);
     added.created
-      .then((tasks) => {
-        // A task that repeats goes with every time it would have come.
-        const first =
-          tasks.find((task) => task.id === task.seriesMasterId) ?? tasks[0];
-        if (first) {
+      .then(([task]) => {
+        if (task) {
           deleteTask.mutate({
-            id: first.id,
-            scope: first.seriesMasterId ? "following" : "this",
+            id: task.id,
+            // A task that repeats goes with every time it would have come.
+            scope: task.seriesMasterId ? "following" : "this",
           });
         }
       })

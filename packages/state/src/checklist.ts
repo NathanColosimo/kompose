@@ -1,16 +1,21 @@
 import { haveSameTexts } from "@kompose/api/routers/task/checklist";
 import type { ChecklistItem, Task } from "@kompose/api/routers/task/contract";
 
-/** "2/5" on a row or a calendar block, or null with no checklist. */
-export function checklistProgress(
-  items: readonly ChecklistItem[]
+/**
+ * "3/9" on a row: a task's checklist items and its subtasks counted
+ * together, or null with neither.
+ */
+export function taskSteps(
+  { checklist }: Pick<Task, "checklist">,
+  subtasks = { done: 0, total: 0 }
 ): { done: number; total: number } | null {
-  if (items.length === 0) {
+  const total = checklist.length + subtasks.total;
+  if (total === 0) {
     return null;
   }
   return {
-    done: items.filter((item) => item.done).length,
-    total: items.length,
+    done: checklist.filter((item) => item.done).length + subtasks.done,
+    total,
   };
 }
 

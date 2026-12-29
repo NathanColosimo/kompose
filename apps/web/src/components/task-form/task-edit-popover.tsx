@@ -6,7 +6,6 @@ import type {
   LinkMeta,
   Task,
   TaskChanges,
-  TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { clampSubtaskDate } from "@kompose/api/routers/task/subtasks";
@@ -22,6 +21,7 @@ import {
 import {
   dedupeLinks,
   getLinkDurationMinutes,
+  getLinkTitle,
   getLinkWordCount,
   getProviderLabel,
   URL_REGEX,
@@ -32,11 +32,14 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { resolvedTitle, withReading } from "@kompose/state/task-reading";
+import {
+  resolvedTitle,
+  TASK_TITLE_EXAMPLE,
+  withReading,
+} from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
-  resolveTaskRecurrenceForEditor,
 } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue } from "jotai";
@@ -91,6 +94,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -124,7 +128,7 @@ interface TaskEditPopoverProps {
   task: Task;
 }
 
-const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
+export const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
   checklist: [],
   description: "",
   dueDate: null,
@@ -151,17 +155,14 @@ function buildTaskCreateValues(
   };
 }
 
-function buildTaskEditValues(
-  task: Task,
-  recurrence: TaskRecurrence | null
-): TaskFormValues {
+function buildTaskEditValues(task: Task): TaskFormValues {
   return {
     checklist: task.checklist,
     description: task.description ?? "",
     dueDate: task.dueDate ?? null,
     durationMinutes: task.durationMinutes ?? 30,
     links: task.links ?? [],
-    recurrence,
+    recurrence: task.recurrence,
     startDate: task.startDate ?? null,
     startTime: task.startTime ?? null,
     tagIds: task.tags.map((tag) => tag.id),
@@ -237,10 +238,7 @@ export function TaskEditPopover({
       }
       // Opened from search, the task can be scrolled out of its list or
       // the calendar's hours; the editor follows it, so bring it into view.
-      triggerRef.current?.scrollIntoView({
-        block: "center",
-        inline: "nearest",
-      });
+      bringIntoView(triggerRef.current);
 
       setOpen(true);
       setOpenRequest((currentRequest) =>
@@ -272,6 +270,7 @@ export function TaskEditPopover({
         )}
         collisionPadding={8}
         data-editor=""
+        onCloseAutoFocus={(e) => returnFocus(e, triggerRef.current)}
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
         onContextMenu={(e) => e.stopPropagation()}
@@ -461,11 +460,6 @@ function TaskEditForm({
     setShowTagScopeDialog(true);
   }, []);
   const isRecurring = task.seriesMasterId !== null;
-  // Shared with iOS, so both compare edits against the same pattern.
-  const resolvedRecurrence = useMemo(
-    () => resolveTaskRecurrenceForEditor(task, tasksQuery.data ?? []),
-    [task, tasksQuery.data]
-  );
 
   /** The delete question came from Backspace, not from the trash icon. */
   const deleteFromKeyRef = useRef(false);
@@ -510,7 +504,7 @@ function TaskEditForm({
   );
 
   const form = useForm<TaskFormValues>({
-    defaultValues: buildTaskEditValues(task, resolvedRecurrence),
+    defaultValues: buildTaskEditValues(task),
   });
   const {
     control,
@@ -599,13 +593,12 @@ function TaskEditForm({
           },
         }),
         isRecurring,
-        isSeriesMaster: task.seriesMasterId === task.id,
         nextRecurrence: values.recurrence,
         nextTagIds: values.tagIds,
-        previousRecurrence: resolvedRecurrence,
+        previousRecurrence: task.recurrence,
         previousTagIds: task.tags.map((tag) => tag.id),
       }),
-    [isRecurring, resolvedRecurrence, task]
+    [isRecurring, task]
   );
 
   /** Save through the scope question when the task repeats. */
@@ -790,7 +783,6 @@ function TaskEditForm({
       </div>
 
       <RecurrenceScopeDialog
-        confirmLabel="Apply"
         description={SCOPE_DIALOG_COPY.saveTask.description}
         onConfirm={() => {
           const pendingUpdate = pendingUpdateRef.current;
@@ -871,7 +863,7 @@ export function TaskCreateForm({
         (first && getLinkDurationMinutes(first)) ??
         initial.durationMinutes;
     }
-    const title = resolvedTitle(values, read) || text;
+    const title = resolvedTitle(values, read);
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
@@ -951,7 +943,7 @@ export function TaskCreateForm({
         loadingLinks={linkQueries.some((query) => query.isPending)}
         savedTitle={
           magic.parse.status === "reading" &&
-          magic.parse.task?.spans.every((span) => span.label === "T")
+          magic.parse.task?.title === magic.parse.task?.text
             ? text
             : title
         }
@@ -968,6 +960,18 @@ export function TaskCreateForm({
         </div>
       )}
     </form>
+  );
+}
+
+/** Under a new task's title, as on the phone. */
+function titleNote(typed: string, saved: string): ReactNode {
+  if (!(typed || saved)) {
+    return `Try “${TASK_TITLE_EXAMPLE}”`;
+  }
+  return saved === typed ? null : (
+    <>
+      Saves as <span className="text-foreground">“{saved}”</span>
+    </>
   );
 }
 
@@ -1007,6 +1011,7 @@ function TaskFields({
   timeSection?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
+  const titleNoteId = useId();
   const setChecklist = (next: ChecklistItem[]) => setField("checklist", next);
   const { startDate, startTime, dueDate, durationMinutes, links, recurrence } =
     values;
@@ -1014,20 +1019,21 @@ function TaskFields({
     <>
       <div>
         <Input
+          aria-describedby={savedTitle === undefined ? undefined : titleNoteId}
           onChange={(e) => setField("title", e.target.value)}
           placeholder="Task title"
+          // It would underline "monday" and "8am" in a new task, which are read
+          // as its time.
+          spellCheck={editForm ? undefined : false}
           value={values.title}
         />
         {savedTitle !== undefined && (
           <p
             className="text-muted-foreground h-5 truncate pt-1 text-xs"
+            id={titleNoteId}
             title={savedTitle}
           >
-            {/* A capital letter alone isn't worth a line, as on the phone. */}
-            {savedTitle &&
-            savedTitle.toLowerCase() !== values.title.trim().toLowerCase()
-              ? `Saves as ${savedTitle}`
-              : null}
+            {titleNote(values.title.trim(), savedTitle)}
           </p>
         )}
       </div>
@@ -1262,6 +1268,7 @@ function LinkMetaPreview({
   meta: LinkMeta;
   onRemove?: () => void;
 }) {
+  const title = getLinkTitle(meta);
   const label = getProviderLabel(meta.provider);
   const durationMinutes = getLinkDurationMinutes(meta);
   const wordCount = getLinkWordCount(meta);
@@ -1270,7 +1277,7 @@ function LinkMetaPreview({
     <div className="group bg-muted/50 flex items-start gap-2 rounded-md border p-2">
       {meta.thumbnailUrl && (
         <Image
-          alt={meta.title ?? "Link thumbnail"}
+          alt=""
           className="size-10 shrink-0 rounded object-cover"
           height={40}
           src={meta.thumbnailUrl}
@@ -1283,9 +1290,7 @@ function LinkMetaPreview({
         onClick={() => window.open(meta.url, "_blank", "noopener,noreferrer")}
         type="button"
       >
-        <p className="truncate text-xs font-medium">
-          {meta.title ?? "Untitled"}
-        </p>
+        <p className="truncate text-xs font-medium">{title}</p>
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
           <span>{label}</span>
           {durationMinutes !== null && <span>{durationMinutes}m</span>}
@@ -1296,7 +1301,7 @@ function LinkMetaPreview({
       </button>
       {onRemove && (
         <button
-          aria-label={`Remove ${meta.title ?? "link"}`}
+          aria-label={`Remove ${title}`}
           className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
           onClick={onRemove}
           type="button"

@@ -239,25 +239,43 @@ export function nearestSlotMinutes(minutes: number, step = 15): number {
 }
 
 /**
- * "Today" or "Tomorrow" in the locale's words. Hermes (the iOS and Android
- * JS engine) has no Intl.RelativeTimeFormat, so it falls back to English
- * there rather than crashing the list.
+ * "yesterday", "today" or "tomorrow" in the locale's words. Hermes (the iOS
+ * and Android JS engine) has no Intl.RelativeTimeFormat, so it falls back to
+ * English there rather than crashing the list.
  */
-function relativeDayWord(daysAway: 0 | 1, locale?: string): string {
+function relativeDayWord(daysAway: -1 | 0 | 1, locale?: string): string {
   if (typeof Intl.RelativeTimeFormat !== "function") {
-    return daysAway === 0 ? "Today" : "Tomorrow";
+    return { [-1]: "yesterday", 0: "today", 1: "tomorrow" }[daysAway];
   }
-  const word = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
     daysAway,
     "day"
   );
-  return `${word.charAt(0).toLocaleUpperCase(locale)}${word.slice(1)}`;
 }
 
 /**
- * When a scheduled task starts, for a list: "Today" or "Tomorrow", the
- * weekday within the coming week ("Sat 10:00 AM"), else the date ("Nov 21,
- * 10:00 AM"), so tasks a week apart never read the same.
+ * The weekday within the coming week ("Sat"), else the date ("Nov 21"), so
+ * days a week apart never read the same.
+ */
+function formatNearDay(
+  date: Temporal.PlainDate,
+  today: Temporal.PlainDate,
+  locale?: string
+): string {
+  const { days } = today.until(date);
+  if (days > 0 && days < 7) {
+    return date.toLocaleString(locale, { weekday: "short" });
+  }
+  return date.toLocaleString(locale, {
+    day: "numeric",
+    month: "short",
+    ...(date.year === today.year ? {} : { year: "numeric" }),
+  });
+}
+
+/**
+ * When a scheduled task starts, for a list: "Today 10:00 AM", "Tomorrow
+ * 10:00 AM", "Sat 10:00 AM" or "Nov 21, 10:00 AM".
  */
 export function formatScheduledAt(
   time: Temporal.ZonedDateTime,
@@ -265,25 +283,31 @@ export function formatScheduledAt(
   locale?: string
 ): string {
   const date = time.toPlainDate();
-  const daysAway = today.until(date, { largestUnit: "days" }).days;
+  const { days } = today.until(date);
   // Composed from parts: ICU versions join date and time differently
   // ("Nov 21, 10:00 AM" or "Nov 21 at 10:00 AM").
   const clock = time.toLocaleString(locale, {
     hour: "numeric",
     minute: "2-digit",
   });
-  if (daysAway === 0 || daysAway === 1) {
-    return `${relativeDayWord(daysAway, locale)} ${clock}`;
+  if (days === 0 || days === 1) {
+    const word = relativeDayWord(days, locale);
+    return `${word.charAt(0).toLocaleUpperCase(locale)}${word.slice(1)} ${clock}`;
   }
-  if (daysAway > 1 && daysAway < 7) {
-    return `${date.toLocaleString(locale, { weekday: "short" })} ${clock}`;
-  }
-  const day = date.toLocaleString(locale, {
-    day: "numeric",
-    month: "short",
-    ...(date.year === today.year ? {} : { year: "numeric" }),
-  });
-  return `${day}, ${clock}`;
+  const day = formatNearDay(date, today, locale);
+  return days > 0 && days < 7 ? `${day} ${clock}` : `${day}, ${clock}`;
+}
+
+/** "Due yesterday", "Due today", "Due Mon" or "Due Dec 28". */
+export function formatDue(
+  due: Temporal.PlainDate,
+  today: Temporal.PlainDate,
+  locale?: string
+): string {
+  const { days } = today.until(due);
+  return days === -1 || days === 0 || days === 1
+    ? `Due ${relativeDayWord(days, locale)}`
+    : `Due ${formatNearDay(due, today, locale)}`;
 }
 
 interface EventRange {

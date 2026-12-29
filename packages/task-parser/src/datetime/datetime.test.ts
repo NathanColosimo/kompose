@@ -83,6 +83,11 @@ describe("resolveWhen", () => {
     ["10 to 4", "2026-10-27", "15:50"],
     ["five to six pm", "2026-10-27", "17:00", "18:00"],
     ["between 12 and 1:30", "2026-10-27", "12:00", "13:30"],
+    // Days can't count down, so these are hours. "9-12" are days.
+    ["9-5 nov 11", "2026-11-11", "09:00", "17:00"],
+    ["9am to 5 november 11", "2026-11-11", "09:00", "17:00"],
+    ["9-12 nov 11", "2026-11-09", "11:00"],
+    ["dec 28 to 3 jan 27", "2026-12-28", null],
     // Offsets and periods
     ["in a fortnight", "2026-11-10", null],
     ["a week from friday", "2026-11-06", null],
@@ -338,6 +343,17 @@ describe("repeats", () => {
       "2026-10-27",
       { ...daily(), until: "2026-11-01" },
     ],
+    [
+      "every morning next week",
+      "2026-11-02",
+      { ...daily(), until: "2026-11-08" },
+    ],
+    [
+      "every fri this week",
+      "2026-10-30",
+      { ...weekly(["FR"]), until: "2026-11-01" },
+    ],
+    ["every fri next week", "2026-11-06", weekly(["FR"])],
     ["q2 weeks", "2026-10-27", weekly(["TU"], 2)],
     // "for" counts occurrences, not days.
     [

@@ -26,7 +26,6 @@ function saving(next: ChecklistItem[]) {
       previous: { ...task, checklist: [stretch, shower] },
     }),
     isRecurring: true,
-    isSeriesMaster: false,
     nextRecurrence: null,
     nextTagIds: [],
     previousRecurrence: null,

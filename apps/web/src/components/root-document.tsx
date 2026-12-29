@@ -1,3 +1,5 @@
+// Let Turbopack resolve font URLs before Tailwind can rewrite them across roots.
+import "@fontsource-variable/geist";
 import geistUrl from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2";
 import type { Metadata } from "next";
 import { preload } from "react-dom";
@@ -15,7 +17,7 @@ export const rootMetadata: Metadata = {
  * layouts is a full page load, so that stylesheet never stays attached.
  */
 export function RootDocument({ children }: { children: React.ReactNode }) {
-  // Use the same content-hashed URL as index.css to avoid a second font request.
+  // Preload the same content-hashed URL as the font stylesheet.
   preload(geistUrl, {
     as: "font",
     crossOrigin: "anonymous",

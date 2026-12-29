@@ -15,7 +15,7 @@ import { MapPin, TextAlignStart } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Temporal } from "temporal-polyfill";
 import { MatchText } from "@/components/match-text";
-import { zonedDateTimeToDate } from "@/lib/temporal-utils";
+import { formatTime, zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { eventColor } from "./events/block-content";
 
@@ -24,20 +24,21 @@ export type EventListItem = Extract<DayItem, { type: "allDay" | "event" }>;
 /**
  * A line of a calendar list (search results, the agenda): a mark column
  * (a colour bar, or room for a task's checkbox, which the row lays over
- * it), the time, then the title with a line of details under it.
+ * it), the time if it has one, then the title with its details beside it,
+ * or under it in a narrow list.
  */
 export function ListRowBody({
   bar,
   details,
   struck = false,
-  time,
+  times,
   title,
 }: {
   /** The colour bar's style (eventColor); none leaves its column empty. */
   bar?: CSSProperties;
   details?: ReactNode;
   struck?: boolean;
-  time: string;
+  times: { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } | null;
   title: ReactNode;
 }) {
   return (
@@ -50,20 +51,25 @@ export function ListRowBody({
           <span className="w-1 rounded-full bg-(--event)" style={bar} />
         ) : null}
       </span>
-      <span className="text-muted-foreground w-28 shrink-0 text-xs tabular-nums">
-        {time}
-      </span>
-      <span className="min-w-0 flex-1">
+      {times ? (
+        <span className="text-muted-foreground w-14 shrink-0 text-xs tabular-nums md:w-28">
+          <span className="md:hidden">{formatTime(times.start)}</span>
+          <span className="max-md:hidden">
+            {formatTimeRange(times.start, times.end)}
+          </span>
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1 @2xl:flex @2xl:items-center @2xl:gap-6">
         <span
           className={cn(
-            "block truncate",
+            "line-clamp-2 min-w-0 @2xl:flex-1",
             struck && "text-muted-foreground line-through"
           )}
         >
           {title}
         </span>
         {details ? (
-          <span className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs">
+          <span className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs @2xl:max-w-[45%] @2xl:shrink-0">
             {details}
           </span>
         ) : null}
@@ -112,9 +118,7 @@ export function EventListRow({
         ) : null
       }
       struck={eventReply(event) === "declined"}
-      time={
-        type === "event" ? formatTimeRange(item.start, item.end) : "All day"
-      }
+      times={type === "event" ? item : null}
       title={<MatchText search={search} text={eventTitle(event)} />}
     />
   );

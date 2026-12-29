@@ -6,12 +6,12 @@ import {
 } from "@kompose/state/hooks/use-tasks";
 import { slotTasks } from "@kompose/state/slot-tasks";
 import { searchTasks } from "@kompose/state/task-search";
-import { formatDuration } from "@kompose/state/temporal-utils";
+import { formatDue, formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
-import { CalendarClock, CalendarDays, Clock } from "lucide-react-native";
+import { CalendarClock } from "lucide-react-native";
 import { useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { useAnimatedRef } from "react-native-reanimated";
@@ -27,7 +27,7 @@ import { useHeldPress } from "@/hooks/use-held-press";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
-import { formatShortDate, spokenDuration } from "@/lib/time-format";
+import { spokenDuration } from "@/lib/time-format";
 
 const SLOT_LINE_PT = 32;
 
@@ -36,20 +36,20 @@ type Row =
   | { key: string; task: Task; type: "task" };
 
 function TaskChoice({
-  isPastDue,
   onPress,
   task,
+  today,
 }: {
-  isPastDue: boolean;
   onPress: () => void;
   task: Task;
+  today: Temporal.PlainDate;
 }) {
   const held = useHeldPress();
   return (
     <Pressable
       accessibilityHint="Schedules it at the chosen time"
       accessibilityRole="button"
-      className={`gap-1 px-4 py-3 ${held.isHeld ? "opacity-60" : "active:opacity-60"}`}
+      className={`px-4 py-3 ${held.isHeld ? "opacity-60" : "active:opacity-60"}`}
       onPress={() => {
         held.hold();
         onPress();
@@ -58,13 +58,15 @@ function TaskChoice({
       <Text className="text-[17px] leading-[22px]" numberOfLines={2}>
         {task.title}
       </Text>
-      <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-        <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
+      <View className="flex-row flex-wrap items-center gap-x-2.5">
+        <TaskDetail label={spokenDuration(task.durationMinutes)}>
           {formatDuration(task.durationMinutes)}
         </TaskDetail>
         {task.dueDate ? (
-          <TaskDetail danger={isPastDue} icon={CalendarDays}>
-            {`Due ${formatShortDate(task.dueDate)}`}
+          <TaskDetail
+            danger={Temporal.PlainDate.compare(task.dueDate, today) < 0}
+          >
+            {formatDue(task.dueDate, today)}
           </TaskDetail>
         ) : null}
         {tagDetails(task.tags, "")}
@@ -168,12 +170,9 @@ function ScheduleTask({
             <TaskSectionHeading count={row.count} title={row.heading} />
           ) : (
             <TaskChoice
-              isPastDue={
-                row.task.dueDate !== null &&
-                Temporal.PlainDate.compare(row.task.dueDate, today) < 0
-              }
               onPress={() => place(row.task)}
               task={row.task}
+              today={today}
             />
           )
         }

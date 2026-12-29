@@ -1,10 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type {
   TaskPresentation,
   TaskSearchDestination,
 } from "@kompose/api/routers/task/presentation";
-import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import {
+  changesForDay,
+  deriveTaskPresentation,
+} from "@kompose/api/routers/task/presentation";
 import { Temporal } from "temporal-polyfill";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
@@ -393,6 +396,29 @@ describe("time boundaries", () => {
     ).toBe(todayCalendar);
   });
 
+  test("moving a task to today drops a time that's over, unless it repeats", () => {
+    setSystemTime(now.epochMilliseconds);
+    const moved = (
+      time: string,
+      day: Temporal.PlainDate,
+      seriesMasterId: string | null = null
+    ) => {
+      const task = makeTask({
+        seriesMasterId,
+        startDate: past,
+        startTime: Temporal.PlainTime.from(time),
+      });
+      return { ...task, ...changesForDay(task, day, timeZone) };
+    };
+    const section = (task: Task) =>
+      deriveTaskPresentation(task, context).section;
+    expect(section(moved("10:00", today))).toBe("unplanned");
+    expect(section(moved("16:00", today))).toBe("planned");
+    expect(section(moved("10:00", today, "master"))).toBe("overdue");
+    expect(String(moved("10:00", future).startTime)).toBe("10:00:00");
+    setSystemTime();
+  });
+
   test("an overnight task is overdue only after its full duration", () => {
     const task = makeTask({
       durationMinutes: 750,
@@ -486,7 +512,7 @@ describe("time boundaries", () => {
 });
 
 describe("section grouping and ordering", () => {
-  test("Inbox overlaps Overdue and sorts by latest update without reordering date sections", () => {
+  test("Inbox overlaps Overdue and sorts by latest update; Planned sorts by time", () => {
     const older = makeTask({
       dueDate: past,
       id: "older",
@@ -495,16 +521,22 @@ describe("section grouping and ordering", () => {
     const newest = makeTask({ dueDate: past, id: "newest" });
     const unplanned = makeTask({ id: "unplanned", startDate: today });
     const planned = makeTask({ id: "planned", startDate: today, startTime });
+    const earlier = makeTask({
+      id: "earlier",
+      startDate: today,
+      startTime: startTime.subtract({ minutes: 30 }),
+    });
     const done = makeTask({ id: "done", status: "done" });
-    const input = Object.freeze([older, unplanned, newest, planned, done]);
+    const tasks = [older, unplanned, newest, planned, earlier, done];
+    const input = Object.freeze([...tasks]);
     expect(getTaskSections(input, context)).toEqual({
       doneTasks: [done],
       inboxTasks: [newest, older],
       overdueTasks: [older, newest],
-      plannedTasks: [planned],
+      plannedTasks: [earlier, planned],
       unplannedTasks: [unplanned],
     });
-    expect(input).toEqual([older, unplanned, newest, planned, done]);
+    expect(input).toEqual(tasks);
   });
 
   test("tag sections retain overdue, due/start date, and completion ordering", () => {
