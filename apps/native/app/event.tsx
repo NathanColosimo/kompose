@@ -23,9 +23,7 @@ export default function EventScreen() {
   if (!draft) {
     return <Redirect href="/calendar" />;
   }
-  // Only a new event's title is read, so only its page loads the model. A
-  // page built for one event and pushed for another (see `prefetchPage`)
-  // starts again from the other's draft.
+  // Only a new event's title is read, so only its page loads the model.
   return draft.mode === "create" ? (
     <NewEventEditor
       initialDraft={draft}
@@ -33,6 +31,6 @@ export default function EventScreen() {
       without={new Set(params.without?.split(","))}
     />
   ) : (
-    <EventEditor initialDraft={draft} key={draft.eventId} />
+    <EventEditor initialDraft={draft} />
   );
 }

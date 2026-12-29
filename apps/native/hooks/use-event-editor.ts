@@ -34,6 +34,7 @@ import {
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
+import type { UpdateGoogleEventVariables } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
@@ -44,6 +45,7 @@ import {
   seriesEditFields,
 } from "@kompose/state/series-edit";
 import type { ParsedTask } from "@kompose/task-parser/parser";
+import { useMutationState } from "@tanstack/react-query";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -186,6 +188,9 @@ export function draftFromEvent(
   };
 }
 
+const startOf = ({ start }: Pick<GoogleEvent, "start">) =>
+  Date.parse(start.dateTime ?? start.date ?? "");
+
 /** `draft` as its event is now: it can change while its page is open. */
 export function useLatestDraft(draft: EventDraft | null) {
   const timeZone = useAtomValue(timezoneAtom);
@@ -201,7 +206,32 @@ export function useLatestDraft(draft: EventDraft | null) {
         )
       : [],
   });
-  const latest = events.find(({ event }) => event.id === opened?.eventId);
+  const drag = useMutationState({
+    filters: {
+      predicate: ({ state }) => {
+        // Only an update has a `recurrenceScope`.
+        const sent = state.variables as UpdateGoogleEventVariables | undefined;
+        return Boolean(
+          sent?.recurrenceScope && sent.eventId === opened?.eventId
+        );
+      },
+      status: "success",
+    },
+    select: ({ state }) => ({
+      saved: state.data as GoogleEvent,
+      sent: state.variables as UpdateGoogleEventVariables,
+    }),
+  }).at(-1);
+  const latest =
+    events.find(({ event }) => event.id === opened?.eventId) ??
+    // A series that's moved gives its events new ids, so by where it was
+    // dropped. "This and following" makes a new series, also `saved`.
+    (drag &&
+      events.find(
+        ({ event }) =>
+          event.recurringEventId === drag.saved.id &&
+          startOf(event) === startOf(drag.sent.event)
+      ));
   return latest && latest.event !== opened?.sourceEvent
     ? draftFromEvent(latest, timeZone)
     : draft;
