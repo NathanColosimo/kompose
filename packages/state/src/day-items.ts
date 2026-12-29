@@ -166,6 +166,11 @@ function addSegments<
       return;
     }
     addToDay(byDay, day, { ...item, ...segment });
+    // Check the date too. A day whose midnight the clocks skip runs into the
+    // next day, so an item that ends in the overlap is on both.
+    if (segment.segmentEnd === item.end && day.equals(item.end.toPlainDate())) {
+      return;
+    }
   }
 }
 
