@@ -942,8 +942,7 @@ export function TaskCreateForm({
         loadingLinks={linkQueries.some((query) => query.isPending)}
         savedTitle={
           magic.parse.status === "reading" &&
-          magic.parse.task?.title.toLowerCase() ===
-            magic.parse.task?.text.toLowerCase()
+          magic.parse.task?.title === magic.parse.task?.text
             ? text
             : title
         }
@@ -968,8 +967,7 @@ function titleNote(typed: string, saved: string): ReactNode {
   if (!(typed || saved)) {
     return `Try “${TASK_TITLE_EXAMPLE}”`;
   }
-  // A capital letter alone isn't worth a line.
-  return saved.toLowerCase() === typed.toLowerCase() ? null : (
+  return saved === typed ? null : (
     <>
       Saves as <span className="text-foreground">“{saved}”</span>
     </>

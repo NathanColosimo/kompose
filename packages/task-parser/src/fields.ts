@@ -195,10 +195,6 @@ function resolvePieces(
   return later?.time ? { ...date, end: later.end, time: later.time } : date;
 }
 
-function sentence(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 /** The address of a link's words. Null if it can't be one ("https://["). */
 export function toLink(text: string) {
   const trimmed = text.replace(TRAILING_PUNCTUATION_PATTERN, "");
@@ -689,10 +685,10 @@ function titleAndNote(
   spans: Span[],
   text: string
 ) {
-  const description = sentence(cleanField(prose.D)) || null;
+  const description = cleanField(prose.D) || null;
   const title = cleanField(prose.T).replace(LEADING_TO_PATTERN, "");
   if (title || links.length > 0) {
-    return { description, title: sentence(title) };
+    return { description, title };
   }
   const tags = spans.filter(({ label }) => label === "G");
   const named = tags.find((tag) => !HASH_PATTERN.test(tag.text));
@@ -717,7 +713,7 @@ function titleAndNote(
   }
   return {
     description: null,
-    title: WORD_PATTERN.test(words) ? sentence(words) : "",
+    title: WORD_PATTERN.test(words) ? words : "",
   };
 }
 
