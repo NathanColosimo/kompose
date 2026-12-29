@@ -133,7 +133,6 @@ function getConferenceDataVersion(event: {
 
 function summarizeEventForDebug(event: CreateEvent) {
   return {
-    summary: event.summary,
     eventType: event.eventType ?? "default",
     hasFocusTimeProperties: Boolean(event.focusTimeProperties),
     hasOutOfOfficeProperties: Boolean(event.outOfOfficeProperties),

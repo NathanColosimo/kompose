@@ -12,7 +12,6 @@ import {
 import { instantSchema, plainDateSchema } from "@kompose/db/schema/temporal";
 import type { InferSchemaOutput, ProcedureContract } from "@orpc/contract";
 import { oc } from "@orpc/contract";
-import type { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import z from "zod";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
@@ -276,20 +275,3 @@ export type BlockSlot = Pick<
   TaskBlock,
   "durationMinutes" | "startDate" | "startTime"
 >;
-
-/**
- * What a write of `nextStatus` does to the `completedAt` of a task stored
- * with `status`. Only a status change moves it: done stamps `now`, anything
- * else clears it. The server and the apps' optimistic updates both spread
- * this into the task.
- */
-export function completedAtChange(
-  status: Task["status"],
-  nextStatus: Task["status"] | undefined,
-  now: Temporal.Instant
-): { completedAt?: Temporal.Instant | null } {
-  if (nextStatus === undefined || nextStatus === status) {
-    return {};
-  }
-  return { completedAt: nextStatus === "done" ? now : null };
-}
