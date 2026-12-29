@@ -28,7 +28,7 @@ export function CreateTaskForm({
           <span className="sr-only">Create Task</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[425px]">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle>Create Task</DialogTitle>
         </DialogHeader>
