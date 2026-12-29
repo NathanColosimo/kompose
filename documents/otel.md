@@ -93,10 +93,10 @@ server spans suffers from clock skew.
   app). The RPC route reads it and sets `client.request_start` and
   `network.latency_ms` on the request span: one-way latency, subject to
   clock skew.
-- Neither sends a `traceparent`, so the server starts the trace. Don't add
-  one unless the span it names is exported: Next.js and oRPC's handler each
-  take their parent from it, so the request and oRPC spans would sit side by
-  side under a missing span.
+- Neither the browser nor the native app creates a `traceparent`. Server-side
+  web calls can forward an incoming one. Only create a `traceparent` for a
+  span the client exports. Otherwise Next.js and the oRPC handler both use
+  the missing span as their parent, disconnecting the two spans.
 
 ## Flushing before Vercel freezes the instance
 
