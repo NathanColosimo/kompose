@@ -11,7 +11,7 @@ import {
 import { googleEventsByDay } from "@kompose/state/day-items";
 import { errorMessage } from "@kompose/state/errors";
 import type { SearchRow } from "@kompose/state/event-search";
-import { comingRows } from "@kompose/state/event-search";
+import { COMING_DAYS, comingRows } from "@kompose/state/event-search";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useEventSearch } from "@kompose/state/hooks/use-event-search";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
@@ -30,9 +30,6 @@ import {
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command";
-
-/** The coming days an empty search lists, from today, as on the phone. */
-const COMING_DAYS = 14;
 
 /**
  * With nothing typed, what is coming in the next two weeks from real today,
@@ -76,7 +73,11 @@ function dayGroups(rows: SearchRow[]) {
       });
       earlierNext = false;
     } else {
-      groups.at(-1)?.events.push(row);
+      const group = groups.at(-1);
+      if (!group) {
+        throw new Error("Expected a day heading before the first event.");
+      }
+      group.events.push(row);
     }
   }
   return groups;
@@ -125,14 +126,12 @@ export function CommandBarSearchEvents({
       {groups.map((group) => (
         <CommandGroup
           heading={
-            group.isFirstEarlier ? (
-              <>
+            <>
+              {group.isFirstEarlier && (
                 <span className="text-foreground mb-1 block">Earlier</span>
-                {formatDayLabel(group.day, today)}
-              </>
-            ) : (
-              formatDayLabel(group.day, today)
-            )
+              )}
+              {formatDayLabel(group.day, today)}
+            </>
           }
           key={group.key}
         >

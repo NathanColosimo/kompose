@@ -118,7 +118,7 @@ export function searchRows({
     : coming;
 }
 
-const COMING_DAYS = 14;
+export const COMING_DAYS = 14;
 
 /**
  * Today lists what is still to come or under way, also what began on an

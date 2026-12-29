@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 interface DurationPickerProps {
   id?: string;
   /** Duration in minutes */
-  value: number | undefined;
+  value: number;
   onChange: (minutes: number) => void;
   disabled?: boolean;
   className?: string;
@@ -60,7 +60,7 @@ export function DurationPicker({
     }
   }, [customInput, onChange]);
 
-  const displayValue = value && value > 0 ? formatDuration(value) : "";
+  const displayValue = value > 0 ? formatDuration(value) : "";
   const isPresetValue = PRESETS.some((p) => p.value === value);
 
   return (

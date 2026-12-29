@@ -3,7 +3,6 @@ import type { ComponentProps, ReactNode } from "react";
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -11,16 +10,14 @@ import { isNarrowViewportAtom } from "@/state/sidebar";
 
 function SidebarProvider({ className, ...props }: ComponentProps<"div">) {
   return (
-    <TooltipProvider>
-      <div
-        className={cn(
-          "flex min-h-0 w-full [--sidebar-width-icon:3rem]",
-          className
-        )}
-        data-slot="sidebar-wrapper"
-        {...props}
-      />
-    </TooltipProvider>
+    <div
+      className={cn(
+        "flex min-h-0 w-full [--sidebar-width-icon:3rem]",
+        className
+      )}
+      data-slot="sidebar-wrapper"
+      {...props}
+    />
   );
 }
 
@@ -60,7 +57,6 @@ function Sidebar({
           // The 1px border stays outside the lists so text doesn't rewrap
           // during a fold. Clipping keeps scrollIntoView from moving the rail.
           className="bg-sidebar flex size-full min-w-[calc(var(--sidebar-width)-1px)] flex-col"
-          data-sidebar="sidebar"
           data-slot="sidebar-inner"
         >
           {header}
@@ -68,7 +64,6 @@ function Sidebar({
           <button
             aria-label="Toggle Sidebar"
             className="hover:after:bg-sidebar-border absolute inset-y-0 -right-4 z-20 hidden w-4 -translate-x-1/2 cursor-w-resize transition-all ease-linear group-data-[state=collapsed]:cursor-e-resize after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex"
-            data-sidebar="rail"
             data-slot="sidebar-rail"
             onClick={onToggle}
             tabIndex={-1}
@@ -111,7 +106,6 @@ function SidebarHeader({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn("flex flex-col gap-2 p-2", className)}
-      data-sidebar="header"
       data-slot="sidebar-header"
       {...props}
     />
@@ -125,7 +119,6 @@ function SidebarContent({ className, ...props }: ComponentProps<"div">) {
         "flex min-h-0 flex-1 flex-col gap-2 overflow-auto",
         className
       )}
-      data-sidebar="content"
       data-slot="sidebar-content"
       {...props}
     />
@@ -136,7 +129,6 @@ function SidebarGroup({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn("relative flex w-full min-w-0 flex-col p-2", className)}
-      data-sidebar="group"
       data-slot="sidebar-group"
       {...props}
     />
@@ -147,7 +139,6 @@ function SidebarGroupContent({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn("w-full text-sm", className)}
-      data-sidebar="group-content"
       data-slot="sidebar-group-content"
       {...props}
     />
@@ -158,7 +149,6 @@ function SidebarMenu({ className, ...props }: ComponentProps<"ul">) {
   return (
     <ul
       className={cn("flex w-full min-w-0 flex-col gap-1", className)}
-      data-sidebar="menu"
       data-slot="sidebar-menu"
       {...props}
     />
@@ -169,7 +159,6 @@ function SidebarMenuItem({ className, ...props }: ComponentProps<"li">) {
   return (
     <li
       className={cn("relative", className)}
-      data-sidebar="menu-item"
       data-slot="sidebar-menu-item"
       {...props}
     />
@@ -190,7 +179,6 @@ function SidebarMenuButton({
         <button
           className="text-muted-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground flex h-8 w-full items-center justify-center gap-0 overflow-hidden rounded-md px-0 py-2 text-left text-sm outline-hidden @[5rem]/rail:h-auto @[5rem]/rail:flex-col @[5rem]/rail:gap-1 @[5rem]/rail:py-1.5 focus-visible:ring-2 data-[active=true]:font-medium [&>svg]:size-4 [&>svg]:shrink-0"
           data-active={isActive}
-          data-sidebar="menu-button"
           data-slot="sidebar-menu-button"
           type="button"
           {...props}

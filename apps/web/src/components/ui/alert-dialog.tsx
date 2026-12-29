@@ -4,11 +4,7 @@ import { Button } from "@/components/ui/button";
 import { isPlainEnter, isTypedOn } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 
-function AlertDialog({
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
-}
+const AlertDialog = AlertDialogPrimitive.Root;
 
 function AlertDialogTrigger({
   ...props
@@ -18,13 +14,7 @@ function AlertDialogTrigger({
   );
 }
 
-function AlertDialogPortal({
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Portal>) {
-  return (
-    <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
-  );
-}
+const AlertDialogPortal = AlertDialogPrimitive.Portal;
 
 function AlertDialogOverlay({
   className,

@@ -54,6 +54,28 @@ export function resolvedTitle(
   return first.title || new URL(first.url).hostname;
 }
 
+export function linksFromReading(
+  urls: string[],
+  linkMeta: Record<string, LinkMeta>
+) {
+  return urls.map(
+    (url): LinkMeta =>
+      linkMeta[url] ?? {
+        fetchedAt: new Date().toISOString(),
+        provider: "unknown",
+        url,
+      }
+  );
+}
+
+/** The first pasted link supplies the duration before canonical URLs are deduplicated. */
+export function readingDurationMinutes(
+  minutes: number | null,
+  first: LinkMeta | undefined
+) {
+  return minutes ?? (first ? getLinkDurationMinutes(first) : null);
+}
+
 /** The title stays as typed, so the field doesn't change under the cursor. */
 export function withReading<Draft extends TaskFormValues>(
   initial: Draft,
@@ -63,21 +85,14 @@ export function withReading<Draft extends TaskFormValues>(
   if (!read) {
     return initial;
   }
-  const links = read.links.map(
-    (url): LinkMeta =>
-      linkMeta[url] ?? {
-        fetchedAt: new Date().toISOString(),
-        provider: "unknown",
-        url,
-      }
-  );
-  const linkMinutes = links[0] ? getLinkDurationMinutes(links[0]) : null;
+  const links = linksFromReading(read.links, linkMeta);
   return {
     ...initial,
     description: read.description ?? initial.description,
     dueDate: read.dueDate ?? initial.dueDate,
     durationMinutes:
-      read.durationMinutes ?? linkMinutes ?? initial.durationMinutes,
+      readingDurationMinutes(read.durationMinutes, links[0]) ??
+      initial.durationMinutes,
     links: dedupeLinks([...initial.links, ...links]),
     recurrence: read.recurrence ?? initial.recurrence,
     startDate: read.startDate ?? initial.startDate,
