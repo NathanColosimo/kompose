@@ -10,12 +10,13 @@ export interface RecurrenceScopeOption<TValue extends string = string> {
 }
 
 // Narrowest first, the same order everywhere.
+const TASK_SCOPE_OPTIONS = [
+  { label: "Only this occurrence", value: "this" },
+  { label: "This and following", value: "following" },
+] as const;
+
 export const RECURRENCE_SCOPE_OPTIONS: readonly RecurrenceScopeOption<RecurrenceScope>[] =
-  [
-    { label: "Only this occurrence", value: "this" },
-    { label: "This and following", value: "following" },
-    { label: "Entire series", value: "all" },
-  ] as const;
+  [...TASK_SCOPE_OPTIONS, { label: "Entire series", value: "all" }] as const;
 
 export const SCOPE_DIALOG_COPY = {
   deleteEvent: { description: "Delete:", title: "Delete recurring event" },
@@ -33,12 +34,6 @@ export const SCOPE_DIALOG_COPY = {
     title: "Save recurring task",
   },
 } as const;
-
-// Task updates and deletes offer the same two scopes.
-const TASK_SCOPE_OPTIONS = [
-  { label: "Only this occurrence", value: "this" },
-  { label: "This and following", value: "following" },
-] as const;
 
 export const TASK_UPDATE_SCOPE_OPTIONS: readonly RecurrenceScopeOption<UpdateScope>[] =
   TASK_SCOPE_OPTIONS;
@@ -77,11 +72,13 @@ export function eventSaveDisabledScopes(
   };
 }
 
+const ORGANIZER_ONLY = "This and following is for the organizer only.";
+
 /** Follows what the question says of the other scopes. */
 export const followingNote = ({
   othersMeeting,
 }: Pick<EventSaveChanges, "othersMeeting">) =>
-  othersMeeting ? " This and following is for the organizer only." : "";
+  othersMeeting ? ` ${ORGANIZER_ONLY}` : "";
 
 export function eventSaveDescription(changes: EventSaveChanges): string {
   if (!changes.seriesRuleLoaded) {
@@ -96,8 +93,8 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
   }
   if (changes.othersMeeting && changes.patternChanged) {
     return changes.dateMoved
-      ? "A new repeat applies to the entire series, which keeps its date. This and following is for the organizer only. Save the new day and the new repeat separately."
-      : "A new repeat applies to the entire series. This and following is for the organizer only.";
+      ? `A new repeat applies to the entire series, which keeps its date. ${ORGANIZER_ONLY} Save the new day and the new repeat separately.`
+      : `A new repeat applies to the entire series. ${ORGANIZER_ONLY}`;
   }
   if (changes.dateMoved) {
     return `Entire series keeps the series' date, so it can't apply a move to another day.${followingNote(changes)}`;
@@ -106,7 +103,7 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
     return "A new repeat applies from this occurrence on, or to the entire series.";
   }
   return changes.othersMeeting
-    ? "This and following is for the organizer only."
+    ? ORGANIZER_ONLY
     : SCOPE_DIALOG_COPY.saveEvent.description;
 }
 

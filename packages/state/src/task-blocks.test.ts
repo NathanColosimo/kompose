@@ -6,6 +6,7 @@ import {
   equalSplit,
   suggestedBlock,
 } from "./task-blocks";
+import { hourBlock } from "./task-fixtures.test";
 
 const date = Temporal.PlainDate.from;
 const nineAm = Temporal.PlainTime.from("09:00");
@@ -14,16 +15,9 @@ const mondayNoon = Temporal.ZonedDateTime.from(
 );
 
 test("only done blocks count as worked, and a block that ended without being marked asks", () => {
-  const block = (day: string, done: boolean) => ({
-    done,
-    durationMinutes: 60,
-    id: day,
-    startDate: date(day),
-    startTime: nineAm,
-  });
-  const today = block("2026-12-14", false);
-  const open = [today, block("2026-12-15", false)];
-  const worked = [block("2026-12-12", true), block("2026-12-13", true)];
+  const today = hourBlock("2026-12-14", false);
+  const open = [today, hourBlock("2026-12-15", false)];
+  const worked = [hourBlock("2026-12-12", true), hourBlock("2026-12-13", true)];
   const label = (blocks: (typeof today)[]) =>
     blockTotalLabel({ blocks, durationMinutes: 60 });
   expect(label([...worked, ...open])).toBe("2h of 4h worked");

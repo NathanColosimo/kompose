@@ -40,14 +40,21 @@ test("a changed row is new, and keeps the parts that didn't change", () => {
 test("a row that gained, lost or cleared a field is new", () => {
   const old = { id: "a", title: "Run" };
 
-  expect(keepUnchanged(old, { id: "a" })).toEqual({ id: "a" });
+  const removed = keepUnchanged(old, { id: "a" });
+  expect(removed).not.toBe(old);
+  expect(removed).toStrictEqual({ id: "a" });
+  expect(old).toEqual({ id: "a", title: "Run" });
   expect(
     keepUnchanged(old, { id: "a", note: undefined, title: "Run" })
   ).not.toBe(old);
   expect(keepUnchanged([old, old], [old])).toHaveLength(1);
-  expect(
-    keepUnchanged({ at: Temporal.PlainDate.from("2026-12-04") }, { at: null })
-  ).toEqual({ at: null });
+
+  const date = Temporal.PlainDate.from("2026-12-04");
+  const dated = { at: date };
+  const cleared = keepUnchanged(dated, { at: null });
+  expect(cleared).not.toBe(dated);
+  expect(cleared).toEqual({ at: null });
+  expect(dated.at).toBe(date);
 });
 
 const tasks = () => [

@@ -142,7 +142,7 @@ interface HeartRateZone {
   zone: number;
 }
 
-/** "12m", or "<1m" for under a minute that still counts. */
+/** "12m", or "<1m" for a positive time that rounds to zero minutes. */
 function zoneTime(minutes: number): string {
   return minutes > 0 && minutes < 0.5
     ? "<1m"
@@ -151,14 +151,17 @@ function zoneTime(minutes: number): string {
 
 /**
  * Time in each heart rate zone, zone 5 first as WHOOP lists them, or null
- * when WHOOP sent none.
+ * when there's no recorded time.
  */
 export function heartRateZones(
   details: WorkoutDetails
 ): HeartRateZone[] | null {
   const minutes = details.heartRateZoneMinutes;
-  const total = minutes?.reduce((sum, value) => sum + value, 0) ?? 0;
-  if (!minutes || total === 0) {
+  if (!minutes) {
+    return null;
+  }
+  const total = minutes.reduce((sum, value) => sum + value, 0);
+  if (total === 0) {
     return null;
   }
   return minutes

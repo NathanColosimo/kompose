@@ -49,12 +49,15 @@ export function readingWithout(
   if (without.has("start") && read.startDate && !read.dueDate) {
     labels.add("U");
   }
-  const tags = read.tags.filter((tag) => !without.has(tag.id));
-  const offTags = new Set(
-    read.tags
-      .filter((tag) => without.has(tag.id))
-      .map((tag) => tagKey(tag.name))
-  );
+  const tags: ParsedTask["tags"] = [];
+  const offTags = new Set<string>();
+  for (const tag of read.tags) {
+    if (without.has(tag.id)) {
+      offTags.add(tagKey(tag.name));
+    } else {
+      tags.push(tag);
+    }
+  }
   const keepsTime = without.has("repeat") && !without.has("start");
   const sorted = [...read.spans]
     .sort((a, b) => a.start - b.start)

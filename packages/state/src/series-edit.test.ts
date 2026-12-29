@@ -29,9 +29,14 @@ describe("seriesEditFields", () => {
     summary: "Moved standup",
   };
 
+  const meeting = { conferenceId: "abc-defg-hij" };
+
   test("sends nothing the user didn't change, and its times as they are", () => {
     expect(
-      seriesEditFields({ edited: untouched, occurrence: rescheduled })
+      seriesEditFields({
+        edited: { ...untouched, conferenceData: { ...meeting } },
+        occurrence: { ...rescheduled, conferenceData: meeting },
+      })
     ).toEqual({
       colorId: undefined,
       conferenceData: undefined,
@@ -75,7 +80,6 @@ describe("seriesEditFields", () => {
   });
 
   test("sends a new color, and a new meeting", () => {
-    const meeting = { conferenceId: "abc-defg-hij" };
     const fields = seriesEditFields({
       edited: { ...untouched, colorId: "7", conferenceData: meeting },
       occurrence: rescheduled,

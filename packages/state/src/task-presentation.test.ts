@@ -69,9 +69,10 @@ describe("task presentation regressions", () => {
   test("search opens today's date for an older overdue untimed task", () => {
     const task = makeTask({ dueDate: past, startDate: past });
     const { destination } = deriveTaskPresentation(task, context);
-    expect(destination.kind).toBe("sidebar");
     if (destination.kind !== "sidebar") {
-      throw new Error("Expected a sidebar destination");
+      throw new Error(
+        `Expected a sidebar destination, got ${destination.kind}`
+      );
     }
     expect(destination.view).toBe("today");
     expect(destination.date?.toString()).toBe(today.toString());
@@ -90,6 +91,21 @@ const todayCalendar = `calendar:${today}`;
 const futureCalendar = `calendar:${future}`;
 const startTime = Temporal.PlainTime.from("13:00");
 
+const undated = {
+  destinations: [
+    inboxDestination,
+    inboxDestination,
+    inboxDestination,
+    inboxDestination,
+  ],
+  doneDestination: todayDestination,
+  futureSection: null,
+  inbox: true,
+  pastSection: null,
+  startDate: null,
+  todaySections: [null, "overdue", "unplanned", null],
+} as const;
+
 // Each row specifies the four due-date cases: null, past, today, future.
 // Historical/future date views retain their date-specific scheduling sections.
 const matrix: {
@@ -103,38 +119,8 @@ const matrix: {
   startTime: Temporal.PlainTime | null;
   todaySections: Four<Section>;
 }[] = [
-  {
-    destinations: [
-      inboxDestination,
-      inboxDestination,
-      inboxDestination,
-      inboxDestination,
-    ],
-    doneDestination: todayDestination,
-    futureSection: null,
-    inbox: true,
-    name: "no start date, no time",
-    pastSection: null,
-    startDate: null,
-    startTime: null,
-    todaySections: [null, "overdue", "unplanned", null],
-  },
-  {
-    destinations: [
-      inboxDestination,
-      inboxDestination,
-      inboxDestination,
-      inboxDestination,
-    ],
-    doneDestination: todayDestination,
-    futureSection: null,
-    inbox: true,
-    name: "no start date, orphaned time",
-    pastSection: null,
-    startDate: null,
-    startTime,
-    todaySections: [null, "overdue", "unplanned", null],
-  },
+  { ...undated, name: "no start date, no time", startTime: null },
+  { ...undated, name: "no start date, orphaned time", startTime },
   {
     destinations: [
       pastDestination,
@@ -258,7 +244,7 @@ for (const row of matrix) {
             status: done ? "done" : "todo",
           });
           const ctx = { ...context, targetDate: target.date };
-          let expectedSection = row.pastSection;
+          let expectedSection: Section;
           if (target.section === "todaySections") {
             expectedSection = row.todaySections[dueIndex] ?? null;
           } else {
@@ -379,7 +365,6 @@ describe("time boundaries", () => {
   });
 
   test("moving a task to today drops a time that's over, unless it repeats", () => {
-    setSystemTime(now.epochMilliseconds);
     const moved = (
       time: string,
       day: Temporal.PlainDate,
@@ -394,11 +379,15 @@ describe("time boundaries", () => {
     };
     const section = (task: Task) =>
       deriveTaskPresentation(task, context).section;
-    expect(section(moved("10:00", today))).toBe("unplanned");
-    expect(section(moved("16:00", today))).toBe("planned");
-    expect(section(moved("10:00", today, "master"))).toBe("overdue");
-    expect(String(moved("10:00", future).startTime)).toBe("10:00:00");
-    setSystemTime();
+    setSystemTime(now.epochMilliseconds);
+    try {
+      expect(section(moved("10:00", today))).toBe("unplanned");
+      expect(section(moved("16:00", today))).toBe("planned");
+      expect(section(moved("10:00", today, "master"))).toBe("overdue");
+      expect(String(moved("10:00", future).startTime)).toBe("10:00:00");
+    } finally {
+      setSystemTime();
+    }
   });
 
   test("an overnight task is overdue only after its full duration", () => {
@@ -510,7 +499,7 @@ describe("section grouping and ordering", () => {
     });
     const done = makeTask({ id: "done", status: "done" });
     const tasks = [older, unplanned, newest, planned, earlier, done];
-    const input = Object.freeze([...tasks]);
+    const input = Object.freeze(tasks.map((task) => Object.freeze(task)));
     expect(getTaskSections(input, context)).toEqual({
       doneTasks: [done],
       inboxTasks: [newest, older],
@@ -518,7 +507,6 @@ describe("section grouping and ordering", () => {
       plannedTasks: [earlier, planned],
       unplannedTasks: [unplanned],
     });
-    expect(input).toEqual(tasks);
   });
 
   test("tag sections retain overdue, due/start date, and completion ordering", () => {

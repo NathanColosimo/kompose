@@ -35,7 +35,12 @@ test("pasted line breaks in an item become spaces", () => {
 });
 
 test("the same items are the same text, ticks and order", () => {
-  expect(sameItems([flights, passport], [flights, passport])).toBe(true);
+  expect(
+    sameItems([flights, passport], [{ ...flights }, { ...passport }])
+  ).toBe(true);
+  expect(sameItems([flights], [{ ...flights, text: "Book hotel" }])).toBe(
+    false
+  );
   expect(sameItems([flights, passport], [passport, flights])).toBe(false);
   expect(sameItems([flights], [{ ...flights, done: true }])).toBe(false);
   expect(sameItems([flights], [])).toBe(false);

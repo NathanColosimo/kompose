@@ -58,46 +58,36 @@ function dateTimeFormat(
 }
 
 function formatParts(
-  format: Intl.DateTimeFormat,
-  epochMilliseconds: number,
-  dropDayPeriod: boolean
-): { dayPeriod: string; text: string } {
-  const parts = format.formatToParts(epochMilliseconds);
-  const dayPeriod = parts.find((part) => part.type === "dayPeriod")?.value;
+  parts: Intl.DateTimeFormatPart[],
+  dropDayPeriod = false
+): string {
   // Only a trailing AM/PM ("9:00 AM") can be dropped from the start; where
   // it leads ("오전 9:00") both ends keep it.
-  const periodLast =
-    parts.filter((part) => part.type !== "literal").at(-1)?.type ===
-    "dayPeriod";
-  const kept =
-    dropDayPeriod && periodLast
-      ? parts.filter((part) => part.type !== "dayPeriod")
-      : parts;
-  return {
-    dayPeriod: dayPeriod ?? "",
-    text: kept
-      .map((part) => part.value)
-      .join("")
-      .trim(),
-  };
+  const omitPeriod =
+    dropDayPeriod &&
+    parts.findLast((part) => part.type !== "literal")?.type === "dayPeriod";
+  const kept = omitPeriod
+    ? parts.filter((part) => part.type !== "dayPeriod")
+    : parts;
+  return kept
+    .map((part) => part.value)
+    .join("")
+    .trim();
 }
 
 /**
- * Whether formatTimeRange prints dates: for a day or longer. Overnight
- * ranges shorter than a day ("11 PM – 7 AM") read fine as times on the grid.
+ * Compare wall times across a single night, even if the clocks change.
+ * Shorter overnight ranges ("11 PM – 7 AM") read fine without dates.
  */
-function rangeShowsDates(
-  start: Temporal.ZonedDateTime,
-  end: Temporal.ZonedDateTime
-): boolean {
+function timeRange(start: Temporal.ZonedDateTime, end: Temporal.ZonedDateTime) {
   const nights = start
     .toPlainDate()
     .until(end.toPlainDate(), { largestUnit: "days" }).days;
-  return (
+  const withDate =
     nights > 1 ||
     (nights === 1 &&
-      Temporal.PlainTime.compare(end.toPlainTime(), start.toPlainTime()) >= 0)
-  );
+      Temporal.PlainTime.compare(end.toPlainTime(), start.toPlainTime()) >= 0);
+  return { start, end, sameDay: nights === 0, withDate };
 }
 
 const WHEN_DAY: Intl.DateTimeFormatOptions = {
@@ -121,11 +111,11 @@ export function formatEventWhen(
   const endDay = end.subtract({ nanoseconds: 1 }).toPlainDate();
   if (Temporal.PlainDate.compare(endDay, startDay) <= 0) {
     const day = startDay.toLocaleString(locale, WHEN_DAY);
-    // Midnight to midnight is the whole day (formatTimeRange would add
-    // dates for a 24-hour range).
-    return rangeShowsDates(start, end)
+    // Midnight to midnight is the whole day, even across a clock change.
+    const range = timeRange(start, end);
+    return range.withDate
       ? `${day} · All day`
-      : `${day} · ${formatTimeRange(start, end, locale)}`;
+      : `${day} · ${formatRange(range, locale)}`;
   }
   const at = (time: Temporal.ZonedDateTime) =>
     `${time.toPlainDate().toLocaleString(locale, WHEN_DAY)}, ${formatClockTimeWithPeriod(time, locale)}`;
@@ -167,10 +157,13 @@ export function formatTimeRange(
   /** Defaults to the runtime's locale. */
   locale?: string
 ): string {
-  const nights = start
-    .toPlainDate()
-    .until(end.toPlainDate(), { largestUnit: "days" }).days;
-  const withDate = rangeShowsDates(start, end);
+  return formatRange(timeRange(start, end), locale);
+}
+
+function formatRange(
+  { start, end, sameDay, withDate }: ReturnType<typeof timeRange>,
+  locale?: string
+): string {
   const format = dateTimeFormat(locale, {
     day: withDate ? "numeric" : undefined,
     month: withDate ? "short" : undefined,
@@ -178,14 +171,14 @@ export function formatTimeRange(
     minute: start.minute === 0 && end.minute === 0 ? undefined : "2-digit",
     timeZone: start.timeZoneId,
   });
-  const endParts = formatParts(format, end.epochMilliseconds, false);
-  const startPeriod = formatParts(format, start.epochMilliseconds, false);
+  const endParts = format.formatToParts(end.epochMilliseconds);
+  const startParts = format.formatToParts(start.epochMilliseconds);
   // Say AM or PM once when both ends share it on the same day.
-  const shared = nights === 0 && startPeriod.dayPeriod === endParts.dayPeriod;
-  const startText = shared
-    ? formatParts(format, start.epochMilliseconds, true).text
-    : startPeriod.text;
-  return `${startText} – ${endParts.text}`;
+  const isPeriod = (part: Intl.DateTimeFormatPart) => part.type === "dayPeriod";
+  const shared =
+    sameDay &&
+    startParts.find(isPeriod)?.value === endParts.find(isPeriod)?.value;
+  return `${formatParts(startParts, shared)} – ${formatParts(endParts)}`;
 }
 
 /**
@@ -197,15 +190,12 @@ export function formatClockTime(
   /** Defaults to the runtime's locale. */
   locale?: string
 ): string {
-  return formatParts(
-    dateTimeFormat(locale, {
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: time.timeZoneId,
-    }),
-    time.epochMilliseconds,
-    true
-  ).text;
+  const format = dateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: time.timeZoneId,
+  });
+  return formatParts(format.formatToParts(time.epochMilliseconds), true);
 }
 
 /** Both ends without a trailing AM/PM ("11:30 – 12:30"), for narrow blocks. */
@@ -248,17 +238,20 @@ function relativeDayWord(daysAway: -1 | 0 | 1, locale?: string): string {
 function formatNearDay(
   date: Temporal.PlainDate,
   today: Temporal.PlainDate,
-  locale?: string
+  days: number,
+  locale?: string,
+  clock?: string
 ): string {
-  const { days } = today.until(date);
   if (days > 0 && days < 7) {
-    return date.toLocaleString(locale, { weekday: "short" });
+    const weekday = date.toLocaleString(locale, { weekday: "short" });
+    return clock ? `${weekday} ${clock}` : weekday;
   }
-  return date.toLocaleString(locale, {
+  const label = date.toLocaleString(locale, {
     day: "numeric",
     month: "short",
     ...(date.year === today.year ? {} : { year: "numeric" }),
   });
+  return clock ? `${label}, ${clock}` : label;
 }
 
 /**
@@ -282,8 +275,7 @@ export function formatScheduledAt(
     const word = relativeDayWord(days, locale);
     return `${word.charAt(0).toLocaleUpperCase(locale)}${word.slice(1)} ${clock}`;
   }
-  const day = formatNearDay(date, today, locale);
-  return days > 0 && days < 7 ? `${day} ${clock}` : `${day}, ${clock}`;
+  return formatNearDay(date, today, days, locale, clock);
 }
 
 /** "Due yesterday", "Due today", "Due Mon" or "Due Dec 28". */
@@ -295,7 +287,7 @@ export function formatDue(
   const { days } = today.until(due);
   return days === -1 || days === 0 || days === 1
     ? `Due ${relativeDayWord(days, locale)}`
-    : `Due ${formatNearDay(due, today, locale)}`;
+    : `Due ${formatNearDay(due, today, days, locale)}`;
 }
 
 interface EventRange {
