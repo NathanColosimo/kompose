@@ -288,7 +288,7 @@ export function AllDayRow({
   pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
 }) {
   const scale = useCalendarTextScale();
-  const isOverRow = useAtomValue(carriedOverRowAtom);
+  const overRow = useAtomValue(carriedOverRowAtom);
   const { count, days, dayWidth } = pager;
   const inView = new Set(
     days.filter((day) => day.inView).map((day) => day.slot)
@@ -339,7 +339,7 @@ export function AllDayRow({
         };
         return (
           <BarPlace
-            behindHeld={isOverRow}
+            behindHeld={overRow !== false && overRow !== id}
             count={count}
             days={bar.days}
             dayWidth={dayWidth}

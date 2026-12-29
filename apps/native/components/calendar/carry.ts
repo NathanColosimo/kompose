@@ -34,9 +34,17 @@ export interface Carried extends Carry {
 
 export const carriedAtom = atom<Carried | null>(null);
 
+/**
+ * Whether something carried is over the all-day row. After a drop, its id,
+ * until its save draws it: the row's bars are over the layer, and would
+ * cover it.
+ */
 export const carriedOverRowAtom = atom((get) => {
   const carried = get(carriedAtom);
-  return carried !== null && !carried.dropped && carried.change.allDay;
+  if (!carried?.change.allDay) {
+    return false;
+  }
+  return carried.dropped ? carried.id : true;
 });
 
 /**
