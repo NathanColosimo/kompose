@@ -265,7 +265,26 @@ export const TaskEvent = memo(function TaskEventInner({
                 className="focus-visible:after:ring-ring/60 col-start-1 row-start-1 cursor-grab after:absolute after:inset-0 after:rounded-[5px] focus-visible:outline-none focus-visible:after:ring-2"
                 ref={editorButtonRef}
                 type="button"
-              />
+              >
+                {isFirstSegment ? (
+                  <span
+                    className="after:bg-foreground/45 absolute inset-x-0 top-0 z-1 flex h-2 cursor-n-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
+                    ref={setStartHandleRef}
+                    {...startAttributes}
+                    {...ownPresses(startListeners)}
+                    {...GRIP_PROPS}
+                  />
+                ) : null}
+                {isLastSegment ? (
+                  <span
+                    className="after:bg-foreground/45 absolute inset-x-0 bottom-0 z-1 flex h-2 cursor-s-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
+                    ref={setEndHandleRef}
+                    {...endAttributes}
+                    {...ownPresses(endListeners)}
+                    {...GRIP_PROPS}
+                  />
+                ) : null}
+              </button>
             </PopoverTrigger>
             <div
               className="pointer-events-none col-start-1 row-start-1 flex min-w-0 flex-col"
@@ -296,24 +315,6 @@ export const TaskEvent = memo(function TaskEventInner({
             </div>
           </div>
         </div>
-        {isFirstSegment ? (
-          <div
-            className="after:bg-foreground/45 absolute inset-x-0 -top-1 flex h-3 cursor-n-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-            ref={setStartHandleRef}
-            {...startAttributes}
-            {...ownPresses(startListeners)}
-            {...GRIP_PROPS}
-          />
-        ) : null}
-        {isLastSegment ? (
-          <div
-            className="after:bg-foreground/45 absolute inset-x-0 -bottom-1 flex h-3 cursor-s-resize items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 after:h-1 after:w-6 after:rounded-full after:content-['']"
-            ref={setEndHandleRef}
-            {...endAttributes}
-            {...ownPresses(endListeners)}
-            {...GRIP_PROPS}
-          />
-        ) : null}
       </div>
     </TaskActionMenu>
   );
