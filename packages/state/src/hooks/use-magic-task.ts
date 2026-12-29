@@ -67,7 +67,7 @@ export function useMagicParse(
   parserQuery: ParserQuery,
   text: string,
   tags: TagOption[],
-  isWanted: boolean
+  isWanted = true
 ) {
   const queryClient = useQueryClient();
   const { data: parser } = useQuery({ ...parserQuery, enabled: isWanted });
