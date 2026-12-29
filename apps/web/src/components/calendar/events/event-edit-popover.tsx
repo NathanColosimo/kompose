@@ -1413,7 +1413,11 @@ function EventColorAndTitleRow({
           id={readTitleId}
           title={readTitle ?? undefined}
         >
-          {readTitle && `Saves as ${readTitle}`}
+          {readTitle && (
+            <>
+              Saves as <span className="text-foreground">“{readTitle}”</span>
+            </>
+          )}
         </p>
       )}
     </div>
