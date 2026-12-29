@@ -150,6 +150,7 @@ import { BlockMenuTrigger } from "./block-menu-trigger";
 import type { EventFormValues } from "./event-edit-utils";
 import {
   buildTemporalPayload,
+  endDateFor,
   eventForScope,
   eventScopeSubject,
   eventWhen,
@@ -2328,7 +2329,14 @@ export function EventEditForm(props: EventFormProps) {
       moveStart({ time: Temporal.PlainTime.from(value) });
       return;
     }
-    editWhen(() => setValue(field, value, { shouldDirty: true }));
+    editWhen(() => {
+      // A new event's title can still move it: `readEventForm` gives its day.
+      if (field === "endTime" && !isCreateMode) {
+        const endDate = endDateFor(getValues(), value);
+        setValue("endDate", endDate, { shouldDirty: true });
+      }
+      setValue(field, value, { shouldDirty: true });
+    });
   };
 
   const handleLocationChange = useCallback(
