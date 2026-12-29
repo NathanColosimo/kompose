@@ -26,7 +26,6 @@
     "@kompose/state": "workspace:*",
     "@kompose/task-parser": "workspace:*",
     "@orpc/client": "catalog:",
-    "@rn-primitives/slot": "^1.5.2",
     "@tanstack/react-query": "catalog:",
     "better-auth": "catalog:",
     "class-variance-authority": "^0.7.1",
