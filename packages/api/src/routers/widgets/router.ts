@@ -7,7 +7,11 @@ import { TagService } from "../tag/client";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 import { TaskService } from "../task/client";
 import { taskSchema } from "../task/contract";
-import { buildWidgetSnapshot, snapshotWindow } from "./snapshot";
+import {
+  buildWidgetSnapshot,
+  snapshotTaskFilter,
+  snapshotWindow,
+} from "./snapshot";
 
 const os = authed.widgets;
 
@@ -106,7 +110,9 @@ export const widgetsRouter = {
 
     const [tasks, tags, calendars] = yield* Effect.all(
       [
-        TaskService.use((service) => service.listTasks(userId, {})),
+        TaskService.use((service) =>
+          service.listTasks(userId, {}, snapshotTaskFilter(now))
+        ),
         TagService.use((service) => service.listTags(userId)),
         readSnapshotCalendars({ now, requested: input.calendars, userId }),
       ],
