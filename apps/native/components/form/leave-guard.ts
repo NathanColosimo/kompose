@@ -1,4 +1,10 @@
-import { usePreventRemove, useRouter } from "expo-router";
+import {
+  useNavigation,
+  usePreventRemove,
+  useRoute,
+  useRouter,
+} from "expo-router";
+import { StackActions } from "expo-router/react-navigation";
 import { Alert } from "react-native";
 import { useIsInInspector } from "@/lib/layout";
 
@@ -29,13 +35,26 @@ export function askDiscard(discard: () => void) {
  */
 export function useLeaveGuard(hasChanges: boolean) {
   const router = useRouter();
+  const navigation = useNavigation();
+  const { name, params } = useRoute();
   const allow = usePreventRemove(
     useIsInInspector() && hasChanges,
-    ({ repeat }) =>
+    ({ repeat }) => {
+      // Asked about a page under another: the one over it has nothing to lose
+      // or was just let go, and goes first, so the question is about the page
+      // in view.
+      if (!navigation.isFocused()) {
+        navigation.dispatch({
+          ...StackActions.popTo(name, params),
+          // From this page down: a subtask over its parent has the same name.
+          target: navigation.getState()?.key,
+        });
+      }
       askDiscard(() => {
         allow();
         repeat();
-      })
+      });
+    }
   );
   return () => {
     allow();
