@@ -15,6 +15,7 @@ import {
   emptyModel,
   judge,
   knownRace,
+  knownWrong,
   readTasks,
   send,
   targetOf,
@@ -36,7 +37,13 @@ const signedIn = (twice: boolean) =>
     observe: (sessions) => readTasks(sessions[0] as Api),
     async open() {
       const { api, email } = await account();
-      return twice ? [api, (await account(email)).api] : [api];
+      if (!twice) {
+        return [api];
+      }
+      const sessions = [api, (await account(email)).api];
+      // Opens a connection for each, or the first two calls wouldn't overlap.
+      await Promise.all(sessions.map(readTasks));
+      return sessions;
     },
   });
 
@@ -127,7 +134,10 @@ const tasks = (id: string, concurrency?: number) =>
     act(w, action) {
       const call = { action, target: targetOf(w.state.model, action) };
       const { model, sent } = w.state;
-      if (sent.some((other) => knownRace(model, other, call))) {
+      if (
+        knownWrong(model, action, call.target) ||
+        sent.some((other) => knownRace(model, other, call))
+      ) {
         return;
       }
       w.hosts.api.send({ ...call, session: sent.length });

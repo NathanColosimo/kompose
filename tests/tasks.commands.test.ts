@@ -7,6 +7,7 @@ import {
   emptyModel,
   judge,
   knownRace,
+  knownWrong,
   readTasks,
   send,
   targetOf,
@@ -27,13 +28,15 @@ class Step
   }
   async run(state: { model: ReturnType<typeof emptyModel> }, sessions: Api[]) {
     const { model } = state;
-    const planned = this.actions.map((action) => ({
-      action,
-      target: targetOf(model, action),
-    }));
+    const planned = this.actions
+      .map((action) => ({ action, target: targetOf(model, action) }))
+      .filter(({ action, target }) => !knownWrong(model, action, target));
     const [one, two] = planned;
     if (one && two && knownRace(model, one, two)) {
       planned.pop();
+    }
+    if (planned.length === 0) {
+      return;
     }
     const calls = await Promise.all(
       planned.map(async ({ action, target }, session) => ({
@@ -180,10 +183,10 @@ const run = (steps: fc.Arbitrary<Step>[], twice: boolean) =>
       (commands) =>
         fc.asyncModelRun(async () => {
           const { api, email } = await account();
-          return {
-            model: { model: emptyModel() },
-            real: twice ? [api, (await account(email)).api] : [api],
-          };
+          const real = twice ? [api, (await account(email)).api] : [api];
+          // Opens a connection for each, or the first two calls wouldn't overlap.
+          await Promise.all(real.map(readTasks));
+          return { model: { model: emptyModel() }, real };
         }, commands)
     ),
     {

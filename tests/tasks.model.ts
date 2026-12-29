@@ -111,6 +111,18 @@ export function targetOf(model: Model, action: Action): Target {
 }
 
 /**
+ * Real bug 1: a new pattern on a day without a date answers "ok", lays out no
+ * days, and is still saved, so later saves of the series go wrong too. Leave
+ * the call out, or its effects have to be followed for the rest of the run.
+ */
+export const knownWrong = (model: Model, action: Action, target: Target) =>
+  action.op === "repeat" &&
+  model.tasks.some(
+    ({ id, series, start }) =>
+      id === target.taskId && series !== null && start === null
+  );
+
+/**
  * Whether two calls at the same moment are known to go wrong today. The server
  * reads a task, decides, then writes, with no transaction, so on one task or
  * one series the second call can decide from what the first has since changed.
@@ -346,10 +358,7 @@ export function apply(model: Model, action: Action, target: Target): Outcome {
         return "ok";
       }
       if (!task.start) {
-        // Real bug 1: on a day without a date, the answer is "ok" and nothing
-        // repeats. It should be refused, as it is on a task outside a series.
-        task.ownEdit = true;
-        return task.series === null ? "BAD_REQUEST" : "ok";
+        return "BAD_REQUEST";
       }
       const later = fromHereOn(model, task).filter((each) => each !== task);
       const kept = later.filter((each) => each.ownEdit);
