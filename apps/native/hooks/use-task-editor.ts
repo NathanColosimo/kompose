@@ -27,6 +27,9 @@ import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 export interface TaskDraft extends TaskFormValues {
   status: "todo" | "in_progress" | "done";
 }
+/** The length a new task starts with. */
+export const NEW_TASK_MINUTES = 30;
+
 export function newTaskDraft(
   given: Pick<TaskDraft, "dueDate" | "startDate" | "startTime" | "tagIds">
 ): TaskDraft {
@@ -34,7 +37,7 @@ export function newTaskDraft(
     ...given,
     checklist: [],
     description: "",
-    durationMinutes: 30,
+    durationMinutes: NEW_TASK_MINUTES,
     links: [],
     recurrence: null,
     status: "todo",
@@ -88,7 +91,6 @@ function scopeDecisionFor(draft: TaskDraft, task: Task) {
   return {
     decision: getTaskUpdateScopeDecision({
       hasCoreFieldChanges,
-      isSeriesMaster: task.seriesMasterId === task.id,
       isRecurring: task.seriesMasterId !== null,
       nextRecurrence: draft.recurrence,
       nextTagIds: draft.tagIds,
@@ -138,12 +140,9 @@ export function useTaskEditor({
   editsState: [TaskEdits, Dispatch<SetStateAction<TaskEdits>>];
   initialDraft: TaskDraft;
   onClose: () => void;
-  /**
-   * `created` resolves to what the server made: one task, or every occurrence
-   * of one that repeats.
-   */
+  /** `created` resolves to the task, the first of one that repeats. */
   onCreate?: (
-    task: Pick<TaskDraft, "startDate" | "startTime" | "tagIds">,
+    task: Pick<TaskDraft, "recurrence" | "startDate" | "startTime" | "tagIds">,
     created: Promise<Task[]>
   ) => void;
   /** The task's parent; for a new task, the one it's added to. */
@@ -257,9 +256,7 @@ export function useTaskEditor({
     };
     const created = createTask.mutateAsync({
       ...writtenFields(final, finalRead),
-      isException: false,
       parentTaskId,
-      seriesMasterId: null,
       status: "todo",
     });
     // A failed add has shown its alert (`useTaskMutations`).

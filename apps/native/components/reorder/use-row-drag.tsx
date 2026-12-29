@@ -25,7 +25,6 @@ import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
-import { usePaneSize } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import type { Slots } from "./row-slots";
 import { movedTo, slotAt, slotsAmong } from "./row-slots";
@@ -47,16 +46,10 @@ const DROP_MS = 220;
  * code stops short of where a finger can scroll, by the bottom bar's height.
  */
 export interface RowScroll {
-  /** Points of the screen the page's bars cover, at its top and bottom. */
+  /** Points of the page its bars cover, at its top and bottom. */
   bars: { bottom: number; top: number };
   offset: SharedValue<number>;
   ref: AnimatedRef<Animated.ScrollView>;
-}
-
-export interface RowMove {
-  from: number;
-  /** Its place among them now, counting the rows without it. */
-  to: number;
 }
 
 interface Drag {
@@ -90,16 +83,12 @@ export function useRowDrag({
    * their handles.
    */
   grip: number;
-  onMove: (move: RowMove) => void;
+  /** `order` is the `run` the row was picked up from, with `id` where it was dropped. */
+  onMove: (order: string[], id: string) => void;
   /** The rows that can be moved among each other, by ID, in order. */
   run: string[];
   scroll: RowScroll;
 }) {
-  // The rows' pane, which in the workspace is shorter than the window.
-  const { height: screenHeight } = usePaneSize();
-  const viewTop = scroll.bars.top;
-  const viewBottom = screenHeight - scroll.bars.bottom;
-
   const containerRef = useAnimatedRef<Animated.View>();
   const layouts = useRef(new Map<string, { height: number; y: number }>());
   /** Where the rows start, as it was when a row was picked up. */
@@ -131,6 +120,7 @@ export function useRowDrag({
     containerTop: 0,
     fingerY: 0,
     scroll: 0,
+    scrollerHeight: 0,
     scrollerTop: 0,
   });
   const held = useSharedValue<Held | null>(null);
@@ -177,8 +167,13 @@ export function useRowDrag({
       span.set(next);
     }
   }
-  // A row that leaves moves no other row of its list, so no layout tells of it.
-  useEffect(syncSpan);
+  /** The latest one: the list can change between a pick-up and its drop. */
+  const move = useRef(onMove);
+  useEffect(() => {
+    move.current = onMove;
+    // A row that leaves moves no other row of its list, so no layout tells of it.
+    syncSpan();
+  });
 
   /** Tells the UI thread where `id` can go among `rows`. */
   function hold(id: string, rows: string[]) {
@@ -216,7 +211,7 @@ export function useRowDrag({
         setDrag(
           (current) => current && { ...current, droppedOn: current.run.join() }
         );
-        onMove({ from, to });
+        move.current(movedTo(run, from, to), id);
       },
       onPass: (to) => {
         selectionHaptic();
@@ -249,6 +244,7 @@ export function useRowDrag({
         containerTop: measure(containerRef)?.pageY ?? 0,
         fingerY: down.restY,
         scroll: scroll.offset.get(),
+        scrollerHeight: measure(scroll.ref)?.height ?? 0,
         scrollerTop: measure(scroll.ref)?.pageY ?? 0,
       });
       scheduleOnRN(grab, down.localY);
@@ -320,6 +316,10 @@ export function useRowDrag({
   function scrollAtEdge(row: Held, y: number, ms: number) {
     "worklet";
     const from = start.get();
+    // In window points, as the finger: a pane can start below the window's top.
+    const viewTop = from.scrollerTop + scroll.bars.top;
+    const viewBottom =
+      from.scrollerTop + from.scrollerHeight - scroll.bars.bottom;
     const pull = edgeScrollSpeed({ bottom: viewBottom, top: viewTop, y });
     if (!isHeadedTo(pull, y - from.fingerY)) {
       return;
@@ -328,7 +328,7 @@ export function useRowDrag({
     const rowsBottom = from.containerTop + (row.tops.at(-1) ?? 0) + row.height;
     const least = Math.max(
       from.scroll + Math.min(0, rowsTop - viewTop),
-      from.scrollerTop - viewTop
+      -scroll.bars.top
     );
     const most = from.scroll + Math.max(0, rowsBottom - viewBottom);
     const now = scrolled.get();
@@ -358,10 +358,18 @@ export function useRowDrag({
     const from = start.get();
     const y = finger.get();
     scrollAtEdge(row, y, timeSincePreviousFrame ?? 0);
+    const place = row.tops[row.from] ?? 0;
     const top = Math.min(
       Math.max(
-        (row.tops[row.from] ?? 0) +
-          (y - from.fingerY) +
+        place +
+          // A finger over the page's bar leaves the row below it, in sight.
+          Math.max(
+            y - from.fingerY,
+            Math.min(
+              0,
+              from.scrollerTop + scroll.bars.top - from.containerTop - place
+            )
+          ) +
           (scrolled.get() - from.scroll),
         row.tops[0] ?? 0
       ),

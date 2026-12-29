@@ -10,6 +10,7 @@ import type {
   GoogleEventSource,
   ItemsByDay,
   PositionedWorkout,
+  TaskSegment,
 } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
 import type { WeekBar } from "@kompose/state/month-grid";
@@ -24,7 +25,7 @@ import { slotTasks } from "@kompose/state/slot-tasks";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
-import { memo, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { memo, startTransition, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import {
   GestureDetector,
@@ -78,6 +79,7 @@ import {
   monthStripSlots,
   monthsBetween,
   monthsToLoad,
+  withNextMonth,
 } from "./month-grid";
 import { visibleMonthsTitle } from "./visible-months";
 
@@ -217,6 +219,7 @@ function EventDot({ source }: { source: GoogleEventSource }) {
 function DayNumber({
   count,
   day,
+  hasFailed,
   isOutside,
   isSelected,
   isToday,
@@ -224,11 +227,13 @@ function DayNumber({
 }: {
   count: number;
   day: Temporal.PlainDate;
+  hasFailed: boolean;
   isOutside: boolean;
   isSelected: boolean;
   isToday: boolean;
   scale: number;
 }) {
+  const emptyText = hasFailed ? "not loaded" : "nothing planned";
   return (
     <View
       className={`flex-1 ${isOutside ? "opacity-40" : ""}`}
@@ -241,7 +246,7 @@ function DayNumber({
         accessibilityLabel={[
           isToday ? "Today" : null,
           formatLongDay(day),
-          count === 0 ? "nothing planned" : plural(count, "item"),
+          count === 0 ? emptyText : plural(count, "item"),
         ]
           .filter(Boolean)
           .join(", ")}
@@ -274,6 +279,7 @@ function daysWide(days: number) {
  * follows a finger on the list without a layout.
  */
 const WeekRow = memo(function WeekRowInner({
+  hasDayFailed,
   index,
   items,
   lines,
@@ -285,6 +291,7 @@ const WeekRow = memo(function WeekRowInner({
   todayKey,
   weekKey,
 }: {
+  hasDayFailed: (day: Temporal.PlainDate) => boolean;
   index: number;
   items: ItemsByDay;
   /** How many bars a cell has room for. */
@@ -326,6 +333,7 @@ const WeekRow = memo(function WeekRowInner({
         <DayNumber
           count={days[column]?.count ?? 0}
           day={day}
+          hasFailed={hasDayFailed(day)}
           isOutside={day.month !== month.month}
           isSelected={day.toString() === selectedKey}
           isToday={day.toString() === todayKey}
@@ -449,6 +457,8 @@ const MonthPage = memo(function MonthPageInner({
 });
 
 export function MonthView({
+  hasDayFailed,
+  hasFailed,
   items,
   onCreate,
   onOpenDay,
@@ -459,13 +469,17 @@ export function MonthView({
   tasks,
   today,
 }: {
+  /** Whether a day with nothing on it may only look free. */
+  hasDayFailed: (day: Temporal.PlainDate) => boolean;
+  /** Something in the grid couldn't load. */
+  hasFailed: boolean;
   items: ItemsByDay;
   onCreate: (day: Temporal.PlainDate) => void;
   onOpenDay: (day: Temporal.PlainDate) => void;
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   /** Every task, for those with no day an empty day lists. */
   tasks: Task[] | undefined;
   today: Temporal.PlainDate;
@@ -498,6 +512,7 @@ export function MonthView({
 
   const [savedStrip, setStrip] = useState<MonthStrip>(() => ({
     center: month,
+    drawn: [month],
     month,
     origin: month,
   }));
@@ -506,7 +521,13 @@ export function MonthView({
     strip = jumpedMonthStrip(strip, month);
     setStrip(strip);
   }
-  const settled = useDeferredValue<MonthStrip | null>(strip, null);
+  // One month at a time: all four in one draw held the screen as Month opened,
+  // and with `useDeferredValue` React draws all that is waiting in one go.
+  useEffect(() => {
+    if (withNextMonth(strip) !== strip) {
+      startTransition(() => setStrip(withNextMonth));
+    }
+  }, [strip]);
   const inView = monthsBetween(strip.origin, strip.month);
 
   /** The slot at the strip's left edge; between slots while it moves. */
@@ -799,12 +820,17 @@ export function MonthView({
         <GestureDetector gesture={gesture}>
           <View className="flex-1 overflow-hidden">
             <Animated.View className="flex-1" style={stripStyle}>
-              {monthStripSlots(strip, settled).map((slot) => {
+              {monthStripSlots(strip).map((slot) => {
                 const page = strip.origin.add({ months: slot }).toString();
                 return (
                   <View
                     accessibilityElementsHidden={slot !== inView}
                     className="absolute top-0 bottom-0"
+                    // Always a view of its own: React Native draws none for
+                    // the month in view, whose elements aren't hidden, so
+                    // each turn took both months' weeks out and put them
+                    // back, and an iPad searched them all for keyboard focus.
+                    collapsable={false}
                     key={page}
                     style={{
                       left: slot * width,
@@ -813,6 +839,7 @@ export function MonthView({
                     }}
                   >
                     <MonthPage
+                      hasDayFailed={hasDayFailed}
                       items={items}
                       lines={lines}
                       monthKey={page}
@@ -852,6 +879,8 @@ export function MonthView({
             bottomInset={tabBarHeight}
             day={date}
             dragDown={dragDown}
+            hasDayFailed={hasDayFailed(date)}
+            hasFailed={hasFailed}
             onClose={closeList}
             onCreate={onCreate}
             onOpenDay={onOpenDay}

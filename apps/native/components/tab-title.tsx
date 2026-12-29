@@ -1,27 +1,42 @@
 import { Stack } from "expo-router/stack";
 import type { ReactElement } from "react";
+import { useWindowDimensions } from "react-native";
+import { MAX_TITLE_TEXT_SCALE } from "@/components/form/form";
 import { Text } from "@/components/ui/text";
 import {
+  hasSidebarButton,
   useSidebarButton,
   useWorkspacePane,
 } from "@/components/workspace/workspace";
 import { usePaneSize } from "@/lib/layout";
+import { MAX_BAR_TEXT_SCALE, useWindowButtonsWidth } from "@/lib/stack-options";
 
 // Room for the bar's margins and each button after the title. iOS folds the
 // buttons into a menu when a title leaves them less.
 const BAR_MARGINS_WIDTH = 50;
 const BUTTON_WIDTH = 50;
+// The buttons grow a little with the text size, to a limit. Both measured with
+// Bold Text on: a few points less, and a long title folded them.
+const LARGE_TEXT_BUTTON_WIDTH = 58;
+const LARGE_TEXT_PANE_BUTTON_WIDTH = 55;
 /** And for the workspace's sidebar button, before the title. */
 const SIDEBAR_BUTTON_WIDTH = 60;
+/** Of a small iPad window's own buttons: the sidebar's rail is under the rest. */
+const WINDOW_BUTTONS_PAST_RAIL_WIDTH = 16;
 /** And for each of `leading` (Today, ‹ and › are about 200 pt). */
 const LEADING_ITEM_WIDTH = 67;
 /** About a title's width per letter, to tell whether `leading` fits. */
 const TITLE_LETTER_WIDTH = 11;
+/** A list's name shrinks to about this per letter (14 pt), and is then cut. */
+const MIN_LETTER_WIDTH = 8;
+/** In less, "Upcoming" would be under about 12 pt, a tag's long name far less. */
+const MIN_TITLE_WIDTH = 60;
 
 /**
  * Whether a bar has room for `leadingCount` items before its title, and
  * how wide the title may be. Where they don't fit, the title and the bar's
  * own buttons come first; iOS would otherwise fold them all into a menu.
+ * Without `showsTitle` the title has no room either: see `ListTitle`.
  */
 export function useTitleFit({
   buttons = 3,
@@ -34,17 +49,32 @@ export function useTitleFit({
   title: string;
 }) {
   const { width } = usePaneSize();
-  const sidebarButton = useSidebarButton();
+  const { fontScale } = useWindowDimensions();
+  const allWindowButtonsWidth = useWindowButtonsWidth();
+  const pane = useWorkspacePane();
+  const windowButtonsWidth =
+    pane?.role === "sidebar" && !pane.sidebarOver
+      ? Math.min(allWindowButtonsWidth, WINDOW_BUTTONS_PAST_RAIL_WIDTH)
+      : allWindowButtonsWidth;
+  const isAtWindowButtons =
+    !pane ||
+    pane.role === "sidebar" ||
+    (pane.role === "main" && (pane.sidebarOver || !pane.sidebarShown));
+  const largeButtonWidth = pane
+    ? LARGE_TEXT_PANE_BUTTON_WIDTH
+    : LARGE_TEXT_BUTTON_WIDTH;
   const baseWidth =
     BAR_MARGINS_WIDTH +
-    buttons * BUTTON_WIDTH +
-    (sidebarButton ? SIDEBAR_BUTTON_WIDTH : 0);
+    buttons * (fontScale > 1 ? largeButtonWidth : BUTTON_WIDTH) +
+    (pane && hasSidebarButton(pane) ? SIDEBAR_BUTTON_WIDTH : 0) +
+    (isAtWindowButtons ? windowButtonsWidth : 0);
   const leadingWidth = leadingCount * LEADING_ITEM_WIDTH;
   const showsLeading =
     leadingCount > 0 &&
     width - baseWidth - leadingWidth >= title.length * TITLE_LETTER_WIDTH;
   return {
     showsLeading,
+    showsTitle: width - baseWidth >= MIN_TITLE_WIDTH,
     titleWidth: width - baseWidth - (showsLeading ? leadingWidth : 0),
   };
 }
@@ -70,7 +100,7 @@ export function TabTitle({
 }) {
   const pane = useWorkspacePane();
   const sidebarButton = useSidebarButton();
-  const { showsLeading, titleWidth } = useTitleFit({
+  const { showsLeading, showsTitle, titleWidth } = useTitleFit({
     buttons,
     leadingCount: leading?.length ?? 0,
     title: children,
@@ -90,12 +120,21 @@ export function TabTitle({
             button is drawn here, before the title. */}
         {sidebarButton}
         {settled && showsLeading ? leading : null}
-        {settled ? (
+        {settled && showsTitle ? (
           <Stack.Toolbar.View hidesSharedBackground>
             <Text
               accessibilityRole="header"
-              adjustsFontSizeToFit
-              className="font-sans-medium text-xl"
+              // The calendar's month shrinks to stay whole. The sidebar's title
+              // is a list's name: a long one, shrunk, was too small to read,
+              // and iOS ignores `minimumFontScale`.
+              adjustsFontSizeToFit={
+                pane?.role !== "sidebar" ||
+                children.length * MIN_LETTER_WIDTH <= titleWidth
+              }
+              // No `text-xl`: it keeps its line height as the title shrinks,
+              // which set the title lower than the buttons.
+              className="font-sans-medium text-[20px]"
+              maxFontSizeMultiplier={MAX_BAR_TEXT_SCALE}
               numberOfLines={1}
               style={{ maxWidth: titleWidth, paddingLeft: inset }}
             >
@@ -105,5 +144,25 @@ export function TabTitle({
         ) : null}
       </Stack.Toolbar>
     </>
+  );
+}
+
+/**
+ * The first line of a list whose `TabTitle` its bar has no room for, as in
+ * the upright iPad's sidebar at larger text sizes.
+ */
+export function ListTitle({ children }: { children: string }) {
+  const { showsTitle } = useTitleFit({ leadingCount: 0, title: children });
+  if (showsTitle) {
+    return null;
+  }
+  return (
+    <Text
+      accessibilityRole="header"
+      className="font-sans-medium px-4 pt-3 pb-1 text-xl"
+      maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
+    >
+      {children}
+    </Text>
   );
 }

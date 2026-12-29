@@ -3,7 +3,6 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import type { EventReply } from "@kompose/google-cal/event-guests";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import {
   formatClockRange,
   formatClockTime,
@@ -36,7 +35,7 @@ import type { BlockMenuHandle } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
-import { changedTimes } from "./block-drag";
+import { changedTimes, unmoved } from "./block-drag";
 import {
   breakAtSoftHyphen,
   cutTitle,
@@ -136,19 +135,12 @@ function blockType(size: number, line: number, scale: number) {
 }
 
 export interface BlockDetail {
-  /** Drawn in the warning colour in a list's row: a due date passed. */
-  danger?: boolean;
   icon: LucideIcon;
   label: string;
-  /**
-   * Show only with the whole label: the icon alone says nothing (a due
-   * date's icon without its date).
-   */
+  /** Show only with the whole label: the icon alone says nothing. */
   needsLabel?: boolean;
   /** A value kept beside the title or time in short blocks, such as strain. */
   short?: string;
-  /** What VoiceOver says for it, where `label` is too terse ("2/5"). */
-  spoken?: string;
 }
 
 /** Title, time, and details as one sentence for VoiceOver. */
@@ -156,7 +148,7 @@ export function describeBlock(
   title: string,
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime,
-  details: BlockDetail[] = []
+  details: { label: string; spoken?: string }[] = []
 ): string {
   return [
     title,
@@ -571,7 +563,7 @@ function BlockTimeRow({
 
 /**
  * A block's details on a line that wraps onto a hidden second line, so
- * whatever doesn't fit drops out whole, in order, leaving no gap. A tag's
+ * whatever doesn't fit drops out whole, in order, leaving no gap. A place's
  * icon and name are separate items, so the icon stays when only it fits;
  * a detail that needs its label is one item, shown whole or not at all. A
  * detail with a short value (a workout's strain) shows the icon and value.
@@ -591,23 +583,20 @@ function inlineDetails(
       {text}
     </Text>
   );
-  return details.flatMap(({ icon, label: text, needsLabel, short, spoken }) => {
-    // "0/1" can be a checklist's and the subtasks', and a parent can share a
-    // tag's name.
-    const key = spoken ?? text;
+  return details.flatMap(({ icon, label: text, needsLabel, short }) => {
     if (short || needsLabel) {
       return [
-        <View className="flex-row items-center gap-0.5" key={key}>
+        <View className="flex-row items-center gap-0.5" key={text}>
           <Icon as={icon} className={meta} size={10 * scale} />
           {label(short ?? text)}
         </View>,
       ];
     }
     return [
-      <View key={`${key}-icon`}>
+      <View key={`${text}-icon`}>
         <Icon as={icon} className={meta} size={10 * scale} />
       </View>,
-      <View className="-ml-0.5" key={key}>
+      <View className="-ml-0.5" key={text}>
         {label(text)}
       </View>,
     ];
@@ -633,11 +622,8 @@ function BlockRest({
 }) {
   return (
     <>
-      {details.map(({ icon, label, spoken }) => (
-        <View
-          className="mt-0.5 flex-row items-center gap-1"
-          key={spoken ?? label}
-        >
+      {details.map(({ icon, label }) => (
+        <View className="mt-0.5 flex-row items-center gap-1" key={label}>
           <Icon as={icon} className={meta} size={10 * scale} />
           <Text
             allowFontScaling={false}
@@ -1086,8 +1072,8 @@ export interface BlockDrag {
 }
 
 /**
- * What a handle has changed (`resized`) is kept after a drop until the save
- * redraws the block.
+ * What a handle has changed (`resized`) is kept from the touch until it is
+ * put back or the save redraws the block.
  */
 function useBlockDrag(
   drag: BlockDrag | undefined,
@@ -1153,6 +1139,7 @@ function useBlockDrag(
         setResized(next);
       },
     });
+    setResized(unmoved(taken));
     drag?.onHold();
   };
   const lifted = drag?.lifted ?? false;
@@ -1174,7 +1161,7 @@ function useBlockDrag(
             edge,
             onGrab: (at) => {
               "worklet";
-              if (session.grab({ ...taken, part: edge }, at)) {
+              if (session.grab({ ...taken, by: carried.by, part: edge }, at)) {
                 scheduleOnRN(holdHandle);
               }
             },
@@ -1198,14 +1185,12 @@ function useBlockDrag(
     pan: carried.pan,
     placement: { ...placement, height },
     style: [
-      // The session's place for it while a handle is dragged, and from the
-      // drop until its save draws it there.
       drag && (lifted || resized)
-        ? [
-            { opacity: lifted ? LIFTED_OPACITY : 1, zIndex: LIFTED_Z_INDEX },
-            session.style,
-          ]
+        ? { opacity: lifted ? LIFTED_OPACITY : 1, zIndex: LIFTED_Z_INDEX }
         : null,
+      // Not while it is only lifted: the session follows the block held
+      // next, and this one would take that one's height.
+      resized ? session.style : null,
       // The carry layer draws it meanwhile.
       carried.carried ? { opacity: 0 } : null,
     ],
@@ -1406,6 +1391,9 @@ function TaskCheckbox({
       accessibilityLabel={title}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: done }}
+      // The row stretches it: without a limit, a touch anywhere down a long
+      // block's left edge marks the task done.
+      className="max-h-5"
       hitSlop={8}
       onPress={(event) => {
         event.stopPropagation();
@@ -1446,6 +1434,8 @@ interface TaskCardProps extends CardProps, Pick<BlockTextProps, "description"> {
   onToggleDone: () => void;
   /** A split task's block that ended without being marked worked: drawn as a draft of the work. */
   unmarked?: boolean;
+  /** For a split task's block, what its checkbox says in place of `done`. */
+  worked?: boolean;
 }
 
 export function TaskCard({
@@ -1465,6 +1455,7 @@ export function TaskCard({
   top,
   unmarked,
   width,
+  worked,
   ...fit
 }: TaskCardProps) {
   const { drawn, text: textMinutes } = shownMinutes(minutes, fit);
@@ -1500,10 +1491,10 @@ export function TaskCard({
           {narrow ? null : (
             <TaskCheckbox
               compact={compact}
-              done={done}
+              done={worked ?? done}
               onToggle={onToggleDone}
               tight={tight}
-              title={title}
+              title={worked === undefined ? title : `Worked: ${title}`}
             />
           )}
           {/* VoiceOver's button for the task. A touch, and VoiceOver's
@@ -1519,7 +1510,9 @@ export function TaskCard({
             <View className="min-w-0 flex-1">
               <BlockText
                 carried={carried}
-                description={description}
+                // From an hour and a half, notes fit under the rest without
+                // crowding it.
+                description={textMinutes < 90 ? null : description}
                 details={details}
                 end={end}
                 minutes={textMinutes}
@@ -1713,9 +1706,10 @@ interface ResizeHandleProps {
 function ResizeHandle({ blockHeight, edge, onGrab }: ResizeHandleProps) {
   const session = useGridDrag();
   const pan = usePanGesture({
+    // As the finger lands: before the grid's scroll takes the touch, and
+    // before a finger that rests here first picks the block up.
+    activateAfterLongPress: 1,
     maxPointers: 1,
-    // It takes the touch before the grid's scroll does.
-    minDistance: 0,
     onActivate: (event) => {
       "worklet";
       onGrab({ x: event.absoluteX, y: event.absoluteY });
@@ -1834,7 +1828,6 @@ export function AllDayTaskBlock({
   done,
   onPress,
   onToggleDone,
-  subtasks,
   title,
   width,
 }: {
@@ -1842,17 +1835,9 @@ export function AllDayTaskBlock({
   done: boolean;
   onPress: () => void;
   onToggleDone: () => void;
-  subtasks: SubtaskFacts | undefined;
   title: string;
   width: number;
 }) {
-  // After the title: a subtask's parent, or how many of its own are done.
-  let note: string | null = null;
-  if (subtasks?.parentTitle !== undefined) {
-    note = `In ${subtasks.parentTitle || "(No title)"}`;
-  } else if (subtasks?.total) {
-    note = `${subtasks.done}/${subtasks.total}`;
-  }
   const surface = useEventSurface(color);
   const scale = useCalendarTextScale();
   const held = useHeldPress();
@@ -1893,9 +1878,6 @@ export function AllDayTaskBlock({
           numberOfLines={1}
         >
           {title}
-          {note && !widths.slim ? (
-            <Text className="text-muted-foreground">{` · ${note}`}</Text>
-          ) : null}
         </Text>
       </Pressable>
     </View>

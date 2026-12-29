@@ -44,6 +44,10 @@ const readSnapshotCalendars = Effect.fn("Widgets.readSnapshotCalendars")(
     requested?: { accountId: string; calendarId: string }[];
     userId: string;
   }) {
+    if (requested?.length === 0) {
+      return [];
+    }
+
     const linked = yield* listLinkedAccountIds({
       providerId: "google",
       userId,

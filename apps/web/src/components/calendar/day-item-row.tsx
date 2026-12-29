@@ -3,7 +3,6 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
-import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import type {
   DayItem,
   PositionedWorkout,
@@ -11,25 +10,29 @@ import type {
 } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
-import { blockDetail } from "@kompose/state/task-blocks";
+import { blockState } from "@kompose/state/task-blocks";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
-import { CircleCheck, CircleDashed } from "lucide-react";
 import type { KeyboardEvent } from "react";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
-import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
+import {
+  DueFact,
+  FactsLine,
+  StepsFact,
+} from "@/components/task-form/task-facts";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
-import type { BlockDetail } from "./events/block-content";
-import { detailKey, eventColor } from "./events/block-content";
+import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
 import {
+  BlockStatus,
   opensFromSearch,
-  taskDetails,
   taskMarkSwatch,
 } from "./events/task-event";
 import {
@@ -39,26 +42,7 @@ import {
 } from "./events/workout-details";
 
 const ROW_CLASS =
-  "hover:bg-accent/60 focus-visible:bg-accent aria-expanded:bg-accent data-[state=open]:bg-accent flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none";
-
-function Details({ details }: { details: BlockDetail[] }) {
-  if (details.length === 0) {
-    return null;
-  }
-  return (
-    <span className="flex min-w-0 gap-3">
-      {details.map(({ icon: Icon, label }) => (
-        <span
-          className="flex min-w-0 items-center gap-1"
-          key={detailKey({ icon: Icon, label })}
-        >
-          <Icon aria-hidden className="size-3 shrink-0" />
-          <span className="truncate">{label}</span>
-        </span>
-      ))}
-    </span>
-  );
-}
+  "hover:bg-accent/60 focus-visible:bg-accent aria-expanded:bg-accent data-[state=open]:bg-accent @container flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none";
 
 /**
  * An item of a day as a line of a list (the agenda, a month's day): Enter
@@ -100,14 +84,19 @@ function WorkoutItem({ workout }: { workout: PositionedWorkout }) {
         <ListRowBody
           bar={WORKOUT_COLOR}
           details={
-            <Details
-              details={workoutBlockStats(details).map((stat) => ({
-                icon: WORKOUT_STAT_ICONS[stat.key],
-                label: stat.blockLabel,
-              }))}
-            />
+            <span className="flex min-w-0 gap-3">
+              {workoutBlockStats(details).map(({ blockLabel, key }) => {
+                const Icon = WORKOUT_STAT_ICONS[key];
+                return (
+                  <span className="flex min-w-0 items-center gap-1" key={key}>
+                    <Icon aria-hidden className="size-3 shrink-0" />
+                    <span className="truncate">{blockLabel}</span>
+                  </span>
+                );
+              })}
+            </span>
           }
-          time={formatTimeRange(start, end)}
+          times={workout}
           title={title}
         />
       </button>
@@ -156,8 +145,8 @@ function TaskItem({
   task: Task;
 }) {
   const editorButtonRef = useRef<HTMLButtonElement>(null);
+  const detailsId = useId();
   const { updateTaskOrAsk } = useTaskMutations();
-  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const now = useAtomValue(nowZonedDateTimeAtom);
   const block = segment?.block ?? null;
   const isDone = task.status === "done";
@@ -181,47 +170,60 @@ function TaskItem({
   return (
     <TaskActionMenu
       editorButtonRef={editorButtonRef}
-      surface="calendar"
+      surface={opensFromSearch({ block, task }) ? "calendar" : null}
       task={task}
     >
-      <div className="relative">
-        <TaskEditPopover
-          align="start"
-          side="right"
-          surface={opensFromSearch({ block, task }) ? "calendar" : null}
-          task={task}
-        >
-          <button
-            aria-keyshortcuts={block ? undefined : "Space"}
-            className={ROW_CLASS}
-            onKeyDown={block ? undefined : takeSpace}
-            onKeyUp={block ? undefined : takeSpace}
-            ref={editorButtonRef}
-            type="button"
-          >
-            <ListRowBody
-              bar={block ? eventColor(ink) : undefined}
-              details={
-                <Details
-                  details={[
-                    ...blockDetail(block, now, {
-                      unmarked: CircleDashed,
-                      worked: CircleCheck,
-                    }),
-                    ...taskDetails(task, subtasks),
-                  ]}
-                />
-              }
-              struck={isDone}
-              time={
-                segment
-                  ? formatTimeRange(segment.start, segment.end)
-                  : "No time"
-              }
-              title={task.title}
-            />
-          </button>
-        </TaskEditPopover>
+      <div
+        className={cn(
+          ROW_CLASS,
+          "has-focus-visible:bg-accent has-aria-expanded:bg-accent relative"
+        )}
+      >
+        <ListRowBody
+          bar={block ? eventColor(ink) : undefined}
+          details={
+            <span className="flex min-w-0 items-center gap-2.5" id={detailsId}>
+              {block && blockState(block, now) !== "planned" ? (
+                // The button's height, so answering moves no row below it.
+                <span className="flex h-5 shrink-0 items-center">
+                  <BlockStatus
+                    block={block}
+                    editorButtonRef={editorButtonRef}
+                    iconOnly={false}
+                    taskId={task.id}
+                  />
+                </span>
+              ) : null}
+              <FactsLine>
+                <DueFact task={task} />
+                <StepsFact task={task} />
+              </FactsLine>
+            </span>
+          }
+          struck={isDone}
+          times={segment}
+          title={
+            <PopoverTrigger asChild>
+              <button
+                aria-describedby={detailsId}
+                aria-keyshortcuts={block ? undefined : "Space"}
+                aria-label={
+                  segment
+                    ? `${task.title} ${formatTimeRange(segment.start, segment.end)}`
+                    : undefined
+                }
+                // Its ::after covers the row, under "Worked 1h?".
+                className="block w-full truncate text-left outline-none after:absolute after:inset-0"
+                onKeyDown={block ? undefined : takeSpace}
+                onKeyUp={block ? undefined : takeSpace}
+                ref={editorButtonRef}
+                type="button"
+              >
+                {task.title}
+              </button>
+            </PopoverTrigger>
+          }
+        />
         {/* The row takes Space, so the checkbox is one more Tab stop for nothing. */}
         {block ? null : (
           <Checkbox
