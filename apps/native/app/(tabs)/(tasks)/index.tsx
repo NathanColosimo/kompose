@@ -505,12 +505,9 @@ function TasksHeader({
   isAllSelected,
   isSearchOpen,
   listTitle,
-  onCloseEmptySearch,
-  onCloseSearch,
   onDoneSelecting,
   onNewTask,
   onOpenSearch,
-  onSearchText,
   onSelect,
   onToggleAll,
   selectedCount,
@@ -519,12 +516,9 @@ function TasksHeader({
   isAllSelected: boolean;
   isSearchOpen: boolean;
   listTitle: string;
-  onCloseEmptySearch: () => void;
-  onCloseSearch: () => void;
   onDoneSelecting: () => void;
   onNewTask: () => void;
   onOpenSearch: () => void;
-  onSearchText: (text: string) => void;
   onSelect: () => void;
   /** Null while no task is shown. */
   onToggleAll: (() => void) | null;
@@ -540,10 +534,9 @@ function TasksHeader({
   if (isSearchOpen) {
     return (
       <SearchHeader
+        closesEmpty
         label="Search tasks"
-        onBlur={onCloseEmptySearch}
-        onChangeText={onSearchText}
-        onClose={onCloseSearch}
+        textAtom={taskSearchAtom}
       />
     );
   }
@@ -690,19 +683,8 @@ export default function TasksScreen() {
   }, [drawnLists, isLoaded, isWaiting, lists.length]);
 
   const [searchText, setSearchText] = useAtom(taskSearchAtom);
-  // The field is drawn afresh with the screen, empty, so a search ends with it.
-  React.useEffect(() => () => setSearchText(null), [setSearchText]);
   const isSearchOpen = searchText !== null;
   const search = searchText?.trim() ?? "";
-  const closeSearch = React.useCallback(
-    () => setSearchText(null),
-    [setSearchText]
-  );
-  // A field left empty closes as the keyboard goes.
-  const closeEmptySearch = React.useCallback(
-    () => setSearchText((text) => (text === "" ? null : text)),
-    [setSearchText]
-  );
   const composer = React.useRef<TaskComposerHandle>(null);
   useShortcuts({
     // The command bar's Create task: a link to this tab drew the list
@@ -1003,12 +985,9 @@ export default function TasksScreen() {
         isAllSelected={isAllSelected}
         isSearchOpen={isSearchOpen}
         listTitle={listTitle}
-        onCloseEmptySearch={closeEmptySearch}
-        onCloseSearch={closeSearch}
         onDoneSelecting={() => setSelected(null)}
         onNewTask={() => composer.current?.open()}
         onOpenSearch={() => setSearchText("")}
-        onSearchText={setSearchText}
         onSelect={() => {
           rowShowingButtons.current?.close();
           setSelected(new Set());

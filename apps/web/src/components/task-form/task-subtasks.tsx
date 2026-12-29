@@ -99,6 +99,7 @@ export function TaskSubtasks({
       </DndContext>
       <button
         className="text-muted-foreground hover:text-foreground hover:bg-muted/50 focus-visible:ring-ring/50 flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm outline-none focus-visible:ring-2"
+        data-add-subtask=""
         onClick={onAdd}
         type="button"
       >

@@ -8,7 +8,7 @@ import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtomValue } from "jotai";
+import { atom, useAtom, useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import {
   CalendarClock,
@@ -35,6 +35,7 @@ import { TagGlyph } from "@/components/tags/tag-glyph";
 import { addedNotice } from "@/components/tasks/added-notice";
 import type { NewTaskGiven } from "@/components/tasks/new-task-link";
 import { newTaskForList } from "@/components/tasks/new-task-link";
+import { isTaskCardOpenAtom } from "@/components/tasks/picked-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useTitleReading } from "@/hooks/use-magic-task";
@@ -131,6 +132,12 @@ function chipsFor({
   return chips;
 }
 
+const linkedGivenAtom = atom<NewTaskGiven | null>(null);
+/** What is typed stays for the next open, until it is added. */
+const editsAtom = atom<TaskEdits>({});
+/** The chips tapped off: parts of the reading, and tags by ID. */
+const withoutAtom = atom<ReadonlySet<string>>(new Set<string>());
+
 export function TaskComposer({
   list,
   onShowList,
@@ -144,18 +151,14 @@ export function TaskComposer({
   const today = useAtomValue(todayPlainDateAtom);
   const { tagsQuery } = useTags();
   const { deleteTask } = useTaskMutations();
-  const composer = useComposer();
+  const composer = useComposer(isTaskCardOpenAtom);
 
-  const [linkedGiven, setLinkedGiven] = React.useState<NewTaskGiven | null>(
-    null
-  );
+  const [linkedGiven, setLinkedGiven] = useAtom(linkedGivenAtom);
   const given = linkedGiven ?? newTaskForList(list, today);
 
-  // What is typed stays for the next open, until it is added.
-  const editsState = React.useState<TaskEdits>({});
+  const editsState = useAtom(editsAtom);
   const [{ title = "" }, setEdits] = editsState;
-  /** The chips tapped off: parts of the reading, and tags by ID. */
-  const [without, setWithout] = React.useState<ReadonlySet<string>>(new Set());
+  const [without, setWithout] = useAtom(withoutAtom);
   /** The task just added, when it went to a list that isn't on screen. */
   const [added, setAdded] = React.useState<{
     created: Promise<{ id: string; seriesMasterId: string | null }[]>;

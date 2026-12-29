@@ -4,6 +4,7 @@ import type {
   DayItem,
   GoogleEventSource,
   PositionedWorkout,
+  TaskSegment,
 } from "@kompose/state/day-items";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { ChevronRight, Plus } from "lucide-react-native";
@@ -50,7 +51,7 @@ export function MonthDayList({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   /** For a day with nothing: the next days with something, and their items. */
   planned: { day: Temporal.PlainDate; rows: DayItem[] }[];
   /** The last day `planned` could come from: the last one loaded. */
@@ -132,6 +133,7 @@ export function MonthDayList({
         contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
         // A day's own list, so a newly picked day starts at its top.
         key={day.toString()}
+        keyboardShouldPersistTaps="handled"
         onScrollEndDrag={({ nativeEvent }) => {
           if (nativeEvent.contentOffset.y < -CLOSE_PULL_PT) {
             onClose();

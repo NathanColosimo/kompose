@@ -1,3 +1,5 @@
+import type { PrimitiveAtom } from "jotai";
+import { useAtom } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import { Maximize2, X } from "lucide-react-native";
 import React from "react";
@@ -55,19 +57,23 @@ export function pageSlid() {
   handedOff?.();
 }
 
-export function useComposer() {
+/**
+ * What a card holds is in atoms, `isOpenAtom` too: a window crossing 700 pt
+ * builds the card again, and it is then in its place from the first drawing.
+ */
+export function useComposer(isOpenAtom: PrimitiveAtom<boolean>) {
   const field = React.useRef<TextInputInstance>(null);
-  const [isOpen, setIsOpen] = React.useState(false);
+  const [isOpen, setIsOpen] = useAtom(isOpenAtom);
   const [isHandedOff, setIsHandedOff] = React.useState(false);
   // From ⤢ until the page has slid over the card (`handOff`).
   const isHandingOff = React.useRef(false);
 
   // 1 while the composer is open, and on its way there and back.
-  const shown = useSharedValue(0);
+  const shown = useSharedValue(isOpen ? 1 : 0);
   // How far a drag has pulled the card down.
   const drag = useSharedValue(0);
   // How far up the card sits: where the last keyboard stopped.
-  const lift = useSharedValue(0);
+  const lift = useSharedValue(isOpen ? lastKeyboardHeight : 0);
   // The first open of a launch has no height to go ahead to: the card rides
   // the keyboard up, its height read on the UI thread each frame.
   const rides = useSharedValue(false);
@@ -344,6 +350,8 @@ export function Composer({
                 </Text>
                 <TextInput
                   accessibilityLabel={fieldLabel}
+                  // Only a card built open: read as the field is first drawn.
+                  autoFocus={isOpen}
                   className={cn(
                     // iOS sets the letters low in a taller line, so the last
                     // line's tails need room under it.

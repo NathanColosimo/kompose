@@ -360,6 +360,7 @@ function TaskSegmentBlock({
       {...rest}
       details={blockDetail(block, now, BLOCK_STATE_ICONS)}
       unmarked={block !== null && blockState(block, now) === "unmarked"}
+      worked={block?.done}
     />
   );
 }
@@ -848,7 +849,7 @@ export const DayColumn = memo(function DayColumnInner({
   /** A finger came down on an event: its page is built (`prefetchPage`). */
   onPrepareEvent: (source: GoogleEventSource) => void;
   sleeps: SleepSegment[];
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   tasks: TaskSegment[];
   timeZone: string;
   visibleDays: number;
@@ -1175,13 +1176,13 @@ export const DayColumn = memo(function DayColumnInner({
                 block.id,
                 segment,
                 (change, putBack) => onDragTask(segment, change, putBack),
-                { isBlock: segment.block !== null, task }
+                { block: segment.block, task }
               )}
               key={`${block.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
               onPress={() => onOpenTask(task)}
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
               onPressOut={endPagePress}
-              onToggleDone={() => onToggleTask(task)}
+              onToggleDone={() => onToggleTask(task, segment.block)}
               title={task.title}
               {...placeOf(block.id, segment)}
             />
