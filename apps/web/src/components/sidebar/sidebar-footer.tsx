@@ -194,11 +194,10 @@ function UserMenu({ user }: { user: User }) {
 
 function TagsMenu() {
   const { tagsQuery, createTag, updateTag, deleteTag } = useTags();
-  const [open, setOpen] = useState(false);
   const tags = tagsQuery.data ?? [];
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover>
       <PopoverTrigger asChild>
         <Button
           aria-label="Tags"
@@ -282,8 +281,6 @@ function TagRow({
     const trimmed = name.trim();
     if (trimmed && trimmed !== tag.name) {
       onUpdate({ id: tag.id, name: trimmed });
-    } else {
-      setName(tag.name);
     }
     setEditingName(false);
   };
@@ -294,7 +291,6 @@ function TagRow({
       saveName();
     } else if (e.key === "Escape") {
       e.preventDefault();
-      setName(tag.name);
       setEditingName(false);
     }
   };
