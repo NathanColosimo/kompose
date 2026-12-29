@@ -39,9 +39,11 @@ them again.
 
 `bun run test` is `turbo run test`, and passes its arguments on
 (`--filter=@kompose/tests`, `--affected`). Turbo skips a package whose tests
-passed on the same code. The `test` script in `tests/` runs `bun sandbox up`
-before the tests, so they always meet a build of the code as it is now, from
-the root or from `tests/`. The other packages' tests need no Docker.
+passed on the same code. The `test` script in `tests/` is `sandbox up bun
+test`: `up` builds the code as it is now, then runs the tests before it ends,
+so another `bun sandbox up` or `down` in the checkout waits for them and
+doesn't replace the server under them. The other packages' tests need no
+Docker.
 
 The database is not made new. A migration that has already run is not run
 again, and a table from one that is gone stays. After editing a migration, or
