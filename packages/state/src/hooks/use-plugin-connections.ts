@@ -7,6 +7,7 @@ import { Temporal } from "temporal-polyfill";
 import { refreshDayData } from "../atoms/day-data";
 import { pluginConnectionsQueryAtom } from "../atoms/plugin-connections";
 import { useStateConfig } from "../config";
+import { retryFailedQueries } from "../failed-queries";
 import { formatScheduledAt } from "../temporal-utils";
 
 /** One Settings section: a plugin and the user's connections to it. */
@@ -87,10 +88,12 @@ export function usePluginConnections(
 
   /**
    * Refetch after linking or unlinking. Day data too: a connection's days
-   * come and go with it.
+   * come and go with it. And what an account that had lost access failed to
+   * load, for one that was reconnected.
    */
   const refresh = () => {
     refreshDayData(queryClient);
+    retryFailedQueries(queryClient);
   };
 
   const link = useMutation({ mutationFn: linkAccount, onSuccess: refresh });

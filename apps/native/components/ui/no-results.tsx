@@ -22,6 +22,8 @@ export function NoResults({
   return (
     <Animated.View
       className="items-center justify-center px-8"
+      // A list under it still scrolls.
+      pointerEvents="none"
       style={{
         // At the largest text sizes the message is taller than this room.
         minHeight:

@@ -4,6 +4,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { fold } from "@kompose/state/match-parts";
 import { searchTasks } from "@kompose/state/task-search";
@@ -86,7 +87,8 @@ function BarCard({ onClose }: { onClose: () => void }) {
   const placeholderColor = useColor("textMuted");
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
-  const tasks = useTasksQuery().data ?? [];
+  const tasksQuery = useTasksQuery();
+  const tasks = tasksQuery.data ?? [];
   const [view, setView] = useState<"root" | "search-tasks">("root");
   const [text, setText] = useState("");
   const [highlighted, setHighlighted] = useState(0);
@@ -145,6 +147,9 @@ function BarCard({ onClose }: { onClose: () => void }) {
       trailing: taskPlace(task, timeZone, today),
     }));
     none = query ? "No tasks found." : "No tasks yet.";
+    if (hasFailedToLoad(tasksQuery)) {
+      none = "Couldn't load your tasks.";
+    }
   }
 
   const at = Math.min(highlighted, rows.length - 1);

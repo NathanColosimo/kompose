@@ -1,4 +1,5 @@
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { googleCalendarsFailedAtom } from "@kompose/state/atoms/google-data";
 import type {
   AllDayGoogleEvent,
   ByDay,
@@ -17,6 +18,7 @@ import { FlatList, Keyboard, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { clear } from "@/components/ui/bottom-fade";
+import { LoadFailed } from "@/components/ui/load-failed";
 import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
@@ -70,6 +72,7 @@ function EventSearchResults({
   today: Temporal.PlainDate;
 }) {
   const search = useEventSearch(query, today);
+  const calendarsFailed = useAtomValue(googleCalendarsFailedAtom);
   const { error, isSearching, refetch } = search;
   const timeZone = useAtomValue(timezoneAtom);
   const background = useColor("background");
@@ -115,7 +118,11 @@ function EventSearchResults({
   if (isSearching) {
     empty = hint("Searching…");
   } else if (query) {
-    empty = <NoResults message={`No events match “${query}”`} />;
+    empty = calendarsFailed ? (
+      <LoadFailed events />
+    ) : (
+      <NoResults message={`No events match “${query}”`} />
+    );
   }
 
   return (

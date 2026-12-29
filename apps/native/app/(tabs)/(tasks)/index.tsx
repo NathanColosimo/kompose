@@ -2,6 +2,7 @@ import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { changesForDay } from "@kompose/api/routers/task/presentation";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { TaskSections } from "@kompose/state/hooks/use-task-sections";
@@ -47,6 +48,7 @@ import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
+import { LoadFailed } from "@/components/ui/load-failed";
 import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
@@ -413,7 +415,9 @@ function useListItems(list: string, search: string, sections: TaskSections) {
       <EmptyMessage>Your inbox is empty. Tap + to add a task.</EmptyMessage>
     );
   }
-  if (tasksQuery.isLoading) {
+  if (hasFailedToLoad(tasksQuery)) {
+    empty = <LoadFailed tasks />;
+  } else if (tasksQuery.isLoading) {
     empty = <EmptyMessage>Loading tasks…</EmptyMessage>;
   }
   return { empty, isTag, items, today };
@@ -763,7 +767,7 @@ export default function TasksScreen() {
 
   function handleRefresh() {
     setIsRefreshing(true);
-    tasksQuery.refetch().finally(() => {
+    Promise.all([tasksQuery.refetch(), tagsQuery.refetch()]).finally(() => {
       setIsRefreshing(false);
     });
   }
@@ -985,7 +989,7 @@ export default function TasksScreen() {
 
       {/* The last matches can still be scrolled under the bar as they leave. */}
       {Boolean(search) && items.length === 0 && (
-        <View className="absolute inset-0" pointerEvents="none">
+        <View className="absolute inset-0" pointerEvents="box-none">
           {empty}
         </View>
       )}
