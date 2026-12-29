@@ -33,8 +33,8 @@ export class LinkedAccountError extends Schema.TaggedError<LinkedAccountError>()
 /**
  * Resolve the provider account ID to a user-owned local `account.id` for
  * Better Auth. See documents/caching.md for the account ID invariant.
- * Missing or ambiguous rows yield LinkedAccountError;
- * unexpected failures, including database errors, are defects.
+ * A missing row yields LinkedAccountError. Unexpected failures, including
+ * database errors, are defects.
  */
 export const getLinkedAccount = Effect.fn("getLinkedAccount")(
   function* (params: {
@@ -46,7 +46,7 @@ export const getLinkedAccount = Effect.fn("getLinkedAccount")(
     yield* Effect.annotateCurrentSpan("accountId", params.accountId);
 
     const db = yield* Database;
-    const rows = yield* db
+    const [row] = yield* db
       .select({ id: account.id })
       .from(account)
       .where(
@@ -56,16 +56,12 @@ export const getLinkedAccount = Effect.fn("getLinkedAccount")(
           eq(account.userId, params.userId)
         )
       )
-      .limit(2)
       .pipe(Effect.orDie);
 
-    const [row] = rows;
-    if (!row || rows.length > 1) {
+    if (!row) {
       return yield* new LinkedAccountError({
         accountId: params.accountId,
-        cause: new Error(
-          `Expected one linked account row, found ${rows.length}`
-        ),
+        cause: new Error("Expected one linked account row, found 0"),
         providerId: params.providerId,
       });
     }

@@ -6,7 +6,7 @@ import {
 import { Context, Effect, Layer, Option } from "effect";
 import type { z } from "zod";
 import type { LinkedAccount } from "../../lib/linked-account";
-import { makeRedisJsonCache } from "../../lib/redis-cache";
+import { redisJsonCache as cache } from "../../lib/redis-cache";
 
 const KEY_PREFIX = "gcal";
 
@@ -53,8 +53,6 @@ export class GoogleCalendarCacheService extends Context.Service<GoogleCalendarCa
   "GoogleCalendarCacheService",
   {
     make: Effect.sync(() => {
-      const cache = makeRedisJsonCache();
-
       const readThrough =
         <A>(
           resource: string,

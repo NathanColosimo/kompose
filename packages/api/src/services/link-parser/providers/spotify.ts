@@ -7,10 +7,6 @@ import { fetchJson } from "../fetch";
 import type { LinkResolver } from "../types";
 import { LinkParseError, roundToNearest15Min } from "../types";
 
-// ============================================================================
-// Zod schemas for Spotify API responses
-// ============================================================================
-
 const SPOTIFY_URL =
   /^https?:\/\/open\.spotify\.com\/(?<resourceType>[a-z]+)\/(?<id>[a-zA-Z0-9]+)/u;
 
@@ -32,14 +28,17 @@ const optionalPictures = z
   .optional()
   .catch(undefined);
 
-const spotifyResourceResponse = z.object({
-  /** Has a track's pictures. */
-  album: z.object({ images: optionalPictures }).optional().catch(undefined),
+const spotifyDetails = z.object({
   artists: z.array(z.object({ name: z.string() })).optional(),
-  description: z.string().optional(),
-  duration_ms: z.number(),
   images: z.array(z.object({ url: z.string() })).optional(),
   name: z.string(),
+});
+
+const spotifyResourceResponse = spotifyDetails.extend({
+  /** Has a track's pictures. */
+  album: z.object({ images: optionalPictures }).optional().catch(undefined),
+  description: z.string().optional(),
+  duration_ms: z.number(),
   publisher: z.string().optional(),
   show: z.object({ name: z.string() }).optional(),
 });
@@ -50,16 +49,11 @@ const spotifyShowResponse = spotifyResourceResponse.extend({
   images: optionalPictures,
 });
 
-const spotifyAlbumResponse = z.object({
-  artists: z.array(z.object({ name: z.string() })).optional(),
-  images: z.array(z.object({ url: z.string() })).optional(),
-  name: z.string(),
+const spotifyAlbumResponse = spotifyDetails.extend({
   tracks: z.object({
     items: z.array(z.object({ duration_ms: z.number() })),
   }),
 });
-
-// ============================================================================
 
 /**
  * Get a Spotify access token via client credentials flow.
@@ -104,6 +98,19 @@ const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
     ).pipe(HttpClientRequest.bearerToken(accessToken)),
   };
 
+  const metadata = (
+    { images, name }: z.infer<typeof spotifyDetails>,
+    durationMs: number
+  ) => ({
+    durationSeconds: roundToNearest15Min(Math.round(durationMs / 1000)),
+    fetchedAt: new Date().toISOString(),
+    provider: "spotify" as const,
+    resourceType,
+    thumbnailUrl: images?.[0]?.url,
+    title: name,
+    url,
+  });
+
   if (resourceType === "album") {
     const album = yield* fetchJson(
       { ...request, label: "Spotify album" },
@@ -117,13 +124,7 @@ const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
     return {
       artistName: album.artists?.[0]?.name,
       description: undefined,
-      durationSeconds: roundToNearest15Min(Math.round(totalMs / 1000)),
-      fetchedAt: new Date().toISOString(),
-      provider: "spotify" as const,
-      resourceType,
-      thumbnailUrl: album.images?.[0]?.url,
-      title: album.name,
-      url,
+      ...metadata(album, totalMs),
     };
   }
 
@@ -137,15 +138,10 @@ const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
   return {
     artistName,
     description: resource.description,
-    durationSeconds: roundToNearest15Min(
-      Math.round(resource.duration_ms / 1000)
+    ...metadata(
+      { ...resource, images: resource.images ?? resource.album?.images },
+      resource.duration_ms
     ),
-    fetchedAt: new Date().toISOString(),
-    provider: "spotify" as const,
-    resourceType,
-    thumbnailUrl: (resource.images ?? resource.album?.images)?.[0]?.url,
-    title: resource.name,
-    url,
   };
 });
 

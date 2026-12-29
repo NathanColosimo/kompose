@@ -93,7 +93,6 @@ export const listCalendarIds = Effect.fn(
   return ids.filter((id) => !isGoogleHolidayCalendarId(id));
 });
 
-/** A removed calendar can still have multiple live channels. */
 export const deactivateEventsWatch = Effect.fn(
   "GoogleCalendarWebhookService.deactivateEventsWatch"
 )(function* ({

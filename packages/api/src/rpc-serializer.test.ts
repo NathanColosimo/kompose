@@ -20,6 +20,8 @@ test("the phone gets the date it read before, and a server a new one", () => {
   const again = send(task, phone);
 
   expect(JSON.stringify(first)).toBe(JSON.stringify(task));
+  expect(first.dueDate).toBeInstanceOf(Temporal.PlainDate);
+  expect(first.startTime).toBeInstanceOf(Temporal.PlainTime);
   expect(again.createdAt).toBe(first.createdAt);
   expect(again.dueDate).toBe(first.dueDate);
   expect(again.startTime).toBe(first.startTime);

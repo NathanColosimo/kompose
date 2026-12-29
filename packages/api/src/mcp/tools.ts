@@ -20,6 +20,22 @@ const BLOCKS =
 
 const readOnly = { openWorldHint: false, readOnlyHint: true };
 
+const create = {
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+};
+const remove = {
+  destructiveHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+const update = {
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+};
+
 /** Exposes an app procedure as an MCP tool, keeping its schemas and middleware. */
 function tool<T extends AnyProcedure>(
   procedure: T,
@@ -30,21 +46,13 @@ function tool<T extends AnyProcedure>(
 
 const mcpRouter = {
   addTaskBlock: tool(taskRouter.addBlock, {
-    annotations: {
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: false,
-    },
+    annotations: create,
     description: `Add a scheduled block to a task. ${BLOCKS} A timed task with no blocks keeps its original slot as an open block alongside the new one. Repeating tasks can't have blocks. Returns the task.`,
     name: "add_task_block",
     title: "Add task block",
   }),
   createTask: tool(taskRouter.create, {
-    annotations: {
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: false,
-    },
+    annotations: create,
     description:
       "Create a task. Dates are YYYY-MM-DD; startTime is HH:mm:ss in the user's local time and needs a startDate (without one the task is all-day). durationMinutes defaults to 30. tagIds come from list_tags. A task with a recurrence repeats from its startDate, which it needs; its first occurrence is returned. " +
       SUBTASKS,
@@ -52,22 +60,14 @@ const mcpRouter = {
     title: "Create task",
   }),
   deleteTask: tool(taskRouter.delete, {
-    annotations: {
-      destructiveHint: true,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
+    annotations: remove,
     description:
       'Delete a task permanently. Deleting a task also deletes its subtasks. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" deletes it and every later occurrence.',
     name: "delete_task",
     title: "Delete task",
   }),
   deleteTaskBlock: tool(taskRouter.deleteBlock, {
-    annotations: {
-      destructiveHint: true,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
+    annotations: remove,
     description: `Delete one block of a task. ${BLOCKS} A task left with no blocks stays where its last block was. Returns the task.`,
     name: "delete_task_block",
     title: "Delete task block",
@@ -86,11 +86,7 @@ const mcpRouter = {
     title: "List tags",
   }),
   reorderSubtasks: tool(taskRouter.reorderSubtasks, {
-    annotations: {
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
+    annotations: update,
     description:
       "Reorder a task's subtasks: give every subtask's ID in the new order. Subtasks sort by subtaskPosition, lowest first, then by createdAt.",
     name: "reorder_subtasks",
@@ -104,21 +100,13 @@ const mcpRouter = {
     title: "Search tasks",
   }),
   splitTask: tool(taskRouter.split, {
-    annotations: {
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: false,
-    },
+    annotations: create,
     description: `Schedule a task that has no blocks yet as two or more blocks, replacing its current slot, for example a 4-hour task as two 2-hour sessions. ${BLOCKS} Repeating tasks can't have blocks. Returns the task.`,
     name: "split_task",
     title: "Split task into blocks",
   }),
   updateTask: tool(taskRouter.update, {
-    annotations: {
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
+    annotations: update,
     description:
       'Update a task. Only the fields given in "task" change; pass null to clear one. A task with blocks is scheduled by them, so its startDate, startTime, durationMinutes and recurrence are refused here; move a block with update_task_block. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task; new checklist items reach the later ones unticked, but a checklist with the items the task already has leaves theirs alone: to give them that list, send it unticked to the next occurrence with "following". Returns the task, then the subtasks it moved or completed. ' +
       SUBTASKS +
@@ -127,11 +115,7 @@ const mcpRouter = {
     title: "Update task",
   }),
   updateTaskBlock: tool(taskRouter.updateBlock, {
-    annotations: {
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
+    annotations: update,
     description: `Move or resize a task block, or set block.done: true once the user worked it, false to reopen it. A done block counts its full duration as worked. Never infer work from elapsed time: ask the user before marking a block done. ${BLOCKS} Returns the task.`,
     name: "update_task_block",
     title: "Update task block",

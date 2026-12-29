@@ -12,9 +12,9 @@ export function formatUnknownCause(cause: unknown): string {
     cause != null &&
     typeof cause === "object" &&
     "message" in cause &&
-    typeof (cause as { message: unknown }).message === "string"
+    typeof cause.message === "string"
   ) {
-    return (cause as { message: string }).message.trim() || "Unknown error";
+    return cause.message.trim() || "Unknown error";
   }
   return cause == null ? "Unknown error" : String(cause);
 }

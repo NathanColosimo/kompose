@@ -17,11 +17,7 @@ export const tasksSyncEventSchema = z.object({
   type: z.literal("tasks"),
 });
 
-/**
- * A plugin wrote day metrics or activities, or one that the phone feeds was
- * connected or disconnected. Clients read their connections and `days.list`
- * again.
- */
+/** Clients refresh both `plugins.connections` and `days.list`. */
 export const daysSyncEventSchema = z.object({
   payload: z.object({}).strict(),
   type: z.literal("days"),

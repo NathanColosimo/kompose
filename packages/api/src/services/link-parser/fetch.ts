@@ -8,7 +8,6 @@ import { Agent } from "undici";
 import type { z } from "zod";
 import { LinkParseError } from "./types";
 
-/** A request a resolver makes while resolving a link. */
 export interface ResolverRequest {
   /** Names the request in error messages, e.g. "Spotify token". */
   label: string;
@@ -108,7 +107,6 @@ function send<A>(
   );
 }
 
-/** The response body as text. */
 export function fetchText(request: ResolverRequest) {
   return send(request, (response) => response.text);
 }
