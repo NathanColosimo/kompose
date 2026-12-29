@@ -644,6 +644,7 @@ export default function CalendarTab() {
     updateTaskOrAsk,
   } = useTaskMutations();
   const {
+    deleteBlock: { mutate: removeBlock },
     updateBlock: { mutate: mutateBlock },
   } = useTaskBlocks();
 
@@ -822,15 +823,22 @@ export default function CalendarTab() {
     ]
   );
 
+  // A split task's block is ticked as worked: its others may be still ahead.
   // Finishing a parent with open subtasks asks first (`TaskQuestionAlerts`).
   const toggleTaskDone = useCallback(
-    (task: Task) =>
-      updateTaskOrAsk({
-        id: task.id,
-        scope: "this",
-        task: { status: task.status === "done" ? "todo" : "done" },
-      }),
-    [updateTaskOrAsk]
+    (task: Task, block?: TaskSegment["block"]) =>
+      block
+        ? mutateBlock({
+            block: { done: !block.done },
+            blockId: block.id,
+            taskId: task.id,
+          })
+        : updateTaskOrAsk({
+            id: task.id,
+            scope: "this",
+            task: { status: task.status === "done" ? "todo" : "done" },
+          }),
+    [mutateBlock, updateTaskOrAsk]
   );
 
   // `lifted` outlasts `dragging`: a block held and let go where it was stays
@@ -1057,6 +1065,7 @@ export default function CalendarTab() {
     onOpenEvent: openEvent,
     onOpenTask: openTask,
     onToggleTask: toggleTaskDone,
+    removeBlock,
     removeTask,
     setLifted,
   });

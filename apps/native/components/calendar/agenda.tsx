@@ -21,7 +21,6 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
-import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
 import { blockDetail, blockState } from "@kompose/state/task-blocks";
 import { formatDayLabel, formatDue } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -346,7 +345,7 @@ export function TaskRow({
   times,
 }: {
   onOpenTask: (task: Task) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   task: Task;
   times: TaskSegment | null;
 }) {
@@ -355,16 +354,10 @@ export function TaskRow({
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
-  const { updateBlock } = useTaskBlocks();
   const block = times?.block ?? null;
   const details: RowDetail[] = blockDetail(block, now, BLOCK_STATE_ICONS);
   if (block && blockState(block, now) === "unmarked") {
-    details[0].onWorked = () =>
-      updateBlock.mutate({
-        block: { done: true },
-        blockId: block.id,
-        taskId: task.id,
-      });
+    details[0].onWorked = () => onToggleTask(task, block);
   }
   if (task.dueDate) {
     details.push({
@@ -384,7 +377,7 @@ export function TaskRow({
     <ItemRow
       accessibilityLabel={
         times
-          ? describeBlock(task.title, times.start, times.end, details)
+          ? `${describeBlock(task.title, times.start, times.end, details)}${block && isDone ? ", done" : ""}`
           : [
               task.title,
               task.startDate ? "task, no time set" : null,
@@ -398,16 +391,18 @@ export function TaskRow({
       // each one thing to VoiceOver.
       mark={
         <Checkbox
-          accessibilityLabel={`Done: ${task.title}`}
+          accessibilityLabel={`${block ? "Worked" : "Done"}: ${task.title}`}
           // Finishing a parent with open subtasks asks first.
           asks={
-            !isDone && subtasks !== undefined && subtasks.done < subtasks.total
+            !(block || isDone) &&
+            subtasks !== undefined &&
+            subtasks.done < subtasks.total
           }
-          checked={isDone}
+          checked={block ? block.done : isDone}
           color={color}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
-          onCheckedChange={() => onToggleTask(task)}
+          onCheckedChange={() => onToggleTask(task, block)}
           style={{
             left: ROW_MARGIN_PT,
             position: "absolute",
@@ -433,7 +428,7 @@ export function DayItemRow({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   row: DayItem;
 }) {
   const { isDarkColorScheme } = useColorScheme();
@@ -542,7 +537,7 @@ interface AgendaProps {
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onShownDays: (first: Temporal.PlainDate, last: Temporal.PlainDate) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   refreshControl: ReactElement<RefreshControlProps>;
   start: Temporal.PlainDate;
   today: Temporal.PlainDate;
