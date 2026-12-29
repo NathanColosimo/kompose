@@ -24,7 +24,7 @@ test.skipIf(!process.env.DATABASE_URL)(
     try {
       const tags = await runtime.runPromise(TagService);
       const tag = await runtime.runPromise(
-        tags.createTag(userId, { icon: "Tag", name: "Before", userId })
+        tags.createTag(userId, { icon: "Tag", name: "Before" })
       );
       const change = await db.$client.begin(async (tx) => {
         await tx`update tag set name = 'After' where id = ${tag.id}`;

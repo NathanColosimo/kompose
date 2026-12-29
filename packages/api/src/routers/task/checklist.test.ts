@@ -22,7 +22,10 @@ describe.skipIf(!process.env.DATABASE_URL)("checklists", () => {
       checklist: [open("Oat milk"), done('A 6" pan, 50% off')],
       title: "Groceries",
     });
-    await api.create({ checklist: [open("Tent")], title: "Pack" });
+    await api.create({
+      checklist: [open("Tent"), open('A 6" pan, 50x')],
+      title: "Pack",
+    });
     const titles = async (query: string) =>
       (await api.search({ query })).map((task) => task.title);
 

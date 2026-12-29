@@ -35,8 +35,8 @@ const orElse = <A, R>(
 
 /**
  * The calendars to show, each with its account's palette and its events.
- * Null is every calendar of every linked Google account. Entries for an
- * unlinked account or a deleted calendar are skipped.
+ * Omitting the list selects every calendar of every linked Google account.
+ * Entries for an unlinked account or a deleted calendar are skipped.
  */
 const readSnapshotCalendars = Effect.fn("Widgets.readSnapshotCalendars")(
   function* ({

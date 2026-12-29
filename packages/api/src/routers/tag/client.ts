@@ -27,7 +27,7 @@ export class TagService extends Context.Service<TagService>()("TagService", {
 
     const createTag = Effect.fn("TagService.createTag")(function* (
       userId: string,
-      input: TagInsert
+      input: Omit<TagInsert, "userId" | "createdAt" | "updatedAt">
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
       const name = input.name.trim();

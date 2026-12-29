@@ -27,7 +27,6 @@ function* patternDays(
   recurrence: TaskRecurrence,
   startDate: Temporal.PlainDate
 ) {
-  // A longer way from the start doesn't fit in a PlainDate, or an ID.
   for (let step = 0; step < 100_000; step += recurrence.interval) {
     switch (recurrence.freq) {
       case "DAILY":
@@ -91,7 +90,7 @@ const LISTED_DAYS = 52;
 export const dayId = (seriesId: string, day: Temporal.PlainDate) =>
   seriesId.slice(0, -8) + day.toString().replaceAll("-", "");
 
-/** The date in an ID `dayId` made, or null for another ID. */
+/** A candidate day from the ID's last eight digits, or null for an invalid date. */
 export function dayInId(id: string): Temporal.PlainDate | null {
   try {
     return Temporal.PlainDate.from(id.slice(-8));
@@ -239,6 +238,10 @@ export function changedFields(
   );
 }
 
+/** Progress belongs to one occurrence, so later days start unticked. */
+const unticked = (checklist: SeriesRow["checklist"]) =>
+  checklist.map((item) => ({ ...item, done: false }));
+
 /**
  * The rule of a new series that repeats `task`, from the pattern's first day on
  * or after its own.
@@ -247,7 +250,7 @@ function newRule(task: SeriesRow, recurrence: TaskRecurrence): SeriesRow {
   const [first] = task.startDate ? repeatDays(recurrence, task.startDate) : [];
   return {
     ...(first ? onDay(task, first) : task),
-    checklist: task.checklist.map((item) => ({ ...item, done: false })),
+    checklist: unticked(task.checklist),
     completedAt: null,
     id: uuidv7(),
     isException: false,
@@ -433,9 +436,7 @@ export function editFollowing(
     const next = {
       ...row,
       ...fields,
-      ...(itemsChange && {
-        checklist: checklist.map((item) => ({ ...item, done: false })),
-      }),
+      ...(itemsChange && { checklist: unticked(checklist) }),
       originalDate: row.originalDate?.add(move) ?? null,
       seriesMasterId,
     };
