@@ -5,14 +5,13 @@ import { electronClient } from "@better-auth/electron/client";
 import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline";
 import type {
   DesktopBridge,
-  DesktopCommandBarShortcutPresetId,
   DesktopInvokeMethod,
   DesktopTaskSelection,
 } from "@kompose/desktop";
 import {
   DESKTOP_COMMAND_BAR_MAX_HEIGHT,
+  DESKTOP_DEFAULT_SHORTCUT,
   desktopChannel,
-  desktopCommandBarShortcutPresets,
   ELECTRON_AUTH_CLIENT_ID,
   ELECTRON_AUTH_SCHEME,
 } from "@kompose/desktop";
@@ -91,13 +90,14 @@ let commandBarDragged = false;
 let commandBarHeight = COMMAND_BAR.height;
 const settings = new Conf<{
   commandBarPosition?: Point;
+  commandBarShortcut: string;
   mainWindow?: { bounds: Rectangle; maximized: boolean };
-  shortcut: DesktopCommandBarShortcutPresetId;
 }>({
   configName: "settings",
   cwd: app.getPath("userData"),
-  defaults: { shortcut: "cmd_or_ctrl_shift_k" },
+  defaults: { commandBarShortcut: DESKTOP_DEFAULT_SHORTCUT },
 });
+let shortcut = settings.get("commandBarShortcut");
 
 function appURL(route: string) {
   return `${serverURL}${route}`;
@@ -259,13 +259,15 @@ app.on("web-contents-created", (_event, contents) => {
     (_loadEvent, code, description, url, isMainFrame) => {
       // -3 is an aborted load, such as a navigation replacing another.
       if (isMainFrame && code !== -3 && isAppURL(url)) {
-        contents.loadURL(offlinePage(url, description));
+        console.warn("Page did not load", description);
+        contents.loadURL(offlinePage(url));
       }
     }
   );
 });
 
-function offlinePage(retryURL: string, reason: string) {
+/** Looks like the web app's own page for a session that can't load, which it can't fetch here. */
+function offlinePage(retryURL: string) {
   const html = `<!doctype html><meta charset="utf-8"><title>Kompose</title>
 <style>
   @font-face { font-family: Geist; font-weight: 100 900; src: url(${geist}) }
@@ -275,23 +277,25 @@ function offlinePage(retryURL: string, reason: string) {
     display: grid;
     place-items: center;
     min-height: 100vh;
-    font: 14px/1.5 Geist, sans-serif;
+    font: 14px/20px Geist, sans-serif;
     letter-spacing: -.012em;
     text-align: center;
     color: light-dark(#151515, #f7f7f7);
     background: light-dark(#fdfdfd, #000);
   }
-  p { margin: 0 0 16px; color: light-dark(#595959, #afafaf) }
+  p { margin: 0 0 12px }
   button {
-    font: inherit;
-    font-weight: 500;
-    background: light-dark(#151515, #f7f7f7);
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    font: 500 12px Geist, sans-serif;
+    letter-spacing: inherit;
     color: light-dark(#fff, #000);
-    border: none;
-    border-radius: 10px;
-    padding: 9px 18px;
+    background: light-dark(#151515, #f7f7f7);
     cursor: pointer;
   }
+  button:hover { opacity: .8 }
   @media (max-height: 160px) {
     main { display: flex; align-items: center; gap: 12px }
     p { margin: 0 }
@@ -299,7 +303,7 @@ function offlinePage(retryURL: string, reason: string) {
   }
 </style>
 <main>
-  <p>Kompose can't reach the server (${reason}).</p>
+  <p>Couldn't reach Kompose. Check your connection and try again.</p>
   <button>Try again</button>
 </main>
 <script>
@@ -539,26 +543,20 @@ function dismissCommandBar() {
   }
 }
 
-function applyShortcut(id: unknown) {
-  const preset = desktopCommandBarShortcutPresets.find(
-    (entry) => entry.id === id
-  );
-  if (!preset) {
-    throw new Error("Unknown shortcut preset");
+/** Take the new keys before letting go of the old ones, so a refusal changes nothing. */
+function changeShortcut(accelerator: string) {
+  if (globalShortcut.isRegistered(accelerator)) {
+    return true;
   }
-  if (globalShortcut.isRegistered(preset.accelerator)) {
-    return;
+  if (!globalShortcut.register(accelerator, toggleCommandBar)) {
+    return false;
   }
-  if (!globalShortcut.register(preset.accelerator, toggleCommandBar)) {
-    throw new Error("This shortcut is already in use by another app.");
+  if (accelerator !== shortcut) {
+    globalShortcut.unregister(shortcut);
+    shortcut = accelerator;
+    settings.set("commandBarShortcut", accelerator);
   }
-  // Only this app's registrations are affected; the others are no-ops.
-  for (const other of desktopCommandBarShortcutPresets) {
-    if (other.id !== preset.id) {
-      globalShortcut.unregister(other.accelerator);
-    }
-  }
-  settings.set("shortcut", preset.id);
+  return true;
 }
 
 type DesktopEvent = Exclude<keyof DesktopBridge, DesktopInvokeMethod>;
@@ -648,7 +646,10 @@ function registerBridge() {
     hideCommandBar();
     showMain();
   });
-  handle("getShortcut", () => settings.get("shortcut"));
+  handle("readShortcut", () => ({
+    accelerator: shortcut,
+    works: globalShortcut.isRegistered(shortcut),
+  }));
   handle("getReadyUpdate", () => readyUpdate);
   handle("setTaskListenerReady", (ready, window) => {
     if (window !== mainWindow || typeof ready !== "boolean") {
@@ -657,7 +658,9 @@ function registerBridge() {
     selectionListenerReady = ready;
     deliverSelection();
   });
-  handle("setShortcut", (id) => applyShortcut(id));
+  handle("changeShortcut", (accelerator) =>
+    changeShortcut(String(accelerator))
+  );
   handle("dismissCommandBar", () => dismissCommandBar());
   handle("resizeCommandBar", (height, window) => {
     if (
@@ -748,11 +751,8 @@ app
     // Better Auth can start its token exchange in an earlier ready handler.
     // Install CAs now, before that request's socket connects.
     trustSystemCertificates();
-    try {
-      applyShortcut(settings.get("shortcut"));
-    } catch (error) {
-      console.warn(String(error));
-    }
+    // Settings says so when the keys are taken.
+    globalShortcut.register(shortcut, toggleCommandBar);
     setUpAutoUpdates();
   })
   .catch((error: unknown) => {
