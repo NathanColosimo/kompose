@@ -2,10 +2,11 @@ import { afterAll, afterEach, expect, mock, spyOn, test } from "bun:test";
 import { call } from "@orpc/server";
 import { Context } from "effect";
 import type { Context as RequestContext } from "../../context";
+import { allowRequest } from "../redis-fixture.test";
 
 process.env.SKIP_ENV_VALIDATION ??= "1";
 mock.module("@kompose/redis", () => ({
-  redis: { eval: () => Promise.resolve([1, 60_000]) },
+  redis: { eval: allowRequest },
 }));
 const { mapsRouter } = await import("./router");
 

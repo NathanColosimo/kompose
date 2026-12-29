@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
+import { allowRequest, unexpectedSubscription } from "../redis-fixture.test";
 import { createTestUser } from "../user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Redis, the provider lookup and
@@ -7,10 +8,8 @@ import { createTestUser } from "../user-fixture.test";
 describe.skipIf(!process.env.DATABASE_URL)("plugins.connections", () => {
   test("stores a profile on first read, answers from it after, and refreshes a stale one after the reply", async () => {
     mock.module("@kompose/redis", () => ({
-      createSubscriber: () => {
-        throw new Error("Unexpected subscription");
-      },
-      redis: { eval: () => Promise.resolve([1, 60_000]) },
+      createSubscriber: unexpectedSubscription,
+      redis: { eval: allowRequest },
     }));
     const ada = {
       email: "ada@example.com",

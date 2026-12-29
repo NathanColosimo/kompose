@@ -20,13 +20,11 @@ const activitySchema = z.discriminatedUnion("kind", [
   activitySelectSchemas.workout.omit(activityOnlyOnServer).extend(fromPlugin),
 ]);
 
-const dayMetricSchema = dayMetricSelectSchema
-  .omit({ connectionId: true })
-  .extend(fromPlugin);
+const dayMetricSchema = dayMetricSelectSchema.omit({ connectionId: true });
 
 const dayDataSchema = z.object({
   activities: z.array(activitySchema),
-  metrics: z.array(dayMetricSchema),
+  metrics: z.array(dayMetricSchema.extend(fromPlugin)),
 });
 
 const sourcePrioritySchema = z.object({
@@ -86,7 +84,7 @@ export const daysContract = {
       z
         .object({
           endDate: plainDateSchema,
-          metrics: z.array(dayMetricSelectSchema.omit({ connectionId: true })),
+          metrics: z.array(dayMetricSchema),
           pluginId: devicePluginIdSchema,
           startDate: plainDateSchema,
         })

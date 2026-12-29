@@ -84,13 +84,16 @@ export const daysRouter = {
 
     // A target can accompany a diary but cannot win a day with no food.
     // Choose sources first so targets may arrive before or after their totals.
+    const sourceGroup = (row: (typeof metricRows)[number]) => {
+      const metric = priorityMetric(row.metric);
+      return { key: `${row.date} ${metric}`, metric };
+    };
     const selected = new Map<string, PluginId>();
     for (const row of metricRows) {
       if (row.metric in nutritionTargets) {
         continue;
       }
-      const metric = priorityMetric(row.metric);
-      const key = `${row.date} ${metric}`;
+      const { key, metric } = sourceGroup(row);
       const kept = selected.get(key);
       const order = priorities.get(metric) ?? pluginIds;
       if (!kept || order.indexOf(row.pluginId) < order.indexOf(kept)) {
@@ -105,9 +108,7 @@ export const daysRouter = {
         return { ...rest, pluginId };
       }),
       metrics: metricRows.filter(
-        (row) =>
-          selected.get(`${row.date} ${priorityMetric(row.metric)}`) ===
-          row.pluginId
+        (row) => selected.get(sourceGroup(row).key) === row.pluginId
       ),
     };
   }),

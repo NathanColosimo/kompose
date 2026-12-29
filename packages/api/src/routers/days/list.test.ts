@@ -2,16 +2,16 @@ import { describe, expect, mock, test } from "bun:test";
 import type { DayMetric } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { call } from "@orpc/server";
+import { eq } from "drizzle-orm";
 import { Temporal } from "temporal-polyfill";
+import { allowRequest, unexpectedSubscription } from "../redis-fixture.test";
 import { createTestUser } from "../user-fixture.test";
 import type { SourcePriority } from "./contract";
 
 const publish = mock(() => Promise.resolve(1));
 mock.module("@kompose/redis", () => ({
-  createSubscriber: () => {
-    throw new Error("Unexpected subscription");
-  },
-  redis: { eval: () => Promise.resolve([1, 60_000]), publish },
+  createSubscriber: unexpectedSubscription,
+  redis: { eval: allowRequest, publish },
 }));
 mock.module("@kompose/whoop/client", () => ({
   createWhoopClient: () => {
@@ -74,6 +74,7 @@ async function reader(rows: ReturnType<typeof reading>[]) {
     call(daysRouter.list, { startDate: date, endDate: tomorrow }, { context });
   return {
     db,
+    id,
     list,
     whoop: connections.whoop,
     metrics: async () =>
@@ -176,6 +177,18 @@ describe.skipIf(!process.env.DATABASE_URL)("days.list", () => {
     ]);
     await owner.save(["nutrition_intake", "steps"], [phone, diary, "whoop"]);
     expect(await owner.metrics()).toEqual([protein, steps]);
+    const { metricPriorityTable } = await import(
+      "@kompose/db/schema/day-metric"
+    );
+    const saved = await owner.db
+      .select()
+      .from(metricPriorityTable)
+      .where(eq(metricPriorityTable.userId, owner.id))
+      .orderBy(metricPriorityTable.metric);
+    expect(saved).toEqual([
+      { metric: "nutrition_intake", sources: [phone, diary], userId: owner.id },
+      { metric: "steps", sources: [phone, "whoop"], userId: owner.id },
+    ]);
     await owner.save(["steps"], null);
     expect(await owner.metrics()).toEqual([protein, whoopSteps]);
   });

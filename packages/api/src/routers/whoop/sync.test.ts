@@ -1,5 +1,10 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
+import {
+  allowRequest,
+  recordPublications,
+  unexpectedSubscription,
+} from "../redis-fixture.test";
 import { createTestUser } from "../user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Redis and the WHOOP API are faked.
@@ -96,26 +101,17 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         },
       ],
     };
-    const fetches: string[] = [];
+    const fetches: URL[] = [];
     const routes = new Map<string, keyof typeof whoop>([
       ["/developer/v2/activity/sleep", "sleeps"],
       ["/developer/v2/activity/workout", "workouts"],
       ["/developer/v2/cycle", "cycles"],
       ["/developer/v2/recovery", "recoveries"],
     ]);
-    const published: { channel: string; message: string }[] = [];
+    const { publish, published } = recordPublications();
     mock.module("@kompose/redis", () => ({
-      createSubscriber: () => {
-        throw new Error("Unexpected subscription");
-      },
-      redis: {
-        // The rate limiter's script: allowed.
-        eval: () => Promise.resolve([1, 60_000]),
-        publish: (channel: string, message: string) => {
-          published.push({ channel, message });
-          return Promise.resolve(1);
-        },
-      },
+      createSubscriber: unexpectedSubscription,
+      redis: { eval: allowRequest, publish },
     }));
     const { appRuntime, context, db, id: userId } = await createTestUser();
     const { account } = await import("@kompose/db/schema/auth");
@@ -159,19 +155,27 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         .where(eq(connectionTable.id, connectionId));
       return connection?.syncedFrom?.toString();
     };
-    const lists = ["cycles", "recoveries", "sleeps", "workouts"];
+    const lists = [...routes.keys()].sort();
+    const paths = (urls: URL[]) => urls.map(({ pathname }) => pathname).sort();
+    const expectWindow = (offset: number, start: string, end: string) => {
+      const requests = fetches.slice(offset, offset + lists.length);
+      expect(paths(requests)).toEqual(lists);
+      for (const { searchParams } of requests) {
+        expect(searchParams.get("start")).toBe(`${start}T00:00:00Z`);
+        expect(searchParams.get("end")).toBe(`${end}T00:00:00Z`);
+      }
+    };
     const fetchWhoop = (input: Parameters<typeof fetch>[0]) => {
       const url = new URL(input instanceof Request ? input.url : input);
+      fetches.push(url);
       const name = routes.get(url.pathname);
       if (name) {
-        fetches.push(name);
         return Promise.resolve(Response.json({ records: whoop[name] }));
       }
 
       const separator = url.pathname.lastIndexOf("/");
       const parent = routes.get(url.pathname.slice(0, separator));
       if (parent === "sleeps" || parent === "workouts") {
-        fetches.push(`get ${parent}`);
         const id = url.pathname.slice(separator + 1);
         const found = whoop[parent].find((item) => item.id === id);
         return Promise.resolve(
@@ -185,7 +189,8 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
     );
 
     try {
-      // The first read stores 90 days of history.
+      const daysAgo = (days: number) => today.subtract({ days }).toString();
+      // History starts 90 days ago. WHOOP gets one extra day on each side.
       const first = await readDay();
       const activity = {
         date: Temporal.PlainDate.from(day),
@@ -240,8 +245,8 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
         steps: 8234,
         strain: 12.4,
       });
-      expect(fetches.sort()).toEqual(lists);
-      expect(await syncedFrom()).toBe(today.subtract({ days: 90 }).toString());
+      expectWindow(0, daysAgo(91), today.add({ days: 3 }).toString());
+      expect(await syncedFrom()).toBe(daysAgo(90));
 
       // Every later read of those days answers from the stored rows.
       expect(await readDay()).toEqual(first);
@@ -249,16 +254,18 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
 
       // A jump to days long before the stored history fetches those days
       // alone, on every read, and leaves the history where it was.
-      const daysAgo = (days: number) => today.subtract({ days }).toString();
       await readRange(daysAgo(200), daysAgo(180));
       await readRange(daysAgo(200), daysAgo(180));
       expect(fetches).toHaveLength(12);
+      expectWindow(4, daysAgo(201), daysAgo(178));
+      expectWindow(8, daysAgo(201), daysAgo(178));
       expect(await syncedFrom()).toBe(daysAgo(90));
 
       // A read that reaches the stored history extends it.
       await readRange(daysAgo(120), daysAgo(85));
       await readRange(daysAgo(120), daysAgo(85));
       expect(fetches).toHaveLength(16);
+      expectWindow(12, daysAgo(121), daysAgo(88));
       expect(await syncedFrom()).toBe(daysAgo(120));
 
       // A webhook for a changed workout fetches its days again and tells
@@ -277,7 +284,9 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
           )
         );
       await changed("workout.updated", workoutId);
-      expect(fetches.sort()).toEqual([...lists, "get workouts"].sort());
+      expect(paths(fetches)).toEqual(
+        [...lists, `/developer/v2/activity/workout/${workoutId}`].sort()
+      );
       expect(published).toEqual([
         {
           channel: `user:${userId}`,
@@ -290,18 +299,26 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
 
       // WHOOP sends a sleep's and its recovery's webhooks together, so two
       // syncs of the same days run at once.
+      fetches.length = 0;
       await Promise.all([
         changed("sleep.updated", sleepId),
         changed("recovery.updated", sleepId),
       ]);
+      const lookup = `/developer/v2/activity/sleep/${sleepId}`;
+      expect(paths(fetches)).toEqual(
+        [...lists, ...lists, lookup, lookup].sort()
+      );
       expect(published).toHaveLength(3);
+      expect((await readDay()).activities.map(({ id }) => id)).toEqual(
+        first.activities.map(({ id }) => id)
+      );
 
       // A deleted workout can't be read from WHOOP: its stored row names
       // the days, and the sync removes it.
       fetches.length = 0;
       whoop.workouts = [];
       await changed("workout.deleted", workoutId);
-      expect(fetches.sort()).toEqual(lists);
+      expect(paths(fetches)).toEqual(lists);
       expect(await workoutDetails()).toEqual([]);
       expect(published).toHaveLength(4);
 
@@ -326,7 +343,7 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       );
       await appRuntime.runPromise(syncRecent);
       await appRuntime.runPromise(syncRecent);
-      expect(fetches.sort()).toEqual(lists);
+      expect(paths(fetches)).toEqual(lists);
       expect(published).toHaveLength(5);
       const refreshed = (await readDay()).metrics;
       expect(refreshed.find(({ metric }) => metric === "strain")?.value).toBe(
@@ -359,7 +376,13 @@ describe.skipIf(!process.env.DATABASE_URL)("WHOOP sync", () => {
       sleep.end = `${dayBefore}T23:50:00Z`;
       await changed("sleep.updated", sleepId);
       expect(await readDay()).toEqual({ activities: [], metrics: [] });
-      expect((await readRange(dayBefore, dayBefore)).metrics).toHaveLength(5);
+      const moved = await readRange(dayBefore, dayBefore);
+      expect(moved.metrics).toHaveLength(5);
+      const movedSleep = moved.activities.find(
+        (row) => row.kind === "sleep" && !row.details.nap
+      );
+      expect(movedSleep?.id).toBe(first.activities[0]?.id);
+      expect(movedSleep?.endAt).toEqual(Temporal.Instant.from(sleep.end));
 
       // Unlinking deletes the stored data with the connection.
       await db.delete(account).where(eq(account.id, accountId));

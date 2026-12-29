@@ -3,7 +3,7 @@ import { activityTable } from "@kompose/db/schema/activity";
 import { account } from "@kompose/db/schema/auth";
 import { connectionTable } from "@kompose/db/schema/connection";
 import type { DayMetric } from "@kompose/db/schema/day-metric";
-import { dayMetrics, dayMetricTable } from "@kompose/db/schema/day-metric";
+import { dayMetrics } from "@kompose/db/schema/day-metric";
 import type { PluginId, PluginProvider } from "@kompose/plugins";
 import { createWhoopClient } from "@kompose/whoop/client";
 import type {
@@ -21,11 +21,15 @@ import type { LinkedAccount } from "../../lib/linked-account";
 import { getLinkedAccessToken } from "../../lib/linked-account";
 import { publishToUser } from "../../realtime/sync";
 import type { SyncedConnection } from "../days/history";
-import { makeDaySync } from "../days/history";
+import {
+  deleteDayMetrics,
+  makeDaySync,
+  upsertDayMetrics,
+} from "../days/history";
 
 const WHOOP_PLUGIN = "whoop" satisfies PluginId;
 const WHOOP_PROVIDER = "whoop" satisfies PluginProvider;
-/** How many days of history a connection's first sync stores. */
+/** How many days before today the first sync starts. */
 const BACKFILL_DAYS = 90;
 const KILOCALORIES_PER_KILOJOULE = 0.239_006;
 
@@ -226,10 +230,6 @@ function chooseMoreRecent<
     : current;
 }
 
-function cycleDay(cycle: WhoopCycle): Temporal.PlainDate {
-  return dateFromOffset(cycle.start, cycle.timezone_offset);
-}
-
 /**
  * Determine the display day for a sleep. Uses the sleep END time
  * (wake-up moment), matching how the WHOOP app shows sleep on the
@@ -237,10 +237,6 @@ function cycleDay(cycle: WhoopCycle): Temporal.PlainDate {
  */
 function sleepDisplayDay(sleep: WhoopSleep): Temporal.PlainDate {
   return dateFromOffset(sleep.end, sleep.timezone_offset);
-}
-
-function fallbackDayFromWorkout(workout: WhoopWorkout): Temporal.PlainDate {
-  return dateFromOffset(workout.start, workout.timezone_offset);
 }
 
 function workoutBelongsToCycle(
@@ -318,12 +314,10 @@ function groupRawDataByDay(params: {
     if (primarySleep) {
       displayDay = sleepDisplayDay(primarySleep);
     } else if (cycle.end) {
-      displayDay = cycleDay(cycle);
+      displayDay = dateFromOffset(cycle.start, cycle.timezone_offset);
     } else {
-      // Active cycle (no end, no sleep yet). Use current date in the
-      // cycle's timezone so it lands on TODAY, not yesterday. Without
-      // this, cycles starting ~11pm get assigned to the previous day
-      // via cycleDay, and land in yesterday's rows.
+      // An active cycle can start the previous evening. Without a sleep,
+      // it belongs to today in the cycle's time zone.
       displayDay = dateFromOffset(
         Temporal.Now.instant(),
         cycle.timezone_offset
@@ -348,7 +342,7 @@ function groupRawDataByDay(params: {
     if (assignedWorkoutIds.has(workout.id)) {
       continue;
     }
-    const day = fallbackDayFromWorkout(workout);
+    const day = dateFromOffset(workout.start, workout.timezone_offset);
     const target = ensureDay(day);
     target.workouts.push(workout);
   }
@@ -450,14 +444,11 @@ export class WhoopService extends Context.Service<WhoopService>()(
         yield* db
           .transaction((tx) =>
             Effect.gen(function* () {
-              yield* tx
-                .delete(dayMetricTable)
-                .where(
-                  and(
-                    eq(dayMetricTable.connectionId, connection.id),
-                    between(dayMetricTable.date, startDate, endDate)
-                  )
-                );
+              yield* deleteDayMetrics(tx, {
+                connectionId: connection.id,
+                startDate,
+                endDate,
+              });
               yield* tx.delete(activityTable).where(
                 and(
                   eq(activityTable.connectionId, connection.id),
@@ -471,19 +462,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
               // WHOOP sends a sleep's and its recovery's webhooks together,
               // so two syncs of the same days run at once: both writes are
               // upserts.
-              if (metrics.length > 0) {
-                yield* tx
-                  .insert(dayMetricTable)
-                  .values(metrics)
-                  .onConflictDoUpdate({
-                    set: { value: sql`excluded.value` },
-                    target: [
-                      dayMetricTable.connectionId,
-                      dayMetricTable.date,
-                      dayMetricTable.metric,
-                    ],
-                  });
-              }
+              yield* upsertDayMetrics(tx, metrics);
               if (activities.length > 0) {
                 yield* tx
                   .insert(activityTable)
@@ -511,10 +490,9 @@ export class WhoopService extends Context.Service<WhoopService>()(
        * The days a changed record can be on, or `undefined` when that can't
        * be known. WHOOP names the record, not its day.
        *
-       * An updated record is read from WHOOP. It lands on its cycle's
-       * wake-up day (see `groupRawDataByDay`), which is the day it starts or
-       * the day before, and a new sleep also closes the cycle before it, so
-       * its days run from the day before it starts to the day it ends.
+       * For an update, refresh from the day before the record starts through
+       * the day it ends. A new sleep closes the preceding cycle and can put
+       * its own cycle on the following morning's wake-up day.
        *
        * The stored row adds the day the record was on: an edit can move it
        * to another day, and the day it left has to be fetched again. A

@@ -49,8 +49,6 @@ function eventSingleKeyPrefix(
   return `${KEY_PREFIX}:event:${userId}:${accountId}:${calendarId}:`;
 }
 
-// ── Service ─────────────────────────────────────────────────────────
-
 export class GoogleCalendarCacheService extends Context.Service<GoogleCalendarCacheService>()(
   "GoogleCalendarCacheService",
   {

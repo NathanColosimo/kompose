@@ -1,5 +1,6 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
+import { allowRequest, unexpectedSubscription } from "../redis-fixture.test";
 import { createTestUser } from "../user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Better Auth is the real one, on
@@ -17,13 +18,11 @@ describe.skipIf(!process.env.DATABASE_URL)("plugins.disconnect", () => {
       return Promise.resolve("OK");
     };
     mock.module("@kompose/redis", () => ({
-      createSubscriber: () => {
-        throw new Error("Unexpected subscription");
-      },
+      createSubscriber: unexpectedSubscription,
       redis: {
         del: (...keys: string[]) =>
           Promise.resolve(keys.filter((key) => stored.delete(key)).length),
-        eval: () => Promise.resolve([1, 60_000]),
+        eval: allowRequest,
         get: (key: string) => Promise.resolve(stored.get(key) ?? null),
         publish: (_channel: string, message: string) => {
           published.push(message);

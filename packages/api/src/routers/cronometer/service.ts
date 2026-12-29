@@ -12,23 +12,26 @@ import { CronometerSignInError } from "@kompose/cronometer/errors";
 import { Database } from "@kompose/db";
 import { connectionTable } from "@kompose/db/schema/connection";
 import type { DayMetric } from "@kompose/db/schema/day-metric";
-import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
 import type { SQL } from "drizzle-orm";
-import { and, between, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import type { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { z } from "zod";
 import { publishToUser } from "../../realtime/sync";
 import type { SyncedConnection } from "../days/history";
-import { makeDaySync } from "../days/history";
+import {
+  deleteDayMetrics,
+  makeDaySync,
+  upsertDayMetrics,
+} from "../days/history";
 
 const CRONOMETER_PLUGIN = "cronometer" satisfies PluginId;
 /**
- * How many days of history a connection's first sync stores. Each day is a
- * request to Cronometer, and the first read of the calendar waits for them.
+ * How many days before today the first sync starts. Each date costs one
+ * Cronometer request, and the first calendar read waits for them all.
  */
 const BACKFILL_DAYS = 30;
 /** How many days are read from Cronometer at a time. */
@@ -302,29 +305,14 @@ export class CronometerService extends Context.Service<CronometerService>()(
         yield* db
           .transaction((tx) =>
             Effect.gen(function* () {
-              yield* tx
-                .delete(dayMetricTable)
-                .where(
-                  and(
-                    eq(dayMetricTable.connectionId, connection.id),
-                    between(dayMetricTable.date, startDate, endDate)
-                  )
-                );
+              yield* deleteDayMetrics(tx, {
+                connectionId: connection.id,
+                startDate,
+                endDate,
+              });
               // A read and a client connecting can sync the same days at
               // once, so the write is an upsert.
-              if (metrics.length > 0) {
-                yield* tx
-                  .insert(dayMetricTable)
-                  .values(metrics)
-                  .onConflictDoUpdate({
-                    set: { value: sql`excluded.value` },
-                    target: [
-                      dayMetricTable.connectionId,
-                      dayMetricTable.date,
-                      dayMetricTable.metric,
-                    ],
-                  });
-              }
+              yield* upsertDayMetrics(tx, metrics);
             })
           )
           .pipe(Effect.orDie);

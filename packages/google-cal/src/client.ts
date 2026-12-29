@@ -285,7 +285,8 @@ export interface GoogleCalendarService {
     eventId: string,
     event: CreateEvent,
     scope: RecurrenceScope,
-    currentEvent: Event
+    currentEvent: Event,
+    checkedMaster?: Event
   ) => Effect.Effect<Event, GoogleApiError | GoogleCalendarZodError>;
   readonly watchCalendarEvents: (
     calendarId: string,
@@ -642,10 +643,10 @@ export function makeGoogleCalendarService(
   const updateEventFollowing = (
     calendarId: string,
     event: CreateEvent,
-    currentEvent: Event
+    currentEvent: Event,
+    master: Event
   ) =>
     Effect.gen(function* () {
-      const master = yield* getMasterRecurrence(calendarId, currentEvent);
       if (!master.recurrence) {
         return yield* Effect.fail(
           new GoogleApiError({
@@ -779,7 +780,8 @@ export function makeGoogleCalendarService(
     eventId: string,
     event: CreateEvent,
     scope: RecurrenceScope,
-    currentEvent: Event
+    currentEvent: Event,
+    checkedMaster?: Event
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
     yield* Effect.annotateCurrentSpan("eventId", eventId);
@@ -807,8 +809,17 @@ export function makeGoogleCalendarService(
         const master = yield* getMasterRecurrence(calendarId, currentEvent);
         return yield* updateEventAll(calendarId, event, master);
       }
-      case "following":
-        return yield* updateEventFollowing(calendarId, event, currentEvent);
+      case "following": {
+        const master =
+          checkedMaster ??
+          (yield* getMasterRecurrence(calendarId, currentEvent));
+        return yield* updateEventFollowing(
+          calendarId,
+          event,
+          currentEvent,
+          master
+        );
+      }
       default:
         return yield* Effect.fail(
           new GoogleApiError({ cause: new Error("Invalid recurrence scope") })
