@@ -15,6 +15,13 @@ const whoopTimezoneOffsetSchema = z
  */
 const whoopScoreStateSchema = z.enum(["SCORED", "PENDING_SCORE", "UNSCORABLE"]);
 
+const whoopRecordFields = {
+  created_at: whoopDateTimeSchema,
+  score_state: whoopScoreStateSchema,
+  updated_at: whoopDateTimeSchema,
+  user_id: z.number().int(),
+};
+
 export const whoopCycleScoreSchema = z
   .object({
     average_heart_rate: z.number().int().nullable().optional(),
@@ -26,16 +33,13 @@ export const whoopCycleScoreSchema = z
 
 export const whoopCycleSchema = z
   .object({
-    created_at: whoopDateTimeSchema,
+    ...whoopRecordFields,
     end: whoopDateTimeSchema.nullable().optional(),
     id: z.number().int(),
     score: whoopCycleScoreSchema.nullable().optional(),
-    score_state: whoopScoreStateSchema,
     start: whoopDateTimeSchema,
     step_count: z.int32().nonnegative().nullish().catch(undefined),
     timezone_offset: whoopTimezoneOffsetSchema,
-    updated_at: whoopDateTimeSchema,
-    user_id: z.number().int(),
   })
   .loose();
 
@@ -52,13 +56,10 @@ export const whoopRecoveryScoreSchema = z
 
 export const whoopRecoverySchema = z
   .object({
-    created_at: whoopDateTimeSchema,
+    ...whoopRecordFields,
     cycle_id: z.number().int(),
     score: whoopRecoveryScoreSchema.nullable().optional(),
-    score_state: whoopScoreStateSchema,
-    sleep_id: z.string().uuid(),
-    updated_at: whoopDateTimeSchema,
-    user_id: z.number().int(),
+    sleep_id: z.uuid(),
   })
   .loose();
 
@@ -73,7 +74,7 @@ export const whoopSleepStageSummarySchema = z
     total_rem_sleep_time_milli: z.number().int().nullable().optional(),
     total_slow_wave_sleep_time_milli: z.number().int().nullable().optional(),
   })
-  .passthrough();
+  .loose();
 
 export const whoopSleepNeededSchema = z
   .object({
@@ -97,17 +98,14 @@ export const whoopSleepScoreSchema = z
 
 export const whoopSleepSchema = z
   .object({
-    created_at: whoopDateTimeSchema,
+    ...whoopRecordFields,
     cycle_id: z.number().int(),
     end: whoopDateTimeSchema,
-    id: z.string().uuid(),
+    id: z.uuid(),
     nap: z.boolean(),
     score: whoopSleepScoreSchema.nullable().optional(),
-    score_state: whoopScoreStateSchema,
     start: whoopDateTimeSchema,
     timezone_offset: whoopTimezoneOffsetSchema,
-    updated_at: whoopDateTimeSchema,
-    user_id: z.number().int(),
     v1_id: z.number().int().nullable().optional(),
   })
   .loose();
@@ -121,40 +119,31 @@ export const whoopWorkoutZoneDurationsSchema = z
     zone_two_milli: z.number().int().nullable().optional(),
     zone_zero_milli: z.number().int().nullable().optional(),
   })
-  .passthrough();
-
-export const whoopWorkoutScoreSchema = z
-  .object({
-    altitude_change_meter: z.number().nullable().optional(),
-    altitude_gain_meter: z.number().nullable().optional(),
-    average_heart_rate: z.number().int().nullable().optional(),
-    distance_meter: z.number().nullable().optional(),
-    kilojoule: z.number().nullable().optional(),
-    max_heart_rate: z.number().int().nullable().optional(),
-    percent_recorded: z.number().nullable().optional(),
-    strain: z.number().nullable().optional(),
-    zone_durations: whoopWorkoutZoneDurationsSchema.nullable().optional(),
-  })
   .loose();
+
+export const whoopWorkoutScoreSchema = whoopCycleScoreSchema.extend({
+  altitude_change_meter: z.number().nullable().optional(),
+  altitude_gain_meter: z.number().nullable().optional(),
+  distance_meter: z.number().nullable().optional(),
+  percent_recorded: z.number().nullable().optional(),
+  zone_durations: whoopWorkoutZoneDurationsSchema.nullable().optional(),
+});
 
 export const whoopWorkoutSchema = z
   .object({
-    created_at: whoopDateTimeSchema,
+    ...whoopRecordFields,
     end: whoopDateTimeSchema,
-    id: z.string().uuid(),
+    id: z.uuid(),
     score: whoopWorkoutScoreSchema.nullable().optional(),
-    score_state: whoopScoreStateSchema,
     sport_id: z.number().int().nullable().optional(),
     sport_name: z.string(),
     start: whoopDateTimeSchema,
     timezone_offset: whoopTimezoneOffsetSchema,
-    updated_at: whoopDateTimeSchema,
-    user_id: z.number().int(),
     v1_id: z.number().int().nullable().optional(),
   })
   .loose();
 
-export const whoopCollectionResponseSchema = <T extends z.ZodTypeAny>(
+export const whoopCollectionResponseSchema = <T extends z.ZodType>(
   recordSchema: T
 ) =>
   z

@@ -29,6 +29,16 @@ export const CreateCalendarInputSchema = CalendarSchema.omit({
 
 export type CreateCalendar = z.infer<typeof CreateCalendarInputSchema>;
 
+const eventTimeSchema = z.object({
+  dateTime: z.string().optional(),
+  date: z.string().optional(),
+  timeZone: z.string().optional(),
+});
+
+const conferenceSolutionKeySchema = z
+  .object({ type: z.string().optional() })
+  .optional();
+
 export const EventSchema = z.object({
   id: z.string(),
   summary: z.string().optional(),
@@ -44,25 +54,9 @@ export const EventSchema = z.object({
   focusTimeProperties: googleEventOpaqueObjectSchema.optional(),
 
   // Present on recurring instances; identifies the original start of the series occurrence.
-  originalStartTime: z
-    .object({
-      dateTime: z.string().optional(),
-      date: z.string().optional(),
-      timeZone: z.string().optional(),
-    })
-    .optional(),
-
-  start: z.object({
-    dateTime: z.string().optional(),
-    date: z.string().optional(),
-    timeZone: z.string().optional(),
-  }),
-
-  end: z.object({
-    dateTime: z.string().optional(),
-    date: z.string().optional(),
-    timeZone: z.string().optional(),
-  }),
+  originalStartTime: eventTimeSchema.optional(),
+  start: eventTimeSchema,
+  end: eventTimeSchema,
 
   recurrence: z.array(z.string()).optional(),
   recurringEventId: z.string().optional(),
@@ -128,11 +122,7 @@ export const EventSchema = z.object({
         .optional(),
       conferenceSolution: z
         .object({
-          key: z
-            .object({
-              type: z.string().optional(),
-            })
-            .optional(),
+          key: conferenceSolutionKeySchema,
           name: z.string().optional(),
           iconUri: z.string().optional(),
         })
@@ -140,11 +130,7 @@ export const EventSchema = z.object({
       createRequest: z
         .object({
           requestId: z.string().optional(),
-          conferenceSolutionKey: z
-            .object({
-              type: z.string().optional(),
-            })
-            .optional(),
+          conferenceSolutionKey: conferenceSolutionKeySchema,
         })
         .optional(),
       conferenceId: z.string().optional(),
@@ -195,27 +181,21 @@ export const CreateEventInputSchema = EventSchema.omit({
 
 export type CreateEvent = z.infer<typeof CreateEventInputSchema>;
 
+const paletteSchema = z
+  .record(
+    z.string(),
+    z.object({
+      background: z.string().optional(),
+      foreground: z.string().optional(),
+    })
+  )
+  .optional();
+
 export const ColorsSchema = z.object({
   kind: z.string().optional(),
   updated: z.string().optional(),
-  calendar: z
-    .record(
-      z.string(),
-      z.object({
-        background: z.string().optional(),
-        foreground: z.string().optional(),
-      })
-    )
-    .optional(),
-  event: z
-    .record(
-      z.string(),
-      z.object({
-        background: z.string().optional(),
-        foreground: z.string().optional(),
-      })
-    )
-    .optional(),
+  calendar: paletteSchema,
+  event: paletteSchema,
 });
 
 export type Colors = z.infer<typeof ColorsSchema>;

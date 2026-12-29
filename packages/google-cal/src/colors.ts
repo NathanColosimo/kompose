@@ -5,9 +5,7 @@ const PASTEL_MIN_LIGHTNESS = 0.78;
 
 /** The palette with every background softened to a pastel. */
 export function normalizeGoogleColors(data: Colors): Colors {
-  const normalizeRecord = (
-    record?: Record<string, { background?: string; foreground?: string }>
-  ) => {
+  const normalizeRecord = (record: Colors["event"]) => {
     if (!record) {
       return;
     }
@@ -32,22 +30,16 @@ export function resolveGoogleEventColors({
   colorId,
   palette,
   calendarBackgroundColor,
-  calendarForegroundColor,
 }: {
   colorId?: string | null;
-  palette?: Record<string, { background?: string; foreground?: string }>;
+  palette?: Colors["event"];
   calendarBackgroundColor?: string | null;
-  calendarForegroundColor?: string | null;
-}): { background?: string; foreground?: string } {
+}) {
   const eventPalette = colorId && palette ? palette[colorId] : undefined;
-  const background =
-    eventPalette?.background ??
-    pastelizeColor(calendarBackgroundColor) ??
-    undefined;
-  const foreground =
-    eventPalette?.foreground ?? calendarForegroundColor ?? undefined;
-
-  return { background, foreground };
+  return {
+    background:
+      eventPalette?.background ?? pastelizeColor(calendarBackgroundColor),
+  };
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
@@ -117,7 +109,7 @@ function hslToRgb({ h, s, l }: { h: number; s: number; l: number }): {
   let gN = 0;
   let bN = 0;
 
-  if (h >= 0 && h < 60) {
+  if (h < 60) {
     rN = c;
     gN = x;
   } else if (h < 120) {

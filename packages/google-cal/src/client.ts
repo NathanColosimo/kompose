@@ -24,7 +24,6 @@ interface GoogleWatchChannelInput {
 }
 
 interface GoogleWatchChannelResult {
-  channelId: string;
   expiration?: string;
   resourceId: string;
 }
@@ -239,7 +238,6 @@ export interface GoogleCalendarService {
     string[],
     GoogleApiError | GoogleCalendarZodError
   >;
-  // Calendar Operations
   readonly listCalendars: () => Effect.Effect<
     Calendar[],
     GoogleApiError | GoogleCalendarZodError
@@ -250,7 +248,6 @@ export interface GoogleCalendarService {
     GoogleApiError | GoogleCalendarZodError
   >;
 
-  // Event Operations
   readonly listEvents: (
     calendarId: string,
     timeMin: string,
@@ -333,6 +330,54 @@ const parseResponse = <T>(schema: z.ZodType<T>, response: unknown) =>
     catch: (cause) => new GoogleCalendarZodError({ cause }),
   });
 
+function* listAllPages(
+  request: (pageToken?: string) => Promise<{
+    items?: unknown[];
+    nextPageToken?: string;
+  }>
+) {
+  const items: unknown[] = [];
+  let pageToken: string | undefined;
+  do {
+    const currentPageToken = pageToken;
+    const response = yield* Effect.tryPromise({
+      try: () => request(currentPageToken),
+      catch: (cause) => new GoogleApiError({ cause }),
+    });
+    items.push(...(response.items ?? []));
+    pageToken = response.nextPageToken ?? undefined;
+  } while (pageToken);
+  return items;
+}
+
+function watchChannelBody({
+  address,
+  expiration,
+  id,
+  token,
+}: GoogleWatchChannelInput) {
+  return { address, expiration, id, token, type: "web_hook" };
+}
+
+function getOccurrenceStart({
+  originalStartTime,
+  start,
+}: Pick<Event, "originalStartTime" | "start">) {
+  const iso =
+    originalStartTime?.dateTime ??
+    originalStartTime?.date ??
+    start.dateTime ??
+    start.date;
+  if (!iso) {
+    return Effect.fail(
+      new GoogleApiError({
+        cause: new Error("Event start is not a date or dateTime"),
+      })
+    );
+  }
+  return Effect.succeed(new Date(iso));
+}
+
 /**
  * A script or test that calls this reaches the real Google unless it sets
  * `GOOGLE_CALENDAR_BASE_URL` or replaces `fetch` first.
@@ -345,21 +390,9 @@ export function makeGoogleCalendarService(
   // --- Calendar Methods ---
 
   const listCalendars = Effect.fn("GoogleCalendar.listCalendars")(function* () {
-    const items: unknown[] = [];
-    let pageToken: string | undefined;
-    do {
-      const currentPageToken = pageToken;
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          client.users.me.calendarList.list({
-            maxResults: 250,
-            pageToken: currentPageToken,
-          }),
-        catch: (cause) => new GoogleApiError({ cause }),
-      });
-      items.push(...(response.items ?? []));
-      pageToken = response.nextPageToken ?? undefined;
-    } while (pageToken);
+    const items = yield* listAllPages((pageToken) =>
+      client.users.me.calendarList.list({ maxResults: 250, pageToken })
+    );
 
     return yield* parseResponse(z.array(CalendarSchema), items);
   });
@@ -368,11 +401,7 @@ export function makeGoogleCalendarService(
     function* () {
       const calendars = yield* listCalendars();
       return Array.from(
-        new Set(
-          calendars
-            .map((calendar) => calendar.id)
-            .filter((id): id is string => Boolean(id))
-        )
+        new Set(calendars.map((calendar) => calendar.id).filter(Boolean))
       );
     }
   );
@@ -435,7 +464,6 @@ export function makeGoogleCalendarService(
       );
 
       return {
-        channelId: channel.id,
         expiration: channel.expiration,
         resourceId: channel.resourceId,
       } satisfies GoogleWatchChannelResult;
@@ -446,13 +474,7 @@ export function makeGoogleCalendarService(
       yield* Effect.annotateCurrentSpan("channelId", channel.id);
       const response = yield* Effect.tryPromise({
         try: () =>
-          client.users.me.calendarList.watch({
-            address: channel.address,
-            expiration: channel.expiration,
-            id: channel.id,
-            token: channel.token,
-            type: "web_hook",
-          }),
+          client.users.me.calendarList.watch(watchChannelBody(channel)),
         catch: (cause) => new GoogleApiError({ cause }),
       });
 
@@ -466,13 +488,7 @@ export function makeGoogleCalendarService(
       yield* Effect.annotateCurrentSpan("channelId", channel.id);
       const response = yield* Effect.tryPromise({
         try: () =>
-          client.calendars.events.watch(calendarId, {
-            address: channel.address,
-            expiration: channel.expiration,
-            id: channel.id,
-            token: channel.token,
-            type: "web_hook",
-          }),
+          client.calendars.events.watch(calendarId, watchChannelBody(channel)),
         catch: (cause) => new GoogleApiError({ cause }),
       });
 
@@ -505,25 +521,16 @@ export function makeGoogleCalendarService(
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
     // Expanded recurring events can exceed one page; request the maximum and follow page tokens.
-    const items: unknown[] = [];
-    let pageToken: string | undefined;
-    do {
-      const currentPageToken = pageToken;
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          client.calendars.events.list(calendarId, {
-            timeMin,
-            timeMax,
-            singleEvents: true,
-            orderBy: "startTime",
-            maxResults: 2500,
-            pageToken: currentPageToken,
-          }),
-        catch: (cause) => new GoogleApiError({ cause }),
-      });
-      items.push(...(response.items ?? []));
-      pageToken = response.nextPageToken ?? undefined;
-    } while (pageToken);
+    const items = yield* listAllPages((pageToken) =>
+      client.calendars.events.list(calendarId, {
+        timeMin,
+        timeMax,
+        singleEvents: true,
+        orderBy: "startTime",
+        maxResults: 2500,
+        pageToken,
+      })
+    );
 
     return yield* parseResponse(z.array(EventSchema), items);
   });
@@ -655,23 +662,8 @@ export function makeGoogleCalendarService(
         );
       }
 
-      const startIso =
-        currentEvent.originalStartTime?.dateTime ??
-        currentEvent.originalStartTime?.date ??
-        currentEvent.start.dateTime ??
-        currentEvent.start.date;
-      const masterStartIso = master.start.dateTime ?? master.start.date;
-
-      if (!(startIso && masterStartIso)) {
-        return yield* Effect.fail(
-          new GoogleApiError({
-            cause: new Error("Event start is not a date or dateTime"),
-          })
-        );
-      }
-
-      const occurrenceStart = new Date(startIso);
-      const masterStart = new Date(masterStartIso);
+      const occurrenceStart = yield* getOccurrenceStart(currentEvent);
+      const masterStart = yield* getOccurrenceStart({ start: master.start });
 
       // With the repeat set to none, this one event goes on, as it is.
       const next =
@@ -821,9 +813,7 @@ export function makeGoogleCalendarService(
         );
       }
       default:
-        return yield* Effect.fail(
-          new GoogleApiError({ cause: new Error("Invalid recurrence scope") })
-        );
+        return scope satisfies never;
     }
   });
 
@@ -852,22 +842,7 @@ export function makeGoogleCalendarService(
         );
       }
 
-      const originalStartIso =
-        currentEvent.originalStartTime?.dateTime ??
-        currentEvent.originalStartTime?.date ??
-        currentEvent.start.dateTime ??
-        currentEvent.start.date;
-
-      if (!originalStartIso) {
-        return yield* Effect.fail(
-          new GoogleApiError({
-            cause: new Error("Event start is not a date or dateTime"),
-          })
-        );
-      }
-
-      const occurrenceStart = new Date(originalStartIso);
-
+      const occurrenceStart = yield* getOccurrenceStart(currentEvent);
       const { ended } = splitRecurrence(
         master.recurrence,
         master.start,
@@ -926,9 +901,7 @@ export function makeGoogleCalendarService(
       case "following":
         return yield* deleteEventFollowing(calendarId, currentEvent);
       default:
-        return yield* Effect.fail(
-          new GoogleApiError({ cause: new Error("Invalid recurrence scope") })
-        );
+        return scope satisfies never;
     }
   });
 

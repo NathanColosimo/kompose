@@ -193,7 +193,6 @@ function AllDayEventChip({
   );
   const { background } = resolveGoogleEventColors({
     calendarBackgroundColor: source.calendarBackgroundColor,
-    calendarForegroundColor: source.calendarForegroundColor,
     colorId: source.event.colorId,
     palette: normalizedPalette?.event,
   });

@@ -366,7 +366,6 @@ function useEventBackground(source: GoogleEventSource) {
   );
   return resolveGoogleEventColors({
     calendarBackgroundColor: source.calendarBackgroundColor,
-    calendarForegroundColor: source.calendarForegroundColor,
     colorId: source.event.colorId,
     palette: palette?.event,
   }).background;

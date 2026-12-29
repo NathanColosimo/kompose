@@ -60,12 +60,8 @@ function* meetingUrls(event: Partial<GoogleEvent>) {
 }
 
 export function extractMeetingLink(
-  event?: Partial<GoogleEvent> | null
+  event: Partial<GoogleEvent>
 ): MeetingLink | null {
-  if (!event) {
-    return null;
-  }
-
   let best: { rule: number; url: string } | null = null;
   for (const url of meetingUrls(event)) {
     let parsed: URL;

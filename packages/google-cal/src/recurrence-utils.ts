@@ -68,13 +68,14 @@ export function splitRecurrence(
       : lastSecond.replace(STRIP_MILLIS_SUFFIX, "Z")
   ).replace(STRIP_TIME_SEPARATORS, "");
   // Google may list EXDATE lines first, and a series can have several rules.
-  const lines = recurrence.map((line) =>
-    splitLine(line, dtstart, occurrenceStart, until)
-  );
-  return {
-    ended: lines.map(([before]) => before),
-    rest: new Map(recurrence.map((line, i) => [line, lines[i]?.[1] ?? null])),
-  };
+  const ended: string[] = [];
+  const rest = new Map<string, string | null>();
+  for (const line of recurrence) {
+    const [before, after] = splitLine(line, dtstart, occurrenceStart, until);
+    ended.push(before);
+    rest.set(line, after);
+  }
+  return { ended, rest };
 }
 
 /**
@@ -90,13 +91,16 @@ export function recurrenceAfterSplit(
       return rest.get(line) ?? [];
     }
     const count = COUNT_REGEX.exec(line)?.[0];
+    if (!count) {
+      return line;
+    }
     // One that is still in the list isn't the one that was edited.
     const same = [...rest].find(
       ([before]) =>
         !lines.includes(before) && COUNT_REGEX.exec(before)?.[0] === count
     );
     const left = COUNT_REGEX.exec(same?.[1] ?? "")?.[0];
-    return count && left ? line.replace(count, left) : line;
+    return left ? line.replace(count, left) : line;
   });
 }
 
