@@ -22,9 +22,11 @@ Run `bun sandbox up` again after changing code. It needs Docker running
   an agent left running a few minutes after the agent goes idle, unless a
   listening process has the thread's id (`T3CODE_THREAD_ID`) in its
   environment. The daemon has it from `up`, so T3 Code keeps the session, and
-  with it the sandbox, until `down`. An idle session is about 200 MB. A
-  delegated agent's session ends with its task, and so does a sandbox it
-  started: run `bun sandbox up` yourself before you hand over the address.
+  with it the sandbox, until `down`. An idle session is about 200 MB. Turbo
+  hands a task only the variables it is told to, so `turbo.json` names this
+  one for `test`, whose script runs `up`. A delegated agent's session ends
+  with its task, and so does a sandbox it started: run `bun sandbox up`
+  yourself before you hand over the address.
 - **Data stays until `down`.** Sleeping, `up` and rebooting keep what is in
   Postgres and Redis. After a reboot the daemon is gone: `ls` says `stopped`
   and the address doesn't answer until the next `bun sandbox up`.
