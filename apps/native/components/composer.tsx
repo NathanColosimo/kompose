@@ -87,11 +87,7 @@ export function useComposer(onClosed?: () => void) {
   // Set by `open` until its field is focused, once the card is drawn whole:
   // setting a keyboard up holds the main thread, and an undrawn card with it.
   const isFocusDue = useSharedValue(false);
-  const focusField = () => {
-    if (active.current) {
-      field.current?.focus();
-    }
-  };
+  const focusField = () => field.current?.focus();
   useAnimatedReaction(
     () => isFocusDue.get() && shown.get() >= DRAWN_AT,
     (isDrawn) => {
