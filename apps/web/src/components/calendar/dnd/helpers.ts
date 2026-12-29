@@ -75,9 +75,9 @@ export function edgeDay(
 
 /**
  * The item's times after dragging one edge to `target`, or null when the
- * target is on another day. The edge stays on its own day and keeps the item
- * at least 15 minutes long, so the end of an overnight item can be dragged
- * from its second day.
+ * target is on another day. The edge stays on its own day, so the end of an
+ * overnight item can be dragged from its second day, and keeps the item at
+ * least 15 minutes long where the day has room for that.
  */
 export function resizedRange({
   direction,
@@ -98,20 +98,12 @@ export function resizedRange({
   const { dayEnd, dayStart } = getDayBoundsZoned(day, start.timeZoneId);
   if (direction === "start") {
     const latest = end.subtract({ minutes: MINUTES_STEP });
-    const upper =
-      Temporal.ZonedDateTime.compare(latest, dayEnd) < 0 ? latest : dayEnd;
-    return { end, start: clampZonedDateTime(target, dayStart, upper) };
+    return { end, start: clampZonedDateTime(latest, dayStart, target) };
   }
   const from =
     Temporal.ZonedDateTime.compare(start, dayStart) > 0 ? start : dayStart;
-  return {
-    end: clampZonedDateTime(
-      target,
-      from.add({ minutes: MINUTES_STEP }),
-      dayEnd
-    ),
-    start,
-  };
+  const earliest = from.add({ minutes: MINUTES_STEP });
+  return { end: clampZonedDateTime(earliest, target, dayEnd), start };
 }
 
 /** The part of a range inside one day, for drawing it in that day's column. */
@@ -129,7 +121,7 @@ export function clipToDay(
 export function durationInMinutes(
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime,
-  minimum: number = MINUTES_STEP
+  minimum = 0
 ): number {
   const mins = end.since(start).total({ unit: "minutes" });
   return Math.max(minimum, Math.round(mins));
