@@ -3,7 +3,12 @@ import { Temporal } from "temporal-polyfill";
 
 type DatedTask = Pick<
   Task,
-  "dueDate" | "seriesMasterId" | "startDate" | "startTime" | "status"
+  | "dueDate"
+  | "isException"
+  | "seriesMasterId"
+  | "startDate"
+  | "startTime"
+  | "status"
 >;
 
 /**
@@ -13,6 +18,7 @@ type DatedTask = Pick<
  *
  * A repeat is on each of its days in the next week. One with none there is
  * listed once, on its next day: weeks of a daily one would bury the rest.
+ * A day changed by hand is always listed.
  */
 export function upcomingDays<T extends DatedTask>(
   tasks: readonly T[],
@@ -45,7 +51,7 @@ export function upcomingDays<T extends DatedTask>(
   const weekEnd = today.add({ weeks: 1 });
   const listedSeries = new Set<string>();
   for (const { date, task } of upcoming) {
-    if (task.seriesMasterId) {
+    if (task.seriesMasterId && !task.isException) {
       if (
         listedSeries.has(task.seriesMasterId) &&
         Temporal.PlainDate.compare(date, weekEnd) > 0
