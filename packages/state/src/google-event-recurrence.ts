@@ -201,20 +201,10 @@ export function lastWeekdayOf(date: Temporal.PlainDate): string | null {
 }
 
 const BY_SET_POS = /(?:^|;)BYSETPOS=(?<position>-?\d)(?:;|$)/u;
-const HAS_SET_POS = /(?:^|;)BYSETPOS=/u;
 
-/**
- * The BYSETPOS a rule picks with, when it's one position ("-1"); null when
- * it has several ("1,3"), which the editor labels custom;
- * undefined when it has none.
- */
-export function setPositionOf(
-  rule: string | undefined
-): string | null | undefined {
-  if (!HAS_SET_POS.test(rule ?? "")) {
-    return;
-  }
-  return BY_SET_POS.exec(rule ?? "")?.[1] ?? null;
+/** The BYSETPOS a rule picks with, when it's a single position ("-1"). */
+export function setPositionOf(rule: string | undefined): string | undefined {
+  return BY_SET_POS.exec(rule ?? "")?.[1];
 }
 
 export function eventTimeZone(
