@@ -1,6 +1,6 @@
 # Kompose
 
-Kompose is a calendar and task manager with web, iOS, and macOS clients.
+Kompose is a calendar and task manager with web, iOS, and desktop (macOS, Windows, and Linux) clients.
 
 ## Stack
 

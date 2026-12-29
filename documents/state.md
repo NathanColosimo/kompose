@@ -85,14 +85,12 @@ file's own comments.
 `atoms/day-data.ts` reads what the user's plugins recorded about the
 visible days (`days.list`, [plugins.md](./plugins.md#data-tables)).
 
-- One month-anchored query with ±7 days of padding, only while the user has
-  a connection to a plugin with `dayData` (`hasDayDataAtom`). The previous
-  month stays on screen while the next loads.
 - Linking or unlinking refetches it (`refreshDayData`), since a
   connection's days are stored and deleted with it.
-- On the web the day headers keep their stats row while `hasDayDataAtom` is
-  true, so the grid doesn't move when paging to days without data. The
-  iPhone app sizes the row to the days in view (`useStripRowHeight`).
+- On the web the day headers keep their stats row while the user has a
+  connection to a plugin with `dayData` (`hasDayDataAtom`), so the grid
+  doesn't move when paging to days without data. The iPhone app sizes the
+  row to the days in view (`useStripRowHeight`).
 
 ## Overlapping blocks
 
