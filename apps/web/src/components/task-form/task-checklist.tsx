@@ -7,7 +7,13 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import type { ChecklistItem } from "@kompose/api/routers/task/contract";
-import { oneLine, sameItems, writtenItems } from "@kompose/state/checklist";
+import type { ItemRow } from "@kompose/state/checklist";
+import {
+  oneLine,
+  rowsFor,
+  sameItems,
+  writtenItems,
+} from "@kompose/state/checklist";
 import { GripVertical, ListTree, Plus, X } from "lucide-react";
 import type { ClipboardEvent, KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
@@ -15,19 +21,6 @@ import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { sortableRowStyle, useRowSensors } from "./sortable-rows";
-
-/** An item's row. Its key stays with it while rows above come and go. */
-interface Row extends ChecklistItem {
-  key: string;
-}
-
-let lastKey = 0;
-function rowsFor(items: ChecklistItem[]): Row[] {
-  return items.map((item) => {
-    lastKey += 1;
-    return { ...item, key: String(lastKey) };
-  });
-}
 
 const alongTheList: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 
@@ -78,11 +71,16 @@ export function TaskChecklist({
   const [adding, setAdding] = useState("");
   const addRef = useRef<HTMLTextAreaElement>(null);
   const headingId = useId();
+  // The checklist changed on another device, or a tick here was refused.
+  if (!sameItems(items, writtenItems(rows, adding))) {
+    setRows(rowsFor(items, rows));
+    setAdding("");
+  }
   // Its own context, so a row's drag never reaches the calendar's, which
   // would drag the task the editor belongs to.
   const sensors = useRowSensors();
 
-  function change(nextRows: Row[], nextAdding: string, tell = onChange) {
+  function change(nextRows: ItemRow[], nextAdding: string, tell = onChange) {
     setRows(nextRows);
     setAdding(nextAdding);
     const next = writtenItems(nextRows, nextAdding);
@@ -238,7 +236,7 @@ function ChecklistRow({
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
   onText: (text: string) => void;
-  row: Row;
+  row: ItemRow;
 }) {
   const {
     isDragging,

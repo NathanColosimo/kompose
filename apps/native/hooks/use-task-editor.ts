@@ -4,6 +4,7 @@ import type {
   Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
+import { changedFields as changedTaskFields } from "@kompose/api/routers/task/series";
 import { sameItems, savesAtOnce } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import {
@@ -13,16 +14,12 @@ import {
 import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import {
+  editedFields,
   newTaskValues,
   resolvedTitle,
   withReading,
 } from "@kompose/state/task-reading";
-import {
-  getTaskUpdateScopeDecision,
-  haveTaskCoreFieldsChanged,
-  haveTaskTagIdsChanged,
-  taskRecurrenceEquals,
-} from "@kompose/state/task-recurrence";
+import { scopeToAsk } from "@kompose/state/task-recurrence";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -39,62 +36,6 @@ export function newTaskDraft(
     ...newTaskValues(),
     ...given,
     status: "todo",
-  };
-}
-
-export function draftFromTask(task: Task): TaskDraft {
-  return {
-    checklist: task.checklist,
-    description: task.description ?? "",
-    dueDate: task.dueDate,
-    durationMinutes: task.durationMinutes,
-    links: task.links ?? [],
-    recurrence: task.recurrence ?? null,
-    startDate: task.startDate,
-    startTime: task.startTime,
-    status: task.status,
-    tagIds: task.tags.map((tag) => tag.id),
-    title: task.title,
-  };
-}
-
-function writtenFields(draft: TaskDraft, read: ParsedTask | null) {
-  return {
-    checklist: draft.checklist,
-    description: draft.description.trim() || null,
-    dueDate: draft.dueDate,
-    durationMinutes: draft.durationMinutes,
-    links: draft.links,
-    recurrence: draft.recurrence,
-    startDate: draft.startDate,
-    startTime: draft.startTime,
-    tagIds: draft.tagIds,
-    title: resolvedTitle(draft, read),
-  };
-}
-
-function scopeDecisionFor(draft: TaskDraft, task: Task) {
-  const hasCoreFieldChanges = haveTaskCoreFieldsChanged({
-    next: draft,
-    previous: task,
-  });
-  const previousTagIds = task.tags.map((tag) => tag.id);
-  const hasChanges =
-    hasCoreFieldChanges ||
-    !sameItems(task.checklist, draft.checklist) ||
-    JSON.stringify(task.links ?? []) !== JSON.stringify(draft.links) ||
-    !taskRecurrenceEquals(task.recurrence, draft.recurrence) ||
-    haveTaskTagIdsChanged(previousTagIds, draft.tagIds);
-  return {
-    decision: getTaskUpdateScopeDecision({
-      hasCoreFieldChanges,
-      isRecurring: task.seriesMasterId !== null,
-      nextRecurrence: draft.recurrence,
-      nextTagIds: draft.tagIds,
-      previousRecurrence: task.recurrence,
-      previousTagIds,
-    }),
-    hasChanges,
   };
 }
 
@@ -190,8 +131,11 @@ export function useTaskEditor({
           until: next.startDate.toString(),
         };
       }
-      // Only what this change touched becomes the user's own.
-      return { ...current, ...changedFields(shown, next) };
+      // Only what this change touched becomes the user's own. A saved task's
+      // value put back as it was, also the tags in another order, is no edit.
+      return task
+        ? changedTaskFields(untouched, next)
+        : { ...current, ...changedFields(shown, next) };
     });
   }
 
@@ -202,48 +146,25 @@ export function useTaskEditor({
       (!draft.recurrence || draft.startDate) &&
       !scheduleError
   );
-  const update = task ? scopeDecisionFor(draft, task) : null;
-  const hasChanges = update
-    ? update.hasChanges
+  const hasChanges = task
+    ? Object.keys(editedFields(task, draft)).length > 0
     : JSON.stringify({ ...initialDraft, ...edits }) !==
       JSON.stringify(initialDraft);
 
-  function commitUpdate(
-    target: Task,
-    nextDraft: TaskDraft,
-    scope: UpdateScope
-  ) {
-    // The status goes on this occurrence alone; the server keeps it when a
-    // "following" save also changes the series.
-    const statusChanged = nextDraft.status !== target.status;
-    const { durationMinutes, recurrence, startDate, startTime, ...fields } =
-      writtenFields(nextDraft, null);
-    // A question it has to ask first (`TaskQuestionAlerts`) outlives the page.
-    updateTaskOrAsk({
-      id: target.id,
-      scope,
-      task: {
-        ...(statusChanged ? { status: nextDraft.status } : {}),
-        ...fields,
-        // A task with blocks is scheduled by them; the server refuses
-        // these for it.
-        ...(target.blocks.length === 0 && {
-          durationMinutes,
-          recurrence,
-          startDate,
-          startTime,
-        }),
-      },
-    });
-    onClose();
-  }
-
   function saveOver(target: Task, nextDraft: TaskDraft) {
-    if (update?.decision.action === "apply") {
-      commitUpdate(target, nextDraft, update.decision.scope);
-      return;
+    const changes = editedFields(target, nextDraft);
+    function commit(scope: UpdateScope) {
+      // The status goes on this occurrence alone; the server keeps it when a
+      // "following" save also changes the series.
+      // A question it has to ask first (`TaskQuestionAlerts`) outlives the page.
+      updateTaskOrAsk({ id: target.id, scope, task: changes });
+      onClose();
     }
-    askTaskSaveScope((scope) => commitUpdate(target, nextDraft, scope));
+    if (scopeToAsk(target, changes)) {
+      askTaskSaveScope(commit);
+    } else {
+      commit("this");
+    }
   }
 
   function create(finalRead: ParsedTask | null) {
@@ -252,9 +173,11 @@ export function useTaskEditor({
       ...edits,
     };
     const created = createTask.mutateAsync({
-      ...writtenFields(final, finalRead),
+      ...final,
+      description: final.description.trim() || null,
       parentTaskId,
       status: "todo",
+      title: resolvedTitle(final, finalRead),
     });
     // A failed add has shown its alert (`useTaskMutations`).
     created.catch(() => undefined);
@@ -295,7 +218,21 @@ export function useTaskEditor({
 
   function arrangeChecklist(checklist: ChecklistItem[]) {
     if (task && savesAtOnce(task, draft.checklist, checklist)) {
-      updateTask.mutate({ id: task.id, scope: "this", task: { checklist } });
+      updateTask
+        .mutateAsync({ id: task.id, scope: "this", task: { checklist } })
+        // A refused save has shown its alert (`useTaskMutations`).
+        .catch(() => undefined)
+        // It's an edit no more, so the list follows the task again. Not
+        // before: `task` has it a render later than here. And not in
+        // `mutate`'s own callback, which a page built again meanwhile
+        // (`useKeptState`) would never get.
+        .then(() =>
+          setEdits(({ checklist: sent, ...rest }) =>
+            sent && !sameItems(sent, checklist)
+              ? { ...rest, checklist: sent }
+              : rest
+          )
+        );
     }
     updateDraft((current) => ({ ...current, checklist }));
   }
@@ -312,7 +249,8 @@ export function useTaskEditor({
   }
 
   return {
-    asksForScope: update?.decision.action === "prompt",
+    asksForScope:
+      task !== null && scopeToAsk(task, editedFields(task, draft)) !== null,
     canNest,
     canRepeat,
     canSave,

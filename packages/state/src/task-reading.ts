@@ -1,8 +1,10 @@
 import type {
   ChecklistItem,
   LinkMeta,
+  Task,
   TaskRecurrence,
 } from "@kompose/api/routers/task/contract";
+import { changedFields } from "@kompose/api/routers/task/series";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import type { Temporal } from "temporal-polyfill";
 import { dedupeLinks, getLinkDurationMinutes } from "./link-meta-utils";
@@ -74,6 +76,44 @@ export function readingDurationMinutes(
   first: LinkMeta | undefined
 ) {
   return minutes ?? (first ? getLinkDurationMinutes(first) : null);
+}
+
+/** What a task's editor shows before anything is changed in it. */
+export function draftFromTask(
+  task: Task
+): TaskFormValues & Pick<Task, "status"> {
+  return {
+    checklist: task.checklist,
+    description: task.description ?? "",
+    dueDate: task.dueDate,
+    durationMinutes: task.durationMinutes,
+    links: task.links,
+    recurrence: task.recurrence,
+    startDate: task.startDate,
+    startTime: task.startTime,
+    status: task.status,
+    tagIds: task.tags.map((tag) => tag.id),
+    title: task.title,
+  };
+}
+
+/**
+ * What saving `draft` writes: only the fields that differ from the task. The
+ * others may have changed on another device, or on a later day of a series.
+ */
+export function editedFields(
+  task: Task,
+  draft: ReturnType<typeof draftFromTask>
+) {
+  const written = (values: typeof draft) => ({
+    ...values,
+    description: values.description.trim() || null,
+    title: resolvedTitle(values, null),
+  });
+  const edited = changedFields(written(draftFromTask(task)), written(draft));
+  const { durationMinutes, recurrence, startDate, startTime, ...rest } = edited;
+  // A task with blocks is scheduled by them; the server refuses these for it.
+  return task.blocks.length > 0 ? rest : edited;
 }
 
 /** The title stays as typed, so the field doesn't change under the cursor. */

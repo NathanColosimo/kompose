@@ -413,9 +413,7 @@ function getSidebarContent({
 }
 
 export function SidebarLeft({ user }: { user: User }) {
-  const [activeViewSelection, setActiveViewSelection] = useAtom(
-    sidebarLeftViewSelectionAtom
-  );
+  const [chosenView, setChosenView] = useAtom(sidebarLeftViewSelectionAtom);
   const currentDate = useAtomValue(currentDateAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const [open, setOpen] = useAtom(sidebarLeftOpenAtom);
@@ -441,6 +439,12 @@ export function SidebarLeft({ user }: { user: User }) {
   }, [toggleWidePanel]);
 
   const { tagsQuery } = useTags();
+  const isChosenTagGone =
+    chosenView.type === "tag" &&
+    tagsQuery.data?.every((tag) => tag.id !== chosenView.tagId);
+  const activeViewSelection = isChosenTagGone
+    ? defaultSidebarLeftViewSelection
+    : chosenView;
   const dateTitle = useMemo(
     () => formatDateSidebarTitle(currentDate, today),
     [currentDate, today]
@@ -487,19 +491,6 @@ export function SidebarLeft({ user }: { user: User }) {
       ) ?? null
     );
   }, [activeViewSelection, navItems]);
-
-  useEffect(() => {
-    if (
-      activeViewSelection.type !== "tag" ||
-      tagsQuery.data === undefined ||
-      tagsQuery.data.some((tag) => tag.id === activeViewSelection.tagId)
-    ) {
-      return;
-    }
-
-    // Reset stale persisted tags back to Inbox once the tag list has loaded.
-    setActiveViewSelection(defaultSidebarLeftViewSelection);
-  }, [activeViewSelection, setActiveViewSelection, tagsQuery.data]);
 
   const isSidebarLoading =
     (tasksQuery.data === undefined && tasksQuery.error == null) ||
@@ -630,9 +621,7 @@ export function SidebarLeft({ user }: { user: User }) {
                           setOpen(false);
                           return;
                         }
-                        setActiveViewSelection(
-                          getSidebarSelectionFromNavItem(item)
-                        );
+                        setChosenView(getSidebarSelectionFromNavItem(item));
                         setOpen(true);
                       }}
                       tooltip={
@@ -669,7 +658,11 @@ export function SidebarLeft({ user }: { user: User }) {
             <SidebarGroup className="flex-1 px-0">
               <SidebarGroupContent
                 className="flex-1"
-                key={activeItem?.id ?? "inbox"}
+                // By what was chosen: when a tag is deleted on another device,
+                // the Inbox takes its place around an open editor.
+                key={
+                  chosenView.type === "tag" ? chosenView.tagId : chosenView.id
+                }
               >
                 {content}
               </SidebarGroupContent>

@@ -190,6 +190,13 @@ test("Cancel keeps the words of an editor, without what it refuses", () => {
     scope: "this",
     task: words,
   });
+  // A save sends only what was changed, so there may be no title.
+  expect(rest({ description: "Ask Sam", ...dates })?.task).toEqual({
+    description: "Ask Sam",
+  });
+  expect(rest({ ...dates, durationMinutes: 60 })?.task).toEqual({
+    durationMinutes: 60,
+  });
   expect(rest(dates)).toBeNull();
   expect(rest({ status: "done" })).toBeNull();
 });

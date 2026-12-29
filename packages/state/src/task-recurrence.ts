@@ -1,6 +1,7 @@
 import { haveSameTexts } from "@kompose/api/routers/task/checklist";
 import type {
-  ChecklistItem,
+  Task,
+  TaskChanges,
   TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
@@ -179,141 +180,20 @@ export function toggleTaskRecurrenceDay(
   return [...current, day];
 }
 
-function normalizeRecurrenceForCompare(
-  value: TaskRecurrence | null | undefined
-): TaskRecurrence | null {
-  if (!value) {
+/**
+ * The answer that the question about a series starts on, or null when saving
+ * `changes` over `task` has nothing to ask.
+ */
+export function scopeToAsk(
+  task: Pick<Task, "checklist" | "seriesMasterId">,
+  { checklist, links, status, ...shared }: TaskChanges
+): UpdateScope | null {
+  // Links, the status and ticks belong to one occurrence.
+  const asks =
+    Object.keys(shared).length > 0 ||
+    (checklist && !haveSameTexts(task.checklist, checklist));
+  if (!(task.seriesMasterId && asks)) {
     return null;
   }
-
-  const normalized = buildTaskRecurrence(
-    getTaskRecurrenceEditorState(value, null)
-  );
-
-  if (normalized.freq === "WEEKLY") {
-    return {
-      ...normalized,
-      byDay: [...normalized.byDay].sort(),
-    };
-  }
-
-  return normalized;
-}
-
-export function taskRecurrenceEquals(
-  a: TaskRecurrence | null | undefined,
-  b: TaskRecurrence | null | undefined
-): boolean {
-  return (
-    JSON.stringify(normalizeRecurrenceForCompare(a)) ===
-    JSON.stringify(normalizeRecurrenceForCompare(b))
-  );
-}
-
-export function haveTaskTagIdsChanged(
-  previous: string[],
-  next: string[]
-): boolean {
-  if (previous.length !== next.length) {
-    return true;
-  }
-
-  const normalizedPrevious = [...previous].sort();
-  const normalizedNext = [...next].sort();
-  return normalizedPrevious.some(
-    (value, index) => value !== normalizedNext[index]
-  );
-}
-
-function normalizeText(value: string | null | undefined): string {
-  return value?.trim() ?? "";
-}
-
-function temporalChanged<T extends { equals: (other: T) => boolean }>(
-  previous: T | null,
-  next: T | null
-): boolean {
-  if (previous === null || next === null) {
-    return previous !== next;
-  }
-  return !previous.equals(next);
-}
-
-export interface TaskScopeComparableFields {
-  checklist: readonly ChecklistItem[];
-  description: string | null | undefined;
-  dueDate: Temporal.PlainDate | null;
-  durationMinutes: number | null | undefined;
-  startDate: Temporal.PlainDate | null;
-  startTime: Temporal.PlainTime | null;
-  title: string | null | undefined;
-}
-
-export function haveTaskCoreFieldsChanged(params: {
-  previous: TaskScopeComparableFields;
-  next: TaskScopeComparableFields;
-}): boolean {
-  const previousTitle = normalizeText(params.previous.title);
-  const nextTitle = normalizeText(params.next.title);
-  if (previousTitle !== nextTitle) {
-    return true;
-  }
-
-  const previousDescription = normalizeText(params.previous.description);
-  const nextDescription = normalizeText(params.next.description);
-  if (previousDescription !== nextDescription) {
-    return true;
-  }
-
-  // Ticks belong to one occurrence, so they never ask how far they go.
-  if (!haveSameTexts(params.previous.checklist, params.next.checklist)) {
-    return true;
-  }
-
-  if (params.previous.durationMinutes !== params.next.durationMinutes) {
-    return true;
-  }
-
-  return (
-    temporalChanged(params.previous.startDate, params.next.startDate) ||
-    temporalChanged(params.previous.startTime, params.next.startTime) ||
-    temporalChanged(params.previous.dueDate, params.next.dueDate)
-  );
-}
-
-export type TaskUpdateScopeDecision =
-  | { action: "apply"; scope: UpdateScope }
-  | { action: "prompt"; defaultScope: UpdateScope };
-
-export function getTaskUpdateScopeDecision(params: {
-  isRecurring: boolean;
-  hasCoreFieldChanges: boolean;
-  previousRecurrence: TaskRecurrence | null | undefined;
-  nextRecurrence: TaskRecurrence | null | undefined;
-  previousTagIds: string[];
-  nextTagIds: string[];
-}): TaskUpdateScopeDecision {
-  if (!params.isRecurring) {
-    return { action: "apply", scope: "this" };
-  }
-
-  const recurrenceChanged = !taskRecurrenceEquals(
-    params.previousRecurrence,
-    params.nextRecurrence
-  );
-  const tagsChanged = haveTaskTagIdsChanged(
-    params.previousTagIds,
-    params.nextTagIds
-  );
-  const hasChanges =
-    params.hasCoreFieldChanges || recurrenceChanged || tagsChanged;
-
-  if (!hasChanges) {
-    return { action: "apply", scope: "this" };
-  }
-
-  return {
-    action: "prompt",
-    defaultScope: recurrenceChanged ? "following" : "this",
-  };
+  return "recurrence" in shared ? "following" : "this";
 }
