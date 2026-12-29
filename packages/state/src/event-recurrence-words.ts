@@ -6,7 +6,6 @@ import {
   GOOGLE_EVENT_WEEKDAYS,
   getPrimaryRecurrenceRule,
   lastWeekdayOf,
-  setPositionOf,
   weekdayCodeOf,
 } from "./google-event-recurrence";
 
@@ -91,6 +90,7 @@ interface MonthlyDayOption {
 }
 
 const sameList = (a: string[], b: string[]) => a.join() === b.join();
+const BY_SET_POS = /(?:^|;)BYSETPOS=(?<position>-?\d)(?:;|$)/u;
 
 /**
  * The monthly "On" choices for a series starting on `start`: its day of
@@ -133,7 +133,7 @@ export function monthlyDayOptions(
   // The rule's own way of saying a choice counts as it ("BYMONTHDAY=7" is
   // Day 7, "BYDAY=SA;BYSETPOS=1" the 1st Sat); picking it then keeps the
   // rule's parts, so it changes nothing.
-  const setPos = setPositionOf(rule);
+  const setPos = BY_SET_POS.exec(rule ?? "")?.[1];
   const sameAs = (choice: { byDay: string[]; monthDays: string[] }) => {
     if (choice.byDay.length === 0) {
       return (

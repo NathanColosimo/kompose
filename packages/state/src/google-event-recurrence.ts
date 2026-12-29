@@ -200,13 +200,6 @@ export function lastWeekdayOf(date: Temporal.PlainDate): string | null {
   return date.day + 7 > date.daysInMonth ? `-1${weekdayCodeOf(date)}` : null;
 }
 
-const BY_SET_POS = /(?:^|;)BYSETPOS=(?<position>-?\d)(?:;|$)/u;
-
-/** The BYSETPOS a rule picks with, when it's a single position ("-1"). */
-export function setPositionOf(rule: string | undefined): string | undefined {
-  return BY_SET_POS.exec(rule ?? "")?.[1];
-}
-
 export function eventTimeZone(
   event: Pick<GoogleEvent, "start"> | undefined,
   fallback: string

@@ -1739,9 +1739,6 @@ function readDayClause(
   return read(null, day.length);
 }
 
-/** Range words that never list days: "mon until fri" is one stretch. */
-const STRETCH_GAPS = new Set(["until"]);
-
 /**
  * "mon-fri" is a weekly repeat's days (weekdayList). "fri 6pm - sun 6pm" or
  * "9am mon to 5pm wed", with a clock at both ends, "fri 4pm to mon", "next
@@ -1774,7 +1771,7 @@ function closesDayRange(
       phrase.end ||
       (phrase.time &&
         (readTime(tokens, i + length, true) || literalClock(tokens[i - 2]))) ||
-      STRETCH_GAPS.has(word(tokens[gap]) ?? "")
+      is(tokens[gap], "until")
   );
 }
 

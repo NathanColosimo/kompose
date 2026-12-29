@@ -33,12 +33,7 @@ export function toggleCalendarSelection(
   prev: CalendarIdentifier[],
   target: CalendarIdentifier
 ): CalendarIdentifier[] {
-  const exists = prev.some(
-    (c) =>
-      c.accountId === target.accountId && c.calendarId === target.calendarId
-  );
-
-  return exists
+  return isCalendarVisible(prev, target.accountId, target.calendarId)
     ? prev.filter(
         (c) =>
           !(
