@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { BORDER_RADIUS } from "@/theme/globals";
 
 interface CheckboxProps
-  extends Omit<ViewProps, "children" | "hitSlop" | "style"> {
+  extends Omit<ViewProps, "children" | "className" | "hitSlop" | "style"> {
   /**
    * The tap asks first and may be cancelled, so the circle waits for
    * `checked` to change rather than drawing the tap.
@@ -37,7 +37,6 @@ export function Checkbox({
   checked,
   color,
   disabled = false,
-  className,
   hitSlop,
   style,
   onCheckedChange,
@@ -101,11 +100,7 @@ export function Checkbox({
         accessibilityRole="checkbox"
         accessibilityState={{ checked, disabled }}
         accessible
-        className={cn(
-          "flex-row items-center py-1",
-          disabled && "opacity-50",
-          className
-        )}
+        className={cn("flex-row items-center py-1", disabled && "opacity-50")}
         // VoiceOver's double tap, which the gesture never sees.
         onAccessibilityTap={
           disabled ? undefined : () => onCheckedChange(!checked)

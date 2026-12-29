@@ -1,12 +1,13 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { beforeEach, expect, mock, test } from "bun:test";
 import type { StackNavigationState } from "expo-router";
 // Load the reducers without the React Native views in expo-router's entry point.
 import { StackRouter } from "expo-router/build/react-navigation/routers/StackRouter";
 import { isActionHandled } from "expo-router/build/react-navigation/routers/utils";
 import type { ParamListBase } from "expo-router/react-navigation";
 import { createStore, Provider } from "jotai";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { act } from "react";
+import { createTestRoot } from "@/test/render";
 
 const router = StackRouter({});
 let state: StackNavigationState<ParamListBase>;
@@ -26,7 +27,7 @@ function Page() {
   return null;
 }
 
-let root: { render: (tree: ReactNode) => void; unmount: () => void };
+let root: ReturnType<typeof createTestRoot>;
 /** Draws the top page, as a page of its own in each layout. */
 function draw() {
   const { key, name, params } = state.routes[state.index];
@@ -55,12 +56,7 @@ function go(action: Parameters<typeof router.getStateForAction>[1]) {
 const task = (id: string) => ({ name: "task/[id]", params: { id } });
 
 beforeEach(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  Reflect.set(globalThis, "window", { HTMLIFrameElement: class {} });
-  root = require("react-dom/client").createRoot({
-    nodeType: 9,
-    addEventListener: mock(),
-  });
+  root = createTestRoot();
   store = createStore();
   layout = "workspace";
   state = {
@@ -75,11 +71,6 @@ beforeEach(async () => {
   go({ type: "PUSH", payload: task("1") });
   await draw();
   await act(() => setTitle((current) => `${current} and typed`));
-});
-afterEach(async () => {
-  await act(() => root.unmount());
-  Reflect.deleteProperty(globalThis, "window");
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("a page keeps what was typed each time the window changes shape", async () => {

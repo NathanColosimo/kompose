@@ -15,10 +15,8 @@ export function LoadFailed({
   tasks = false,
 }: {
   className?: string;
-  /** The events are among what couldn't load. */
   events?: boolean;
   maxTextScale?: number;
-  /** The tasks are. */
   tasks?: boolean;
 }) {
   const router = useRouter();

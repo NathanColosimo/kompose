@@ -46,7 +46,7 @@ export function useFailedDays({
 
   // The agenda lists every month it loads. The other views also load months
   // that aren't on screen, and one of those failing hides nothing.
-  let eventsFailed = haveEventsFailed(first, count);
+  let eventsFailed: boolean;
   if (view === "month") {
     eventsFailed = haveEventsFailed(
       weekOf(picked.with({ day: 1 })),
@@ -54,6 +54,8 @@ export function useFailedDays({
     );
   } else if (view === "agenda" && hasCalendars) {
     eventsFailed = failedMonths.length > 0;
+  } else {
+    eventsFailed = haveEventsFailed(first, count);
   }
   return {
     eventsFailed,

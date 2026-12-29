@@ -41,7 +41,7 @@ export function SocialAuthButtons({
   return (
     <View className="gap-4">
       {signIn.isError ? (
-        <Alert icon={AlertCircle} variant="destructive">
+        <Alert icon={AlertCircle}>
           <AlertTitle>Sign in failed</AlertTitle>
           <AlertDescription>
             {signIn.error instanceof Error

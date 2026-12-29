@@ -35,11 +35,7 @@ export function Button({
   const brightness = useSharedValue(1);
 
   const handlePressIn = () => {
-    if (
-      !blocked &&
-      process.env.EXPO_OS === "ios" &&
-      typeof Haptics.impactAsync === "function"
-    ) {
+    if (!blocked && process.env.EXPO_OS === "ios") {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
         (error: unknown) => {
           console.warn("[Button] Haptics unavailable", error);

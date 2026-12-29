@@ -36,7 +36,7 @@ async function loadParser(): Promise<MagicParser> {
 const parserQuery = taskParserQuery(loadParser);
 
 /** The model loads on first use: once `isWanted`, for a caller mounted early. */
-function useMagicTask(text: string, tags: TagOption[], isWanted = true) {
+function useMagicTask(text: string, tags: TagOption[], isWanted?: boolean) {
   return useMagicParse(parserQuery, text, tags, isWanted);
 }
 

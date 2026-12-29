@@ -289,7 +289,14 @@ export const HourGutter = memo(function HourGutterInner({
   );
 });
 
-export function useGoogleEventColors(source: GoogleEventSource) {
+/** A calendar's own colours when there is no event override, as in the picker. */
+export function useGoogleEventColors(
+  source: Pick<
+    GoogleEventSource,
+    "accountId" | "calendarBackgroundColor" | "calendarColorId"
+  > &
+    Partial<Pick<GoogleEventSource, "calendarForegroundColor" | "event">>
+) {
   const palette = useAtomValue(
     normalizedGoogleColorsAtomFamily(source.accountId)
   );
@@ -302,7 +309,7 @@ export function useGoogleEventColors(source: GoogleEventSource) {
       source.calendarBackgroundColor ?? calendarPaletteColor?.background,
     calendarForegroundColor:
       source.calendarForegroundColor ?? calendarPaletteColor?.foreground,
-    colorId: source.event.colorId,
+    colorId: source.event?.colorId,
     palette: palette?.event,
   });
 }

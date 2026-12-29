@@ -192,12 +192,12 @@ export function SettingsLink({
 
 export function RowAction({
   accessibilityLabel,
-  disabled = false,
+  disabled,
   label,
   onPress,
 }: {
   accessibilityLabel: string;
-  disabled?: boolean;
+  disabled: boolean;
   label: string;
   onPress: () => void;
 }) {

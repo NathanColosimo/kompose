@@ -56,15 +56,9 @@ export function useColorScheme() {
   const { theme, hasAdaptiveThemes } = useUniwind();
   const systemColorScheme = useSystemColorScheme();
 
-  let userPreference: ColorSchemePreference;
-  if (hasAdaptiveThemes) {
-    userPreference = "system";
-  } else if (theme === "dark") {
-    userPreference = "dark";
-  } else {
-    userPreference = "light";
-  }
-
+  const userPreference: ColorSchemePreference = hasAdaptiveThemes
+    ? "system"
+    : theme;
   const activeScheme = hasAdaptiveThemes ? systemColorScheme : theme;
   const colorScheme: "light" | "dark" =
     activeScheme === "dark" ? "dark" : "light";

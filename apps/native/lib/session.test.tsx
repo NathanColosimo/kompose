@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { beforeEach, expect, mock, onTestFinished, test } from "bun:test";
 import { googleAccountsDataAtom } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
@@ -16,10 +16,11 @@ import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import type { Button as NativeButton } from "@/components/ui/button";
+import { createTestRoot } from "@/test/render";
 
 let user: string | null;
 let check: { error: Error | null; isPending: boolean };
-const browser = Promise.withResolvers<{ error: null }>();
+let browser: PromiseWithResolvers<{ error: null }>;
 mock.module("@/lib/auth-client", () => ({
   authClient: {
     useSession: () => ({ data: user && { user: { id: user } }, ...check }),
@@ -61,11 +62,9 @@ mock.module("expo-router", () => ({
   SplashScreen: { preventAutoHideAsync: mock() },
   Stack,
   ThemeProvider: childrenOnly,
-  router: {},
   useNavigationContainerRef: mock(),
 }));
 mock.module("react-native", () => ({
-  ActivityIndicator: mock(),
   Alert: { alert: mock() },
   AppState: { addEventListener: () => ({ remove: mock() }) },
   Platform: { OS: "ios" },
@@ -107,12 +106,11 @@ mock.module("@/lib/stack-options", () => ({
   useShortSheetScreenOptions: mock(),
 }));
 mock.module("@/lib/theme", () => ({
-  NAV_THEME: { light: { colors: { card: "white" } } },
+  NAV_THEME: { light: {} },
 }));
 const { default: RootLayout } = await import("../app/_layout");
 
-// React DOM needs only an event target because no host views are drawn.
-let root: { render: (tree: ReactNode) => void; unmount: () => void };
+let root: ReturnType<typeof createTestRoot>;
 function renderAs(id: string | null) {
   user = id;
   return act(async () => root.render(<RootLayout />));
@@ -120,19 +118,10 @@ function renderAs(id: string | null) {
 
 beforeEach(() => {
   check = { error: null, isPending: false };
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  Reflect.set(globalThis, "window", { HTMLIFrameElement: class {} });
+  browser = Promise.withResolvers();
+  root = createTestRoot();
   notifyManager.setScheduler((notify) => notify());
-  root = require("react-dom/client").createRoot({
-    nodeType: 9,
-    addEventListener: mock(),
-  });
-});
-afterEach(async () => {
-  await act(() => root.unmount());
-  notifyManager.setScheduler(defaultScheduler);
-  Reflect.deleteProperty(globalThis, "window");
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  onTestFinished(() => notifyManager.setScheduler(defaultScheduler));
 });
 
 test("after expiry the next account never sees old connections or a late task rollback", async () => {
@@ -198,6 +187,7 @@ test("a screen stays up, busy, while the sign-in is checked again", async () => 
   await checkAgain();
   expect(buttons().map(({ loading }) => loading)).toEqual([false, false]);
   await act(async () => buttons()[0].onPress());
+  await act(async () => browser.resolve({ error: null }));
   await checkAgain();
   expect(buttons().map(({ loading }) => loading)).toEqual([true, false]);
   expect(buttons().map(({ disabled }) => disabled)).toEqual([true, true]);

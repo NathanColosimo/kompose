@@ -1,12 +1,6 @@
 import { View } from "react-native";
 import { useColor } from "@/hooks/use-color";
-
-/**
- * An `hsl()` colour with no opacity, for a fade to start from: from
- * `transparent` a fade passes through grey.
- */
-export const clear = (color: string) =>
-  color.replace("hsl(", "hsla(").replace(")", ", 0)");
+import { hslWithOpacity } from "@/lib/color-mix";
 
 const FADE_PT = 24;
 
@@ -21,7 +15,7 @@ export function BottomFade({ solid }: { solid: number }) {
       className="absolute inset-x-0 bottom-0"
       pointerEvents="none"
       style={{
-        backgroundImage: `linear-gradient(to bottom, ${clear(background)}, ${background} ${FADE_PT}px)`,
+        backgroundImage: `linear-gradient(to bottom, ${hslWithOpacity(background)}, ${background} ${FADE_PT}px)`,
         height: solid + FADE_PT,
       }}
     />

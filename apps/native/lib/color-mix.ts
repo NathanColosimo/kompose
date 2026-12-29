@@ -99,3 +99,8 @@ export function mixColor(color: string, base: string, amount: number): string {
   const [r, g, bl] = mixed.map((c) => Math.round(c * 255));
   return `rgb(${r}, ${g}, ${bl})`;
 }
+
+/** Fade through the same hue. A fade to `transparent` passes through grey. */
+export function hslWithOpacity(color: string, opacity = 0) {
+  return color.replace("hsl(", "hsla(").replace(")", `, ${opacity})`);
+}

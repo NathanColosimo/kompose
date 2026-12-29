@@ -1,9 +1,7 @@
-import { pastelizeColor } from "@kompose/google-cal/colors";
-import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import { calendarSelectionAtom } from "@kompose/state/atoms/google-data";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtom, useSetAtom } from "jotai";
 import Check from "lucide-react-native/icons/check";
 import { useRef } from "react";
 import type { ViewInstance } from "react-native";
@@ -16,6 +14,8 @@ import {
 } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useEventSurface } from "@/components/calendar/calendar-blocks";
+import { calendarLabels } from "@/components/calendar/calendars-menu";
+import { useGoogleEventColors } from "@/components/calendar/day-column";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { HOVER } from "@/lib/layout";
@@ -36,8 +36,8 @@ const MAX_HEADING_TEXT_SCALE = 1.6;
 const GAP = 6;
 /**
  * Where the Calendars button's middle is, from the calendar's right edge:
- * iOS lays out the four buttons after it (Calendars, ⋯, + and Search) the
- * same way at every workspace width.
+ * iOS lays out the four rightmost buttons (Calendars, ⋯, + and Search)
+ * the same way at every workspace width.
  */
 const CALENDARS_FROM_RIGHT = 198;
 
@@ -134,7 +134,7 @@ function CalendarsCard() {
               className="font-sans-medium text-[15px]"
               maxFontSizeMultiplier={MAX_HEADING_TEXT_SCALE}
             >
-              {allShown ? "Hide all" : "Show all"}
+              {calendarLabels.toggleAll(allShown)}
             </Text>
           </Pressable>
         ) : null}
@@ -145,25 +145,27 @@ function CalendarsCard() {
             {emptyText}
           </Text>
         )}
-        {accounts.map(({ accountId, email, name }) => (
-          <View key={accountId}>
+        {accounts.map((account) => (
+          <View key={account.accountId}>
             <Text
               accessibilityRole="header"
               className="font-sans-medium text-muted-foreground px-4 pt-3 pb-1 text-[13px]"
               maxFontSizeMultiplier={MAX_HEADING_TEXT_SCALE}
             >
-              {email || name || "Google"}
+              {calendarLabels.account(account)}
             </Text>
-            {calendarsOf(accountId).map(({ calendar, identifier, shown }) => (
-              <CalendarRow
-                accountId={accountId}
-                calendar={calendar}
-                isLoading={isLoading}
-                key={calendar.id}
-                onToggle={() => toggle(identifier)}
-                shown={shown}
-              />
-            ))}
+            {calendarsOf(account.accountId).map(
+              ({ calendar, identifier, shown }) => (
+                <CalendarRow
+                  accountId={account.accountId}
+                  calendar={calendar}
+                  isLoading={isLoading}
+                  key={calendar.id}
+                  onToggle={() => toggle(identifier)}
+                  shown={shown}
+                />
+              )
+            )}
           </View>
         ))}
       </ScrollView>
@@ -190,16 +192,16 @@ function CalendarRow({
   onToggle: () => void;
   shown: boolean;
 }) {
-  const palette = useAtomValue(
-    normalizedGoogleColorsAtomFamily(accountId)
-  )?.calendar;
-  const color =
-    calendar.backgroundColor ??
-    (calendar.colorId ? palette?.[calendar.colorId]?.background : null);
-  const { bar } = useEventSurface(pastelizeColor(color));
+  const { background } = useGoogleEventColors({
+    accountId,
+    calendarBackgroundColor: calendar.backgroundColor ?? null,
+    calendarColorId: calendar.colorId ?? null,
+  });
+  const { bar } = useEventSurface(background);
+  const label = calendarLabels.calendar(calendar);
   return (
     <Pressable
-      accessibilityLabel={calendar.summary ?? "Calendar"}
+      accessibilityLabel={label}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: shown, disabled: isLoading }}
       className={`min-h-11 flex-row items-center gap-3 px-4 active:opacity-60 ${isLoading ? "opacity-50" : ""}`}
@@ -209,7 +211,7 @@ function CalendarRow({
     >
       <View className="size-3 rounded-full" style={{ backgroundColor: bar }} />
       <Text className="flex-1 text-[15px]" numberOfLines={1}>
-        {calendar.summary ?? "Calendar"}
+        {label}
       </Text>
       {shown ? <Icon as={Check} size={18} /> : null}
     </Pressable>

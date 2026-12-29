@@ -2,8 +2,8 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 import { formatPlainTime } from "@/lib/time-format";
-
-const LIST_NAMES = { inbox: "Inbox", today: "Today", upcoming: "Upcoming" };
+import type { BaseList } from "./picked-list";
+import { LIST_NAMES } from "./picked-list";
 
 /**
  * The start date determines the task's home. Skip the notice there and,
@@ -15,8 +15,8 @@ export function addedNotice(
   },
   list: string,
   today: Temporal.PlainDate
-): { label: string; list: keyof typeof LIST_NAMES } | null {
-  let home: keyof typeof LIST_NAMES = "inbox";
+): { label: string; list: BaseList } | null {
+  let home: BaseList = "inbox";
   if (task.startDate) {
     home =
       Temporal.PlainDate.compare(task.startDate, today) > 0

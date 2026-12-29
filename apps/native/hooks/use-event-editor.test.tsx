@@ -3,11 +3,14 @@ import { setTimeout } from "node:timers/promises";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { monthWindows, timezoneAtom } from "@kompose/state/atoms/current-date";
+import { visibleCalendarsAtom } from "@kompose/state/atoms/visible-calendars";
 import { stateConfigAtom } from "@kompose/state/config";
 import {
+  getGoogleCalendarsQueryKey,
   getGoogleEventMastersByCalendarQueryKey,
   getGoogleEventsQueryKey,
 } from "@kompose/state/google-calendar-query-keys";
+import { StateProvider } from "@kompose/state/state-provider";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -15,17 +18,18 @@ import type { ReactElement } from "react";
 import { act, useState } from "react";
 import type { Alert } from "react-native";
 import type { EventEdits } from "@/components/calendar/calendar-editor-types";
-
-// The native workspace ships React DOM without its optional type package.
-const render: (tree: ReactElement) => string =
-  require("react-dom/server").renderToStaticMarkup;
+import { createTestRoot, render } from "@/test/render";
 
 const alert = mock<typeof Alert.alert>();
 mock.module("react-native", () => ({ Alert: { alert } }));
 mock.module("expo-router", () => ({ router: {} }));
-const { draftFromEvent, useEventEditor, useLatestDraft } = await import(
-  "./use-event-editor"
-);
+const {
+  draftFromEvent,
+  newEventDraft,
+  useEventEditor,
+  useLatestDraft,
+  useNewEventCalendar,
+} = await import("./use-event-editor");
 
 const source = { accountId: "account", calendarId: "source" };
 const calendar = { ...source, calendarId: "target" };
@@ -120,6 +124,68 @@ test("a move after an edit uses the saved ID and reports partial success", async
 });
 
 let editor: ReturnType<typeof useEventEditor>;
+
+async function mountPage(
+  page: ReactElement,
+  client: QueryClient,
+  store = createStore()
+) {
+  store.set(timezoneAtom, "UTC");
+  const orpc = createORPCClient<AppRouterClient>({
+    call: () => Promise.withResolvers().promise,
+  });
+  const root = createTestRoot();
+  await act(() =>
+    root.render(
+      <Provider store={store}>
+        <QueryClientProvider client={client}>
+          <StateProvider
+            config={{ orpc }}
+            storage={{ getItem: () => null, setItem: mock() }}
+          >
+            {page}
+          </StateProvider>
+        </QueryClientProvider>
+      </Provider>
+    )
+  );
+}
+
+function NewPage() {
+  const { calendar: chosen } = useNewEventCalendar();
+  if (!chosen) {
+    throw new Error("Expected a writable calendar");
+  }
+  editor = useEventEditor({
+    editsState: useState<EventEdits>({}),
+    initialDraft: newEventDraft(chosen, initialDraft.startDate, 540),
+    onClose: () => undefined,
+    reading: null,
+  });
+  return null;
+}
+
+test("putting a new event back on its default calendar leaves no unsaved changes", async () => {
+  const store = createStore();
+  store.set(visibleCalendarsAtom, [source, calendar]);
+  const client = new QueryClient();
+  client.setQueryData(
+    getGoogleCalendarsQueryKey(source.accountId),
+    [source, calendar].map(({ accountId, calendarId }) => ({
+      accountId,
+      calendar: { accessRole: "owner", id: calendarId, summary: calendarId },
+    }))
+  );
+  await mountPage(<NewPage />, client, store);
+
+  const { value, options } = editor.calendarMenu;
+  expect(value).toBe(options[0].value);
+  await act(() => editor.calendarMenu.onChange(options[1].value));
+  expect(editor.hasChanges).toBe(true);
+  await act(() => editor.calendarMenu.onChange(value));
+  expect(editor.hasChanges).toBe(false);
+});
+
 /** An open event's page, as `app/event.tsx` keeps its draft. */
 function OpenPage() {
   const [own, setOwn] = useState(initialDraft);
@@ -138,41 +204,14 @@ function OpenPage() {
 
 /** The page of `event`, and what the calendar it's in reads next. */
 async function openPage() {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  Reflect.set(globalThis, "window", { HTMLIFrameElement: class {} });
   const client = new QueryClient();
   const [month] = monthWindows(
     initialDraft.startDate,
     initialDraft.endDate,
     "UTC"
   );
-  const store = createStore();
-  store.set(timezoneAtom, "UTC");
-  store.set(stateConfigAtom, {
-    orpc: createORPCClient<AppRouterClient>({
-      call: () => Promise.withResolvers().promise,
-    }),
-  });
-  const root = require("react-dom/client").createRoot({
-    nodeType: 9,
-    addEventListener: mock(),
-  });
-  await act(() =>
-    root.render(
-      <Provider store={store}>
-        <QueryClientProvider client={client}>
-          <OpenPage />
-        </QueryClientProvider>
-      </Provider>
-    )
-  );
+  await mountPage(<OpenPage />, client);
   return {
-    client,
-    async close() {
-      await act(() => root.unmount());
-      Reflect.deleteProperty(globalThis, "window");
-      Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-    },
     /** A drag in the calendar, and what Google answers. */
     drag: (moved: GoogleEvent, recurrenceScope: string, saved: GoogleEvent) =>
       act(() =>
@@ -206,7 +245,6 @@ test("an open event takes what changes elsewhere, and keeps what was edited", as
     // Edited, then put back.
     summary: "Daily",
   });
-  await page.close();
 });
 
 test("an open event's page goes with it when its series is dragged", async () => {
@@ -225,5 +263,4 @@ test("an open event's page goes with it when its series is dragged", async () =>
     eventId: "dragged",
     location: "Room 3",
   });
-  await page.close();
 });
