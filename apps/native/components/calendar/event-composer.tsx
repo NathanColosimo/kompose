@@ -7,7 +7,7 @@ import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars"
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
-import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import ChevronsUpDown from "lucide-react-native/icons/chevrons-up-down";
 import Repeat from "lucide-react-native/icons/repeat";
@@ -100,6 +100,7 @@ export function EventComposer({
   ref: React.Ref<EventComposerHandle>;
 }) {
   const router = useRouter();
+  const store = useStore();
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
@@ -267,7 +268,12 @@ export function EventComposer({
         canAdd={canSave}
         composer={composer}
         fieldLabel="New event"
-        onAdd={save}
+        onAdd={() => {
+          // A second tap can come before the card is drawn again.
+          if (!store.get(isAddedAtom)) {
+            save();
+          }
+        }}
         onChangeText={(text) => {
           setEdits((current) => ({ ...current, summary: text }));
           // An emptied field starts a new event: what was taken off the
