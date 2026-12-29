@@ -35,7 +35,7 @@ interface EventCreationState {
   endDateTime: Temporal.ZonedDateTime | null;
   hoverDateTime: Temporal.ZonedDateTime | null;
   popover: "slot" | "event" | null;
-  /** Reference to the preview element for popover positioning */
+  /** The drawn slot. The form opens beside it. */
   previewElement: HTMLDivElement | null;
   startDateTime: Temporal.ZonedDateTime | null;
 }
@@ -54,7 +54,7 @@ interface EventCreationActions {
   onSlotLeave: () => void;
   onSlotMouseDown: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotMouseUp: () => void;
-  setPreviewElement: (element: HTMLDivElement | null) => void;
+  setPreviewElement: (element: HTMLDivElement) => void;
 }
 
 interface EventCreationContextValue {
@@ -234,6 +234,8 @@ export function useEventCreationState(): EventCreationContextValue {
         endDateTime: start.add({ minutes: DEFAULT_EVENT_DURATION_MINUTES }),
         hoverDateTime: null,
         popover,
+        // A press draws a new slot.
+        previewElement: popover ? prev.previewElement : null,
         startDateTime: start,
       }));
     },
@@ -321,7 +323,7 @@ export function useEventCreationState(): EventCreationContextValue {
     [isWaiting, startCreation]
   );
 
-  const setPreviewElement = useCallback((element: HTMLDivElement | null) => {
+  const setPreviewElement = useCallback((element: HTMLDivElement) => {
     setState((prev) => ({ ...prev, previewElement: element }));
   }, []);
 

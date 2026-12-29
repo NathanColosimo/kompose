@@ -133,6 +133,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
+import { useEditorPlace } from "@/hooks/use-editor-place";
 import { returnFocus } from "@/lib/popover-trigger";
 import {
   formatPlainDate,
@@ -140,7 +141,6 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
-import { useIsMobile } from "@/lib/use-mobile";
 import { cn } from "@/lib/utils";
 import type {
   CalendarCreateFormInterop,
@@ -162,7 +162,6 @@ import { useEventTitleReading } from "./use-event-title-reading";
 
 interface EventEditPopoverProps {
   accountId: string;
-  align?: "start" | "center" | "end";
   calendarId: string;
   children: ReactElement;
   end: Date;
@@ -170,7 +169,6 @@ interface EventEditPopoverProps {
   onOpenChange?: (open: boolean) => void;
   open?: boolean;
   readOnlyReason: string | null;
-  side?: "top" | "right" | "bottom" | "left";
   start: Date;
 }
 
@@ -668,8 +666,6 @@ export function EventEditPopover({
   start,
   end,
   children,
-  side = "right",
-  align = "start",
   readOnlyReason,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
@@ -729,7 +725,7 @@ export function EventEditPopover({
   const trigger = useRef<HTMLButtonElement>(null);
   const resizeRequested = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const narrowWindow = useIsMobile();
+  const place = useEditorPlace(open, trigger);
   const holdForSave = useCallback(
     (save: Promise<unknown>) => {
       savingRef.current = true;
@@ -965,7 +961,7 @@ export function EventEditPopover({
           </BlockMenuTrigger>
         )}
         <PopoverContent
-          align={narrowWindow ? "center" : align}
+          align="start"
           className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
           // Fits the space Radix measured and the window's width, scrolling
           // long notes rather than running off screen.
@@ -998,10 +994,7 @@ export function EventEditPopover({
             contentRef.current?.focus();
           }}
           ref={contentRef}
-          // Beside its event there's no room for it on a narrow window, and
-          // Radix only shifts a side placement up or down: below the event,
-          // it shifts sideways to fit.
-          side={narrowWindow ? "bottom" : side}
+          {...place}
         >
           <EventEditForm
             accountId={accountId}

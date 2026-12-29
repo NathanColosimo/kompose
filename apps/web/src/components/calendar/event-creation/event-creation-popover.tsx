@@ -1,18 +1,17 @@
 import { EVENT_CREATE_FAILURE_MESSAGE } from "@kompose/state/held-save";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { useAtomValue } from "jotai";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
-  PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useEditorPlace } from "@/hooks/use-editor-place";
 import { formatTimeString, zonedDateTimeToDate } from "@/lib/temporal-utils";
-import { isNarrowViewportAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CreateRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
@@ -30,7 +29,7 @@ export function EventCreationPopover() {
   // Slot clicks remember the last explicit tab choice.
   const [mode, setMode] = useState<CreationMode>("event");
 
-  if (!(state.popover && popoverTimes)) {
+  if (!(state.popover && state.previewElement && popoverTimes)) {
     return null;
   }
   // Mounted per opening, so each draft starts clean.
@@ -39,6 +38,7 @@ export function EventCreationPopover() {
       mode={state.popover === "event" ? "event" : mode}
       onModeChange={setMode}
       popoverTimes={popoverTimes}
+      slot={state.previewElement}
     />
   );
 }
@@ -47,17 +47,23 @@ function CreationChooser({
   mode,
   onModeChange,
   popoverTimes,
+  slot,
 }: {
   mode: CreationMode;
   onModeChange: (mode: CreationMode) => void;
   popoverTimes: NonNullable<
     ReturnType<typeof useEventCreation>["popoverTimes"]
   >;
+  slot: HTMLDivElement;
 }) {
   const { state, actions, eventUnavailableReason, isSaving, startSaving } =
     useEventCreation();
   const { createEvent } = useGoogleEventMutations();
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
+  // The form stays where it opened, so it's held by the slot's place then.
+  const [slotRect] = useState(() => slot.getBoundingClientRect());
+  const anchor = useRef({ getBoundingClientRect: () => slotRect });
+  // On the left, the later days stay in view.
+  const place = useEditorPlace(true, useRef(slot), "left");
   // With no calendar to write to on opening, it shows Task (the Event tab
   // says why) without changing the user's pick. A calendar that loads
   // later doesn't switch tabs.
@@ -202,18 +208,7 @@ function CreationChooser({
 
   return (
     <Popover open>
-      <PopoverTrigger asChild>
-        <span
-          style={{
-            height: state.previewElement?.getBoundingClientRect().height ?? 20,
-            left: state.previewElement?.getBoundingClientRect().right ?? 0,
-            pointerEvents: "none",
-            position: "fixed",
-            top: state.previewElement?.getBoundingClientRect().top ?? 0,
-            width: "1px",
-          }}
-        />
-      </PopoverTrigger>
+      <PopoverAnchor virtualRef={anchor} />
       <PopoverContent
         align="start"
         // Fits the space Radix measured, scrolling a long draft rather than
@@ -234,9 +229,7 @@ function CreationChooser({
           focusFirstField();
         }}
         ref={contentRef}
-        // A phone has no room beside the slot, and Radix only slides a side
-        // placement up or down, so the chooser opens below it instead.
-        side={isNarrow ? "bottom" : "right"}
+        {...place}
       >
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}
