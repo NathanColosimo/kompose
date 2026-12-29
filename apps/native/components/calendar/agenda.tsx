@@ -22,7 +22,11 @@ import type {
   TaskSegment,
 } from "@kompose/state/day-items";
 import { blockDetail } from "@kompose/state/task-blocks";
-import { formatDayLabel, formatDue } from "@kompose/state/temporal-utils";
+import {
+  formatDayLabel,
+  formatDue,
+  formatLongDay,
+} from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import ListChecks from "lucide-react-native/icons/list-checks";
@@ -61,11 +65,7 @@ import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { useWorkspaceRole } from "@/lib/layout";
-import {
-  formatLongDay,
-  formatPlainTime,
-  formatShortDate,
-} from "@/lib/time-format";
+import { formatPlainTime, formatShortDate } from "@/lib/time-format";
 import type { BlockDetail } from "./calendar-blocks";
 import {
   describeBlock,

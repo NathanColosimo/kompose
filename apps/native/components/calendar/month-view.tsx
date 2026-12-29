@@ -22,6 +22,7 @@ import {
   weekBars,
 } from "@kompose/state/month-grid";
 import { slotTasks } from "@kompose/state/slot-tasks";
+import { formatLongDay } from "@kompose/state/temporal-utils";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
@@ -55,7 +56,7 @@ import { Text } from "@/components/ui/text";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { usePaneSize } from "@/lib/layout";
-import { formatLongDay, plural } from "@/lib/time-format";
+import { plural } from "@/lib/time-format";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   TaskMark,

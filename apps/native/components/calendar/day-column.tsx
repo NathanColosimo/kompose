@@ -34,6 +34,7 @@ import {
   formatClockTime,
   formatDuration,
   formatHourLabel,
+  formatLongDay,
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
@@ -59,7 +60,6 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
-import { formatLongDay } from "@/lib/time-format";
 import { carriedBarFrame } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import { allDayDates, BLOCK_GAP_PT } from "./block-drag";

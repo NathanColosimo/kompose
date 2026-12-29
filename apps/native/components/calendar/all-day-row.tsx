@@ -14,6 +14,7 @@ import type {
 import { allDayKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { EVENT_FROM_ROW_MINUTES } from "@kompose/state/google-event-times";
+import { formatLongDay } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement } from "react";
 import { memo } from "react";
@@ -22,7 +23,6 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
-import { formatLongDay } from "@/lib/time-format";
 import {
   ALL_DAY_BAR_PT,
   ALL_DAY_MORE_PT,

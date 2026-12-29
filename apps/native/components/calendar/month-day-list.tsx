@@ -6,7 +6,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
-import { formatDayLabel } from "@kompose/state/temporal-utils";
+import { formatDayLabel, formatLongDay } from "@kompose/state/temporal-utils";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import Plus from "lucide-react-native/icons/plus";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -15,7 +15,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { formatLongDay, formatShortDate, plural } from "@/lib/time-format";
+import { formatShortDate, plural } from "@/lib/time-format";
 import { DayHeading, DayItemRow, TaskRow } from "./agenda";
 
 const CLOSE_PULL_PT = 48;

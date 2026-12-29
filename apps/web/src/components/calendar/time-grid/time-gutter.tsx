@@ -6,7 +6,7 @@ import {
 import { useAtomValue } from "jotai";
 import { memo } from "react";
 import { cn } from "@/lib/utils";
-import { PIXELS_PER_HOUR } from "../constants";
+import { PIXELS_PER_HOUR, wallTimeTop } from "../constants";
 import { getHoursRange } from "./slot-utils";
 
 /** Pixels, not rem, to stay aligned with the PIXELS_PER_HOUR grid. */
@@ -28,7 +28,7 @@ export const TimeGutter = memo(function TimeGutterInner({
   const hours = getHoursRange();
   const labelOffset = PIXELS_PER_HOUR / 2;
   const now = useAtomValue(nowZonedDateTimeAtom);
-  const nowTop = (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
+  const nowTop = wallTimeTop(now);
   const isUnderPill = (hour: number) =>
     showsNow && Math.abs(hour * PIXELS_PER_HOUR - nowTop) < NOW_PILL_HEIGHT;
 
@@ -36,10 +36,7 @@ export const TimeGutter = memo(function TimeGutterInner({
     <div className={cn("relative flex w-16 shrink-0 flex-col", className)}>
       {hours.map((hour) => (
         <div
-          className={cn(
-            "text-muted-foreground relative flex justify-end pr-2 text-[11px] tabular-nums",
-            hour === 0 ? "items-start" : "items-center"
-          )}
+          className="text-muted-foreground relative flex items-center justify-end pr-2 text-[11px] tabular-nums"
           key={hour}
           style={hourStyle}
         >

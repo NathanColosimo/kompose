@@ -26,7 +26,7 @@ import {
   WEEK_DAYS,
 } from "@/state/calendar-navigation";
 import { AllDayRow } from "./all-day-row";
-import { PIXELS_PER_HOUR } from "./constants";
+import { PIXELS_PER_HOUR, wallTimeTop } from "./constants";
 import { CreationPreview } from "./event-creation/creation-preview";
 import { EventCreationPopover } from "./event-creation/event-creation-popover";
 import {
@@ -112,7 +112,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   const visibleDays = pins[0]?.days ?? days;
   const columns = pins[0]?.columns ?? columnsForDay(gridWidth / days.length);
 
-  // Event creation context for click-and-drag
   const { actions } = useEventCreation();
 
   // Scroll vertically to 7am on the first mount for a sensible default
@@ -132,9 +131,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       return;
     }
     const now = Temporal.Now.zonedDateTimeISO(timeZone);
-    const position = (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
     // Instant for both the toolbar and keyboard; keep time visible near the center.
-    scrollHours(grid, position - grid.clientHeight / 2);
+    scrollHours(grid, wallTimeTop(now) - grid.clientHeight / 2);
     setScrollToNowRequested(false);
   }, [scrollToNowRequested, setScrollToNowRequested, timeZone]);
 
@@ -175,10 +173,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       return;
     }
     setCreateEventRequested(null);
-    scrollHours(
-      grid,
-      (start.hour + start.minute / 60) * PIXELS_PER_HOUR - grid.clientHeight / 3
-    );
+    scrollHours(grid, wallTimeTop(start) - grid.clientHeight / 3);
   }, [
     actions,
     createEventRequested,
@@ -235,6 +230,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
   // Kept while a plugin that records day data is linked, so the grid doesn't
   // move when paging to days without data.
   const showStatsRow = useAtomValue(hasDayDataAtom);
+  const headerHeight = showStatsRow ? "h-[3.75rem]" : "h-12";
 
   const sleeps = useAtomValue(sleepsAtom);
   const sleepsByDay = useMemo(
@@ -242,7 +238,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
     [sleeps, timeZone]
   );
 
-  // Each day column width as percentage of the parent container
   const dayColumnWidth = `${100 / visibleDays.length}%`;
   const isWeek = visibleDays.length === WEEK_DAYS;
   const openDayFromWeek = useSetAtom(openDayFromWeekAtom);
@@ -254,7 +249,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Header row */}
       <div className="bg-background sticky top-0 z-10 flex shrink-0 border-b">
         {/* Above the hour labels: the time zone, and a label for the
             all-day row. */}
@@ -262,7 +256,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           <span
             className={cn(
               "flex shrink-0 items-center justify-end pr-2",
-              showStatsRow ? "h-[3.75rem]" : "h-12"
+              headerHeight
             )}
             title={timeZone}
           >
@@ -274,7 +268,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           </span>
         </div>
         <div className="min-w-0 flex-1 overflow-hidden" ref={headerRef}>
-          <div className="flex">
+          <div className={cn("flex", headerHeight)}>
             {visibleDays.map((day) => {
               const dayKey = day.toString();
               return (
@@ -299,7 +293,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
         </div>
       </div>
 
-      {/* Scrollable hours: their labels, then the day columns */}
       <div
         className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
         // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
@@ -354,7 +347,6 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
         </div>
       </div>
 
-      {/* Event creation popover - shows after click-and-drag */}
       <EventCreationPopover />
     </div>
   );

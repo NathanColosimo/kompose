@@ -9,11 +9,7 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
-import type {
-  DayItem,
-  GoogleEventSource,
-  ItemsByDay,
-} from "@kompose/state/day-items";
+import type { GoogleEventSource, ItemsByDay } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
 import type { WeekBar } from "@kompose/state/month-grid";
 import {
@@ -22,7 +18,11 @@ import {
   nextPlannedDays,
   weekBars,
 } from "@kompose/state/month-grid";
-import { formatDayLabel } from "@kompose/state/temporal-utils";
+import {
+  dateForRelativeLabel,
+  formatDayLabel,
+  formatLongDay,
+} from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronRight, X } from "lucide-react";
 import type { CSSProperties, KeyboardEvent } from "react";
@@ -31,8 +31,9 @@ import { Temporal } from "temporal-polyfill";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { openDayFromMonthAtom } from "@/state/calendar-navigation";
+import { openDayFromMonthAtom, WEEK_DAYS } from "@/state/calendar-navigation";
 import { DayRows, useOpenRows } from "./day-rows";
+import { barEnds } from "./event-position";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
 import { useDayItems } from "./use-day-items";
@@ -56,13 +57,6 @@ function daysWide(days: number) {
   return `${(days * 100) / 7}%`;
 }
 
-const longDay = (day: Temporal.PlainDate) =>
-  day.toLocaleString(undefined, {
-    day: "numeric",
-    month: "long",
-    weekday: "long",
-  });
-
 /**
  * The selected date's month, in place of the hours grid: six weeks from
  * Sunday, each day's items as bars with "+N" for the rest. A click (or
@@ -82,8 +76,8 @@ export function MonthView() {
     () => monthGridWeeks(Temporal.PlainYearMonth.from(monthKey)),
     [monthKey]
   );
-  const firstDay = weeks[0]?.[0] ?? selected;
-  const lastDay = weeks.at(-1)?.at(-1) ?? selected;
+  const firstDay = weeks[0][0];
+  const lastDay = weeks[MONTH_WEEKS - 1][WEEK_DAYS - 1];
   const windows = useMemo(
     () => monthWindows(firstDay, lastDay, timeZone),
     [firstDay, lastDay, timeZone]
@@ -153,14 +147,18 @@ export function MonthView() {
     setSelected(selected.add({ days: step }));
   };
 
+  const closeList = () => {
+    setListOpen(false);
+    selectedButton.current?.focus();
+  };
+
   // An editor in the list handles its own Escape first.
-  const closeList = (event: KeyboardEvent) => {
+  const handleEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.defaultPrevented || !isListOpen) {
       return;
     }
     event.preventDefault();
-    setListOpen(false);
-    selectedButton.current?.focus();
+    closeList();
   };
 
   return (
@@ -168,7 +166,7 @@ export function MonthView() {
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
     <div
       className="bg-background @container relative flex h-full flex-col"
-      onKeyDown={closeList}
+      onKeyDown={handleEscape}
     >
       {/* Laid out as a flex column of 7-column grids, not as a table. One
           day is a Tab stop; the arrow keys move between them. */}
@@ -181,7 +179,7 @@ export function MonthView() {
       >
         <thead className="block">
           <tr className="grid grid-cols-7 border-b">
-            {weeks[0]?.map((day) => (
+            {weeks[0].map((day) => (
               <th
                 className="text-muted-foreground py-1 text-xs font-normal"
                 key={day.dayOfWeek}
@@ -196,7 +194,7 @@ export function MonthView() {
           {weeks.map((week) => (
             <WeekRow
               items={items}
-              key={week[0]?.toString()}
+              key={week[0].toString()}
               lines={lines}
               month={selected.toPlainYearMonth()}
               onMove={moveSelection}
@@ -214,10 +212,7 @@ export function MonthView() {
           day={selected}
           items={items}
           lastLoaded={lastDay}
-          onClose={() => {
-            setListOpen(false);
-            selectedButton.current?.focus();
-          }}
+          onClose={closeList}
           onOpenDay={() => openDay(selected)}
           place={besideDay(firstDay.until(selected).days, weekHeight ?? 0)}
           timeZone={timeZone}
@@ -279,9 +274,9 @@ function WeekRow({
             <div
               className={cn(
                 "absolute flex justify-center gap-[3px]",
-                week[column]?.month !== month.month && "opacity-40"
+                week[column].month !== month.month && "opacity-40"
               )}
-              key={week[column]?.toString()}
+              key={week[column].toString()}
               style={{
                 left: daysWide(column),
                 // Not past the week's end in a very low one.
@@ -300,9 +295,9 @@ function WeekRow({
               <span
                 className={cn(
                   "text-muted-foreground absolute pl-1.5 text-[0.6875rem] leading-4.5",
-                  week[column]?.month !== month.month && "opacity-40"
+                  week[column].month !== month.month && "opacity-40"
                 )}
-                key={week[column]?.toString()}
+                key={week[column].toString()}
                 style={{ left: daysWide(column), top: lineTop(moreLine) }}
               >
                 +{more}
@@ -317,14 +312,14 @@ function WeekRow({
       {week.map((day, column) => {
         const isSelected = day.equals(selected);
         const isToday = day.equals(today);
-        const count = days[column]?.count ?? 0;
+        const count = days[column].count;
         return (
           <td className="border-r p-0 last:border-r-0" key={day.toString()}>
             <button
               aria-current={isToday ? "date" : undefined}
               aria-label={[
                 isToday ? "Today" : null,
-                longDay(day),
+                formatLongDay(day),
                 count === 0
                   ? "nothing planned"
                   : `${count} ${count === 1 ? "item" : "items"}`,
@@ -371,22 +366,11 @@ function useEventBackground(source: GoogleEventSource) {
   }).background;
 }
 
-/** Inline, over event-surface's own border and start bar: an open end has neither. */
-function openEnds({ continuesAfter, continuesBefore }: WeekBar): CSSProperties {
-  return {
-    ...(continuesBefore && { borderLeftWidth: 0, boxShadow: "none" }),
-    ...(continuesAfter && { borderRightWidth: 0 }),
-  };
-}
-
 const BAR_CLASS =
   "block h-full truncate rounded-[4px] pr-1 text-[0.6875rem] leading-4 font-medium";
 
 function MonthBar({ bar }: { bar: WeekBar }) {
-  const ends = cn(
-    bar.continuesBefore && "rounded-l-none",
-    bar.continuesAfter && "rounded-r-none"
-  );
+  const ends = barEnds(bar);
   if ("task" in bar.bar.item) {
     const { task } = bar.bar.item;
     const swatch = taskMarkSwatch(task);
@@ -397,10 +381,10 @@ function MonthBar({ bar }: { bar: WeekBar }) {
         className={cn(
           BAR_CLASS,
           "event-surface pl-1",
-          ends,
+          ends.className,
           isDone && "line-through opacity-60"
         )}
-        style={{ ...eventColor(swatch), ...openEnds(bar), boxShadow: "none" }}
+        style={{ ...eventColor(swatch), ...ends.style, boxShadow: "none" }}
       >
         <span
           aria-hidden
@@ -414,16 +398,14 @@ function MonthBar({ bar }: { bar: WeekBar }) {
       </span>
     );
   }
-  return <EventBar bar={bar} ends={ends} source={bar.bar.item.source} />;
+  return <EventBar ends={ends} source={bar.bar.item.source} />;
 }
 
 function EventBar({
-  bar,
   ends,
   source,
 }: {
-  bar: WeekBar;
-  ends: string;
+  ends: ReturnType<typeof barEnds>;
   source: GoogleEventSource;
 }) {
   const background = useEventBackground(source);
@@ -432,10 +414,10 @@ function EventBar({
       className={cn(
         BAR_CLASS,
         "event-surface pl-2",
-        ends,
+        ends.className,
         eventReply(source.event) === "declined" && "line-through"
       )}
-      style={{ ...eventColor(background), ...openEnds(bar) }}
+      style={{ ...eventColor(background), ...ends.style }}
     >
       {eventTitle(source.event)}
     </span>
@@ -443,7 +425,7 @@ function EventBar({
 }
 
 /** A day's item while the weeks are too short for bars. */
-function Dot({ item }: { item: DayItem }) {
+function Dot({ item }: { item: WeekBar["bar"] }) {
   if ("task" in item.item) {
     return (
       <span
@@ -451,9 +433,6 @@ function Dot({ item }: { item: DayItem }) {
         style={{ backgroundColor: tagInk(taskMarkSwatch(item.item.task)) }}
       />
     );
-  }
-  if (item.type === "workout") {
-    return null;
   }
   return <EventDot source={item.item.source} />;
 }
@@ -514,6 +493,7 @@ function DayList({
 }) {
   const { keepRow, left, shown } = useOpenRows(items);
   const rows = dayItemsInOrder(day.toString(), shown);
+  const date = dateForRelativeLabel(day, today.until(day).days);
   const planned =
     rows.length === 0
       ? nextPlannedDays(day, shown, NEXT_DAYS).filter(
@@ -522,7 +502,7 @@ function DayList({
       : [];
   return (
     <section
-      aria-label={longDay(day)}
+      aria-label={formatLongDay(day)}
       className="@2xl:bg-popover flex h-2/5 shrink-0 flex-col border-t outline-none @2xl:absolute @2xl:z-10 @2xl:mx-1 @2xl:h-auto @2xl:max-h-(--room) @2xl:w-[min(24rem,300%/7-0.5rem)] @2xl:rounded-lg @2xl:border @2xl:shadow-md"
       style={place}
       // A click between its rows puts the focus here, so Escape still closes it.
@@ -531,14 +511,8 @@ function DayList({
       <div className="flex items-center gap-1 px-2 py-1.5">
         <Button className="gap-1.5" onClick={onOpenDay} variant="ghost">
           {formatDayLabel(day, today)}
-          {Math.abs(today.until(day).days) <= 1 ? (
-            <span className="text-muted-foreground font-normal">
-              {day.toLocaleString(undefined, {
-                day: "numeric",
-                month: "short",
-                weekday: "short",
-              })}
-            </span>
+          {date ? (
+            <span className="text-muted-foreground font-normal">{date}</span>
           ) : null}
           <ChevronRight className="text-muted-foreground size-3.5" />
         </Button>

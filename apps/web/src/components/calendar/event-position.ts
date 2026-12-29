@@ -15,7 +15,26 @@ import {
   minutesFromMidnight,
   segmentEndMinutes,
 } from "@kompose/state/day-items";
+import type { WeekBar } from "@kompose/state/month-grid";
+import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "./constants";
+
+/** Override event-surface's border and start stripe where a bar continues. */
+export function barEnds({
+  continuesAfter,
+  continuesBefore,
+}: Pick<WeekBar, "continuesAfter" | "continuesBefore">) {
+  return {
+    className: cn(
+      continuesBefore && "rounded-l-none",
+      continuesAfter && "rounded-r-none"
+    ),
+    style: {
+      ...(continuesBefore && { borderLeftWidth: 0, boxShadow: "none" }),
+      ...(continuesAfter && { borderRightWidth: 0 }),
+    },
+  };
+}
 
 export type TimedRow = Extract<DayItem, { item: DaySegment }>;
 
@@ -31,11 +50,9 @@ export function layoutBlocks(
 ) {
   // A sync can move an open event to another day. Pin its segment, not its schedule.
   const live = new Map<string, PositionedGoogleEvent>();
-  if (current) {
-    for (const events of current.values()) {
-      for (const event of events) {
-        live.set(eventKey(event.source), event);
-      }
+  for (const events of current?.values() ?? []) {
+    for (const event of events) {
+      live.set(eventKey(event.source), event);
     }
   }
 
@@ -53,37 +70,48 @@ export function layoutBlocks(
     };
   });
   const layouts = calculateCollisionLayout(blocks, { maxColumns });
-  const visible = blocks.flatMap(({ id, row, startMinutes }) => {
-    const layout = layouts.get(id);
-    if (!layout || (layout.hiddenBy && layout.continuesFrom === null)) {
-      return [];
-    }
-    return [{ id, layout, row, start: layout.continuesFrom ?? startMinutes }];
-  });
-  // Overlap controls share the right edge. Combine starts closer than one
-  // button height (20px = 15 minutes), including the last slot before midnight.
+  const visible: {
+    id: string;
+    layout: ItemLayout;
+    row: TimedRow;
+    start: number;
+  }[] = [];
   const overflow: {
     start: number;
     end: number;
     rows: { id: string; row: TimedRow }[];
   }[] = [];
   for (const block of blocks) {
-    const layout = layouts.get(block.id);
-    if (!layout?.hiddenBy) {
+    const { id, row, startMinutes } = block;
+    const layout = layouts.get(id);
+    if (!layout) {
+      throw new Error(`Missing calendar layout for block ${id}`);
+    }
+    if (!layout.hiddenBy || layout.continuesFrom !== null) {
+      visible.push({
+        id,
+        layout,
+        row,
+        start: layout.continuesFrom ?? startMinutes,
+      });
+    }
+    if (!layout.hiddenBy) {
       continue;
     }
-    const start = Math.min(block.startMinutes, 24 * 60 - 15);
+    // Overlap controls share the right edge. Clamp them to fit before
+    // midnight and combine starts at most one button height (20px = 15 minutes) apart.
+    const start = Math.min(startMinutes, 24 * 60 - 15);
     const end = layout.continuesFrom ?? block.endMinutes;
     const last = overflow.at(-1);
     if (last && start - last.start <= 15) {
       last.rows.push(block);
       last.end = Math.max(last.end, end);
-    } else {
-      if (last) {
-        last.end = Math.min(last.end, start);
-      }
-      overflow.push({ start, end, rows: [block] });
+      continue;
     }
+    if (last) {
+      last.end = Math.min(last.end, start);
+    }
+    overflow.push({ start, end, rows: [block] });
   }
   return { visible, overflow };
 }

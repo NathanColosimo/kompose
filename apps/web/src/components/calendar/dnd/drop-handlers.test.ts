@@ -34,7 +34,7 @@ describe("buildGoogleMoveUpdate", () => {
         timeZone: "America/New_York",
       },
     };
-    const start = zoned("2026-11-10T19:30:00-05:00[America/New_York]");
+    const start = zoned("2026-11-11T00:30:00+00:00[UTC]");
     const update = buildGoogleMoveUpdate(
       {
         accountId: "acct",

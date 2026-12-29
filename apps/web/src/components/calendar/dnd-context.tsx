@@ -13,6 +13,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -604,6 +605,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         case "google-event-resize":
           return previewGoogleResize(data, effectiveTarget, columnRect);
         default:
+          data satisfies never;
           return null;
       }
     },
@@ -624,7 +626,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       if (activeGoogleEvent.event.start.date) {
         return (
           <div className="bg-popover text-popover-foreground w-40 truncate rounded px-2 py-1 text-xs shadow-lg">
-            {activeGoogleEvent.event.summary || "(No title)"}
+            {eventTitle(activeGoogleEvent.event)}
           </div>
         );
       }

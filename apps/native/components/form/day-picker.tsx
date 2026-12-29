@@ -1,4 +1,5 @@
 import { MONTH_WEEKS, monthGridWeeks } from "@kompose/state/month-grid";
+import { formatLongDay } from "@kompose/state/temporal-utils";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
 import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
@@ -17,7 +18,6 @@ import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { selectionHaptic } from "@/lib/haptics";
-import { formatLongDay } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 const CELL_PT = 44;

@@ -3,18 +3,21 @@ import { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
 import { MINUTES_STEP } from "../dnd/helpers";
+import type { useEventCreation } from "../event-creation/use-event-creation";
 
 /** Pixels, not rem, so the grid matches PIXELS_PER_HOUR at any font size. */
 const slotStyle = { height: SLOT_HEIGHT };
 
-interface TimeSlotProps {
+export type SlotActions = Pick<
+  ReturnType<typeof useEventCreation>["actions"],
+  "onSlotHover" | "onSlotLeave" | "onSlotMouseDown"
+>;
+
+interface TimeSlotProps extends SlotActions {
   children?: React.ReactNode;
   date: Temporal.PlainDate;
   minutes: number;
   onSlotDragMove?: (dateTime: Temporal.ZonedDateTime) => void;
-  onSlotHover?: (dateTime: Temporal.ZonedDateTime) => void;
-  onSlotLeave?: () => void;
-  onSlotMouseDown?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotMouseUp?: () => void;
   timeZone: string;
 }
@@ -46,10 +49,7 @@ export const TimeSlot = memo(function TimeSlotInner({
       // The 15-minute slot under the pointer, so a click starts where it lands.
       const snappedMinutes =
         Math.floor(minutesFromTop / MINUTES_STEP) * MINUTES_STEP;
-      const clampedMinutes = Math.min(
-        Math.max(snappedMinutes, 0),
-        24 * 60 - MINUTES_STEP
-      );
+      const clampedMinutes = Math.min(snappedMinutes, 24 * 60 - MINUTES_STEP);
       const snappedHour = Math.floor(clampedMinutes / 60);
       const snappedMinute = clampedMinutes % 60;
       return Temporal.ZonedDateTime.from({
@@ -71,7 +71,7 @@ export const TimeSlot = memo(function TimeSlotInner({
         onSlotDragMove(snappedDateTime);
         return;
       }
-      if (e.buttons === 0 && onSlotHover) {
+      if (e.buttons === 0) {
         onSlotHover(snappedDateTime);
       }
     },
@@ -84,7 +84,7 @@ export const TimeSlot = memo(function TimeSlotInner({
         return;
       }
       e.preventDefault();
-      onSlotMouseDown?.(getSnappedDateTimeFromPointer(e));
+      onSlotMouseDown(getSnappedDateTimeFromPointer(e));
     },
     [getSnappedDateTimeFromPointer, onSlotMouseDown]
   );
