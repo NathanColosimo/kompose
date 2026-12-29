@@ -19,27 +19,25 @@ export const {
   settledAtom: visibleCalendarsHydratedAtom,
 } = createPersistedAtom<VisibleCalendars>("visible-calendars", null, "once");
 
+function matchesCalendar({ accountId, calendarId }: CalendarIdentifier) {
+  return (calendar: CalendarIdentifier) =>
+    calendar.accountId === accountId && calendar.calendarId === calendarId;
+}
+
 export function isCalendarVisible(
   visibleCalendars: CalendarIdentifier[],
   accountId: string,
   calendarId: string
 ): boolean {
-  return visibleCalendars.some(
-    (c) => c.accountId === accountId && c.calendarId === calendarId
-  );
+  return visibleCalendars.some(matchesCalendar({ accountId, calendarId }));
 }
 
 export function toggleCalendarSelection(
   prev: CalendarIdentifier[],
   target: CalendarIdentifier
 ): CalendarIdentifier[] {
-  return isCalendarVisible(prev, target.accountId, target.calendarId)
-    ? prev.filter(
-        (c) =>
-          !(
-            c.accountId === target.accountId &&
-            c.calendarId === target.calendarId
-          )
-      )
+  const matches = matchesCalendar(target);
+  return prev.some(matches)
+    ? prev.filter((calendar) => !matches(calendar))
     : [...prev, target];
 }

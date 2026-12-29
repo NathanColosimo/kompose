@@ -3,12 +3,7 @@ import type {
   TagSelect,
   UpdateTagInput,
 } from "@kompose/api/routers/tag/contract";
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
 import {
   cachedTasks,
@@ -31,10 +26,7 @@ export function useTags() {
   const queryClient = useQueryClient();
   const { orpc, notifyError } = useStateConfig();
 
-  const tagsQuery = useQuery({
-    ...tagsQueryOptions(orpc),
-    placeholderData: keepPreviousData,
-  });
+  const tagsQuery = useQuery(tagsQueryOptions(orpc));
 
   function cachedTag(id: string) {
     return queryClient
@@ -75,16 +67,25 @@ export function useTags() {
     onSuccess: addTag,
   });
 
-  const deleteTag = useMutation({
+  const editOptions = {
     mutationKey: TAG_WRITE_KEY,
     // Sent one at a time, so a failed save is undone before a later one of
     // the same tag answers.
     scope: { id: "tag-edit" },
+    onSettled: () => refreshAfterLastWrite(queryClient),
+  };
+
+  async function cancelListReads() {
+    // A read answered now would bring back the tag as it was.
+    await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
+    await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+  }
+
+  const deleteTag = useMutation({
+    ...editOptions,
     mutationFn: (id: string) => orpc.tags.delete({ id }),
     onMutate: async (id) => {
-      // A read answered now would bring back the tag as it was.
-      await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+      await cancelListReads();
       const previous = cachedTag(id);
       const tasks = cachedTasks(queryClient);
       queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags) =>
@@ -121,19 +122,13 @@ export function useTags() {
         })
       );
     },
-    onSettled: () => refreshAfterLastWrite(queryClient),
   });
 
   const updateTag = useMutation({
-    mutationKey: TAG_WRITE_KEY,
-    // Sent one at a time, so a failed save is undone before a later one of
-    // the same tag answers.
-    scope: { id: "tag-edit" },
+    ...editOptions,
     mutationFn: (input: UpdateTagInput) => orpc.tags.update(input),
     onMutate: async (input) => {
-      // A read answered now would bring back the tag as it was.
-      await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
-      await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+      await cancelListReads();
       const previous = cachedTag(input.id);
       if (previous) {
         replaceTag({ ...previous, ...input });
@@ -153,7 +148,6 @@ export function useTags() {
         replaceTag(updated);
       }
     },
-    onSettled: () => refreshAfterLastWrite(queryClient),
   });
 
   return { tagsQuery, createTag, updateTag, deleteTag };

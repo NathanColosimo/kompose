@@ -27,10 +27,7 @@ export function useLocationSearch(query: string) {
     enabled: debounced.length >= MIN_QUERY_LENGTH,
     gcTime: 10 * 60 * 1000,
     placeholderData: keepPreviousData,
-    queryFn: async () =>
-      await orpc.maps.search({
-        query: debounced,
-      }),
+    queryFn: () => orpc.maps.search({ query: debounced }),
     queryKey: ["maps-search", debounced],
     staleTime: 5 * 60 * 1000,
   });

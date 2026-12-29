@@ -1,19 +1,9 @@
-import type { LinkMeta } from "@kompose/api/routers/task/contract";
 import { useQueries } from "@tanstack/react-query";
 import { useStateConfig } from "../config";
 
-export function useLinkMetadata(links: (string | LinkMeta)[]) {
+export function useLinkMetadata(links: string[]) {
   const { orpc } = useStateConfig();
-  const urls = [
-    ...new Set(
-      links.flatMap((link) => {
-        if (typeof link === "string") {
-          return [link];
-        }
-        return link.provider === "unknown" && !link.title ? [link.url] : [];
-      })
-    ),
-  ];
+  const urls = [...new Set(links)];
   return useQueries({
     combine: (results) =>
       results.map((result, index) => ({

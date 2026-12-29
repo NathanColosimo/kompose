@@ -13,7 +13,6 @@ export function useNativeRealtimeSync(userId?: string) {
   }, []);
 
   useRealtimeSync({
-    enabled: Boolean(userId),
     foreground: appState === "active",
     userId,
   });

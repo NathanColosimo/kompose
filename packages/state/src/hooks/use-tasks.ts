@@ -7,7 +7,8 @@ import type {
   BlockWrite,
   CreateTaskInput,
   DeleteBlockInput,
-  DeleteScope,
+  DeleteTaskInput,
+  ReorderSubtasksInput,
   SplitTaskInput,
   Task,
   TaskList,
@@ -21,12 +22,7 @@ import {
   parentRangeMessage,
 } from "@kompose/api/routers/task/subtasks";
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { atom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useState } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -61,12 +57,6 @@ export function refreshAfterLastWrite(queryClient: QueryClient) {
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
 
-interface SubtaskOrder {
-  parentTaskId: string;
-  /** Every subtask of the parent, in the new order. */
-  subtaskIds: string[];
-}
-
 interface UseTasksQueryOptions<T> {
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
@@ -88,7 +78,6 @@ export function useTasksQuery<T = Task[]>({
   const { orpc } = useStateConfig();
   return useQuery({
     ...tasksQueryOptions(orpc),
-    placeholderData: keepPreviousData,
     ...options,
     select: ({ tasks }: TaskList) => select(tasks),
   });
@@ -172,6 +161,14 @@ export function useTaskMutations() {
   };
   const onSettled = () => refreshAfterLastWrite(queryClient);
 
+  function optimisticTags(tagIds: string[]) {
+    if (tagIds.length === 0) {
+      return [];
+    }
+    const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
+    return tags.filter((tag) => tagIds.includes(tag.id));
+  }
+
   const createTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
     onError: undo,
@@ -186,12 +183,6 @@ export function useTaskMutations() {
       const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
-      const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
-      const optimisticTags =
-        task.tagIds && task.tagIds.length > 0
-          ? tags.filter((tag) => task.tagIds?.includes(tag.id))
-          : [];
-
       const optimisticId = uuidv7();
       const optimisticTask: Task = {
         blocks: [],
@@ -211,7 +202,7 @@ export function useTaskMutations() {
         startTime: task.startTime ?? null,
         status: task.status ?? "todo",
         subtaskPosition: 0,
-        tags: optimisticTags,
+        tags: optimisticTags(task.tagIds ?? []),
         title: task.title,
         updatedAt: now,
         userId: "optimistic",
@@ -266,14 +257,11 @@ export function useTaskMutations() {
       }
       queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const now = Temporal.Now.instant();
-      const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
       const updated: Task = {
         ...next,
         ...completedAtChange(before.status, task.status, now),
         tags:
-          task.tagIds === undefined
-            ? before.tags
-            : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id)),
+          task.tagIds === undefined ? before.tags : optimisticTags(task.tagIds),
         updatedAt: task.updatedAt ?? now,
       };
       changeTasks(queryClient, (tasks) => [
@@ -335,8 +323,9 @@ export function useTaskMutations() {
     scope: { id: "task-edit" },
     onError: undo,
     onSettled,
-    mutationFn: (input: SubtaskOrder) => orpc.tasks.reorderSubtasks(input),
-    onMutate: async ({ subtaskIds }: SubtaskOrder) => {
+    mutationFn: (input: ReorderSubtasksInput) =>
+      orpc.tasks.reorderSubtasks(input),
+    onMutate: async ({ subtaskIds }: ReorderSubtasksInput) => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
       changeTasks(queryClient, (tasks) =>
@@ -356,9 +345,9 @@ export function useTaskMutations() {
     mutationKey: TASK_WRITE_KEY,
     onError: undo,
     onSettled,
-    mutationFn: async ({ id, scope }: { id: string; scope: DeleteScope }) =>
+    mutationFn: async ({ id, scope }: DeleteTaskInput) =>
       await orpc.tasks.delete({ id, scope }),
-    onMutate: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
+    onMutate: async ({ id, scope }: DeleteTaskInput) => {
       // Only optimistic update for scope="this" (single task)
       if (scope !== "this") {
         return { previous: undefined };
@@ -381,7 +370,7 @@ export function useTaskMutations() {
   });
 
   const parseLink = useMutation({
-    mutationFn: async (url: string) => await orpc.tasks.parseLink({ url }),
+    mutationFn: (url: string) => orpc.tasks.parseLink({ url }),
   });
 
   return {
@@ -398,7 +387,6 @@ export function useTaskMutations() {
 export function useTaskBlocks() {
   const { orpc } = useStateConfig();
   return {
-    addBlock: useBlockWrite<AddBlockInput>(orpc.tasks.addBlock),
     deleteBlock: useBlockWrite<DeleteBlockInput>(orpc.tasks.deleteBlock),
     splitTask: useBlockWrite<SplitTaskInput>(orpc.tasks.split),
     updateBlock: useBlockWrite<UpdateBlockInput>(orpc.tasks.updateBlock),
@@ -472,7 +460,8 @@ function useBlockWrite<Input extends BlockWrite>(
 
 /** The block "Add time" is choosing, or null, and why it can't be saved. */
 export function useAddTime(task: Task, parent?: Task) {
-  const { addBlock } = useTaskBlocks();
+  const { orpc } = useStateConfig();
+  const addBlock = useBlockWrite<AddBlockInput>(orpc.tasks.addBlock);
   const [input, setInput] = useState<AddBlockInput | null>(null);
   const plan = input && planBlockWrite(task, input);
   let error: string | null = null;

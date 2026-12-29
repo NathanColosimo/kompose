@@ -44,10 +44,7 @@ function lastDataReceived(syncedAt: Temporal.Instant | null): string {
   return `Last data received ${received}.`;
 }
 
-/**
- * How Settings names a connection, and the line under the name. `detail` is
- * empty when an account's email is unknown.
- */
+/** How Settings names a connection, and the line under the name. */
 export function describeConnection(
   plugin: Plugin,
   connection: PluginConnection,

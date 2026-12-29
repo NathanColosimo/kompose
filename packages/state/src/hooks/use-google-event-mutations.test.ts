@@ -36,7 +36,8 @@ const standup: Event = {
   summary: "Standup",
 };
 
-type Route = "create" | "delete" | "update";
+const routes = ["create", "update", "delete"] as const;
+type Route = (typeof routes)[number];
 
 /**
  * A client whose one route answers with `answer`, after `meanwhile` (the
@@ -145,11 +146,8 @@ test("a failed delete doesn't add the event twice where a refetch brought it", a
 // --- update ---
 
 /**
- * An update of the Standup with `variables` (a rename to Planning), which
- * the server answers with `answer` after `before` sets up the cache and
- * `meanwhile` refreshes it; and what the server was sent, what the app
- * was told, what November's list was while it was sent, and November's
- * and October's lists after it.
+ * `before` sets up the cache. While the rename from Standup to Planning
+ * is pending, `meanwhile` refreshes it before the server answers.
  */
 async function update(params: {
   answer: () => Promise<unknown>;
@@ -235,7 +233,8 @@ test("a failed held update leaves the list as it's since been refreshed", async 
       })
     )
   );
-  for (const { after } of results) {
+  for (const { after, whileSent } of results) {
+    expect(whileSent).toEqual([[standup]]);
     expect(after).toEqual([standup, { id: "new" }]);
   }
 });
@@ -243,11 +242,12 @@ test("a failed held update leaves the list as it's since been refreshed", async 
 test("a held update of one occurrence shows the server's copy once it's in", async () => {
   // With no scope given, the save is for this occurrence.
   const saved = { id: "event", summary: "Planning (saved)" };
-  const { after } = await update({
+  const { after, whileSent } = await update({
     answer: () => Promise.resolve(saved),
     meanwhile: anotherEvent,
     variables: { optimistic: false },
   });
+  expect(whileSent).toEqual([[standup]]);
   expect(after).toEqual([saved, { id: "new" }]);
 });
 
@@ -294,10 +294,7 @@ const lunch: CreateEventInput = {
 };
 
 /**
- * A create of `input` with the editor's `held` options, which the server
- * answers with `answer` after the realtime sync brings another event; and
- * what the server was sent, what the app was told, November's list while
- * it was sent, and after.
+ * The realtime sync brings another event before the server answers the create.
  */
 async function create(params: {
   answer: () => Promise<unknown>;
@@ -395,39 +392,35 @@ test("a repeating create shows no stand-in: its meetings come with the refetch",
 
 // --- every write ---
 
+/** Each write, run once on `queryClient` against `orpc`. */
+const writes: Record<
+  Route,
+  (queryClient: QueryClient, orpc: StateConfig["orpc"]) => Promise<unknown>
+> = {
+  create: (queryClient, orpc) =>
+    new MutationObserver(
+      queryClient,
+      createGoogleEventMutationOptions(queryClient, { orpc })
+    ).mutate(lunch),
+  delete: (queryClient, orpc) =>
+    new MutationObserver(
+      queryClient,
+      deleteGoogleEventMutationOptions(queryClient, { orpc })
+    ).mutate(removal),
+  update: (queryClient, orpc) =>
+    new MutationObserver(
+      queryClient,
+      updateGoogleEventMutationOptions(queryClient, { orpc })
+    ).mutate({ ...calendar, event: standup, eventId: "event" }),
+};
+
 test("every write marks the calendar's events and series stale, saved or failed", async () => {
   // A series kept fresh past a write would hand its old rule to the next.
   const seriesKey = [
     ...getGoogleEventMastersByCalendarQueryKey(calendar),
     "series",
   ];
-  const config = (orpc: StateConfig["orpc"]) => ({
-    notifyError: () => undefined,
-    orpc,
-  });
-  /** Each write, run once on `queryClient` against `orpc`. */
-  const writes: Record<
-    Route,
-    (queryClient: QueryClient, orpc: StateConfig["orpc"]) => Promise<unknown>
-  > = {
-    create: (queryClient, orpc) =>
-      new MutationObserver(
-        queryClient,
-        createGoogleEventMutationOptions(queryClient, config(orpc))
-      ).mutate(lunch),
-    delete: (queryClient, orpc) =>
-      new MutationObserver(
-        queryClient,
-        deleteGoogleEventMutationOptions(queryClient, config(orpc))
-      ).mutate(removal),
-    update: (queryClient, orpc) =>
-      new MutationObserver(
-        queryClient,
-        updateGoogleEventMutationOptions(queryClient, config(orpc))
-      ).mutate({ ...calendar, event: standup, eventId: "event" }),
-  };
   const answers = [() => Promise.resolve(standup), failed];
-  const routes: Route[] = ["create", "delete", "update"];
   const runs = routes.flatMap((route) =>
     answers.map(async (answer) => {
       const queryClient = new QueryClient();
@@ -457,10 +450,6 @@ test("a write made offline fails at once instead of waiting for the connection",
     const queryClient = new QueryClient();
     queryClient.setQueryData(november, [standup]);
     const offline = () => Promise.reject(new Error("Failed to fetch"));
-    const config = (orpc: StateConfig["orpc"]) => ({
-      notifyError: () => undefined,
-      orpc,
-    });
     const settled = (write: Promise<unknown>) =>
       Promise.race([
         write.then(
@@ -470,37 +459,11 @@ test("a write made offline fails at once instead of waiting for the connection",
         // Long enough for a rejected write to settle; a paused one never does.
         new Promise((resolve) => setTimeout(() => resolve("waiting"), 50)),
       ]);
-    expect(
-      await Promise.all([
-        settled(
-          new MutationObserver(
-            queryClient,
-            createGoogleEventMutationOptions(
-              queryClient,
-              config(stubbedServer(queryClient, "create", offline).orpc)
-            )
-          ).mutate(lunch)
-        ),
-        settled(
-          new MutationObserver(
-            queryClient,
-            updateGoogleEventMutationOptions(
-              queryClient,
-              config(stubbedServer(queryClient, "update", offline).orpc)
-            )
-          ).mutate({ ...calendar, event: standup, eventId: "event" })
-        ),
-        settled(
-          new MutationObserver(
-            queryClient,
-            deleteGoogleEventMutationOptions(
-              queryClient,
-              config(stubbedServer(queryClient, "delete", offline).orpc)
-            )
-          ).mutate(removal)
-        ),
-      ])
-    ).toEqual(["failed", "failed", "failed"]);
+    const results = routes.map((route) => {
+      const { orpc } = stubbedServer(queryClient, route, offline);
+      return settled(writes[route](queryClient, orpc));
+    });
+    expect(await Promise.all(results)).toEqual(["failed", "failed", "failed"]);
   } finally {
     onlineManager.setOnline(true);
   }

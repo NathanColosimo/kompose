@@ -296,19 +296,17 @@ test("a failed connections refetch keeps the accounts read before", async () => 
   }
 });
 
-test("signing out and back in shows no account from the session before", async () => {
+test("resubscribing after a reset shows no accounts while connections reload", async () => {
   const { client, requests, store } = createHarness([]);
   client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
-  const signedInScreens = () =>
-    store.sub(googleAccountsDataAtom, () => undefined);
-  const closeScreens = signedInScreens();
+  const subscribe = () => store.sub(googleAccountsDataAtom, () => undefined);
+  const stop = subscribe();
   expect(store.get(googleAccountsDataAtom)).toHaveLength(2);
 
-  // Sign-out closes the signed-in screens, then resets the cache.
-  closeScreens();
+  stop();
   client.resetQueries();
 
-  const unsubscribe = signedInScreens();
+  const unsubscribe = subscribe();
   try {
     await subscribersNotified();
     expect(store.get(googleAccountsLoadedAtom)).toBe(false);
