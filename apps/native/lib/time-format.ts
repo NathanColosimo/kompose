@@ -1,6 +1,15 @@
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 
+// Kept, because making one takes about 0.2 ms in Hermes, and opening Month
+// words over a thousand days.
+const longDayFormat = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+  weekday: "long",
+});
+
 /** "Nov 8": the short date the task rows and the editor's chips show. */
 export function formatShortDate(date: Temporal.PlainDate): string {
   return date.toLocaleString(undefined, { day: "numeric", month: "short" });
@@ -8,11 +17,7 @@ export function formatShortDate(date: Temporal.PlainDate): string {
 
 /** "Wednesday, December 9". */
 export function formatLongDay(date: Temporal.PlainDate): string {
-  return date.toLocaleString(undefined, {
-    day: "numeric",
-    month: "long",
-    weekday: "long",
-  });
+  return longDayFormat.format(date.toZonedDateTime("UTC").epochMilliseconds);
 }
 
 export function plural(count: number, unit: string): string {
