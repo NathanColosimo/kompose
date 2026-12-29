@@ -2,14 +2,18 @@ import { Stack } from "expo-router/stack";
 import { Search, X } from "lucide-react-native";
 import { memo, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
-import { Pressable, TextInput, View } from "react-native";
+import { Platform, Pressable, TextInput, View } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
-import { usePaneSize } from "@/lib/layout";
-import { MAX_BAR_TEXT_SCALE } from "@/lib/stack-options";
+import { usePaneSize, useWorkspaceRole } from "@/lib/layout";
+import { MAX_BAR_TEXT_SCALE, useWindowButtonsWidth } from "@/lib/stack-options";
 
 /** Given less room beside the field, iOS folds it and Close into a ⋯ menu. */
 const BAR_ROOM_PT = 120;
+/** The clock and Wi-Fi in the bar's row of an iPhone Duo, open and upright. */
+const DUO_CLOCK_PT = 128;
+/** No other phone is this wide without the workspace. */
+const DUO_MIN_WIDTH = 600;
 
 /**
  * Render it in place of the tab's title and buttons. Its props never change,
@@ -30,6 +34,16 @@ export const SearchHeader = memo(function SearchHeaderInner({
   onClose: () => void;
 }) {
   const { width } = usePaneSize();
+  const isUprightDuo =
+    useWorkspaceRole() === null &&
+    Platform.OS === "ios" &&
+    !Platform.isPad &&
+    width > DUO_MIN_WIDTH;
+  const fieldWidth =
+    width -
+    BAR_ROOM_PT -
+    useWindowButtonsWidth() -
+    (isUprightDuo ? DUO_CLOCK_PT : 0);
   const textColor = useColor("text");
   const placeholderColor = useColor("textMuted");
   const input = useRef<TextInputInstance>(null);
@@ -40,7 +54,7 @@ export const SearchHeader = memo(function SearchHeaderInner({
         <Stack.Toolbar.View>
           <View
             className="flex-row items-center gap-1.5 pl-3"
-            style={{ height: 44, width: width - BAR_ROOM_PT }}
+            style={{ height: 44, width: fieldWidth }}
           >
             <Icon as={Search} className="text-muted-foreground" size={17} />
             <TextInput
