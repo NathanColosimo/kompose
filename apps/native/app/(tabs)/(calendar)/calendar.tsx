@@ -81,7 +81,7 @@ import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from "react-native";
-import { ActionSheetIOS, RefreshControl, View } from "react-native";
+import { ActionSheetIOS, Keyboard, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
@@ -644,6 +644,7 @@ export default function CalendarTab() {
     updateTaskOrAsk,
   } = useTaskMutations();
   const {
+    deleteBlock: { mutate: removeBlock },
     updateBlock: { mutate: mutateBlock },
   } = useTaskBlocks();
 
@@ -777,14 +778,18 @@ export default function CalendarTab() {
   );
 
   const openCreateTaskAt = useCallback(
-    (day: Temporal.PlainDate, minutes: number) =>
-      router.push(slotPage("/task/new", day, minutes)),
+    (day: Temporal.PlainDate, minutes: number) => {
+      setChosenSlot(null);
+      router.push(slotPage("/task/new", day, minutes));
+    },
     [router]
   );
 
   const openScheduleTaskAt = useCallback(
-    (day: Temporal.PlainDate, minutes: number) =>
-      router.push(slotPage("/schedule-task", day, minutes)),
+    (day: Temporal.PlainDate, minutes: number) => {
+      setChosenSlot(null);
+      router.push(slotPage("/schedule-task", day, minutes));
+    },
     [router]
   );
 
@@ -822,15 +827,22 @@ export default function CalendarTab() {
     ]
   );
 
+  // A split task's block is ticked as worked: its others may be still ahead.
   // Finishing a parent with open subtasks asks first (`TaskQuestionAlerts`).
   const toggleTaskDone = useCallback(
-    (task: Task) =>
-      updateTaskOrAsk({
-        id: task.id,
-        scope: "this",
-        task: { status: task.status === "done" ? "todo" : "done" },
-      }),
-    [updateTaskOrAsk]
+    (task: Task, block?: TaskSegment["block"]) =>
+      block
+        ? mutateBlock({
+            block: { done: !block.done },
+            blockId: block.id,
+            taskId: task.id,
+          })
+        : updateTaskOrAsk({
+            id: task.id,
+            scope: "this",
+            task: { status: task.status === "done" ? "todo" : "done" },
+          }),
+    [mutateBlock, updateTaskOrAsk]
   );
 
   // `lifted` outlasts `dragging`: a block held and let go where it was stays
@@ -1008,6 +1020,8 @@ export default function CalendarTab() {
         return;
       }
       impactHaptic("Light");
+      // The slot's menu can open where the keyboard is.
+      Keyboard.dismiss();
       setChosenSlot({
         day,
         // The slot under the finger, so the ghost block is drawn around it.
@@ -1057,6 +1071,7 @@ export default function CalendarTab() {
     onOpenEvent: openEvent,
     onOpenTask: openTask,
     onToggleTask: toggleTaskDone,
+    removeBlock,
     removeTask,
     setLifted,
   });

@@ -54,6 +54,7 @@ import { TaskTimeRows } from "@/components/tasks/task-time-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useTitleReading } from "@/hooks/use-magic-task";
 import type {
   TaskDraft,
@@ -349,7 +350,7 @@ export function TaskEditor({
 }) {
   return (
     <TaskForm
-      editsState={React.useState<TaskEdits>({})}
+      editsState={useKeptState<TaskEdits>("edits", {})}
       initialDraft={initialDraft}
       opensTyping={false}
       parentTaskId={task.parentTaskId}
@@ -374,7 +375,7 @@ export function NewTaskEditor({
   title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<TaskEdits>(title ? { title } : {});
+  const editsState = useKeptState<TaskEdits>("edits", title ? { title } : {});
   const reading = useTitleReading({
     // A subtask's "at 9am" is on its preset day, inside the parent.
     day: (parentTaskId && initialDraft.startDate) || undefined,

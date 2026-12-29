@@ -18,7 +18,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import type { ReactElement, RefObject } from "react";
+import type { ComponentProps, ReactElement, RefObject } from "react";
 import { useState } from "react";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Calendar } from "@/components/ui/calendar";
@@ -40,6 +40,7 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import { TaskDeleteQuestion } from "./task-delete-question";
+import { TaskEditPopover } from "./task-edit-popover";
 
 /**
  * Not for a task of today, unless its time is over. A component, so that it
@@ -61,6 +62,10 @@ function DoTodayItem({ onSelect, task }: { onSelect: () => void; task: Task }) {
  * A task row's or calendar block's right-click menu, as the iPad's. A row
  * offers the quick moves, on an unfinished task that doesn't repeat; a
  * block offers Open. Delete asks first, as the editor does.
+ *
+ * The task's editor is around the menu, not in it: React passes a press in the
+ * editor on to what it's inside of, and a finger held in the notes would open
+ * the menu. The button that opens it is a `PopoverTrigger` in `children`.
  */
 export function TaskActionMenu({
   children,
@@ -71,7 +76,7 @@ export function TaskActionMenu({
   children: ReactElement;
   /** The button that opens the task's editor, for Open and for focus. */
   editorButtonRef: RefObject<HTMLButtonElement | null>;
-  surface: "calendar" | "sidebar";
+  surface: ComponentProps<typeof TaskEditPopover>["surface"];
   task: Task;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
@@ -94,18 +99,18 @@ export function TaskActionMenu({
     updateTaskOrAsk({ id: task.id, scope: "this", task: fields });
 
   return (
-    <>
+    <TaskEditPopover surface={surface} task={task} triggerRef={editorButtonRef}>
       <ContextMenu>
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
         <ContextMenuContent onCloseAutoFocus={onCloseAutoFocus}>
-          {surface === "calendar" ? (
+          {surface === "sidebar" ? null : (
             <ContextMenuItem
               onSelect={afterClose(() => editorButtonRef.current?.click())}
             >
               <SquareArrowOutUpRight />
               Open
             </ContextMenuItem>
-          ) : null}
+          )}
           <ContextMenuItem
             onSelect={() => update({ status: isDone ? "todo" : "done" })}
           >
@@ -192,6 +197,6 @@ export function TaskActionMenu({
           taskId={task.id}
         />
       </AlertDialog>
-    </>
+    </TaskEditPopover>
   );
 }

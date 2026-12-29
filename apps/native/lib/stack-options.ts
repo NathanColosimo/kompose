@@ -61,7 +61,12 @@ export function useTabStackOptions(): NativeStackNavigationOptions {
  */
 export function useTabRootScreenOptions(): NativeStackNavigationOptions {
   const backgroundColor = useColor("background");
-  return { headerStyle: { backgroundColor }, headerTransparent: false };
+  return {
+    headerStyle: { backgroundColor },
+    // Before `TabTitle`, or in its place a search, is drawn.
+    headerTitle: "",
+    headerTransparent: false,
+  };
 }
 
 export function usePageScreenOptions(): NativeStackNavigationOptions {
