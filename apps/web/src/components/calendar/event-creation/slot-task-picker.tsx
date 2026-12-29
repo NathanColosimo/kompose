@@ -138,10 +138,10 @@ export function SlotTaskPicker({
     ) : null;
 
   let empty = "Every task still to do has a time.";
-  if (query) {
-    empty = `No unscheduled tasks match “${query}”`;
-  } else if (tasksQuery.data === undefined) {
+  if (tasksQuery.data === undefined) {
     empty = "Loading tasks…";
+  } else if (query) {
+    empty = `No unscheduled tasks match “${query}”`;
   }
 
   return (
