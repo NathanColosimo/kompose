@@ -429,9 +429,7 @@ export function FormTitleReading({
   saved: string;
   typed: string;
 }) {
-  // A capital letter alone isn't worth a line.
-  const savesAs =
-    saved !== "" && saved.toLowerCase() !== typed.trim().toLowerCase();
+  const savesAs = saved !== "" && saved !== typed.trim();
   const showsExample = example !== undefined && typed.trim() === "";
   if (!(savesAs || children || showsExample)) {
     return null;

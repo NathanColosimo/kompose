@@ -27,7 +27,7 @@ test("keeps the event a deadline refers to", () => {
     )
   ).toMatchObject({
     dueDate: "2026-10-26",
-    title: "Finish charcoal study of the old church doorway before critique",
+    title: "finish charcoal study of the old church doorway before critique",
   });
   expect(
     fields(
@@ -48,31 +48,31 @@ test.each([
   [
     "[F:remind me to] [T:call mom about the trip] [S:tmrw at 4] for [M:30 min], [D:ask her to bring passports] [G:#family]",
     {
-      description: "Ask her to bring passports",
+      description: "ask her to bring passports",
       dueDate: null,
       durationMinutes: 30,
       links: [],
       recurrence: null,
       startDate: "2026-10-24",
       startTime: "16:00:00",
-      title: "Call mom about the trip",
+      title: "call mom about the trip",
     },
   ],
   [
     "[T:call] [S:tomorrow] [T:the landlord]",
-    { title: "Call the landlord", startDate: "2026-10-24" },
+    { title: "call the landlord", startDate: "2026-10-24" },
   ],
   [
     "[T:fix the totals] — [D:formula skips row 28]; [D:check tab 3], [D:ask Sam] and [D:send it]",
-    { description: "Formula skips row 28; check tab 3, ask Sam and send it" },
+    { description: "formula skips row 28; check tab 3, ask Sam and send it" },
   ],
   [
     "[F:remind me] [T:to ask Maya for the folder]",
-    { title: "Ask Maya for the folder" },
+    { title: "ask Maya for the folder" },
   ],
-  ["[T:to do list]", { title: "To do list" }],
-  ["[T:stretch for] [M:10 minutes]", { title: "Stretch" }],
-  ["[T:check in] [S:tomorrow]", { title: "Check in" }],
+  ["[T:to do list]", { title: "to do list" }],
+  ["[T:stretch for] [M:10 minutes]", { title: "stretch" }],
+  ["[T:check in] [S:tomorrow]", { title: "check in" }],
   [
     "[T:call the church office] [S:monday morning] to [D:confirm I can cover the desk] [S:november 4]",
     { startDate: "2026-10-26" },
@@ -157,15 +157,15 @@ test.each([
   ],
   [
     "[T:Check the oven] [S:in] [D:two hours]",
-    { description: "Two hours", startDate: null, durationMinutes: null },
+    { description: "two hours", startDate: null, durationMinutes: null },
   ],
   [
     "[T:meet at gate] [S:5 tmrw]",
-    { title: "Meet at gate 5", startDate: "2026-10-24", startTime: null },
+    { title: "meet at gate 5", startDate: "2026-10-24", startTime: null },
   ],
   [
     "[T:clean room] [U:12]",
-    { title: "Clean room 12", startDate: null, dueDate: null, startTime: null },
+    { title: "clean room 12", startDate: null, dueDate: null, startTime: null },
   ],
 ] satisfies [string, Partial<ReturnType<typeof fields>>][])(
   "%s",
@@ -427,15 +427,15 @@ describe("English words in the shipped parser", () => {
     ],
     [
       "home tomorrow, the keys are under the mat",
-      "The keys are under the mat",
+      "the keys are under the mat",
       "Home",
       "2026-10-24",
     ],
-    ["errands: the list", "The list", "Errands", null],
-    ["work: the thing for 30m", "The thing", "Work", null],
-    ["work: for 30m", "Work", "Work", null],
-    ["todo: errands", "Errands", "Errands", null],
-    ["#home, christmas", "Christmas", "Home", "2026-12-25"],
+    ["errands: the list", "the list", "Errands", null],
+    ["work: the thing for 30m", "the thing", "Work", null],
+    ["work: for 30m", "work", "Work", null],
+    ["todo: errands", "errands", "Errands", null],
+    ["#home, christmas", "christmas", "Home", "2026-12-25"],
     ["Tomorrow at", "Tomorrow at", undefined, "2026-10-24"],
     ["#", "", undefined, null],
   ])("%s has no title words", (input, title, tag, date) => {
@@ -455,17 +455,17 @@ describe("English words in the shipped parser", () => {
   test.each([
     ["Meet Dom at 9.15", "Meet Dom", "2026-10-24", "09:15:00", null],
     // "for 7" names the alarm's setting, not when to do the task (SPEC.md).
-    ["set alarm for 7", "Set alarm for 7", null, null, null],
+    ["set alarm for 7", "set alarm for 7", null, null, null],
     ["Buy stamps 3", "Buy stamps 3", null, null, null],
     ["Buy stamps 1", "Buy stamps 1", null, null, null],
-    ["email bob 2", "Email bob 2", null, null, null],
+    ["email bob 2", "email bob 2", null, null, null],
     ["Chapter 3", "Chapter 3", null, null, null],
-    ["iPhone 17", "IPhone 17", null, null, null],
+    ["iPhone 17", "iPhone 17", null, null, null],
     ["Buy 2 lightbulbs", "Buy 2 lightbulbs", null, null, null],
     ["Q3 review", "Q3 review", null, null, null],
     ["Review chapter 4", "Review chapter 4", null, null, null],
-    ["call mom at 4", "Call mom", "2026-10-23", "16:00:00", null],
-    ["gym 6-7pm", "Gym", "2026-10-23", "18:00:00", null],
+    ["call mom at 4", "call mom", "2026-10-23", "16:00:00", null],
+    ["gym 6-7pm", "gym", "2026-10-23", "18:00:00", null],
     ["Buy stamps 3pm", "Buy stamps", "2026-10-23", "15:00:00", null],
     ["Buy stamps 3 pm", "Buy stamps", "2026-10-23", "15:00:00", null],
     ["Buy stamps 3:00", "Buy stamps", "2026-10-23", "15:00:00", null],
@@ -510,7 +510,7 @@ test.each([
 
 test.each([
   ["[T:Buy stamps] [S:3]", "Buy stamps 3"],
-  ["[T:email bob] [U:2]", "Email bob 2"],
+  ["[T:email bob] [U:2]", "email bob 2"],
   ["[T:Buy stamps] [M:30]", "Buy stamps 30"],
   ["[T:Buy stamps] [S:3] [G:#errands]", "Buy stamps 3"],
   ["[S:3]", "3"],
@@ -526,12 +526,12 @@ test.each([
 });
 
 test.each([
-  ["[T:call mom] at [S:4]", "Call mom", "16:00:00", null],
-  ["[T:call mom] @[S:4]", "Call mom", "16:00:00", null],
-  ["[T:dinner] [S:tmrw] [S:7]", "Dinner", "19:00:00", null],
-  ["[T:standup] [S:9] [M:15m]", "Standup", "09:00:00", 15],
-  ["[T:stretch] for [M:20]", "Stretch", null, 20],
-  ["[T:run the backup] [S:1530]", "Run the backup", "15:30:00", null],
+  ["[T:call mom] at [S:4]", "call mom", "16:00:00", null],
+  ["[T:call mom] @[S:4]", "call mom", "16:00:00", null],
+  ["[T:dinner] [S:tmrw] [S:7]", "dinner", "19:00:00", null],
+  ["[T:standup] [S:9] [M:15m]", "standup", "09:00:00", 15],
+  ["[T:stretch] for [M:20]", "stretch", null, 20],
+  ["[T:run the backup] [S:1530]", "run the backup", "15:30:00", null],
 ])(
   "a number with a cue or beside a time is read: %s",
   (marked, title, time, minutes) => {
@@ -546,7 +546,7 @@ test.each([
 
 test("a number after the title follows a deadline's cue", () => {
   const result = fields("[T:send report] by [U:5]");
-  expect([result.title, result.dueDate]).toEqual(["Send report", "2026-10-23"]);
+  expect([result.title, result.dueDate]).toEqual(["send report", "2026-10-23"]);
 });
 
 describe("splitRepeatTime", () => {
