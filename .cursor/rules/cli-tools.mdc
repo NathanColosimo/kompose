@@ -8,7 +8,7 @@ Always prefer these faster, modern alternatives when running shell commands:
 | Instead of | Use | Example |
 |------------|-----|---------|
 | `grep` | `rg` (ripgrep) | `rg "pattern" .` |
-| `find` | `fd` | `fd "*.py"` |
+| `find` | `fd` | `fd -e py` |
 | `cat` | `bat` | `bat file.py` |
 | `sed` | `sd` | `sd 'old' 'new' file.txt` |
 | `diff` | `delta` | `git diff \| delta` |
