@@ -569,7 +569,7 @@ export function SidebarLeft({ user }: { user: User }) {
           data-desktop-drag-region
         >
           <div
-            className="flex items-center gap-0.5 pr-2 pl-[max(1rem,calc(var(--window-controls-width)+0.75rem))] transition-opacity group-data-[state=collapsed]:opacity-0"
+            className="flex items-center gap-0.5 pr-2 pl-[max(1rem,calc(var(--window-controls-width)+0.75rem))] group-data-[state=collapsed]/sidebar:opacity-0"
             inert={!open}
           >
             <h2 className="text-foreground min-w-0 flex-1 truncate text-base font-medium">
@@ -606,7 +606,7 @@ export function SidebarLeft({ user }: { user: User }) {
     >
       {/* The wider folded rail covers the list and doesn't push it, so its
           text keeps its lines while the sidebar closes. */}
-      <SidebarPanel className="@container/rail z-10 w-[calc(var(--sidebar-width-icon)+1px)]! border-r group-data-[state=collapsed]:-mr-[calc(var(--sidebar-width-icon)-3rem)]">
+      <SidebarPanel className="@container/rail z-10 w-[calc(var(--sidebar-width-icon)+1px)]! border-r group-data-[state=collapsed]/sidebar:-mr-[calc(var(--sidebar-width-icon)-3rem)]">
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupContent className="px-0">
@@ -665,7 +665,7 @@ export function SidebarLeft({ user }: { user: User }) {
           )}
           ref={setNodeRef}
         >
-          <SidebarContent className="flex-1">
+          <SidebarContent className="flex-1 scrollbar-gutter-stable">
             <SidebarGroup className="flex-1 px-0">
               <SidebarGroupContent
                 className="flex-1"

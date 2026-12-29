@@ -101,7 +101,7 @@ export const TaskItem = memo(function TaskItemInner({
               // With dnd-kit's drag instructions (set on DndContext).
               aria-describedby={`${factsId} ${canDrag ? attributes["aria-describedby"] : ""}`}
               className={cn(
-                "focus-visible:after:ring-ring/60 block w-full pr-2 text-left text-sm leading-5 after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2",
+                "focus-visible:after:ring-ring/60 block w-full pr-2 text-left text-sm leading-5 wrap-anywhere after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2",
                 canDrag ? "cursor-grab" : "cursor-pointer",
                 isDone && "text-muted-foreground line-through"
               )}

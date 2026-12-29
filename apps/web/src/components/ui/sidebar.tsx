@@ -39,18 +39,18 @@ function Sidebar({
     <div
       className={cn(
         // Folded, the rail is as wide as the Mac's window buttons above it.
-        "group text-sidebar-foreground data-[state=collapsed]:[--sidebar-width-icon:max(3rem,calc(var(--window-controls-width)+0.5rem))]",
+        "group/sidebar text-sidebar-foreground relative data-[state=collapsed]:[--sidebar-width-icon:max(3rem,calc(var(--window-controls-width)+0.5rem))]",
         isNarrow ? "block" : "hidden md:block"
       )}
       data-slot="sidebar"
       data-state={open ? "expanded" : "collapsed"}
     >
       <div
-        className="relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-[state=collapsed]:w-(--sidebar-width-icon)"
+        className="relative w-(--sidebar-width) bg-transparent group-data-[state=collapsed]/sidebar:w-(--sidebar-width-icon)"
         data-slot="sidebar-gap"
       />
       <div
-        className="fixed inset-y-0 left-0 z-10 flex w-(--sidebar-width) overflow-clip border-r transition-[width] duration-200 ease-linear group-data-[state=collapsed]:w-(--sidebar-width-icon)"
+        className="fixed inset-y-0 left-0 z-10 flex w-(--sidebar-width) overflow-clip border-r group-data-[state=collapsed]/sidebar:w-(--sidebar-width-icon)"
         data-slot="sidebar-container"
       >
         <div
@@ -61,17 +61,18 @@ function Sidebar({
         >
           {header}
           <div className="flex min-h-0 flex-1">{children}</div>
-          <button
-            aria-label="Toggle Sidebar"
-            className="hover:after:bg-sidebar-border absolute inset-y-0 -right-4 z-20 hidden w-4 -translate-x-1/2 cursor-w-resize transition-all ease-linear group-data-[state=collapsed]:cursor-e-resize after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] sm:flex"
-            data-slot="sidebar-rail"
-            onClick={onToggle}
-            tabIndex={-1}
-            title="Toggle Sidebar"
-            type="button"
-          />
         </div>
       </div>
+      {/* Beside the panel: over it, it would cover the list's scrollbar. */}
+      <button
+        aria-label="Toggle Sidebar"
+        className="hover:after:bg-sidebar-border absolute inset-y-0 left-full z-20 hidden w-1 cursor-w-resize group-data-[state=collapsed]/sidebar:cursor-e-resize after:absolute after:inset-y-0 after:-left-px after:w-[2px] md:flex"
+        data-slot="sidebar-rail"
+        onClick={onToggle}
+        tabIndex={-1}
+        title="Toggle Sidebar"
+        type="button"
+      />
     </div>
   );
 }

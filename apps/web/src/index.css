@@ -168,8 +168,10 @@
 }
 
 @layer base {
+  /* Without the scrollbar's own colors, Windows and Linux draw a wide grey bar
+     with arrows. */
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring/50 scrollbar-thin scrollbar-thumb-foreground/30;
   }
 
   body {
