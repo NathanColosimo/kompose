@@ -33,15 +33,18 @@ export default function EditTaskScreen() {
   }
   if (!task) {
     return (
-      <View className="flex-1 items-center justify-center p-6">
-        {tasksQuery.isPending ? (
-          <ActivityIndicator />
-        ) : (
-          <Text className="text-muted-foreground text-center">
-            This task no longer exists.
-          </Text>
-        )}
-      </View>
+      <>
+        <LeaveButton />
+        <View className="flex-1 items-center justify-center p-6">
+          {tasksQuery.isPending ? (
+            <ActivityIndicator />
+          ) : (
+            <Text className="text-muted-foreground text-center">
+              This task no longer exists.
+            </Text>
+          )}
+        </View>
+      </>
     );
   }
 
