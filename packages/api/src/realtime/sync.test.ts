@@ -1,8 +1,11 @@
 import { expect, mock, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import type { SyncEvent } from "./events";
+import type { createUserSyncEventIterator } from "./sync";
 
-async function subscribe(signal?: AbortSignal) {
+async function subscribe(
+  options?: Parameters<typeof createUserSyncEventIterator>[1]
+) {
   const subscriber = Object.assign(new EventEmitter(), {
     disconnect: mock(),
     subscribe: mock(),
@@ -11,8 +14,8 @@ async function subscribe(signal?: AbortSignal) {
     createSubscriber: () => subscriber,
     redis: {},
   }));
-  const { createUserSyncEventIterator } = await import("./sync");
-  const events = createUserSyncEventIterator("test", signal);
+  const sync = await import("./sync");
+  const events = sync.createUserSyncEventIterator("test", options);
   expect((await events.next()).value).toEqual({
     payload: {},
     type: "keepalive",
@@ -38,11 +41,24 @@ test("a dropped subscription drains only the updates received before close", asy
 
 test("abort ends a pending read without waiting for the next keepalive", async () => {
   const controller = new AbortController();
-  const { events, subscriber } = await subscribe(controller.signal);
+  const { events, subscriber } = await subscribe({
+    signal: controller.signal,
+  });
   const pending = events.next();
   controller.abort();
 
   expect((await pending).done).toBe(true);
+  expect(subscriber.disconnect).toHaveBeenCalledTimes(1);
+});
+
+test("a client's close ends its own stream, not the user's others", async () => {
+  const { events, send, subscriber } = await subscribe({ streamId: "this" });
+  const tasks: SyncEvent = { payload: {}, type: "tasks" };
+  send("another");
+  send(tasks);
+  send("this");
+
+  expect(await Array.fromAsync(events)).toEqual([tasks]);
   expect(subscriber.disconnect).toHaveBeenCalledTimes(1);
 });
 

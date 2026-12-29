@@ -86,9 +86,13 @@ async function setup() {
         }).values()
       )
   );
+  const close = mock((_input: unknown) => Promise.resolve());
   const store = createStore();
   store.set(stateConfigAtom, {
-    orpc: createORPCClient<AppRouterClient>({ call }),
+    orpc: createORPCClient<AppRouterClient>({
+      call: (path, input, options) =>
+        path.at(-1) === "close" ? close(input) : call(path, input, options),
+    }),
   });
   const render = async (options: RealtimeSyncOptions = {}) => {
     const tree = (
@@ -115,7 +119,7 @@ async function setup() {
       vi.advanceTimersByTime(ms);
     });
   };
-  return { advance, call, closed, render, send, streams };
+  return { advance, call, close, closed, render, send, streams };
 }
 
 const work = { accountId: "a", calendarId: "work" };
@@ -279,7 +283,7 @@ test("the first connection tries again only what failed to load", async () => {
 });
 
 test("native backgrounding disconnects after 30 seconds and catches up on return", async () => {
-  const { advance, call, closed, render, send } = await setup();
+  const { advance, call, close, closed, render, send } = await setup();
   const lists = listKeys.map(hold);
   await answer(...lists);
   for (const read of lists) {
@@ -292,9 +296,12 @@ test("native backgrounding disconnects after 30 seconds and catches up on return
   await send();
   await advance(1);
   expect(closed).toHaveBeenCalledTimes(1);
+  // The server only knows from this, and by the ID the stream was opened with.
+  expect(close.mock.calls).toEqual([[call.mock.calls[0]?.[1]]]);
   await render({ foreground: true });
   await advance(0);
   expect(call).toHaveBeenCalledTimes(2);
+  expect(call.mock.calls[1]?.[1]).not.toEqual(call.mock.calls[0]?.[1]);
   for (const read of lists) {
     expect(read.requests).toHaveLength(1);
   }

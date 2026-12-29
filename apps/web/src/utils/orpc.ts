@@ -87,6 +87,8 @@ const link = new RPCLink({
     return globalThis.fetch(url, {
       ...init,
       credentials: "include",
+      // Sent as the page goes away, which cancels other requests.
+      keepalive: url.endsWith("/sync/close"),
     });
   },
   headers: () => ({ "x-request-start": Date.now().toString() }),
