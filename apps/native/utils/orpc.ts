@@ -1,6 +1,6 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { createRpcSerializer } from "@kompose/api/rpc-serializer";
-import { isUnauthorized } from "@kompose/state/errors";
+import { isUnauthorized, recheckSession } from "@kompose/state/errors";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -31,14 +31,7 @@ export function createQueryClient() {
         if (!isUnauthorized(error)) {
           return;
         }
-        // The session ended on the server while the app still shows it, so
-        // check it now instead of on the next return to the foreground. Each
-        // open query fails this way, and refetch cancels a check in flight to
-        // start another, so only the first failure starts one.
-        const session = authClient.$store.atoms.session.get();
-        if (session.data && !session.isRefetching) {
-          session.refetch();
-        }
+        recheckSession(authClient.$store.atoms.session.get());
       },
     }),
   });

@@ -1,6 +1,10 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { rpcSerializer } from "@kompose/api/rpc-serializer";
-import { errorMessage, isUnauthorized } from "@kompose/state/errors";
+import {
+  errorMessage,
+  isUnauthorized,
+  recheckSession,
+} from "@kompose/state/errors";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -54,11 +58,7 @@ export function createAppQueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => {
         if (isUnauthorized(error)) {
-          // Refetch cancels the current check, so a burst of 401s must share one.
-          const session = authClient.$store.atoms.session.get();
-          if (session.data && !session.isRefetching) {
-            session.refetch();
-          }
+          recheckSession(authClient.$store.atoms.session.get());
           return;
         }
         if (suppressToasts) {

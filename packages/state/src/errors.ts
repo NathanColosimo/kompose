@@ -27,3 +27,15 @@ export function errorMessage(error: unknown): string {
 export function isUnauthorized(error: Error): boolean {
   return error instanceof ORPCError && error.code === "UNAUTHORIZED";
 }
+
+// A burst of unauthorized queries can mean the session ended on the server.
+// Refetch cancels any check in flight, so only the first failure starts one.
+export function recheckSession(session: {
+  data: unknown;
+  isRefetching: boolean;
+  refetch: () => void;
+}) {
+  if (session.data && !session.isRefetching) {
+    session.refetch();
+  }
+}
