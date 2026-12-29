@@ -1,6 +1,5 @@
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import tls from "node:tls";
-import { fileURLToPath } from "node:url";
 import { electronClient } from "@better-auth/electron/client";
 import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline";
 import type {
@@ -51,7 +50,6 @@ function trustSystemCertificates() {
 }
 
 const isMac = process.platform === "darwin";
-const here = dirname(fileURLToPath(import.meta.url));
 const serverURL = app.isPackaged
   ? "https://kompose.dev"
   : (process.env.KOMPOSE_SERVER_URL ?? "https://local.kompose.dev");
@@ -79,8 +77,7 @@ let commandBarReady = false;
 let commandBarRequested = false;
 let pendingSelection: DesktopTaskSelection | string | null = null;
 let selectionListenerReady = false;
-let readyUpdate: string | null = null;
-let updater: AppUpdater | null = null;
+let readyUpdate: { updater: AppUpdater; version: string } | null = null;
 // Where the popup's top-left belongs while shown. Growing near the bottom of
 // the display shifts the window up without moving this anchor.
 let commandBarAnchor: Point | undefined;
@@ -190,7 +187,9 @@ function openExternal(url: string) {
     ["https:", "http:", "mailto:"].includes(parsed.protocol) &&
     !(parsed.username || parsed.password)
   ) {
-    shell.openExternal(parsed.toString()).catch(() => undefined);
+    shell.openExternal(parsed.toString()).catch(() => {
+      console.warn("Could not open external link");
+    });
   }
 }
 
@@ -324,7 +323,7 @@ function createAppWindow(
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      preload: join(here, "../preload/index.cjs"),
+      preload: join(import.meta.dirname, "../preload/index.cjs"),
       sandbox: true,
     },
   });
@@ -628,7 +627,10 @@ app.on("open-url", (event, url) => {
 // Better Auth already owns the single-instance lock and the sign-in scheme.
 if (process.platform === "win32" && app.isPackaged) {
   // NSIS doesn't register electron-builder's protocols on installation.
-  app.setAsDefaultProtocolClient("kompose");
+  const registered = app.setAsDefaultProtocolClient("kompose");
+  if (!registered) {
+    console.warn("Could not register Kompose calendar links on Windows");
+  }
 }
 if (!isMac) {
   const openCalendar = (args: string[]) => {
@@ -650,7 +652,7 @@ function registerBridge() {
     accelerator: shortcut,
     works: globalShortcut.isRegistered(shortcut),
   }));
-  handle("getReadyUpdate", () => readyUpdate);
+  handle("getReadyUpdate", () => readyUpdate?.version ?? null);
   handle("setTaskListenerReady", (ready, window) => {
     if (window !== mainWindow || typeof ready !== "boolean") {
       return;
@@ -661,7 +663,7 @@ function registerBridge() {
   handle("changeShortcut", (accelerator) =>
     changeShortcut(String(accelerator))
   );
-  handle("dismissCommandBar", () => dismissCommandBar());
+  handle("dismissCommandBar", dismissCommandBar);
   handle("resizeCommandBar", (height, window) => {
     if (
       window !== commandWindow ||
@@ -678,18 +680,17 @@ function registerBridge() {
     openSelection(selection as DesktopTaskSelection);
   });
   handle("installUpdate", () => {
-    if (readyUpdate && updater) {
+    if (readyUpdate?.version) {
       quitting = true;
-      updater.quitAndInstall();
+      readyUpdate.updater.quitAndInstall();
     }
   });
 }
 
 /** Updates download in the background; the web app offers a restart once ready. */
 function startAutoUpdates(autoUpdater: AppUpdater) {
-  updater = autoUpdater;
   autoUpdater.on("update-downloaded", ({ version }) => {
-    readyUpdate = version;
+    readyUpdate = { updater: autoUpdater, version };
     if (mainWindow) {
       send(mainWindow, "onUpdateReady", version);
     }

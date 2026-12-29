@@ -12,7 +12,7 @@ export interface DesktopTaskSelection {
   taskId: string;
 }
 
-/** The desktop and web apps are updated together. */
+/** The hosted web app can run with an older preload. */
 export interface DesktopBridge {
   /** False, keeping the old keys, when the system or another app has these. */
   changeShortcut: (accelerator: string) => Promise<boolean>;
