@@ -2,12 +2,7 @@ import { expect, test } from "bun:test";
 import type { Task, UpdateTaskInput } from "@kompose/api/routers/task/contract";
 import { taskFixture } from "@kompose/api/routers/task/task-fixture.test";
 import { Temporal } from "temporal-polyfill";
-import {
-  outsideParent,
-  questionBeforeUpdate,
-  subtasksOf,
-  subtaskTotals,
-} from "./subtasks";
+import { outsideParent, questionBeforeUpdate, subtaskTotals } from "./subtasks";
 import { hourBlock } from "./task-fixtures.test";
 
 const day = (date: string) => Temporal.PlainDate.from(date);
@@ -47,31 +42,6 @@ const call = makeTask({
   title: "Call teacher",
 });
 const tasks = [project, outline, call];
-
-test("subtasks are in their set order, then the order they were added", () => {
-  const added = (id: string, hour: number, subtaskPosition: number) =>
-    makeTask({
-      createdAt: created.add({ hours: hour }),
-      id,
-      parentTaskId: "project",
-      subtaskPosition,
-    });
-  const ordered = subtasksOf(
-    [
-      added("newest", 4, 0),
-      added("new", 3, 0),
-      added("second", 1, -1),
-      added("first", 2, -2),
-    ],
-    "project"
-  );
-  expect(ordered.map((task) => task.id)).toEqual([
-    "first",
-    "second",
-    "new",
-    "newest",
-  ]);
-});
 
 test("dates outside the parent's name the parent and the ends it has", () => {
   const late = { blocks: [], dueDate: null, startDate: day("2026-12-21") };

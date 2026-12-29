@@ -17,8 +17,10 @@ import type { TagSelect } from "../tag/contract";
 import type { TaskFilter } from "../task/client";
 import type { Task } from "../task/contract";
 import {
+  byOverdue,
   byStartTime,
   deriveTaskPresentation,
+  sortSection,
   TODAY_SECTION_ORDER,
 } from "../task/presentation";
 import type { WidgetSnapshot } from "./contract";
@@ -208,6 +210,8 @@ export function buildWidgetSnapshot({
       const listed = tasks.filter((_, index) => sections[index] === section);
       if (section === "planned") {
         listed.sort(byStartTime);
+      } else if (section === "overdue") {
+        sortSection(listed, byOverdue);
       }
       return listed.map((task) => {
         const start = taskStart(task, timeZone);

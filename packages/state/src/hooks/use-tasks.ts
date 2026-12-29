@@ -15,6 +15,7 @@ import type {
   UpdateBlockInput,
   UpdateTaskInput,
 } from "@kompose/api/routers/task/contract";
+import { sortSection } from "@kompose/api/routers/task/presentation";
 import { dayInId, repeatingTasks } from "@kompose/api/routers/task/series";
 import {
   isSubtaskInsideParent,
@@ -135,7 +136,7 @@ export function useCalendarTasks(windows: GoogleEventsWindow[]): Task[] {
     return added.length === 0
       ? tasks
       : // In the server's order, or a day's rows would swap on the way there.
-        [...tasks, ...added].sort((a, b) =>
+        sortSection([...tasks, ...added], (a, b) =>
           Temporal.Instant.compare(b.createdAt, a.createdAt)
         );
   }, [days, tasks]);
@@ -171,6 +172,8 @@ export function useTaskMutations() {
 
   const createTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
+    // Sent one at a time, so the server lists them in the order they were added.
+    scope: { id: "task-create" },
     onError: undo,
     onSettled,
     mutationFn: (task: CreateTaskInput) => orpc.tasks.create(task),
@@ -208,9 +211,24 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
+      const { repeats, tasks } = previous ?? {
+        repeats: { rules: [], taken: [] },
+        tasks: [],
+      };
+      // Where the server will list it: first, or last of its task's.
+      const parentId = optimisticTask.parentTaskId;
+      const index = parentId
+        ? tasks.findLastIndex(
+            (other) => other.id === parentId || other.parentTaskId === parentId
+          ) + 1
+        : 0;
       queryClient.setQueryData<TaskList>(TASKS_QUERY_KEY, {
-        repeats: previous?.repeats ?? { rules: [], taken: [] },
-        tasks: [optimisticTask, ...(previous?.tasks ?? [])],
+        repeats,
+        tasks: [
+          ...tasks.slice(0, index),
+          optimisticTask,
+          ...tasks.slice(index),
+        ],
       });
 
       return { optimisticId, previous };
@@ -262,7 +280,7 @@ export function useTaskMutations() {
         ...completedAtChange(before.status, task.status, now),
         tags:
           task.tagIds === undefined ? before.tags : optimisticTags(task.tagIds),
-        updatedAt: task.updatedAt ?? now,
+        updatedAt: now,
       };
       changeTasks(queryClient, (tasks) => [
         // The list has every changed day, however far from today.
@@ -328,15 +346,14 @@ export function useTaskMutations() {
     onMutate: async ({ subtaskIds }: ReorderSubtasksInput) => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
-      changeTasks(queryClient, (tasks) =>
-        tasks.map((task) => {
-          const index = subtaskIds.indexOf(task.id);
-          return index === -1
-            ? task
-            : // The positions the server writes.
-              { ...task, subtaskPosition: index - subtaskIds.length };
-        })
-      );
+      changeTasks(queryClient, (tasks) => {
+        const moved = subtaskIds.flatMap(
+          (id) => tasks.find((task) => task.id === id) ?? []
+        );
+        return tasks.map((task) =>
+          subtaskIds.includes(task.id) ? (moved.shift() ?? task) : task
+        );
+      });
       return { previous };
     },
   });

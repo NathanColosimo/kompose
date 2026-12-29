@@ -4,7 +4,7 @@ import {
   isSubtaskInsideParent,
   parentRangeMessage,
 } from "@kompose/api/routers/task/subtasks";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import { blockMinutes } from "./task-blocks";
 import { formatDuration, formatScheduledAt } from "./temporal-utils";
 
@@ -13,17 +13,6 @@ import { formatDuration, formatScheduledAt } from "./temporal-utils";
  * apps say about them. The rules are the server's; see "Subtasks" in
  * documents/state.md.
  */
-
-/** A task's subtasks, in their order: as set, then as added. */
-export function subtasksOf(tasks: readonly Task[], parentId: string): Task[] {
-  return tasks
-    .filter((task) => task.parentTaskId === parentId)
-    .sort(
-      (a, b) =>
-        a.subtaskPosition - b.subtaskPosition ||
-        Temporal.Instant.compare(a.createdAt, b.createdAt)
-    );
-}
 
 const SHORT_DATE = { day: "numeric", month: "short" } as const;
 

@@ -363,18 +363,13 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     const tasks = await api.search({});
     expect(
       tasks
-        .filter((task) => task.parentTaskId === parent.id)
-        .sort(
-          (a, b) =>
-            a.subtaskPosition - b.subtaskPosition ||
-            Temporal.Instant.compare(a.createdAt, b.createdAt)
-        )
+        .filter((task) => [task.id, task.parentTaskId].includes(parent.id))
         .map(({ title }) => title)
-    ).toEqual(["Draft", "Outline", "Proofread"]);
+    ).toEqual([parent.title, "Draft", "Outline", "Proofread"]);
     expect(byId(tasks, draft.id).subtaskPosition).toBe(-4);
     expect(byId(tasks, outline.id).subtaskPosition).toBe(-1);
     expect(byId(tasks, other.id).subtaskPosition).toBe(0);
-    // Reordering isn't an edit: the update time orders the Inbox.
+    // Reordering isn't an edit.
     expect(byId(tasks, draft.id).updatedAt).toEqual(draft.updatedAt);
   });
 
@@ -608,6 +603,11 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
   test("moving subtasks respects concurrent edits to their blocks", async () => {
     const api = await newUser();
     const { id } = await api.create(project);
+    const sibling = await api.create({
+      ...at("2026-12-16"),
+      parentTaskId: id,
+      title: "Review",
+    });
     const draft = await api.create({ parentTaskId: id, title: "Draft" });
     const { blocks } = await api.split({
       blocks: [
@@ -633,11 +633,6 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       ...at("2026-12-15"),
       parentTaskId: id,
       title: "Slides",
-    });
-    const sibling = await api.create({
-      ...at("2026-12-16"),
-      parentTaskId: id,
-      title: "Review",
     });
 
     // Hold the first subtask the parent moves until the other client saves.

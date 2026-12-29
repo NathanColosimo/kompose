@@ -483,13 +483,12 @@ describe("time boundaries", () => {
 });
 
 describe("section grouping and ordering", () => {
-  test("Inbox overlaps Overdue and sorts by latest update; Planned sorts by time", () => {
+  test("Inbox overlaps Overdue and keeps the list's order; Planned sorts by time", () => {
+    const newer = makeTask({ dueDate: past, id: "newer" });
     const older = makeTask({
-      dueDate: past,
+      dueDate: past.subtract({ days: 1 }),
       id: "older",
-      updatedAt: now.subtract({ hours: 1 }).toInstant(),
     });
-    const newest = makeTask({ dueDate: past, id: "newest" });
     const unplanned = makeTask({ id: "unplanned", startDate: today });
     const planned = makeTask({ id: "planned", startDate: today, startTime });
     const earlier = makeTask({
@@ -498,12 +497,12 @@ describe("section grouping and ordering", () => {
       startTime: startTime.subtract({ minutes: 30 }),
     });
     const done = makeTask({ id: "done", status: "done" });
-    const tasks = [older, unplanned, newest, planned, earlier, done];
+    const tasks = [newer, unplanned, older, planned, earlier, done];
     const input = Object.freeze(tasks.map((task) => Object.freeze(task)));
     expect(getTaskSections(input, context)).toEqual({
       doneTasks: [done],
-      inboxTasks: [newest, older],
-      overdueTasks: [older, newest],
+      inboxTasks: [newer, older],
+      overdueTasks: [older, newer],
       plannedTasks: [earlier, planned],
       unplannedTasks: [unplanned],
     });
@@ -540,10 +539,7 @@ describe("section grouping and ordering", () => {
     const pastStart = makeTask({ id: "past-start", startDate: past });
     const futureStart = makeTask({ id: "future-start", startDate: future });
     const newestInbox = makeTask({ id: "newest-inbox" });
-    const oldestInbox = makeTask({
-      id: "oldest-inbox",
-      updatedAt: now.subtract({ hours: 1 }).toInstant(),
-    });
+    const oldestInbox = makeTask({ id: "oldest-inbox" });
     const newestDone = makeTask({
       id: "newest-done",
       status: "done",
@@ -566,13 +562,13 @@ describe("section grouping and ordering", () => {
       oldestDone,
       futureStart,
       yesterdayTimed,
-      oldestInbox,
+      newestInbox,
       dueTodayStartsFuture,
       yesterdayDue,
       newestDone,
       dueFuture,
       pastStart,
-      newestInbox,
+      oldestInbox,
       oldestDue,
       dueTodayStartsToday,
       ...excluded,

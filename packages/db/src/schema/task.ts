@@ -144,9 +144,8 @@ export const taskTable = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
   },
   (table) => [
-    // tasks.list: all of a user's tasks, newest first.
-    // DESC must stay NULLS FIRST (the Postgres default) to match the query's
-    // ORDER BY created_at DESC; NULLS LAST would make Postgres sort again.
+    // tasks.list: all of a user's tasks. It lists subtasks under their task, so
+    // created_at here doesn't save it the sort.
     index("task_user_created_at_idx").on(
       table.userId,
       table.createdAt.desc().nullsFirst()

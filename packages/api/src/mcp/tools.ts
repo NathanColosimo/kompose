@@ -95,7 +95,7 @@ const mcpRouter = {
   searchTasks: tool(taskRouter.search, {
     annotations: readOnly,
     description:
-      "Search the user's tasks, newest created first. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back. For what the user got done in a period, pass completedAtMin at the start of its first day and completedAtMax at the end of its last (23:59:59.999999), in the user's local time with their UTC offset. Of a repeating task it finds the days around today, the next one, and those changed on their own; a date param finds every day in its period. params.parentTaskId lists one task's subtasks; every task has parentTaskId (null unless it is a subtask).",
+      "Search the user's tasks, newest created first, each followed by its subtasks. All params are optional and combine with AND. Always set params.limit (50 is a good default) so the result stays small, and narrow the filters if you get that many back. For what the user got done in a period, pass completedAtMin at the start of its first day and completedAtMax at the end of its last (23:59:59.999999), in the user's local time with their UTC offset. Of a repeating task it finds the days around today, the next one, and those changed on their own; a date param finds every day in its period. params.parentTaskId lists one task's subtasks; every task has parentTaskId (null unless it is a subtask).",
     name: "search_tasks",
     title: "Search tasks",
   }),

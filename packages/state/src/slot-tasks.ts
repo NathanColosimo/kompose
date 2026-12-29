@@ -2,10 +2,7 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 import { searchTasks } from "./task-search";
 
-type SlotTask = Pick<
-  Task,
-  "dueDate" | "startDate" | "startTime" | "status" | "updatedAt"
->;
+type SlotTask = Pick<Task, "dueDate" | "startDate" | "startTime" | "status">;
 
 /** The tasks still to do that have no start time, in the order they are offered. */
 export interface SlotTasks<T> {
@@ -57,9 +54,6 @@ export function slotTasks<T extends SlotTask>(
   offered.due = dated
     .sort((a, b) => Temporal.PlainDate.compare(a.day, b.day))
     .map(({ task }) => task);
-  offered.inbox.sort((a, b) =>
-    Temporal.Instant.compare(b.updatedAt, a.updatedAt)
-  );
   offered.later.sort((a, b) =>
     Temporal.PlainDate.compare(a.startDate ?? today, b.startDate ?? today)
   );

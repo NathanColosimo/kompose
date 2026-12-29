@@ -28,7 +28,7 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
+import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import {
   NEW_TASK_MINUTES,
@@ -432,7 +432,9 @@ function TaskEditForm({
   const parent = tasksQuery.data?.find(
     (other) => other.id === task.parentTaskId
   );
-  const subtasks = subtasksOf(tasksQuery.data ?? [], task.id);
+  const subtasks = (tasksQuery.data ?? []).filter(
+    (other) => other.parentTaskId === task.id
+  );
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const adding = useAddTime(task, parent);

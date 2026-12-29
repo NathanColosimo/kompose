@@ -33,7 +33,6 @@ export function TaskSubtasks({
   onAdd: () => void;
   onOpen: (taskId: string) => void;
   parent: Task;
-  /** In their order (`subtasksOf`). */
   subtasks: Task[];
 }) {
   const { reorderSubtasks } = useTaskMutations();
