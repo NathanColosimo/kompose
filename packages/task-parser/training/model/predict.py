@@ -26,7 +26,7 @@ def main():
             offsets = utf16_offsets(text)
             spans = [
                 {"label": s["label"], "start": offsets[s["start"]], "end": offsets[s["end"]], "text": s["text"]}
-                for s in decode_spans(encoded, labels, text)
+                for s in decode_spans(encoded, labels, text, include_links=True)
             ]
             rows.append({"text": text, "tags": tags[: len(encoded.tag_positions)], "spans": spans, "tagLogits": logits[: len(encoded.tag_positions)]})
     with open(out, "w") as f:

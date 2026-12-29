@@ -7,14 +7,14 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { codexJson, itemsSchema, pool } from "./codex";
-import { pick, ROOT, readJson, rng, writeBatch } from "./common";
+import { pick, ROOT, rawText, readJson, rng, writeBatch } from "./common";
 
 interface Persona {
   description: string;
   writingHabits: string;
 }
 
-/** Categories of input and how many 10-item calls each gets. */
+/** Relative weights for random draws of a batch focus or an input length. */
 function weighted(entries: [string, number][]) {
   return entries.flatMap(([value, weight]) =>
     Array.from({ length: weight }, () => value)
@@ -116,9 +116,6 @@ const LENGTHS = weighted([
   ["long (21-45 words)", 1],
 ]);
 
-const BRACKET = /[[\]]/u;
-
-/** Write one English input per item in that person's voice. */
 async function writeInputs(
   focus: string,
   items: { length: string; persona: Persona; tagList: string[] }[]
@@ -137,10 +134,8 @@ ${items.map((item, index) => `Item ${index + 1}\n  person: ${item.persona.descri
     schema: itemsSchema({ text: { type: "string" } }),
   });
   return result.items.flatMap(({ item, text }) => {
-    const trimmed = text.trim();
-    return items[item - 1] && trimmed && !BRACKET.test(trimmed)
-      ? [{ slot: item, marked: trimmed }]
-      : [];
+    const marked = rawText(text);
+    return items[item - 1] && marked ? [{ slot: item, marked }] : [];
   });
 }
 

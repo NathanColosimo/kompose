@@ -18,7 +18,7 @@ const now = Temporal.ZonedDateTime.from(
   "2026-10-23T10:00:00-04:00[America/New_York]"
 );
 
-const WEEKDAYS = [
+const WEEKDAYS: [string, ...string[]][] = [
   ["monday", "mon", "Mon", "Monday"],
   ["tuesday", "tue", "tues", "Tuesday"],
   ["wednesday", "wed", "weds", "Wednesday"],
@@ -27,6 +27,7 @@ const WEEKDAYS = [
   ["saturday", "sat", "Saturday"],
   ["sunday", "sun", "Sunday"],
 ];
+const WEEKDAY_NAMES = WEEKDAYS.map(([name]) => name);
 const MONTHS = [
   ["january", "jan", "Jan"],
   ["february", "feb", "Feb"],
@@ -233,7 +234,6 @@ function due() {
   ])();
 }
 function repeat() {
-  const days = WEEKDAYS.map((names) => names[0] ?? "");
   const at = random() < 0.4 ? ` at ${clock()}` : "";
   return pick(random, [
     () => `every ${weekday()}${at}`,
@@ -244,9 +244,9 @@ function repeat() {
       `${pick(random, ["daily", "weekly", "monthly", "yearly", "annually", "biweekly", "nightly", "quarterly", "fortnightly"])}${at}`,
     () =>
       `every ${pick(random, ["2", "3", "two", "4"])} ${pick(random, ["days", "weeks", "months"])}${at}`,
-    () => `every ${pick(random, days)} and ${pick(random, days)}${at}`,
     () =>
-      `${pick(random, ["mondays", "tuesdays", "wednesdays", "thursdays", "fridays", "saturdays", "sundays"])}${at}`,
+      `every ${pick(random, WEEKDAY_NAMES)} and ${pick(random, WEEKDAY_NAMES)}${at}`,
+    () => `${pick(random, WEEKDAY_NAMES)}s${at}`,
     () =>
       `on ${pick(random, ["mondays", "tuesdays", "thursdays", "fridays"])}${at}`,
     () => `the ${ORDINAL(1 + Math.floor(random() * 28))} of every month`,

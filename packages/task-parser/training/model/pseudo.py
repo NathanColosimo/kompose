@@ -48,7 +48,7 @@ def main():
                 if min(confidence, margin) < args.min_confidence:
                     dropped += 1
                     continue
-                spans = [s for s in decode_spans(encoded, labels, text) if s["label"] != "L"]
+                spans = decode_spans(encoded, labels, text)
                 chosen = [tag for tag, p in zip(tags, probs) if p >= 0.5]
                 out.write(json.dumps({
                     "id": f"pseudo-{run.name}/{batch}/{index}",  # train.is_dev holds out whole chunks
