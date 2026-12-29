@@ -11,6 +11,7 @@ test("features match Python's for every dumped case", () => {
     parityFixture<(Encoded & { tagList: string[]; text: string })[]>(
       "features.json"
     );
+  expect(cases.length).toBeGreaterThan(0);
   for (const { text, tagList, ...expected } of cases) {
     expect(encode(tokenizer, text, tagList), text).toEqual(expected);
   }

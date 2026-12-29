@@ -1,7 +1,7 @@
-/**
- * Span labels; see training/SPEC.md. Unlabelled text is preserved in markup.
- */
-const LABELS = ["T", "D", "S", "U", "R", "M", "L", "G", "F"] as const;
+// The order of the model's B/I pairs must match training/model/features.py.
+export const BIO_LABELS = ["T", "D", "S", "U", "R", "M", "G", "F"] as const;
+// Markup also labels links, which are found separately (training/SPEC.md).
+const LABELS = [...BIO_LABELS, "L"] as const;
 export type Label = (typeof LABELS)[number];
 
 export interface Span {
@@ -39,7 +39,8 @@ const LABEL_SET = new Set<string>(LABELS);
 
 /**
  * Parse inline markup ("[F:remind me to] [T:call mom] [S:tmrw]") into the
- * plain text and its spans. Throws MarkupError on malformed markup.
+ * plain text and its spans, preserving unlabelled text. Throws MarkupError
+ * on malformed markup.
  */
 export function parseMarkup(marked: string): { spans: Span[]; text: string } {
   let text = "";

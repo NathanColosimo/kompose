@@ -8,7 +8,7 @@ import { WordPiece } from "./tokenizer";
 import { readWeights } from "./weights";
 
 // The kernel rounds activations to 7 bits before each int8 layer
-// (kernel.ts): over 12 layers logits drift (median 0.05, worst ~0.75 on
+// (kernel.c): over 12 layers logits drift (median 0.05, worst ~0.75 on
 // v21q), and near-ties may decode differently.
 test("int8 logits stay close to the dequantized PyTorch model", () => {
   const weights = readWeights(shippedWeights());
@@ -36,6 +36,7 @@ test("int8 logits stay close to the dequantized PyTorch model", () => {
       decodedDifferently += 1;
     }
     expect(logits.spans.length).toBe(expected.spans.length);
+    expect(logits.tags.length).toBe(expected.tags.length);
     for (const [i, value] of expected.spans.entries()) {
       worst = Math.max(worst, Math.abs(value - (logits.spans[i] as number)));
     }

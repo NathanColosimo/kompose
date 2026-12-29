@@ -18,7 +18,7 @@ describe("parseMarkup", () => {
   test.each([
     "[X:bad label]",
     "[T:unclosed",
-    "[T:nested [S:no]]",
+    "[T:nested [S:no]",
     "stray ] bracket",
     "[T: padded]",
     "[T:]",

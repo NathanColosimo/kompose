@@ -57,24 +57,29 @@ function normalize(vector: Float32Array) {
 }
 
 /** Max and top-3 mean cosine similarity of each tag to the text words. */
-function tagSimilarity(words: Matrix, input: Encoded, scores: Float32Array) {
-  const { ids, tagPositions } = input;
-  const unit = (id: number) => {
-    const values = row(words, id);
+function tagSimilarity(
+  words: Matrix,
+  rows: Float32Array[],
+  input: Encoded,
+  scores: Float32Array
+) {
+  const { tagPositions } = input;
+  const unit = (values: Float32Array) => {
+    // Float rows are views into the weights. Only dequantized rows are ours.
     return normalize(words.scales === null ? values.slice() : values);
   };
-  const text = ids.flatMap((id, i) =>
-    input.specials[i] || input.segments[i] ? [] : [unit(id)]
+  const text = rows.flatMap((values, i) =>
+    input.specials[i] || input.segments[i] ? [] : [unit(values)]
   );
   if (text.length === 0) {
     scores.fill(0);
     return;
   }
   tagPositions.forEach((position, index) => {
-    const end = tagPositions[index + 1] ?? ids.length;
+    const end = tagPositions[index + 1] ?? rows.length;
     const tag = new Float32Array(words.cols);
     for (let t = position + 1; t < end; t += 1) {
-      addInPlace(tag, unit(ids[t] as number));
+      addInPlace(tag, unit(rows[t] as Float32Array));
     }
     normalize(tag);
     // Training masks non-text positions to -1, which fill any empty slots.
@@ -107,15 +112,19 @@ function embedding(weights: Weights, kernel: Kernel) {
   const segments = table("segments.weight");
   const flags = table("flags.weight");
   const positions = table("positions.weight");
-  return (input: Encoded) => {
+  return (input: Encoded, wordRows: Float32Array[] | null) => {
     const { cols: width } = words;
     const x = kernel.view(kernel.scratch, input.ids.length * width);
     input.ids.forEach((id, t) => {
-      const special = input.specials[t] ?? 0;
+      // encode appends all five features with each token ID.
+      const special = input.specials[t] as number;
       const word = special > 0 ? specials(special) : row(words, id);
-      const shape = shapes(input.shapes[t] ?? 0);
-      const segment = segments(input.segments[t] ?? 0);
-      const flag = flags((input.spaced[t] ?? 0) + 2 * (input.overlap[t] ?? 0));
+      wordRows?.push(word);
+      const shape = shapes(input.shapes[t] as number);
+      const segment = segments(input.segments[t] as number);
+      const flag = flags(
+        (input.spaced[t] as number) + 2 * (input.overlap[t] as number)
+      );
       const position = positions(t);
       for (let i = 0; i < width; i += 1) {
         x[t * width + i] =
@@ -188,7 +197,9 @@ export function createNetwork(weights: Weights, kernel: Kernel) {
 
   return (input: Encoded) => {
     const n = input.ids.length;
-    const embedded = embed(input);
+    const count = input.tagPositions.length;
+    const wordRows: Float32Array[] | null = count ? [] : null;
+    const embedded = embed(input, wordRows);
     embedNorm(embedded, n);
     const x = project(embedded, n);
     for (const block of blocks) {
@@ -196,12 +207,11 @@ export function createNetwork(weights: Weights, kernel: Kernel) {
     }
     const spanLogits = spanHead(x, n);
     const spans = spanLogits.slice();
-    const count = input.tagPositions.length;
-    if (count === 0) {
+    if (!wordRows) {
       return { spans, tags: new Float32Array(0) };
     }
     const scores = kernel.view(spanLogits.byteOffset, 2 * count);
-    tagSimilarity(words, input, scores);
+    tagSimilarity(words, wordRows, input, scores);
     const states = tagFeatures(scores.byteOffset, count);
     const encoded = kernel.view(x, n * dim);
     input.tagPositions.forEach((position, i) => {
