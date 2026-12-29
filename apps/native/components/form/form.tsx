@@ -295,6 +295,11 @@ export function FormItem({
   );
 }
 
+/** Any larger, and an iPhone's line has no room for a title's longer words. */
+export const MAX_TITLE_TEXT_SCALE = 2;
+/** For text in a fixed room: the composer over a keyboard, a weekday's circle. */
+export const MAX_TIGHT_TEXT_SCALE = 1.6;
+
 /**
  * A hidden copy of the text sets the field's height: sized by its own
  * measure, the iOS text view drops its last line. `className` sets the font
@@ -337,6 +342,7 @@ export function FormTextArea({
       <Text
         accessibilityElementsHidden
         className={cn(font, "pb-2 leading-[1.42] opacity-0")}
+        maxFontSizeMultiplier={props.maxFontSizeMultiplier}
       >
         {/* The zero-width space gives an empty last line its height. */}
         {`${props.value || props.placeholder || ""}\u200b`}
@@ -372,6 +378,7 @@ export function FormHeading({
       <Text
         accessibilityRole="header"
         className="font-sans-medium text-[26px]"
+        maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
         onLayout={onTitleLayout}
         selectable
       >
@@ -441,12 +448,16 @@ export function FormTitleReading({
         <Text
           accessibilityElementsHidden
           className="text-muted-foreground text-[13px]"
+          maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
         >
           {`Try “${example}”`}
         </Text>
       ) : null}
       {savesAs ? (
-        <Text className="text-muted-foreground text-[13px]">
+        <Text
+          className="text-muted-foreground text-[13px]"
+          maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
+        >
           {`Saves as “${saved}”`}
         </Text>
       ) : null}
@@ -645,6 +656,8 @@ export function FormMenu<TValue extends string>({
   value: TValue;
 }) {
   const chosen = options.find((option) => option.value === value);
+  const stacked =
+    useWindowDimensions().fontScale >= STACKED_FORM_ROW_FONT_SCALE;
   return (
     <ChoiceMenu onChange={onChange} options={options} value={value}>
       <View
@@ -663,7 +676,10 @@ export function FormMenu<TValue extends string>({
             style={{ backgroundColor: chosen.color }}
           />
         ) : null}
-        <Text className="shrink text-[15px]" numberOfLines={1}>
+        <Text
+          className="shrink text-[15px]"
+          numberOfLines={stacked ? undefined : 1}
+        >
           {label ?? chosen?.label}
         </Text>
         <Icon as={ChevronsUpDown} className="text-muted-foreground" size={14} />
@@ -736,7 +752,11 @@ export function FormWeekdays({
             key={day.value}
             onPress={() => onToggle(day.value)}
           >
-            <Text className={cn("text-[15px]", on && "text-background")}>
+            <Text
+              className={cn("text-[15px]", on && "text-background")}
+              // The seven circles fill the row, so they can't grow.
+              maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
+            >
               {day.short}
             </Text>
           </Pressable>
@@ -766,13 +786,13 @@ export function FormStepper({
       accessibilityRole="adjustable"
       accessibilityValue={{ text: String(value) }}
       accessible
-      className={cn(VALUE_FILL, "h-9 flex-row items-center rounded-full")}
+      className={cn(VALUE_FILL, "min-h-9 flex-row items-center rounded-full")}
       onAccessibilityAction={(event) =>
         step(event.nativeEvent.actionName === "increment" ? 1 : -1)
       }
     >
       <Pressable
-        className="h-9 w-10 items-center justify-center active:opacity-50"
+        className="w-10 items-center justify-center self-stretch active:opacity-50"
         disabled={value <= 1}
         hitSlop={{ bottom: 4, left: 4, top: 4 }}
         onPress={() => step(-1)}
@@ -785,7 +805,7 @@ export function FormStepper({
       </Pressable>
       <Text className="min-w-6 text-center text-[15px]">{value}</Text>
       <Pressable
-        className="h-9 w-10 items-center justify-center active:opacity-50"
+        className="w-10 items-center justify-center self-stretch active:opacity-50"
         disabled={value >= max}
         hitSlop={{ bottom: 4, right: 4, top: 4 }}
         onPress={() => step(1)}

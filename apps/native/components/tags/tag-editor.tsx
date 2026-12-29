@@ -8,9 +8,11 @@ import { Alert, Pressable, View } from "react-native";
 import {
   EditorBar,
   FormItem,
+  FormRow,
   FormScroll,
   FormSection,
   FormTextArea,
+  MAX_TITLE_TEXT_SCALE,
 } from "@/components/form/form";
 import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
@@ -31,33 +33,39 @@ function TagTasksRow({ tagId }: { tagId: string }) {
     overdueTasks.length > 0 ? `${overdueTasks.length} overdue` : null;
   return (
     <FormSection>
-      <FormItem>
-        <Pressable
-          accessibilityHint="Shows the tag's tasks"
-          accessibilityLabel={["Tasks", count, overdue]
-            .filter(Boolean)
-            .join(", ")}
-          accessibilityRole="button"
-          className="active:bg-muted/50 min-h-[52px] flex-row items-center gap-3 py-2 pr-3 pl-4"
-          onPress={() => router.push(`/tag/${tagId}/tasks`)}
-          onPressIn={() => prefetchPage(`/tag/${tagId}/tasks`)}
-          onPressOut={endPagePress}
-        >
-          <Text className="flex-1 text-[17px]">Tasks</Text>
-          <Text className="text-muted-foreground text-[15px]">
-            {count}
-            {overdue ? ", " : null}
-            {overdue ? (
-              <Text className="text-destructive text-[15px]">{overdue}</Text>
-            ) : null}
-          </Text>
-          <Icon
-            as={ChevronRight}
-            className="text-muted-foreground/60"
-            size={20}
-          />
-        </Pressable>
-      </FormItem>
+      <Pressable
+        accessibilityHint="Shows the tag's tasks"
+        accessibilityLabel={["Tasks", count, overdue]
+          .filter(Boolean)
+          .join(", ")}
+        accessibilityRole="button"
+        className="active:bg-muted/50"
+        onPress={() => router.push(`/tag/${tagId}/tasks`)}
+        onPressIn={() => prefetchPage(`/tag/${tagId}/tasks`)}
+        onPressOut={endPagePress}
+      >
+        <FormRow
+          label="Tasks"
+          trailing={
+            <>
+              <Text className="text-muted-foreground shrink text-[15px]">
+                {count}
+                {overdue ? ", " : null}
+                {overdue ? (
+                  <Text className="text-destructive text-[15px]">
+                    {overdue}
+                  </Text>
+                ) : null}
+              </Text>
+              <Icon
+                as={ChevronRight}
+                className="text-muted-foreground/60 ml-1"
+                size={20}
+              />
+            </>
+          }
+        />
+      </Pressable>
     </FormSection>
   );
 }
@@ -115,6 +123,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
                 autoCorrect={false}
                 className="font-sans-medium text-[26px]"
                 focusOnOpen={!tag}
+                maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
                 onChangeText={(next) =>
                   setDraft((current) => ({ ...current, name: next }))
                 }
