@@ -164,6 +164,16 @@ const commands: Record<string, () => Promise<void>> = {
     await startDaemon();
     console.log(`\nSandbox ready at ${url}`);
     console.log(`Signed in: ${url}/__sandbox/sign-in?email=demo@kompose.test`);
+    // `up <command>` runs the command before it gives up its turn, so no
+    // other `up` or `down` replaces the server under it, as under the tests.
+    const [program, ...args] = process.argv.slice(3);
+    if (program) {
+      const { error, status } = spawnSync(program, args, { stdio: "inherit" });
+      if (error) {
+        throw error;
+      }
+      process.exitCode = status ?? 1;
+    }
   },
 
   /** Stop everything and delete this sandbox's data. */
