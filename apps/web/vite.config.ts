@@ -38,6 +38,10 @@ export default defineConfig({
       },
       routeRules: remadePages,
       serverDir: "server",
+      // On Vercel an address with no file, endpoint or rule gets public/404.html
+      // and never runs the function, so what else needs it is listed here.
+      ssrRoutes: ["/_serverFn/**"],
+      vercel: { staticNotFound: true },
     }),
     react({ compiler: true }),
   ],
