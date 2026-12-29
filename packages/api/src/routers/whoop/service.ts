@@ -75,23 +75,14 @@ function dateFromOffset(
   return instant.toZonedDateTimeISO(offset).toPlainDate();
 }
 
-function selectPrimarySleep(payload: WhoopDay): WhoopSleep | null {
-  if (payload.sleeps.length === 0) {
-    return null;
+function selectPrimarySleep({ recovery, sleeps }: WhoopDay): WhoopSleep | null {
+  const byRecovery = sleeps.find((sleep) => sleep.id === recovery?.sleep_id);
+  if (byRecovery) {
+    return byRecovery;
   }
 
-  if (payload.recovery?.sleep_id) {
-    const byRecovery = payload.sleeps.find(
-      (sleep) => sleep.id === payload.recovery?.sleep_id
-    );
-    if (byRecovery) {
-      return byRecovery;
-    }
-  }
-
-  const nonNapSleeps = payload.sleeps.filter((sleep) => !sleep.nap);
-  const candidateSleeps =
-    nonNapSleeps.length > 0 ? nonNapSleeps : [...payload.sleeps];
+  const nonNapSleeps = sleeps.filter((sleep) => !sleep.nap);
+  const candidateSleeps = nonNapSleeps.length > 0 ? nonNapSleeps : [...sleeps];
 
   const sortedSleeps = candidateSleeps.sort((left, right) => {
     const leftDuration = left.end.since(left.start);
@@ -265,15 +256,9 @@ function workoutBelongsToCycle(
 }
 
 /**
- * Groups raw WHOOP data by calendar day using a cycle-centric approach.
- *
- * Each cycle anchors a bundle of associated records (matched by cycle_id):
- * - Cycle start day gets: cycle (strain/kilojoule) + workouts
- * - Wake-up day (sleep end) gets: recovery + sleep
- *
- * For normal consecutive days these differ by 1. For gap days (band off),
- * the cycle start day may be earlier — gap days in between will have no
- * cycle data, which matches the API limitation.
+ * Puts each cycle, with its recovery, sleeps and the workouts started during
+ * it, on the cycle's wake-up day, or on the fallback days below when it has no
+ * sleep. See "Day Grouping Model" in documents/whoop.md.
  */
 function groupRawDataByDay(params: {
   cycles: WhoopCycle[];
@@ -295,7 +280,6 @@ function groupRawDataByDay(params: {
     return created;
   };
 
-  // Build lookups keyed by cycle_id
   const recoveryByCycleId = new Map(
     params.recoveries.map((r) => [r.cycle_id, r])
   );
