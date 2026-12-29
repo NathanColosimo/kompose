@@ -255,7 +255,7 @@ function said(text: string, repeating = false) {
 const WORD_START = /(?<=\s)/u;
 /** Words that lead into a time: "right after 5", "over lunch", "my 7am open". */
 const TIME_LEAD =
-  /^(?:after|an?|before|bright|coming|during|early|following|her|his|just|later?|latest|mid|my|our|over|right|that)\s*$/iu;
+  /^(?:after|an?|before|bright|coming|during|early|following|her|his|just|later?|latest|mid|my|our|over|right|that|wk)\s*$/iu;
 /** Words that end one: "9 sharp", "the week", "every day at that time". */
 const TIME_END =
   /^(?:a|days?|each|following|m|months?|o['’]?clock|of|only|onwards?|same|sharp|that|the|time|total|weeks?|years?)\s*$/iu;
