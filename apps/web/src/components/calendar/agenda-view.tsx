@@ -1,11 +1,7 @@
 "use client";
 
 import type { AgendaRow } from "@kompose/state/agenda-rows";
-import {
-  AGENDA_PAGE_DAYS,
-  agendaRows,
-  dayRowKey,
-} from "@kompose/state/agenda-rows";
+import { AGENDA_PAGE_DAYS, agendaRows } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
   monthWindows,
@@ -23,7 +19,7 @@ import {
   agendaListAtom,
   scrollToNowRequestedAtom,
 } from "@/state/calendar-navigation";
-import { DayItemRow } from "./day-item-row";
+import { DayRows, useOpenRows } from "./day-rows";
 import { useDayItems } from "./use-day-items";
 
 type HeadingRow = Extract<AgendaRow, { type: "day" | "gap" }>;
@@ -72,9 +68,13 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     [lastMonth, start, timeZone]
   );
   const { isLoading, items } = useDayItems(windows);
+  const { keepRow, left, shown } = useOpenRows(items);
   const sections = useMemo(
-    () => daySections(agendaRows({ earlier: 0, items, later, start, today })),
-    [items, later, start, today]
+    () =>
+      daySections(
+        agendaRows({ earlier: 0, items: shown, later, start, today })
+      ),
+    [later, shown, start, today]
   );
 
   const showMore = useCallback(
@@ -156,13 +156,13 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
           <section data-day={heading.day.toString()} key={heading.key}>
             <DayHeading heading={heading} today={today} />
             {rows.length > 0 ? (
-              <ul className="py-1">
-                {rows.map((row) => (
-                  <li key={dayRowKey(row, rows)}>
-                    <DayItemRow row={row} timeZone={timeZone} />
-                  </li>
-                ))}
-              </ul>
+              <DayRows
+                day={heading.day}
+                keepRow={keepRow}
+                left={left}
+                rows={rows}
+                timeZone={timeZone}
+              />
             ) : null}
           </section>
         ))}

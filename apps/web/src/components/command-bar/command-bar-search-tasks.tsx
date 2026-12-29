@@ -9,7 +9,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import { checklistProgress } from "@kompose/state/checklist";
+import { taskSteps } from "@kompose/state/checklist";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { fold, matchParts } from "@kompose/state/match-parts";
 import { matchedNotes, searchTasks } from "@kompose/state/task-search";
@@ -135,7 +135,7 @@ function TaskSearchResult({
     wanted && task.tags.find((each) => fold(each.name).includes(wanted));
   const notes =
     wanted && !fold(task.title).includes(wanted) && matchedNotes(task, search);
-  const progress = checklistProgress(task.checklist);
+  const progress = taskSteps(task);
   const StatusIcon = getStatusIcon(task.status);
   const handleSelect = useCallback(() => {
     onSelect(task.id, destination).catch((error) => {

@@ -2,7 +2,7 @@ import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar"
 import { currentDateAtom } from "@kompose/state/atoms/current-date";
 import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import { atom } from "jotai";
-import { calendarViewAtom } from "./calendar-navigation";
+import { showDayAtom } from "./calendar-navigation";
 import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
 
 /**
@@ -12,15 +12,10 @@ import { sidebarLeftOpenAtom, sidebarLeftViewSelectionAtom } from "./sidebar";
 export const applyCommandBarTaskOpenRequestAtom = atom(
   null,
   (_get, set, request: CommandBarTaskOpenRequest) => {
-    if (
-      (request.target === "calendar" || request.target === "sidebar") &&
-      request.date
-    ) {
+    if (request.date && request.target === "calendar") {
+      set(showDayAtom, request.date);
+    } else if (request.date) {
       set(currentDateAtom, request.date);
-    }
-
-    if (request.target === "calendar") {
-      set(calendarViewAtom, "days");
     }
 
     if (request.target === "sidebar" && request.sidebarView) {

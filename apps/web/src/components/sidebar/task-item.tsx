@@ -2,35 +2,30 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { mirroredBlock } from "@kompose/api/routers/task/blocks";
-import type { Task } from "@kompose/api/routers/task/contract";
-import {
-  nowZonedDateTimeAtom,
-  todayPlainDateAtom,
-} from "@kompose/state/atoms/current-date";
+import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
+import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
-import { checklistProgress } from "@kompose/state/checklist";
-import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
+import {
+  useTaskBlocks,
+  useTaskMutations,
+} from "@kompose/state/hooks/use-tasks";
 import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
 import { formatScheduledAt } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import {
-  CalendarClock,
-  CalendarDays,
-  CircleDashed,
-  Clock,
-  CornerDownRight,
-  ListChecks,
-  ListTree,
-} from "lucide-react";
-import { memo, useRef } from "react";
-import { Temporal } from "temporal-polyfill";
+import type { RefObject } from "react";
+import { memo, useContext, useId, useRef } from "react";
+import type { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
-import { formatPlainDate } from "@/lib/temporal-utils";
+import { GridEditContext } from "@/components/calendar/time-grid/grid-edit";
+import { formatPlainDate, formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
-import { TaskEditPopover } from "../task-form/task-edit-popover";
+import { EMPTY_TASK_FORM_VALUES } from "../task-form/task-edit-popover";
+import { DueFact, FactsLine, StepsFact } from "../task-form/task-facts";
+import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { PopoverTrigger } from "../ui/popover";
 
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
@@ -42,8 +37,6 @@ export const TaskItem = memo(function TaskItemInner({
   hiddenTagId,
   task,
 }: TaskItemProps) {
-  const today = useAtomValue(todayPlainDateAtom);
-
   // A task with blocks is moved by them, on the calendar.
   const canDrag = task.blocks.length === 0;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -68,16 +61,12 @@ export const TaskItem = memo(function TaskItemInner({
   }
 
   const isDone = task.status === "done";
-  const checklist = checklistProgress(task.checklist);
-  const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
-  const isPastDue =
-    !isDone &&
-    task.dueDate !== null &&
-    Temporal.PlainDate.compare(task.dueDate, today) < 0;
+  const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
+  const factsId = useId();
 
-  // The row drags (pointer only); its checkbox and the button that opens
-  // the editor sit side by side, so neither control holds the other. The
-  // button's ::after stretches over the row, so a click anywhere opens it,
+  // The row drags (pointer only). Its checkbox, the button that opens the
+  // editor and "Worked today?" sit side by side, so no control holds another.
+  // The button's ::after stretches over the row, so a click anywhere opens it,
   // and the button reaches the row's right edge, where the editor opens.
   return (
     <TaskActionMenu
@@ -103,125 +92,158 @@ export const TaskItem = memo(function TaskItemInner({
           onClick={handleStatusToggle}
         />
 
-        <TaskEditPopover surface="sidebar" task={task}>
-          <button
-            // dnd-kit's drag instructions (set on DndContext).
-            aria-describedby={
-              canDrag ? attributes["aria-describedby"] : undefined
-            }
-            className={cn(
-              "focus-visible:after:ring-ring/60 flex min-w-0 flex-1 flex-col gap-1 pr-2 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2",
-              canDrag ? "cursor-grab" : "cursor-pointer"
-            )}
-            ref={editorButtonRef}
-            type="button"
-          >
-            <span
+        <div className="min-w-0 flex-1">
+          <PopoverTrigger asChild>
+            <button
+              // With dnd-kit's drag instructions (set on DndContext).
+              aria-describedby={`${factsId} ${canDrag ? attributes["aria-describedby"] : ""}`}
               className={cn(
-                "text-sm leading-snug",
-                isDone ? "text-muted-foreground line-through" : ""
+                "focus-visible:after:ring-ring/60 block w-full pr-2 text-left text-sm leading-5 after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2",
+                canDrag ? "cursor-grab" : "cursor-pointer",
+                isDone && "text-muted-foreground line-through"
               )}
+              ref={editorButtonRef}
+              // The row shows tags as icons; this names them under the pointer.
+              title={tags.map(({ name }) => name).join(", ")}
+              type="button"
             >
               {task.title}
-            </span>
-
-            <span className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs tabular-nums">
-              {subtasks?.parentTitle === undefined ? null : (
-                <span className="flex max-w-full min-w-0 items-center gap-1">
-                  <CornerDownRight className="size-3 shrink-0" />
-                  <span className="sr-only">Subtask of</span>
-                  <span className="truncate">
-                    {subtasks.parentTitle || "(No title)"}
-                  </span>
-                </span>
-              )}
-              <span className="flex items-center gap-1">
-                <Clock className="size-3" />
-                {blockTotalLabel(task)}
-              </span>
-
-              <TaskSchedule task={task} />
-
-              {task.dueDate ? (
-                <span
-                  className={cn(
-                    "flex items-center gap-1",
-                    isPastDue ? "text-destructive" : ""
-                  )}
-                >
-                  <CalendarDays className="size-3" />
-                  Due{" "}
-                  {formatPlainDate(task.dueDate, {
-                    day: "numeric",
-                    month: "short",
-                  })}
-                  {/* Tag and Inbox lists have no Overdue heading to say so. */}
-                  {isPastDue ? (
-                    <span className="sr-only">(overdue)</span>
-                  ) : null}
-                </span>
-              ) : null}
-              {checklist ? (
-                <span className="flex items-center gap-1">
-                  <ListChecks className="size-3" />
-                  <span className="sr-only">Checklist</span>
-                  {checklist.done}/{checklist.total}
-                </span>
-              ) : null}
-              {subtasks?.total ? (
-                <span className="flex items-center gap-1">
-                  <ListTree className="size-3" />
-                  <span className="sr-only">Subtasks</span>
-                  {subtasks.done}/{subtasks.total}
-                </span>
-              ) : null}
-              {task.tags
-                .filter((tag) => tag.id !== hiddenTagId)
-                .map((tag) => (
-                  <span
-                    className="bg-foreground/[0.06] flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 leading-5"
-                    key={tag.id}
-                  >
-                    <TagGlyph className="size-3 shrink-0" tag={tag} />
-                    <span className="truncate">{tag.name}</span>
-                  </span>
-                ))}
-            </span>
-          </button>
-        </TaskEditPopover>
+            </button>
+          </PopoverTrigger>
+          <div
+            className="text-muted-foreground flex items-center gap-2 pr-1"
+            id={factsId}
+          >
+            <TaskFacts
+              editorButtonRef={editorButtonRef}
+              tags={tags}
+              task={task}
+            />
+          </div>
+        </div>
       </div>
     </TaskActionMenu>
   );
 });
 
 /** Its own component, so the clock redraws this and not the whole row. */
-function TaskSchedule({ task }: { task: Task }) {
+function TaskFacts({
+  editorButtonRef,
+  tags,
+  task,
+}: {
+  editorButtonRef: RefObject<HTMLButtonElement | null>;
+  tags: Task["tags"];
+  task: Task;
+}) {
   const now = useAtomValue(nowZonedDateTimeAtom);
-  const { startDate, startTime } = task;
-  if (!(startDate && startTime)) {
-    return null;
-  }
+  const subtaskFacts = useAtomValue(subtaskFactsAtomFamily(task.id));
   const today = now.toPlainDate();
+  const { startDate, startTime } = task;
   const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
-  if (block && blockState(block, now) === "unmarked") {
-    const day = startDate.equals(today)
-      ? "today"
-      : formatPlainDate(startDate, { day: "numeric", month: "short" });
-    return (
-      <span className="flex items-center gap-1">
-        <CircleDashed className="size-3" />
-        {`Worked ${day}?`}
-      </span>
-    );
+  const isAsking = block && blockState(block, now) === "unmarked";
+
+  let when: string | null = null;
+  if (startDate && startTime && !isAsking) {
+    const start = startDate.toZonedDateTime({
+      plainTime: startTime,
+      timeZone: now.timeZoneId,
+    });
+    // A time with no day is today's.
+    when = startDate.equals(today)
+      ? formatTime(start)
+      : formatScheduledAt(start, today);
   }
-  const scheduled = startDate.toZonedDateTime({
-    plainTime: startTime,
-    timeZone: now.timeZoneId,
-  });
+  // The length every new task starts with says nothing about this one.
+  const hasOwnLength =
+    task.blocks.length > 0 ||
+    task.durationMinutes !== EMPTY_TASK_FORM_VALUES.durationMinutes;
+
   return (
-    <span className="flex items-center gap-1">
-      <CalendarClock className="size-3" />
-      {formatScheduledAt(scheduled, today)}
-    </span>
+    <>
+      {isAsking ? (
+        <WorkedQuestion
+          block={block}
+          editorButtonRef={editorButtonRef}
+          taskId={task.id}
+          today={today}
+        />
+      ) : null}
+      <FactsLine>
+        {when ? <span>{when}</span> : null}
+        <DueFact task={task} />
+        {hasOwnLength && !isAsking ? (
+          <span>{blockTotalLabel(task)}</span>
+        ) : null}
+        <StepsFact task={task} />
+        {tags.map((tag) => (
+          <span className="[&+&]:-ml-1" key={tag.id}>
+            <TagGlyph className="size-3.5" tag={tag} />
+            <span className="sr-only">{tag.name}</span>
+          </span>
+        ))}
+        {subtaskFacts?.parentTitle === undefined ? null : (
+          <span className="min-w-24 flex-1 truncate">
+            in {subtaskFacts.parentTitle || "(No title)"}
+          </span>
+        )}
+      </FactsLine>
+    </>
+  );
+}
+
+function WorkedQuestion({
+  block,
+  editorButtonRef,
+  taskId,
+  today,
+}: {
+  block: TaskBlock;
+  editorButtonRef: RefObject<HTMLButtonElement | null>;
+  taskId: string;
+  today: Temporal.PlainDate;
+}) {
+  const pinRow = useContext(GridEditContext);
+  const { updateBlock } = useTaskBlocks();
+  return (
+    <Button
+      className="text-foreground border-foreground/20 dark:border-foreground/30 relative z-10 px-1 text-xs pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+      onClick={({ currentTarget }) => {
+        // The task's next block can be on another day, which takes its row
+        // elsewhere. It stays until the pointer or focus is outside the list,
+        // so that no other row moves under them.
+        const unpinRow = pinRow?.();
+        const list = currentTarget.closest("[data-slot=sidebar-group-content]");
+        const pinned = new AbortController();
+        const unpinOutside = ({ target }: Event) => {
+          if (!list?.contains(target as Node)) {
+            pinned.abort();
+            unpinRow?.();
+          }
+        };
+        document.addEventListener("pointerover", unpinOutside, {
+          signal: pinned.signal,
+        });
+        document.addEventListener("focusin", unpinOutside, {
+          signal: pinned.signal,
+        });
+        // The button goes with the question.
+        editorButtonRef.current?.focus({ preventScroll: true });
+        updateBlock.mutate({
+          block: { done: true },
+          blockId: block.id,
+          taskId,
+        });
+      }}
+      size="xs"
+      type="button"
+      variant="outline"
+    >
+      Worked{" "}
+      {block.startDate.equals(today)
+        ? "today"
+        : formatPlainDate(block.startDate, { day: "numeric", month: "short" })}
+      ?
+    </Button>
   );
 }

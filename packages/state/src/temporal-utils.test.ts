@@ -4,6 +4,7 @@ import {
   formatAllDayWhen,
   formatClockRange,
   formatClockTime,
+  formatDue,
   formatDuration,
   formatEventWhen,
   formatScheduledAt,
@@ -164,6 +165,21 @@ describe("formatAllDayWhen", () => {
     expect(formatAllDayWhen(nov12, nov12.add({ days: 2 }), "en-US")).toBe(
       "Thu, Nov 12 – Sat, Nov 14"
     );
+  });
+});
+
+describe("formatDue", () => {
+  const today = Temporal.PlainDate.from("2026-12-23");
+  test.each([
+    ["2026-12-21", "Due Dec 21"],
+    ["2026-12-22", "Due yesterday"],
+    ["2026-12-23", "Due today"],
+    ["2026-12-24", "Due tomorrow"],
+    ["2026-12-29", "Due Tue"],
+    ["2026-12-30", "Due Dec 30"],
+    ["2027-01-04", "Due Jan 4, 2027"],
+  ])("%s is %s", (due, label) => {
+    expect(formatDue(Temporal.PlainDate.from(due), today, "en-US")).toBe(label);
   });
 });
 

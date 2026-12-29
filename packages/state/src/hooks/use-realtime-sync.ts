@@ -8,6 +8,7 @@ import React from "react";
 import { refreshDayData } from "../atoms/day-data";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import { retryFailedQueries } from "../failed-queries";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   GOOGLE_EVENT_MASTER_QUERY_KEY,
@@ -205,12 +206,15 @@ export function useRealtimeSync({
         // The server sends its first keepalive only after Redis subscribes.
         const catchUp = firstEvent && hasConnected;
         hasConnected = true;
-        firstEvent = false;
         resetInactivityTimer();
         refreshSyncQueries(
           queryClient,
           catchUp ? { type: "catch-up" } : next.value
         );
+        if (firstEvent) {
+          retryFailedQueries(queryClient);
+        }
+        firstEvent = false;
 
         if (next.value.type === "reconnect") {
           return true;
@@ -260,6 +264,9 @@ export function useRealtimeSync({
         "visibilitychange",
         handleConnectionActivity
       );
+      // Chrome keeps a page you leave for Back, but frozen: its 30 s timer
+      // never fires, and an open stream makes Chrome drop the page in 60 s.
+      realtimeWindow.addEventListener?.("pagehide", disconnect);
     }
 
     return () => {
@@ -274,6 +281,7 @@ export function useRealtimeSync({
           "visibilitychange",
           handleConnectionActivity
         );
+        realtimeWindow.removeEventListener?.("pagehide", disconnect);
       }
     };
   }, [enabled, orpc, queryClient, userId]);

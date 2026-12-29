@@ -236,8 +236,11 @@ export function untilDefaultDay(
 
 const isRule = (line: string) => line.startsWith("RRULE:");
 
-/** A split truncates the first line and copies the pattern to a new series.
- * That can't preserve extra rules or exceptions, or the remaining COUNT. */
+/**
+ * Whether a drop can split the series. Extra rules and exceptions can't move
+ * to another day with the pattern. A day that was deleted alone comes back, and
+ * a series with a set number of times would have one too many.
+ */
 export function canSplitGoogleSeries(
   recurrence: string[] | undefined,
   start: GoogleEvent["start"],

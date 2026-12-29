@@ -12,6 +12,8 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
+import { useIsInInspector } from "@/lib/layout";
+import { MAX_BAR_TEXT_SCALE, useWindowButtonsWidth } from "@/lib/stack-options";
 
 /** The bar is whole once the page has scrolled this far under it. */
 const FILL_PT = 12;
@@ -26,6 +28,13 @@ const BUTTON_PT = 44;
 const BUTTON_GAP_PT = 12;
 const TITLE_GAP_PT = 8;
 const barMargin = (width: number) => (width >= 414 ? 20 : 16);
+/**
+ * An open iPhone Duo held upright has the bar beside its clock, inside the
+ * safe area: the buttons' row starts this far above that area's end, and
+ * the clock takes this much of the bar.
+ */
+const DUO_BAR_ABOVE_PT = 56;
+const DUO_CLOCK_PT = 132;
 /** The spacers give way before the title, which is cut only at •••. */
 const SPACER_SHRINK = 1000;
 /**
@@ -66,8 +75,11 @@ export function ScrolledBar({
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const margin = barMargin(useWindowDimensions().width);
+  const windowButtonsWidth = useWindowButtonsWidth();
+  // The inspector is at the window's right, away from its buttons.
+  const beforeBack = useIsInInspector() ? 0 : windowButtonsWidth;
   // Back on the left, `rightButtons` on the right.
-  const leading = margin + BUTTON_PT + TITLE_GAP_PT;
+  const leading = beforeBack + margin + BUTTON_PT + TITLE_GAP_PT;
   const trailing =
     margin +
     rightButtons * BUTTON_PT +
@@ -77,6 +89,7 @@ export function ScrolledBar({
   // A page at its top is scrolled to minus the bar's height.
   const offset = useSharedValue(-headerHeight);
   useScrollOffset(scrollRef, offset);
+  const isBesideClock = insets.top >= headerHeight;
 
   const fill = useAnimatedStyle(() => ({
     opacity: interpolate(
@@ -116,13 +129,14 @@ export function ScrolledBar({
         <Animated.View
           // The native bar's buttons are VoiceOver's; the heading has the title.
           accessibilityElementsHidden
-          className="absolute inset-x-0 flex-row items-center"
+          className="absolute left-0 flex-row items-center"
           style={[
             {
               height: BAR_ROW_PT,
               paddingLeft: leading,
               paddingRight: trailing,
-              top: insets.top,
+              right: isBesideClock ? DUO_CLOCK_PT : 0,
+              top: insets.top - (isBesideClock ? DUO_BAR_ABOVE_PT : 0),
             },
             titleStyle,
           ]}
@@ -132,6 +146,7 @@ export function ScrolledBar({
           <TitleSpacer basis={trailing - leading} />
           <Text
             className="font-sans-medium shrink text-[17px]"
+            maxFontSizeMultiplier={MAX_BAR_TEXT_SCALE}
             numberOfLines={1}
           >
             {title}

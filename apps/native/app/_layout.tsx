@@ -111,9 +111,14 @@ function RootLayoutContent({
   useNativeRealtimeSync(sessionUser?.id);
   usePagePrefetch();
   useWidgetSync();
-  // Better Auth clears the error and reports pending while it checks again,
-  // so this is what keeps the failed screen up during a retry.
-  const [isRetryingSession, startSessionRetry] = React.useTransition();
+  // Better Auth forgets its last answer while it checks again: on a retry,
+  // after a sign-in, and each time the app comes back to the front. This keeps
+  // that answer's screen up until the next one.
+  const [lastAnswer, setLastAnswer] = React.useState<"failed" | "signed out">();
+  const answer = sessionError ? "failed" : "signed out";
+  if (!isSessionPending && lastAnswer !== answer) {
+    setLastAnswer(answer);
+  }
 
   React.useEffect(() => {
     setAndroidNavigationBar(colorScheme);
@@ -168,23 +173,20 @@ function RootLayoutContent({
 
   // A failed check doesn't say the user is signed out, so it offers a retry
   // instead of the sign-in screen.
-  if (sessionError || isRetryingSession) {
+  if (lastAnswer === "failed") {
     return (
       <SessionGateScreen
         message="Kompose couldn't be reached. Check your connection and try again."
         title="Couldn't check your sign-in"
       >
-        <Button
-          loading={isRetryingSession}
-          onPress={() => startSessionRetry(() => refetchSession())}
-        >
+        <Button loading={isSessionPending} onPress={() => refetchSession()}>
           Try again
         </Button>
       </SessionGateScreen>
     );
   }
 
-  if (isSessionPending) {
+  if (!lastAnswer) {
     return null;
   }
 
@@ -193,7 +195,7 @@ function RootLayoutContent({
       message="Your calendar and tasks in one place."
       title="Sign in to Kompose"
     >
-      <SocialAuthButtons />
+      <SocialAuthButtons isCheckingSession={isSessionPending} />
     </SessionGateScreen>
   );
 }
