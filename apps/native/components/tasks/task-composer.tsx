@@ -7,6 +7,7 @@ import { TASK_TITLE_EXAMPLE } from "@kompose/state/task-reading";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
+import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -41,6 +42,7 @@ import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
 import { newTaskDraft, useTaskEditor } from "@/hooks/use-task-editor";
 import { impactHaptic } from "@/lib/haptics";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
+import { TAB_SCROLL_EDGE_EFFECTS } from "@/lib/stack-options";
 import { formatPlainTime, spokenDuration } from "@/lib/time-format";
 
 const NOTICE_MS = 5000;
@@ -319,6 +321,16 @@ export function TaskComposer({
       placeholder={TASK_TITLE_EXAMPLE}
       value={title}
     >
+      {/* A row added while the keyboard is up left the tab bar's soft edge
+          across the middle of the list until the next scroll. */}
+      <Stack.Screen
+        options={{
+          scrollEdgeEffects: {
+            ...TAB_SCROLL_EDGE_EFFECTS,
+            bottom: composer.isOpen ? "hidden" : TAB_SCROLL_EDGE_EFFECTS.bottom,
+          },
+        }}
+      />
       <FormTitleReading saved={savedTitle} typed={title}>
         {chips.length > 0 ? (
           <ComposerChips>
