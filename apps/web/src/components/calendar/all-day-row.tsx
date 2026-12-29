@@ -1,13 +1,10 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
-import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
 import { eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
-import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
 import {
@@ -24,6 +21,7 @@ import type { DragData } from "./dnd/types";
 import { barEnds } from "./event-position";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
+import { useEventBackground } from "./events/use-event-background";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
 
 /**
@@ -190,14 +188,7 @@ function AllDayEventChip({
   item: AllDayGoogleEvent;
   timeZone: string;
 }) {
-  const normalizedPalette = useAtomValue(
-    normalizedGoogleColorsAtomFamily(source.accountId)
-  );
-  const { background } = resolveGoogleEventColors({
-    calendarBackgroundColor: source.calendarBackgroundColor,
-    colorId: source.event.colorId,
-    palette: normalizedPalette?.event,
-  });
+  const background = useEventBackground(source);
   const readOnlyReason = calendarEventEditBlockReason(
     source.event,
     source.accessRole
@@ -233,7 +224,6 @@ function AllDayEventChip({
       calendarId={source.calendarId}
       end={zonedDateTimeToDate(end)}
       event={source.event}
-      readOnly={readOnlyReason !== null}
       readOnlyReason={readOnlyReason}
       start={zonedDateTimeToDate(start)}
     >

@@ -71,9 +71,14 @@ export function useEventTitleReading({
     }
   }, [isWanted, parse.task, show]);
 
-  const rebase = useCallback((values: WhenValues) => {
-    setWhen({ base: values, edits: {} });
-  }, []);
+  const rebase = useCallback(
+    (values: WhenValues) => {
+      if (isWanted) {
+        setWhen({ base: values, edits: {} });
+      }
+    },
+    [isWanted]
+  );
   const fromTaskTab = useCallback((shown: WhenValues, values: WhenValues) => {
     setWhen(({ edits }) => ({
       base: values,
@@ -87,6 +92,10 @@ export function useEventTitleReading({
 
   return {
     edit(change: () => void) {
+      if (!isWanted) {
+        change();
+        return;
+      }
       const before = getValues();
       change();
       const changed = whenChanged(before, getValues());

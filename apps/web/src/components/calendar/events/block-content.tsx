@@ -301,9 +301,6 @@ export function BlockContent({
 /** A time range that wraps whole at its dash, each end kept on one line. */
 function TimeRangeWrapping({ range }: { range: string }) {
   const [from, to] = range.split(" – ");
-  if (!to) {
-    return <span className="max-w-full truncate">{range}</span>;
-  }
   return (
     <span className="flex min-w-0 flex-wrap">
       <span className="whitespace-pre">{from} – </span>

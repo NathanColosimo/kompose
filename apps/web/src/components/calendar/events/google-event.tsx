@@ -1,5 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
@@ -25,6 +26,7 @@ import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
 import { EventEditPopover } from "./event-edit-popover";
+import { useEventBackground } from "./use-event-background";
 
 /** The meeting provider, or else the place, shown under an event's time. */
 function eventDetails(event: GoogleEvent): BlockDetail[] {
@@ -37,16 +39,16 @@ function eventDetails(event: GoogleEvent): BlockDetail[] {
 }
 
 export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
-  source: { accountId, calendarId, event, accessRole, calendarBackgroundColor },
+  source,
   start: shownStart,
   end: shownEnd,
   segmentStart: start,
   segmentEnd: end,
   uncoveredMinutes,
 }: PositionedGoogleEvent & { uncoveredMinutes: number }) {
-  const durationMinutes = Math.max(
-    1,
-    Math.round(end.since(start).total({ unit: "minutes" }))
+  const { accountId, calendarId, event, accessRole } = source;
+  const durationMinutes = Math.round(
+    end.since(start).total({ unit: "minutes" })
   );
   const editBlockedReason = calendarEventEditBlockReason(event, accessRole);
   const isEditable = editBlockedReason === null;
@@ -110,15 +112,8 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     id: `${dragId}-resize-end`,
   });
 
-  const normalizedPalette = useAtomValue(
-    normalizedGoogleColorsAtomFamily(accountId)
-  );
-  const { background: backgroundColor } = resolveGoogleEventColors({
-    calendarBackgroundColor,
-    colorId: event.colorId,
-    palette: normalizedPalette?.event,
-  });
-
+  const backgroundColor = useEventBackground(source);
+  const title = eventTitle(event);
   const eventColorStyle = eventColor(backgroundColor);
   const details = useMemo(() => eventDetails(event), [event]);
 
@@ -132,7 +127,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
         isDragging || isMoving ? "opacity-0" : ""
       )}
       ref={setNodeRef}
-      title={event.summary || "(No title)"}
+      title={title}
       {...attributes}
       {...ownPresses(listeners)}
       // A read-only event can't be dragged, but it still opens its details,
@@ -156,10 +151,10 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
           shownEnd={shownEnd}
           shownStart={shownStart}
           start={start}
-          title={event.summary || "(No title)"}
+          title={title}
           uncoveredMinutes={uncoveredMinutes}
         />
-        {!isEditable && editBlockedReason ? (
+        {editBlockedReason ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="bg-background/70 text-foreground/70 absolute top-1 right-1 inline-flex size-4 items-center justify-center rounded-full">
@@ -200,7 +195,6 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
       calendarId={calendarId}
       end={zonedDateTimeToDate(shownEnd)}
       event={event}
-      readOnly={!isEditable}
       readOnlyReason={editBlockedReason}
       start={zonedDateTimeToDate(shownStart)}
     >
@@ -254,11 +248,7 @@ export const GoogleCalendarEventPreview = memo(
           )}
           style={eventColor(backgroundColor)}
         >
-          <BlockContent
-            end={end}
-            start={start}
-            title={event.summary || "(No title)"}
-          />
+          <BlockContent end={end} start={start} title={eventTitle(event)} />
         </div>
       </div>
     );

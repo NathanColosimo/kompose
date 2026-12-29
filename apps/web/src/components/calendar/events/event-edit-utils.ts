@@ -1,3 +1,4 @@
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -213,9 +214,7 @@ export function eventScopeSubject(
   timeZone: string
 ) {
   const when = eventWhen(event, timeZone);
-  return when
-    ? { moved, name: event.summary || "(No title)", when }
-    : undefined;
+  return when ? { moved, name: eventTitle(event), when } : undefined;
 }
 
 /** A day move would be lost when Entire series keeps the first event's date. */

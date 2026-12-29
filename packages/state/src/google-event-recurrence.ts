@@ -188,6 +188,25 @@ export function weekdayCodeOf(date: { dayOfWeek: number }): string {
   return WEEKDAY_CODES[date.dayOfWeek - 1] ?? "MO";
 }
 
+/** The controls follow Google Calendar's limits. Imported rules keep their values. */
+export const MAX_REPEAT_INTERVAL = 99;
+export const MAX_OCCURRENCES = 730;
+export const DEFAULT_OCCURRENCES = 10;
+export const WORKWEEK = WEEKDAY_CODES.slice(0, 5);
+
+export function weeklySelection(byDay: string[], start: Temporal.PlainDate) {
+  // With no days picked, a weekly series repeats on the start's weekday.
+  const days = byDay.length > 0 ? byDay : [weekdayCodeOf(start)];
+  return {
+    days,
+    toggle(day: string) {
+      return days.includes(day)
+        ? days.filter((value) => value !== day)
+        : weekOrdered([...days, day]);
+    },
+  };
+}
+
 /** "-1FR" when `date` is the last Friday of its month; otherwise null. */
 export function lastWeekdayOf(date: Temporal.PlainDate): string | null {
   return date.day + 7 > date.daysInMonth ? `-1${weekdayCodeOf(date)}` : null;

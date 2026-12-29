@@ -6,6 +6,7 @@ import {
   invitationAnswer,
   isOthersMeeting,
 } from "@kompose/google-cal/event-guests";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type {
@@ -26,8 +27,12 @@ import type {
 } from "@kompose/state/google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
+  DEFAULT_OCCURRENCES,
   GOOGLE_EVENT_WEEKDAYS,
   getPrimaryRecurrenceRule,
+  isRecurringGoogleEvent,
+  MAX_OCCURRENCES,
+  MAX_REPEAT_INTERVAL,
   parseGoogleEventRecurrenceRule,
   pickRecurrenceFrequency,
   recurrenceEndDay,
@@ -35,17 +40,14 @@ import {
   repeatChanged,
   setPrimaryRecurrenceRule,
   untilDefaultDay,
-  weekdayCodeOf,
-  weekOrdered,
+  WORKWEEK,
+  weeklySelection,
 } from "@kompose/state/google-event-recurrence";
 import {
   eventStartDay,
   withEditedTime,
 } from "@kompose/state/google-event-times";
-import {
-  EVENT_CREATE_FAILURE_MESSAGE,
-  SAVE_FAILURE_MESSAGE,
-} from "@kompose/state/held-save";
+import { SAVE_FAILURE_MESSAGE } from "@kompose/state/held-save";
 import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
@@ -164,21 +166,28 @@ interface EventEditPopoverProps {
   calendarId: string;
   children: ReactElement;
   end: Date;
-  event?: GoogleEvent;
-  /** Whether the popover is in create or edit mode. Defaults based on event presence. */
-  mode?: "create" | "edit";
+  event: GoogleEvent;
   onOpenChange?: (open: boolean) => void;
   open?: boolean;
-  readOnly?: boolean;
-  readOnlyReason?: string | null;
+  readOnlyReason: string | null;
   side?: "top" | "right" | "bottom" | "left";
   start: Date;
 }
 
-export type CloseSaveRequest =
+type NoSave =
   | { type: "none" }
   /** The form can't be saved as is. Stay open and show why. */
-  | { type: "invalid" }
+  | { type: "invalid" };
+
+export type CreateRequest =
+  | NoSave
+  | {
+      type: "create";
+      payload: CreateEventInput;
+    };
+
+type EditRequest =
+  | NoSave
   | {
       type: "save";
       /**
@@ -192,10 +201,6 @@ export type CloseSaveRequest =
       calendarChanged?: { destinationCalendarId: string };
       /** The repeat pattern changed: it can't apply to one occurrence. */
       patternChanged: boolean;
-    }
-  | {
-      type: "create";
-      payload: CreateEventInput;
     };
 
 function buildSharedEndFields(
@@ -222,7 +227,7 @@ function buildSharedEndFields(
 function getSharedFieldsFromEventValues(
   values: EventFormValues
 ): CalendarCreateSharedFields {
-  const startDate = values.startDate ?? values.endDate ?? null;
+  const startDate = values.startDate ?? values.endDate;
   let durationMinutes = 30;
   if (startDate && values.startTime && values.endTime) {
     const start = pickerDateToTemporal(startDate).toPlainDateTime(
@@ -285,7 +290,6 @@ const NON_DIGITS = /\D/gu;
 
 function RecurrenceEditor({
   allDay,
-  endFrom,
   recurrenceRule,
   onChange,
   start,
@@ -293,14 +297,12 @@ function RecurrenceEditor({
 }: {
   /** An all-day series ends on a date; a timed one after that day. */
   allDay: boolean;
-  /**
-   * The day an end date defaults from and can't be before: the event's own
-   * (an occurrence's, not its series' first, which can be years back).
-   */
-  endFrom: Temporal.PlainDate;
   recurrenceRule?: string;
   onChange: (rule: string | null) => void;
-  /** The series' start: its weekday and day of the month are the defaults. */
+  /**
+   * The occurrence's day sets the repeat defaults and earliest end.
+   * The series' first day can be years earlier.
+   */
   start: Temporal.PlainDate;
   /** The series' zone, where its end day is counted. */
   timeZone: string;
@@ -323,7 +325,6 @@ function RecurrenceEditor({
 
   return (
     <div className="space-y-3">
-      {/* The rule in words, wrapping, so a long one reads in full. */}
       <div className="flex items-start gap-2 text-xs">
         <Repeat className="text-muted-foreground mt-px size-3.5 shrink-0" />
         <span className={summary ? "" : "text-muted-foreground"}>
@@ -359,7 +360,7 @@ function RecurrenceEditor({
             <span className="text-muted-foreground">every</span>
             <CountField
               label="Repeat every"
-              max={99}
+              max={MAX_REPEAT_INTERVAL}
               onValue={(interval) => emit({ ...pattern, interval })}
               value={pattern.interval}
             />
@@ -376,12 +377,10 @@ function RecurrenceEditor({
         rule={recurrenceRule}
         start={start}
       />
-      {/* A series that doesn't repeat has no end to pick. */}
       {pattern.freq === "none" || pattern.freq === "custom" ? null : (
         <RepeatEnds
           allDay={allDay}
           emit={emit}
-          endFrom={endFrom}
           pattern={pattern}
           start={start}
           timeZone={timeZone}
@@ -397,18 +396,13 @@ interface RepeatPartProps {
   start: Temporal.PlainDate;
 }
 
-const MON_TO_FRI = ["MO", "TU", "WE", "TH", "FR"];
-
-/** Which days a weekly or monthly series repeats on. */
 function RepeatDays({
   emit,
   pattern,
   rule,
   start,
 }: RepeatPartProps & { rule: string | undefined }) {
-  // Weekly with no days picked repeats on the start's weekday: show it lit.
-  const shownDays =
-    pattern.byDay.length > 0 ? pattern.byDay : [weekdayCodeOf(start)];
+  const { days, toggle } = weeklySelection(pattern.byDay, start);
   return (
     <>
       {pattern.freq === "WEEKLY" && (
@@ -416,7 +410,7 @@ function RepeatDays({
           <span className="text-muted-foreground text-xs">On days</span>
           <div className="flex flex-wrap gap-1">
             {GOOGLE_EVENT_WEEKDAYS.map((day) => {
-              const active = shownDays.includes(day.value);
+              const active = days.includes(day.value);
               return (
                 <Button
                   aria-label={day.label}
@@ -427,12 +421,7 @@ function RepeatDays({
                       "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
                   )}
                   key={day.value}
-                  onClick={() => {
-                    const byDay = active
-                      ? shownDays.filter((d) => d !== day.value)
-                      : weekOrdered([...shownDays, day.value]);
-                    emit({ ...pattern, byDay });
-                  }}
+                  onClick={() => emit({ ...pattern, byDay: toggle(day.value) })}
                   size="icon"
                   type="button"
                   variant={active ? "default" : "outline"}
@@ -444,7 +433,7 @@ function RepeatDays({
             {/* Every weekday in one click, as Google Calendar offers. */}
             <Button
               className="ml-auto h-8 rounded-full px-2.5 text-xs"
-              onClick={() => emit({ ...pattern, byDay: MON_TO_FRI })}
+              onClick={() => emit({ ...pattern, byDay: WORKWEEK })}
               type="button"
               variant="outline"
             >
@@ -457,8 +446,6 @@ function RepeatDays({
       {pattern.freq === "MONTHLY" && (
         <div className="space-y-2">
           <span className="text-muted-foreground text-xs">On</span>
-          {/* The start's day, its weekday of the month, and in its last
-              week the last one; a rule set another way first. */}
           <div className="grid grid-cols-2 gap-1.5">
             {monthlyDayOptions(pattern, rule, start).map((option) => (
               <Button
@@ -486,16 +473,14 @@ function RepeatDays({
   );
 }
 
-/** When the series ends: never, on a date, or after a number of times. */
 function RepeatEnds({
   allDay,
   emit,
-  endFrom,
+  start,
   pattern,
   timeZone,
 }: RepeatPartProps & {
   allDay: boolean;
-  endFrom: Temporal.PlainDate;
   timeZone: string;
 }) {
   const [untilOpen, setUntilOpen] = useState(false);
@@ -507,8 +492,7 @@ function RepeatEnds({
   return (
     <div className="space-y-2">
       <span className="text-muted-foreground text-xs">Ends</span>
-      {/* Three equal options in one row, as on the phone; the date or
-              count for the picked one goes below. */}
+      {/* Same order as on the phone. */}
       <div className="grid grid-cols-3 gap-1.5">
         {RECURRENCE_ENDS.map((option) => (
           <Button
@@ -528,7 +512,7 @@ function RepeatEnds({
                   ...pattern,
                   end: {
                     date: recurrenceUntilValue(
-                      untilDefaultDay(endFrom, timeZone),
+                      untilDefaultDay(start, timeZone),
                       allDay,
                       timeZone
                     ),
@@ -537,7 +521,10 @@ function RepeatEnds({
                 });
                 setUntilOpen(true);
               } else {
-                emit({ ...pattern, end: { count: 10, type: "count" } });
+                emit({
+                  ...pattern,
+                  end: { count: DEFAULT_OCCURRENCES, type: "count" },
+                });
               }
             }}
             size="sm"
@@ -571,7 +558,7 @@ function RepeatEnds({
             <Calendar
               defaultMonth={untilDate}
               // A series can't end before it starts (from here).
-              disabled={{ before: temporalToPickerDate(endFrom) }}
+              disabled={{ before: temporalToPickerDate(start) }}
               mode="single"
               onSelect={(date) => {
                 if (date) {
@@ -614,9 +601,6 @@ function RepeatEnds({
   );
 }
 
-/** Google Calendar's editor takes at most this many occurrences. */
-const MAX_OCCURRENCES = 730;
-
 const RECURRENCE_ENDS = [
   { label: "Never", value: "none" },
   { label: "On date", value: "until" },
@@ -624,10 +608,7 @@ const RECURRENCE_ENDS = [
 ] as const;
 
 /** A recurring event's save, waiting for its scope. */
-type PendingSave = Omit<
-  Extract<CloseSaveRequest, { type: "save" }>,
-  "isRecurring" | "type"
->;
+type PendingSave = Extract<EditRequest, { type: "save" }>;
 
 interface EventEditDialogState {
   pendingSave: PendingSave | null;
@@ -638,11 +619,10 @@ interface EventEditDialogState {
 }
 
 type EventEditDialogAction =
-  | { type: "open-simple-delete" }
   | { type: "set-simple-delete-open"; value: boolean }
   | {
       type: "open-scope-dialog";
-      pendingSave: EventEditDialogState["pendingSave"];
+      pendingSave: PendingSave;
     }
   | { type: "set-scope-dialog-open"; value: boolean }
   | { type: "set-selected-scope"; value: RecurrenceScope };
@@ -659,8 +639,6 @@ function eventEditDialogReducer(
   action: EventEditDialogAction
 ): EventEditDialogState {
   switch (action.type) {
-    case "open-simple-delete":
-      return { ...state, simpleDeleteConfirmOpen: true };
     case "set-simple-delete-open":
       return { ...state, simpleDeleteConfirmOpen: action.value };
     case "open-scope-dialog":
@@ -692,13 +670,11 @@ export function EventEditPopover({
   children,
   side = "right",
   align = "start",
-  mode: modeProp,
-  readOnly = false,
   readOnlyReason,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
 }: EventEditPopoverProps) {
-  const mode = modeProp ?? (event ? "edit" : "create");
+  const readOnly = readOnlyReason !== null;
 
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
@@ -733,10 +709,10 @@ export function EventEditPopover({
     accountId,
     calendarId,
     enabled: open,
-    event: event ?? null,
+    event,
   });
   const seriesRuleLoaded = Boolean(
-    event?.recurrence?.length || seriesMaster.ruleReady
+    event.recurrence?.length || seriesMaster.ruleReady
   );
   const timeZone = useAtomValue(timezoneAtom);
   const seriesStatus = {
@@ -744,9 +720,7 @@ export function EventEditPopover({
     seriesRuleLoaded,
   };
 
-  const buildCloseSaveRequestRef = useRef<(() => CloseSaveRequest) | null>(
-    null
-  );
+  const buildCloseSaveRequestRef = useRef<(() => EditRequest) | null>(null);
 
   // The editor stays open ("Saving…") until a save succeeds, so a failed
   // save keeps the edits. Escape and outside clicks wait too.
@@ -775,13 +749,7 @@ export function EventEditPopover({
 
   /** Write the edits, then the calendar move, both with `scope`. */
   const saveEdits = useCallback(
-    async (
-      edits: Pick<
-        PendingSave,
-        "calendarChanged" | "hasDataEdits" | "variables"
-      >,
-      scope: RecurrenceScope
-    ) => {
+    async (edits: PendingSave, scope: RecurrenceScope) => {
       if (edits.hasDataEdits) {
         await updateEvent.mutateAsync({
           ...edits.variables,
@@ -796,7 +764,7 @@ export function EventEditPopover({
           recurrenceScope: scope,
         });
       }
-      if (edits.calendarChanged && event) {
+      if (edits.calendarChanged) {
         await moveEvent.mutateAsync({
           accountId,
           calendarId,
@@ -814,14 +782,13 @@ export function EventEditPopover({
 
   // The scope the save dialog shows and saves with, worked out each time
   // from the pending edit and the series as loaded now.
-  const pendingFacts =
-    pendingSave && event
-      ? saveFacts({
-          edited: pendingSave.variables.event,
-          event,
-          timeZone,
-        })
-      : { dateMoved: false };
+  const pendingFacts = pendingSave
+    ? saveFacts({
+        edited: pendingSave.variables.event,
+        event,
+        timeZone,
+      })
+    : { dateMoved: false };
   const saveScopeChanges: EventSaveChanges = {
     calendarMoved: Boolean(pendingSave?.calendarChanged),
     othersMeeting: isOthersMeeting(event),
@@ -864,9 +831,6 @@ export function EventEditPopover({
     if (savingRef.current) {
       return;
     }
-    if (!event) {
-      return;
-    }
     if (event.recurringEventId || event.recurrence?.length) {
       const defaultScope = event.recurringEventId ? "this" : "all";
       // Asked outside this block, which a delete takes off the calendar.
@@ -883,7 +847,7 @@ export function EventEditPopover({
         },
       }));
     } else {
-      dispatchDialog({ type: "open-simple-delete" });
+      dispatchDialog({ type: "set-simple-delete-open", value: true });
     }
   }, [
     accountId,
@@ -895,9 +859,6 @@ export function EventEditPopover({
   ]);
 
   const confirmSimpleDelete = useCallback(() => {
-    if (!event) {
-      return;
-    }
     setOpen(false);
     deleteEvent.mutate({
       accountId,
@@ -928,38 +889,17 @@ export function EventEditPopover({
       return;
     }
 
-    if (request.type === "create") {
-      holdForSave(
-        createEvent.mutateAsync({
-          ...request.payload,
-          failureMessage: EVENT_CREATE_FAILURE_MESSAGE,
-        })
-      );
+    // A recurring event asks for the scope over the editor, which stays
+    // open: Cancel goes back to it with the edits.
+    if (request.isRecurring) {
+      // The preferred scope is kept as is: the dialog shows the nearest
+      // one available, and returns to it once it's on.
+      dispatchDialog({ pendingSave: request, type: "open-scope-dialog" });
       return;
     }
 
-    if (request.type === "save") {
-      // A recurring event asks for the scope over the editor, which stays
-      // open: Cancel goes back to it with the edits.
-      if (request.isRecurring) {
-        // The preferred scope is kept as is: the dialog shows the nearest
-        // one available, and returns to it once it's on.
-        dispatchDialog({
-          pendingSave: {
-            calendarChanged: request.calendarChanged,
-            defaultScope: request.defaultScope,
-            hasDataEdits: request.hasDataEdits,
-            patternChanged: request.patternChanged,
-            variables: request.variables,
-          },
-          type: "open-scope-dialog",
-        });
-        return;
-      }
-
-      holdForSave(saveEdits(request, "this"));
-    }
-  }, [createEvent, holdForSave, saveEdits, setOpen]);
+    holdForSave(saveEdits(request, "this"));
+  }, [holdForSave, saveEdits, setOpen]);
 
   const dialogOver =
     scopeDialogOpen ||
@@ -987,7 +927,11 @@ export function EventEditPopover({
         }}
         open={open}
       >
-        {event && !isControlled ? (
+        {isControlled ? (
+          <PopoverTrigger asChild ref={trigger}>
+            {children}
+          </PopoverTrigger>
+        ) : (
           <BlockMenuTrigger
             actions={
               readOnly
@@ -1019,10 +963,6 @@ export function EventEditPopover({
           >
             {children}
           </BlockMenuTrigger>
-        ) : (
-          <PopoverTrigger asChild ref={trigger}>
-            {children}
-          </PopoverTrigger>
         )}
         <PopoverContent
           align={narrowWindow ? "center" : align}
@@ -1047,9 +987,6 @@ export function EventEditPopover({
           // (selected, a keystroke would replace it): Tab starts inside,
           // and the calendar's shortcuts stay out of the dialog.
           onOpenAutoFocus={(e) => {
-            if (mode !== "edit") {
-              return;
-            }
             e.preventDefault();
             if (resizeRequested.current) {
               resizeRequested.current = false;
@@ -1074,20 +1011,19 @@ export function EventEditPopover({
             end={end}
             event={event}
             isSaving={isSaving}
-            key={event?.id ?? "create-event"}
-            mode={mode}
+            key={event.id}
+            mode="edit"
             onCancel={handleCancel}
             onDelete={handleDelete}
             onSave={handleSave}
             open={open}
-            readOnly={readOnly}
             readOnlyReason={readOnlyReason}
+            seriesMaster={seriesMaster}
             start={start}
           />
         </PopoverContent>
       </Popover>
 
-      {/* Recurrence scope prompt over the editor (covers both save and move for recurring events). */}
       <RecurrenceScopeDialog
         // Says why each scope that's off is.
         description={saveDialog.description}
@@ -1112,7 +1048,6 @@ export function EventEditPopover({
         value={saveScope}
       />
 
-      {/* Simple delete confirmation for non-recurring events */}
       <AlertDialog
         onOpenChange={(value) =>
           dispatchDialog({ type: "set-simple-delete-open", value })
@@ -1144,11 +1079,16 @@ export function EventEditPopover({
   );
 }
 
+// Prevent end from preceding start when the user toggles dates out of order.
+function clampToStartIfNeeded(start: Date | null, end: Date | null) {
+  return { start, end: start && end && end < start ? start : end };
+}
+
 function buildCreatePayload(
   values: EventFormValues,
   conferenceData: GoogleEvent["conferenceData"] | null | undefined,
   calendarTimeZone?: string
-): CloseSaveRequest {
+): CreateRequest {
   const trimmedTitle = values.summary.trim();
   if (!trimmedTitle) {
     return { type: "none" };
@@ -1156,7 +1096,7 @@ function buildCreatePayload(
 
   const temporalPayload = buildTemporalPayload(
     values,
-    values.recurrence?.length ? calendarTimeZone : undefined
+    values.recurrence.length ? calendarTimeZone : undefined
   );
   if (!temporalPayload) {
     return { type: "none" };
@@ -1167,12 +1107,12 @@ function buildCreatePayload(
       accountId: values.selectedAccountId,
       calendarId: values.selectedCalendarId,
       event: {
-        colorId: values.colorId ?? undefined,
+        colorId: values.colorId,
         conferenceData: conferenceData ?? undefined,
-        description: values.description?.trim() || undefined,
+        description: values.description.trim() || undefined,
         end: temporalPayload.end,
-        location: values.location?.trim() || undefined,
-        recurrence: values.recurrence?.length ? values.recurrence : undefined,
+        location: values.location.trim() || undefined,
+        recurrence: values.recurrence.length ? values.recurrence : undefined,
         start: temporalPayload.start,
         summary: trimmedTitle,
       },
@@ -1188,7 +1128,7 @@ function buildEditPayload(
     calendarId: string;
     conferenceData: GoogleEvent["conferenceData"] | null | undefined;
     calendarTimeZone?: string;
-    event: GoogleEvent | undefined;
+    event: GoogleEvent;
     hasEdits: boolean;
     masterRecurrence: string[] | null | undefined;
     /** The user used the Repeat control. */
@@ -1196,17 +1136,15 @@ function buildEditPayload(
     /** The zone the editor shows days in. */
     timeZone: string;
   }
-): CloseSaveRequest {
+): EditRequest {
   const calendarChanged = values.selectedCalendarId !== ctx.calendarId;
   if (!(ctx.hasEdits || calendarChanged)) {
     return { type: "none" };
   }
+  const isRecurring = isRecurringGoogleEvent(ctx);
   const temporalPayload = buildTemporalPayload(
     values,
-    values.recurrence?.length ||
-      ctx.event?.recurringEventId ||
-      ctx.event?.recurrence?.length ||
-      ctx.masterRecurrence?.length
+    values.recurrence.length || isRecurring
       ? (ctx.calendarTimeZone ?? ctx.timeZone)
       : undefined
   );
@@ -1214,20 +1152,13 @@ function buildEditPayload(
     return { type: "none" };
   }
 
-  const isRecurring = Boolean(
-    ctx.event?.recurringEventId ||
-      ctx.event?.recurrence?.length ||
-      ctx.masterRecurrence?.length
-  );
   const patternChanged = repeatChanged({
     edited: ctx.recurrenceEdited,
     recurrence: values.recurrence,
-    source: ctx.event
-      ? savedSeriesRecurrence(ctx.event, ctx.masterRecurrence)
-      : [],
+    source: savedSeriesRecurrence(ctx.event, ctx.masterRecurrence),
   });
   let defaultScope: RecurrenceScope = "all";
-  if (ctx.event?.recurringEventId && !calendarChanged) {
+  if (ctx.event.recurringEventId && !calendarChanged) {
     defaultScope = patternChanged ? "following" : "this";
   }
 
@@ -1239,14 +1170,13 @@ function buildEditPayload(
       colorId: values.colorId ?? undefined,
       conferenceData: ctx.conferenceData ?? undefined,
       description: values.description ?? "",
-      end: withEditedTime(ctx.event?.end, temporalPayload.end),
-      id: ctx.event?.id ?? "",
+      end: withEditedTime(ctx.event.end, temporalPayload.end),
       location: values.location ?? "",
       recurrence: patternChanged ? values.recurrence : undefined,
-      start: withEditedTime(ctx.event?.start, temporalPayload.start),
+      start: withEditedTime(ctx.event.start, temporalPayload.start),
       summary: values.summary.trim(),
     },
-    eventId: ctx.event?.id ?? "",
+    eventId: ctx.event.id,
   };
 
   return {
@@ -1341,8 +1271,7 @@ function EventColorAndTitleRow({
   const readTitleId = useId();
   const displayColor =
     colorEntries.find(([key]) => key === selectedColorId)?.[1]?.background ??
-    calendarFallbackColor ??
-    undefined;
+    calendarFallbackColor;
 
   return (
     <div className="flex flex-wrap items-center gap-x-3">
@@ -1431,12 +1360,12 @@ const WEEKLY_ON = /^Weekly on /u;
 /** "Repeats weekly on Mon" as the Repeat button says it: "Weekly on Mon". */
 function repeatRuleLabel(
   recurrenceRule: string | undefined,
-  seriesStart: Temporal.PlainDate | null
+  startDay: Temporal.PlainDate | null
 ): string | null {
   const repeats = recurrenceRule
     ? describeEventRecurrence({
         rules: [recurrenceRule],
-        start: seriesStart ?? undefined,
+        start: startDay ?? undefined,
       })
     : null;
   return repeats
@@ -1467,7 +1396,7 @@ function RepeatRetryButton({
 }: {
   /** A known (older) rule is shown beside it, so the icon is already there. */
   besideRule: boolean;
-  onRetry?: () => void;
+  onRetry: () => void;
 }) {
   const reason = besideRule
     ? "The series' repeat didn't refresh. Retry"
@@ -1488,34 +1417,28 @@ function RepeatRetryButton({
   );
 }
 
-/** The repeat chip, which opens the repeat editor. */
 function RepeatControl({
   allDay,
-  disabled,
-  loading,
+  unavailable,
   onRecurrenceChange,
   recurrenceRule,
   ruleLabel,
-  seriesStart,
+  startDay,
   seriesTimeZone,
-  endFrom,
 }: {
   allDay: boolean;
-  disabled: boolean;
-  /** The event's own day, for an end date's default and minimum. */
-  endFrom: Temporal.PlainDate | null;
   /**
    * The occurrence's series rule hasn't loaded yet: it repeats, but how
    * isn't known, so it mustn't read as "doesn't repeat".
    */
-  loading: boolean;
+  unavailable: boolean;
   onRecurrenceChange: (rule: string | null) => void;
   recurrenceRule: string | undefined;
-  ruleLabel: string | null | undefined;
-  seriesStart: Temporal.PlainDate | null;
+  ruleLabel: string | null;
+  startDay: Temporal.PlainDate | null;
   seriesTimeZone: string;
 }) {
-  const waiting = loading && !ruleLabel;
+  const waiting = unavailable && !ruleLabel;
   const ruleText = waiting ? "Loading repeat…" : ruleLabel;
   const repeatLabel = ruleText;
   // While the series' rule isn't usable (it's being fetched again), an
@@ -1523,14 +1446,13 @@ function RepeatControl({
   // the old rule.
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (disabled) {
+    if (unavailable) {
       setOpen(false);
     }
-  }, [disabled]);
+  }, [unavailable]);
   return (
-    <Popover onOpenChange={setOpen} open={open && !disabled}>
+    <Popover onOpenChange={setOpen} open={open && !unavailable}>
       <PopoverTrigger asChild>
-        {/* Says how the event repeats, so the editor shows it's a series. */}
         <Button
           aria-label={
             waiting ? "Loading repeat…" : `Repeat: ${repeatLabel ?? "None"}`
@@ -1539,7 +1461,7 @@ function RepeatControl({
             // A long rule is cut short, not wider than the editor.
             repeatLabel ? "h-8 min-w-0 shrink gap-1.5 px-2 text-xs" : "size-8"
           )}
-          disabled={disabled}
+          disabled={unavailable}
           size={repeatLabel ? "sm" : "icon"}
           title={repeatLabel ?? "Repeat"}
           variant={repeatLabel ? "secondary" : "outline"}
@@ -1556,16 +1478,13 @@ function RepeatControl({
       >
         <RecurrenceEditor
           allDay={allDay}
-          endFrom={
-            endFrom ?? seriesStart ?? Temporal.Now.plainDateISO(seriesTimeZone)
-          }
           onChange={(rule) => {
-            if (!disabled) {
+            if (!unavailable) {
               onRecurrenceChange(rule);
             }
           }}
           recurrenceRule={recurrenceRule}
-          start={seriesStart ?? Temporal.Now.plainDateISO(seriesTimeZone)}
+          start={startDay ?? Temporal.Now.plainDateISO(seriesTimeZone)}
           timeZone={seriesTimeZone}
         />
       </PopoverContent>
@@ -1593,15 +1512,11 @@ function repeatAnnouncement(
 function EventAllDayAndRecurrenceRow({
   allDay,
   onToggleAllDay,
-  recurrenceLoading,
-  recurrenceFailed = false,
-  recurrenceWaitReason,
-  onRetryRecurrence,
+  seriesMaster,
   recurrenceRule,
-  repeats,
-  seriesStart,
+  hasSavedRule,
+  startDay,
   seriesTimeZone,
-  endFrom,
   onRecurrenceChange,
   calendarOptions,
   calendarValue,
@@ -1609,25 +1524,14 @@ function EventAllDayAndRecurrenceRow({
 }: {
   allDay: boolean;
   onToggleAllDay: () => void;
-  /** The occurrence's pattern isn't usable yet (loading, or it failed). */
-  recurrenceLoading: boolean;
-  /** Loading the occurrence's pattern failed: offer to try again. */
-  recurrenceFailed?: boolean;
-  /** Why the repeat waits (offline), for its tooltip. */
-  recurrenceWaitReason?: string;
-  onRetryRecurrence?: () => void;
+  seriesMaster: ReturnType<typeof useRecurringEventMaster> | undefined;
   recurrenceRule: string | undefined;
-  /** The event repeats as saved, whatever is chosen here since. */
-  repeats: boolean;
-  /**
-   * The series' start day in its own zone, for the rule's words and the
-   * editor's defaults.
-   */
-  seriesStart: Temporal.PlainDate | null;
+  /** Whether a rule was saved before any edits here. */
+  hasSavedRule: boolean;
+  /** The current form day in the series' zone. */
+  startDay: Temporal.PlainDate | null;
   /** The series' zone (the app's for a new one), where its days count. */
   seriesTimeZone: string;
-  /** The event's own day in the series' zone, for an end date's minimum. */
-  endFrom: Temporal.PlainDate | null;
   onRecurrenceChange: (rule: string | null) => void;
   calendarOptions: {
     accountId: string;
@@ -1638,15 +1542,24 @@ function EventAllDayAndRecurrenceRow({
   calendarValue: string;
   onCalendarChange: (value: string) => void;
 }) {
-  const ruleLabel = repeatRuleLabel(recurrenceRule, seriesStart);
+  const ruleLabel = repeatRuleLabel(recurrenceRule, startDay);
+  // Wait for the occurrence's rule. A change made before it arrives
+  // would be compared against nothing.
+  const unavailable = seriesMaster?.ruleUnavailable ?? false;
+  const recurrenceWaitReason = seriesMaster?.rulePaused
+    ? "Repeat loads when you're online"
+    : undefined;
   const waitShown = Boolean(recurrenceWaitReason) && !ruleLabel;
-  const retryShown = !recurrenceWaitReason && recurrenceFailed;
+  const retry =
+    !recurrenceWaitReason && seriesMaster?.ruleFailed
+      ? seriesMaster.retry
+      : undefined;
   // What the live region says: why the repeat waits, or that it didn't
   // load. Filled after mount: a live region that mounts already filled
   // often isn't announced (an editor opened offline).
   const announcement = repeatAnnouncement(
     recurrenceWaitReason,
-    retryShown,
+    Boolean(retry),
     Boolean(ruleLabel)
   );
   const [announced, setAnnounced] = useState("");
@@ -1656,21 +1569,20 @@ function EventAllDayAndRecurrenceRow({
   // An event that repeats has a row for it from the start: wrapping only once
   // a long rule has loaded would move everything around it. A repeat that's
   // being chosen doesn't make the row, or its picker would move.
+  const repeats = unavailable || hasSavedRule;
   const repeat = (
     <div className={repeats ? "flex w-full gap-2" : "contents"}>
       {/* A known rule stays, dimmed, while it can't be used; with none
         known, the wait or the retry stands in for the chip. */}
-      {waitShown || (retryShown && !ruleLabel) ? null : (
+      {waitShown || (retry && !ruleLabel) ? null : (
         <RepeatControl
           allDay={allDay}
-          disabled={recurrenceLoading}
-          endFrom={endFrom}
-          loading={recurrenceLoading}
           onRecurrenceChange={onRecurrenceChange}
           recurrenceRule={recurrenceRule}
           ruleLabel={ruleLabel}
-          seriesStart={seriesStart}
           seriesTimeZone={seriesTimeZone}
+          startDay={startDay}
+          unavailable={unavailable}
         />
       )}
       {/* Offline: why the repeat waits ("Offline", the full reason for
@@ -1695,11 +1607,8 @@ function EventAllDayAndRecurrenceRow({
         ) : null}
         <span className="sr-only">{announced}</span>
       </span>
-      {retryShown ? (
-        <RepeatRetryButton
-          besideRule={Boolean(ruleLabel)}
-          onRetry={onRetryRecurrence}
-        />
+      {retry ? (
+        <RepeatRetryButton besideRule={Boolean(ruleLabel)} onRetry={retry} />
       ) : null}
     </div>
   );
@@ -1876,13 +1785,13 @@ function resolveWatchedDefaults(watched: Partial<EventFormValues>) {
  */
 function savedSubject(
   pendingSave: PendingSave | null,
-  event: GoogleEvent | undefined,
+  event: GoogleEvent,
   /** It moved to another day (rather than took a new time on its own). */
   moved: boolean,
   timeZone: string
 ): ScopeDialogSubject | undefined {
   const edited = pendingSave?.variables.event;
-  if (!(edited && event)) {
+  if (!edited) {
     return;
   }
   const at = (time: GoogleEvent["start"] | undefined) =>
@@ -1977,13 +1886,13 @@ function ReadOnlyEventDetails({
   guests: ReactNode;
   calendarColor: string | undefined;
   calendarLabel: string | undefined;
-  description: string | undefined;
+  description: string;
   event: GoogleEvent;
-  location: string | undefined;
+  location: string;
   mapsUrl: string | null;
   meetingLink: MeetingLink | null;
-  onClose?: () => void;
-  reason: string | null | undefined;
+  onClose: () => void;
+  reason: string;
   /** The series' RRULEs (the event's own, or its master's). */
   recurrence: string[];
   /** The displayed start day, used for implicit repeat days. */
@@ -1991,7 +1900,7 @@ function ReadOnlyEventDetails({
   /** The series' zone, where its end day is counted. */
   seriesTimeZone: string;
   start: Date;
-  summary: string | undefined;
+  summary: string;
 }) {
   const timeZone = useAtomValue(timezoneAtom);
   const repeats = describeEventRecurrence({
@@ -2004,18 +1913,15 @@ function ReadOnlyEventDetails({
   // Google keeps birthdays on the primary calendar; name what they are.
   const calendarName =
     event.eventType === "birthday" ? "Birthdays" : calendarLabel;
-  const place = location?.trim();
-  const notes = description?.trim();
+  const notes = description.trim();
   return (
     <div className="space-y-3 text-sm">
-      {reason ? (
-        <div className="bg-muted/40 flex items-start gap-2 rounded-md border px-3 py-2 text-xs">
-          <Lock className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
-          <p className="text-muted-foreground">{reason}</p>
-        </div>
-      ) : null}
+      <div className="bg-muted/40 flex items-start gap-2 rounded-md border px-3 py-2 text-xs">
+        <Lock className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
+        <p className="text-muted-foreground">{reason}</p>
+      </div>
       <div className="space-y-1">
-        <p className="text-base font-medium">{summary || "(No title)"}</p>
+        <p className="text-base font-medium">{eventTitle({ summary })}</p>
         <p className="text-muted-foreground">{eventWhen(event, timeZone)}</p>
         {repeats ? <p className="text-muted-foreground">{repeats}</p> : null}
         {calendarName ? (
@@ -2037,34 +1943,28 @@ function ReadOnlyEventDetails({
           </a>
         </Button>
       ) : null}
-      {place ? (
+      {mapsUrl ? (
         <p className="flex items-start gap-1.5">
           <MapPin className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
-          {mapsUrl ? (
-            <a
-              className="underline underline-offset-2"
-              href={mapsUrl}
-              rel="noreferrer"
-              target="_blank"
-            >
-              {place}
-            </a>
-          ) : (
-            place
-          )}
+          <a
+            className="underline underline-offset-2"
+            href={mapsUrl}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {location}
+          </a>
         </p>
       ) : null}
       {guests}
       {notes ? <p className="whitespace-pre-wrap">{notes}</p> : null}
       {/* Close stays in view while long notes scroll (the popover's p-4
           is offset so nothing shows beneath it). */}
-      {onClose ? (
-        <div className="bg-popover sticky -bottom-4 -mx-4 -mb-4 flex justify-end px-4 pt-2 pb-4">
-          <Button onClick={onClose} size="sm" type="button" variant="ghost">
-            Close
-          </Button>
-        </div>
-      ) : null}
+      <div className="bg-popover sticky -bottom-4 -mx-4 -mb-4 flex justify-end px-4 pt-2 pb-4">
+        <Button onClick={onClose} size="sm" type="button" variant="ghost">
+          Close
+        </Button>
+      </div>
     </div>
   );
 }
@@ -2080,9 +1980,6 @@ function applyMovedStart(
   next: { date?: Temporal.PlainDate; time?: Temporal.PlainTime },
   timeZone: string
 ) {
-  if (!values.startDate) {
-    return;
-  }
   const moved = moveEventFormStart(values, next, timeZone);
   const dirty = { shouldDirty: true };
   setValue("startDate", moved.startDate, dirty);
@@ -2094,17 +1991,15 @@ function applyMovedStart(
 }
 
 function EventFormActionRow({
-  isCreateMode,
-  saveDisabled = false,
-  saving = false,
+  saveDisabled,
+  saving,
   onDelete,
   onCancel,
   onSave,
 }: {
-  isCreateMode: boolean;
-  saveDisabled?: boolean;
+  saveDisabled: boolean;
   /** Saving: the row waits, and Save says so. */
-  saving?: boolean;
+  saving: boolean;
   onDelete: () => void;
   onCancel: () => void;
   onSave: () => void;
@@ -2113,18 +2008,16 @@ function EventFormActionRow({
     <>
       <Separator />
       <div className="flex items-center gap-2">
-        {isCreateMode ? null : (
-          <Button
-            className="text-destructive hover:bg-destructive hover:text-destructive-foreground gap-1.5"
-            onClick={onDelete}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <Trash2 className="size-3.5" />
-            Delete
-          </Button>
-        )}
+        <Button
+          className="text-destructive hover:bg-destructive hover:text-destructive-foreground gap-1.5"
+          onClick={onDelete}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <Trash2 className="size-3.5" />
+          Delete
+        </Button>
         <div className="ml-auto flex gap-2">
           <Button onClick={onCancel} size="sm" type="button" variant="ghost">
             Cancel
@@ -2143,49 +2036,49 @@ function EventFormActionRow({
   );
 }
 
-export function EventEditForm({
-  event,
-  accountId,
-  calendarId,
-  start,
-  end,
-  mode,
-  closeSaveRequestRef,
-  isSaving = false,
-  onSave,
-  onCancel,
-  onDelete,
-  open,
-  dialogOver = false,
-  readOnly = false,
-  readOnlyReason,
-  headerContent,
-  createInteropRef,
-}: {
-  event?: GoogleEvent;
+type BuildRequest = () => EditRequest | CreateRequest;
+
+type EventFormProps = {
   accountId: string;
   calendarId: string;
   start: Date;
   end: Date;
-  mode: "create" | "edit";
-  closeSaveRequestRef: React.Ref<() => CloseSaveRequest>;
   /** A save is running: the fields are read-only and Save says "Saving…". */
-  isSaving?: boolean;
-  /** Trigger the save flow (builds close-save request and processes it). */
+  isSaving: boolean;
   onSave: () => void;
-  /** Close without saving. When provided, the form shows its own Save/Cancel buttons. */
-  onCancel?: () => void;
-  onDelete: () => void;
-  open: boolean;
-  /** A dialog is open over the editor, which then takes no shortcuts. */
-  dialogOver?: boolean;
-  readOnly?: boolean;
-  readOnlyReason?: string | null;
   headerContent?: ReactNode;
-  createInteropRef?: React.Ref<CalendarCreateFormInterop>;
-}) {
+} & (
+  | {
+      mode: "create";
+      closeSaveRequestRef: React.Ref<() => CreateRequest>;
+      createInteropRef: React.Ref<CalendarCreateFormInterop>;
+    }
+  | {
+      mode: "edit";
+      event: GoogleEvent;
+      seriesMaster: ReturnType<typeof useRecurringEventMaster>;
+      closeSaveRequestRef: React.Ref<() => EditRequest>;
+      onCancel: () => void;
+      onDelete: () => void;
+      open: boolean;
+      /** A dialog is open over the editor, which then takes no shortcuts. */
+      dialogOver: boolean;
+      readOnlyReason: string | null;
+    }
+);
+
+export function EventEditForm(props: EventFormProps) {
   useKeepGridLayout();
-  const isCreateMode = mode === "create";
+  const { accountId, calendarId, start, end, isSaving, onSave, headerContent } =
+    props;
+  const isCreateMode = props.mode === "create";
+  const edit = isCreateMode ? null : props;
+  const event = edit?.event;
+  const seriesMaster = edit?.seriesMaster;
+  const onDelete = edit?.onDelete;
+  const canDelete = Boolean(
+    edit?.open && edit.readOnlyReason === null && !edit.dialogOver
+  );
   // Delete hotkey - only active when popover is open in edit mode, skips text inputs
   // Uses "backspace" for Mac compatibility (Mac's delete key = backspace)
   useHotkeys(
@@ -2193,15 +2086,15 @@ export function EventEditForm({
     (e) => {
       const target = e.target as HTMLElement;
       const tagName = target.tagName.toLowerCase();
-      if (tagName === "input" || tagName === "textarea") {
+      if (!onDelete || tagName === "input" || tagName === "textarea") {
         return;
       }
       e.preventDefault();
       onDelete();
     },
     // Not behind a dialog over the editor (the scope or delete question).
-    { enabled: open && !isCreateMode && !readOnly && !dialogOver },
-    [dialogOver, onDelete, open, isCreateMode, readOnly]
+    { enabled: canDelete },
+    [canDelete, onDelete]
   );
   // Closing the popover alone discards edits; the wrapper owns saves and dialogs.
   const hasUserEditedRef = useRef(false);
@@ -2210,12 +2103,6 @@ export function EventEditForm({
   // Days in the zone the app shows (and saves) times in.
   const timeZone = useAtomValue(timezoneAtom);
 
-  const masterQuery = useRecurringEventMaster({
-    accountId,
-    calendarId,
-    enabled: open,
-    event: event ?? (null as GoogleEvent | null),
-  });
   // Use the event zone for displaying the repeat end date.
   const seriesTimeZone = event?.start.timeZone ?? timeZone;
 
@@ -2246,16 +2133,16 @@ export function EventEditForm({
 
   const recurrenceSource = useMemo(
     () =>
-      event ? savedSeriesRecurrence(event, masterQuery.data?.recurrence) : [],
-    [event, masterQuery.data?.recurrence]
+      event ? savedSeriesRecurrence(event, seriesMaster?.data?.recurrence) : [],
+    [event, seriesMaster?.data?.recurrence]
   );
 
   const initialValues = useMemo<EventFormValues>(
     () => ({
       allDay: isAllDay,
-      colorId: event?.colorId ?? undefined,
+      colorId: event?.colorId,
       description: event?.description ?? "",
-      endDate: initialEndDate ?? null,
+      endDate: initialEndDate,
       endMoment: isAllDay
         ? undefined
         : Temporal.Instant.fromEpochMilliseconds(initialEndDate.getTime())
@@ -2266,7 +2153,7 @@ export function EventEditForm({
       recurrence: recurrenceSource,
       selectedAccountId: accountId,
       selectedCalendarId: calendarId,
-      startDate: initialStartDate ?? null,
+      startDate: initialStartDate,
       startMoment: isAllDay
         ? undefined
         : Temporal.Instant.fromEpochMilliseconds(initialStartDate.getTime())
@@ -2292,6 +2179,7 @@ export function EventEditForm({
   const { control, setValue, getValues } = useForm<EventFormValues>({
     defaultValues: initialValues,
   });
+  const watchedValues = resolveWatchedDefaults(useWatch({ control }));
   const {
     edit: editTitleTimes,
     fromTaskTab: titleTimesFromTaskTab,
@@ -2304,7 +2192,7 @@ export function EventEditForm({
     getValues,
     isWanted: isCreateMode,
     setValue,
-    summary: useWatch({ control, name: "summary" }),
+    summary: watchedValues.summary,
   });
   /** A change to the times by hand, which the title then leaves alone. */
   const editWhen = (change: () => void) => {
@@ -2313,7 +2201,7 @@ export function EventEditForm({
   };
   // A move or resize while the editor is open updates its times, keeping
   // any other unsaved edits, so Save can't write the old times back.
-  const scheduleKey = `${initialStartDate?.getTime()}|${initialEndDate?.getTime()}`;
+  const scheduleKey = `${initialStartDate.getTime()}|${initialEndDate.getTime()}`;
   const lastScheduleKeyRef = useRef(scheduleKey);
   useEffect(() => {
     if (scheduleKey === lastScheduleKeyRef.current) {
@@ -2347,8 +2235,6 @@ export function EventEditForm({
   // or picking a place asks for no search.
   const [typedLocation, setTypedLocation] = useState("");
 
-  const rawWatched = useWatch({ control });
-  const watchedValues = resolveWatchedDefaults(rawWatched);
   const locationQuery = watchedValues.location.trim();
   const { canSearch, results: locationSearch } =
     useLocationSearch(typedLocation);
@@ -2377,16 +2263,14 @@ export function EventEditForm({
     [meetingSource]
   );
   const isConferencePending = Boolean(pendingConference?.createRequest);
-  const canCreateMeeting = !(meetingLink || isConferencePending);
   const mapsUrl = locationQuery ? getMapsSearchUrl(locationQuery) : null;
   // Closed while a save runs: its suggestions render outside the fieldset.
   const locationPopoverOpen = locationOpen && !isSaving && canSearch;
 
-  const effectiveAccountId = watchedValues.selectedAccountId ?? accountId;
-  const effectiveCalendarId = watchedValues.selectedCalendarId ?? calendarId;
+  const { selectedAccountId, selectedCalendarId } = watchedValues;
 
   const paletteForAccount = useAtomValue(
-    normalizedGoogleColorsAtomFamily(effectiveAccountId)
+    normalizedGoogleColorsAtomFamily(selectedAccountId)
   );
   const calendars = useAtomValue(googleCalendarsDataAtom);
 
@@ -2420,8 +2304,7 @@ export function EventEditForm({
 
   const calendar = calendars.find(
     (c) =>
-      c.accountId === effectiveAccountId &&
-      c.calendar.id === effectiveCalendarId
+      c.accountId === selectedAccountId && c.calendar.id === selectedCalendarId
   );
   const calendarFallbackColor = pastelizeColor(
     calendar?.calendar.backgroundColor
@@ -2433,20 +2316,6 @@ export function EventEditForm({
     [paletteForAccount]
   );
 
-  // Prevent end from preceding start when the user toggles dates out of order.
-  const clampToStartIfNeeded = useCallback(
-    (nextStart: Date | null, nextEnd: Date | null) => {
-      if (!(nextStart && nextEnd)) {
-        return { end: nextEnd, start: nextStart };
-      }
-      if (nextEnd < nextStart) {
-        return { end: nextStart, start: nextStart };
-      }
-      return { end: nextEnd, start: nextStart };
-    },
-    []
-  );
-
   const moveStart = (next: {
     date?: Temporal.PlainDate;
     time?: Temporal.PlainTime;
@@ -2455,26 +2324,11 @@ export function EventEditForm({
   };
 
   const handleTimeChange = (field: "startTime" | "endTime", value: string) => {
-    if (!value) {
-      editWhen(() => setValue(field, "", { shouldDirty: true }));
-      return;
-    }
-    const [hours, minutes] = value.split(":").map(Number);
-    if (Number.isNaN(hours) || Number.isNaN(minutes)) {
-      return;
-    }
-
     if (field === "startTime" && getValues("startDate")) {
-      moveStart({ time: new Temporal.PlainTime(hours, minutes) });
+      moveStart({ time: Temporal.PlainTime.from(value) });
       return;
     }
-    editWhen(() =>
-      setValue(
-        field,
-        `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`,
-        { shouldDirty: true }
-      )
-    );
+    editWhen(() => setValue(field, value, { shouldDirty: true }));
   };
 
   const handleLocationChange = useCallback(
@@ -2494,9 +2348,6 @@ export function EventEditForm({
   );
 
   const handleCreateMeeting = useCallback(() => {
-    if (!canCreateMeeting) {
-      return;
-    }
     hasUserEditedRef.current = true;
     const nextConference = buildGoogleMeetConferenceData();
     pendingConferenceRef.current = nextConference;
@@ -2504,21 +2355,22 @@ export function EventEditForm({
     if (!isCreateMode) {
       onSave();
     }
-  }, [canCreateMeeting, isCreateMode, onSave]);
+  }, [isCreateMode, onSave]);
 
-  const buildCloseSaveRequest = useCallback(
-    (values: EventFormValues): CloseSaveRequest => {
-      // Every save path (Save, Cmd+Enter, Add Meet, the create popover)
-      // comes through here, so none can write what the form says is wrong.
+  // Recheck the current values on every save path, including shortcuts and
+  // Add Meet, which can run before the form renders the last change.
+  useImperativeHandle<BuildRequest, BuildRequest>(
+    props.closeSaveRequestRef,
+    () => () => {
+      const values = getValues();
       if (formBlockedReason(values, recurrenceSource, seriesTimeZone)) {
         return { type: "invalid" };
       }
-      const resolvedConference =
-        pendingConferenceRef.current ?? pendingConference;
-      if (isCreateMode) {
+      const conferenceData = pendingConferenceRef.current ?? pendingConference;
+      if (props.mode === "create") {
         return buildCreatePayload(
           { ...values, summary: savedTitle(values.summary) },
-          resolvedConference,
+          conferenceData,
           calendar?.calendar.timeZone
         );
       }
@@ -2526,33 +2378,14 @@ export function EventEditForm({
         accountId,
         calendarId,
         calendarTimeZone: calendar?.calendar.timeZone,
-        conferenceData: resolvedConference ?? event?.conferenceData,
-        event,
+        conferenceData: conferenceData ?? props.event.conferenceData,
+        event: props.event,
         hasEdits: hasUserEditedRef.current,
-        masterRecurrence: masterQuery.data?.recurrence,
+        masterRecurrence: props.seriesMaster.data?.recurrence,
         recurrenceEdited: recurrenceEditedRef.current,
         timeZone,
       });
-    },
-    [
-      timeZone,
-      accountId,
-      calendarId,
-      event,
-      isCreateMode,
-      calendar?.calendar.timeZone,
-      masterQuery.data,
-      pendingConference,
-      recurrenceSource,
-      savedTitle,
-      seriesTimeZone,
-    ]
-  );
-
-  useImperativeHandle(
-    closeSaveRequestRef,
-    () => () => buildCloseSaveRequest(getValues()),
-    [buildCloseSaveRequest, getValues]
+    }
   );
 
   // The times handed to the Task tab: a reading that lands while it's open
@@ -2560,11 +2393,10 @@ export function EventEditForm({
   const handedToTaskRef = useRef<EventFormValues | null>(null);
   const applySharedFields = useCallback(
     (fields: CalendarCreateSharedFields) => {
-      const nextStartDate = fields.startDate ?? null;
-      const nextStartTime = fields.startTime;
+      const { startDate, startTime } = fields;
       const nextEnd = buildSharedEndFields(
-        nextStartDate,
-        nextStartTime,
+        startDate,
+        startTime,
         fields.durationMinutes
       );
 
@@ -2572,19 +2404,19 @@ export function EventEditForm({
       hasUserEditedRef.current = true;
       pendingConferenceRef.current = null;
       setPendingConference(null);
-      setValue("summary", fields.title, { shouldDirty: true });
-      setValue("description", fields.description, { shouldDirty: true });
-      setValue("startDate", nextStartDate, { shouldDirty: true });
-      setValue("endDate", nextEnd.endDate, { shouldDirty: true });
-      setValue("startTime", nextStartTime, { shouldDirty: true });
-      setValue("endTime", nextEnd.endTime, { shouldDirty: true });
-      setValue("allDay", false, { shouldDirty: true });
-      setValue("startMoment", undefined, { shouldDirty: true });
-      setValue("endMoment", undefined, { shouldDirty: true });
-      setValue("location", "", { shouldDirty: true });
+      setValue("summary", fields.title);
+      setValue("description", fields.description);
+      setValue("startDate", startDate);
+      setValue("endDate", nextEnd.endDate);
+      setValue("startTime", startTime);
+      setValue("endTime", nextEnd.endTime);
+      setValue("allDay", false);
+      setValue("startMoment", undefined);
+      setValue("endMoment", undefined);
+      setValue("location", "");
       setTypedLocation("");
-      setValue("colorId", undefined, { shouldDirty: true });
-      setValue("recurrence", [], { shouldDirty: true });
+      setValue("colorId", undefined);
+      setValue("recurrence", []);
       titleTimesFromTaskTab(shown, getValues());
     },
     [getValues, setValue, titleTimesFromTaskTab]
@@ -2595,11 +2427,14 @@ export function EventEditForm({
     return getSharedFieldsFromEventValues(handedToTaskRef.current);
   }, [getValues]);
 
-  useImperativeHandle(createInteropRef, () => ({
-    applySharedFields,
-    getSharedFields,
-    settle: settleTitle,
-  }));
+  useImperativeHandle(
+    isCreateMode ? props.createInteropRef : undefined,
+    () => ({
+      applySharedFields,
+      getSharedFields,
+      settle: settleTitle,
+    })
+  );
 
   const formStartDay = eventStartDay(
     buildTemporalPayload(watchedValues)?.start,
@@ -2613,10 +2448,6 @@ export function EventEditForm({
   const startTimeValue = watchedValues.allDay ? "" : watchedValues.startTime;
   const endTimeValue = watchedValues.allDay ? "" : watchedValues.endTime;
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);
-  // Any editable event can repeat, a one-off one included. While an
-  // occurrence's pattern loads, the control waits: a change made before it
-  // arrives would be compared against nothing.
-  const recurrenceLoading = masterQuery.ruleUnavailable;
 
   const source = calendars.find(
     (c) => c.accountId === accountId && c.calendar.id === calendarId
@@ -2627,19 +2458,19 @@ export function EventEditForm({
       ownCalendar={source?.calendar.accessRole === "owner"}
     />
   );
-  if (readOnly && event) {
+  if (edit && edit.readOnlyReason !== null) {
     return (
       <ReadOnlyEventDetails
-        calendarColor={source?.calendar.backgroundColor ?? undefined}
+        calendarColor={source?.calendar.backgroundColor}
         calendarLabel={source?.calendar.summary}
         description={watchedValues.description}
-        event={event}
+        event={edit.event}
         guests={guests}
-        location={watchedValues.location}
+        location={locationQuery}
         mapsUrl={mapsUrl}
         meetingLink={meetingLink}
-        onClose={onCancel}
-        reason={readOnlyReason}
+        onClose={edit.onCancel}
+        reason={edit.readOnlyReason}
         recurrence={recurrenceSource}
         repeatDay={formStartDay}
         seriesTimeZone={seriesTimeZone}
@@ -2680,8 +2511,8 @@ export function EventEditForm({
       <EventAllDayAndRecurrenceRow
         allDay={watchedValues.allDay}
         calendarOptions={calendarPickerOptions}
-        calendarValue={`${effectiveAccountId}::${effectiveCalendarId}`}
-        endFrom={formStartDay}
+        calendarValue={`${selectedAccountId}::${selectedCalendarId}`}
+        hasSavedRule={recurrenceSource.length > 0}
         onCalendarChange={(val) => {
           const opt = calendarPickerOptions.find(
             (c) => `${c.accountId}::${c.calendarId}` === val
@@ -2706,21 +2537,15 @@ export function EventEditForm({
             )
           );
         }}
-        onRetryRecurrence={masterQuery.retry}
         onToggleAllDay={() =>
           editWhen(() =>
             setValue("allDay", !watchedValues.allDay, { shouldDirty: true })
           )
         }
-        recurrenceFailed={masterQuery.ruleFailed}
-        recurrenceLoading={recurrenceLoading}
         recurrenceRule={recurrenceRule}
-        recurrenceWaitReason={
-          masterQuery.rulePaused ? "Repeat loads when you're online" : undefined
-        }
-        repeats={recurrenceLoading || recurrenceSource.length > 0}
-        seriesStart={formStartDay}
+        seriesMaster={seriesMaster}
         seriesTimeZone={seriesTimeZone}
+        startDay={formStartDay}
       />
       <div className="grid grid-cols-2 gap-2">
         <Controller
@@ -2758,7 +2583,7 @@ export function EventEditForm({
                     const next = date ?? null;
                     const clamped = clampToStartIfNeeded(
                       next,
-                      watchedValues.endDate ?? null
+                      watchedValues.endDate
                     );
                     editWhen(() => {
                       field.onChange(clamped.start);
@@ -2802,15 +2627,10 @@ export function EventEditForm({
                   onSelect={(date) => {
                     const next = date ?? null;
                     const clamped = clampToStartIfNeeded(
-                      watchedValues.startDate ?? null,
+                      watchedValues.startDate,
                       next
                     );
-                    editWhen(() => {
-                      field.onChange(clamped.end);
-                      setValue("startDate", clamped.start, {
-                        shouldDirty: true,
-                      });
-                    });
+                    editWhen(() => field.onChange(clamped.end));
                   }}
                   selected={field.value ?? undefined}
                 />
@@ -2856,11 +2676,10 @@ export function EventEditForm({
         suggestions={locationSuggestions}
       />
       {guests}
-      {onCancel ? (
+      {edit ? (
         <EventFormActionRow
-          isCreateMode={isCreateMode}
-          onCancel={onCancel}
-          onDelete={onDelete}
+          onCancel={edit.onCancel}
+          onDelete={edit.onDelete}
           onSave={onSave}
           saveDisabled={blockedReason !== null}
           saving={isSaving}

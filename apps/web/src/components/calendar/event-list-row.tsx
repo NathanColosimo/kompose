@@ -1,14 +1,11 @@
-import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { DayItem } from "@kompose/state/day-items";
 import { foundBy } from "@kompose/state/event-search";
 import {
   formatTimeRange,
   startOfDayZoned,
 } from "@kompose/state/temporal-utils";
-import { useAtomValue } from "jotai";
 import { MapPin, TextAlignStart } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -16,6 +13,7 @@ import { MatchText } from "@/components/match-text";
 import { formatTime, zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { eventColor } from "./events/block-content";
+import { useEventBackground } from "./events/use-event-background";
 
 export type EventListItem = Extract<DayItem, { type: "allDay" | "event" }>;
 
@@ -88,14 +86,7 @@ export function EventListRow({
   search?: string;
 }) {
   const { event } = item.source;
-  const palette = useAtomValue(
-    normalizedGoogleColorsAtomFamily(item.source.accountId)
-  );
-  const { background } = resolveGoogleEventColors({
-    calendarBackgroundColor: item.source.calendarBackgroundColor,
-    colorId: event.colorId,
-    palette: palette?.event,
-  });
+  const background = useEventBackground(item.source);
   const found = search ? foundBy(event, search) : null;
   const place = found ? found.place : event.location?.trim();
   const notes = found?.notes;
