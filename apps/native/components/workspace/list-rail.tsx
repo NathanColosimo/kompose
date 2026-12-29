@@ -45,7 +45,8 @@ export function ListRail() {
   const [picked, setPicked] = useAtom(pickedListAtom);
   const [search, setSearch] = useAtom(taskSearchAtom);
   const tags = useTags().tagsQuery.data ?? [];
-  const insets = useSafeAreaInsets();
+  // Below an iPad window's own buttons, which are over the rail's top.
+  const insets = useSafeAreaInsets({ cornerAdaptation: "vertical" });
   // A tag deleted while its list is open leaves the inbox on screen.
   const open =
     BASE_LISTS.some((each) => each.id === picked) ||

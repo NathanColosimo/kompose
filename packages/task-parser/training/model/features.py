@@ -39,16 +39,16 @@ TLDS = (
     "com|org|net|io|dev|so|co|app|ai|me|ly|gg|tv|edu|gov|us|uk|ca|de|fr|jp|au|"
     "xyz|info|biz|link|page|site|tech|example|cloud|email|fm|to|sh|is|it|nz|in"
 )
+# JavaScript's \s.
+WHITESPACE = set("\t\n\v\f\r \u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff") | {chr(c) for c in range(0x2000, 0x200B)}
 # ASCII semantics and an explicit character class, so JavaScript matches exactly.
-URL_CHAR = r"[^ \t\n\r\f\v<>\"]"
+URL_CHAR = f'[^{"".join(sorted(WHITESPACE))}<>"]'
 LINK_PATTERN = re.compile(
     rf"(?:https?://|www\.){URL_CHAR}+"
     rf"|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:{TLDS})\b(?:/{URL_CHAR}*)?",
     re.IGNORECASE | re.ASCII,
 )
 TRAILING_LINK_PUNCT = re.compile(r"[.,;:!?)\]'\"]+$")
-# JavaScript's \s.
-WHITESPACE = set("\t\n\v\f\r \u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff") | {chr(c) for c in range(0x2000, 0x200B)}
 
 MAX_TEXT_TOKENS = 128
 MAX_TOKENS = 256

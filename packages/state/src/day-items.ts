@@ -99,7 +99,11 @@ export interface ItemsByDay {
   workouts: ByDay<PositionedWorkout>;
 }
 
-export function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
+export function eventKey({
+  accountId,
+  calendarId,
+  event,
+}: GoogleEventWithSource) {
   return `${accountId}-${calendarId}-${event.id}`;
 }
 
@@ -232,10 +236,14 @@ function placeEvent(
 }
 
 export function googleEventsByDay(
-  events: GoogleEventWithSource[],
+  listed: GoogleEventWithSource[],
   calendars: CalendarWithSource[],
   timeZone: string
 ): { allDay: ByDay<AllDayGoogleEvent>; timed: ByDay<PositionedGoogleEvent> } {
+  // By key: a save can change the order Google lists them in.
+  const events = [...listed].sort((a, b) =>
+    eventKey(a) < eventKey(b) ? -1 : 1
+  );
   const calendarByKey = new Map(
     calendars.map(({ accountId, calendar }) => [
       `${accountId}:${calendar.id}`,

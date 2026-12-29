@@ -132,7 +132,7 @@ function formatDateSidebarTitle(
 /**
  * A new task lands in the open list: the Inbox holds tasks without a start
  * date, a tag's list starts them today, and Upcoming's + makes a task for
- * tomorrow with no due date, as on the phone.
+ * tomorrow. None is due until someone says so, as on the phone.
  */
 function newTaskDefaults(
   selection: SidebarLeftViewSelection,
@@ -148,7 +148,7 @@ function newTaskDefaults(
     case "today":
       return { defaultStartDate: currentDate };
     case "upcoming":
-      return { defaultDueDate: null, defaultStartDate: today.add({ days: 1 }) };
+      return { defaultStartDate: today.add({ days: 1 }) };
     default:
       return selection.id satisfies never;
   }
@@ -503,7 +503,9 @@ export function SidebarLeft({ user }: { user: User }) {
 
   const isSidebarLoading =
     (tasksQuery.data === undefined && tasksQuery.error == null) ||
-    (tagsQuery.data === undefined && tagsQuery.error == null);
+    (activeViewSelection.type === "tag" &&
+      tagsQuery.data === undefined &&
+      tagsQuery.error == null);
 
   const { setNodeRef, isOver } = useDroppable({
     data: {
@@ -518,6 +520,8 @@ export function SidebarLeft({ user }: { user: User }) {
           ? activeViewSelection.id
           : undefined,
     },
+    // Folded, the list still lies unseen under the first days.
+    disabled: !open,
     id: SIDEBAR_TASK_LIST_DROPPABLE_ID,
   });
 

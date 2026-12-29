@@ -248,6 +248,36 @@ test("refreshes changes missed during a broken connection after the replacement 
   expectRefreshed(reads);
 });
 
+test("the first connection tries again only what failed to load", async () => {
+  const { send } = await setup();
+  const loaded = hold(TASKS_QUERY_KEY);
+  await act(() => loaded.requests[0]?.("tasks"));
+  const queryFn = mock(() => Promise.resolve("events"));
+  queryFn.mockRejectedValueOnce(new Error("offline"));
+  const observer = new QueryObserver(queryClient, {
+    queryKey: windowKey,
+    queryFn,
+    retry: false,
+  });
+  observer.subscribe(() => undefined);
+  const keepsFailing = mock(() => Promise.reject(new Error("offline")));
+  new QueryObserver(queryClient, {
+    queryKey: masterKey,
+    queryFn: keepsFailing,
+    retry: false,
+  }).subscribe(() => undefined);
+  await act(() => Promise.resolve());
+  expect(observer.getCurrentResult().isError).toBe(true);
+
+  await send();
+
+  expect(queryClient.getQueryData(windowKey)).toBe("events");
+  await send();
+  expect(queryFn).toHaveBeenCalledTimes(2);
+  expect(keepsFailing).toHaveBeenCalledTimes(2);
+  expect(loaded.requests).toHaveLength(1);
+});
+
 test("native backgrounding disconnects after 30 seconds and catches up on return", async () => {
   const { advance, call, closed, render, send } = await setup();
   const lists = listKeys.map(hold);
@@ -273,7 +303,7 @@ test("native backgrounding disconnects after 30 seconds and catches up on return
   expectRefreshed(lists);
 });
 
-test("browser blur disconnects at 30 seconds despite keepalives and reconnects on focus", async () => {
+function setupBrowser() {
   const window = new EventTarget();
   const document = Object.assign(new EventTarget(), {
     hasFocus: () => document.visibilityState === "visible",
@@ -287,6 +317,11 @@ test("browser blur disconnects at 30 seconds despite keepalives and reconnects o
     configurable: true,
     value: document,
   });
+  return { document, window };
+}
+
+test("browser blur disconnects at 30 seconds despite keepalives and reconnects on focus", async () => {
+  const { document, window } = setupBrowser();
   const { advance, call, closed, send } = await setup();
   await send();
   document.visibilityState = "hidden";
@@ -301,6 +336,27 @@ test("browser blur disconnects at 30 seconds despite keepalives and reconnects o
   window.dispatchEvent(new Event("focus"));
   await advance(0);
   expect(call).toHaveBeenCalledTimes(2);
+});
+
+test("leaving the page disconnects at once, and Back reconnects and catches up", async () => {
+  const { document, window } = setupBrowser();
+  const { advance, call, closed, send } = await setup();
+  const tasks = hold(TASKS_QUERY_KEY);
+  await send();
+  window.dispatchEvent(new Event("pagehide"));
+  expect(closed).toHaveBeenCalledTimes(1);
+  document.visibilityState = "hidden";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await advance(0);
+  expect(call).toHaveBeenCalledTimes(1);
+
+  document.visibilityState = "visible";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await advance(0);
+  expect(call).toHaveBeenCalledTimes(2);
+  await send();
+  await answer(tasks);
+  expectRefreshed([tasks]);
 });
 
 test("times out stalled headers and restarts the timeout and backoff on a keepalive", async () => {

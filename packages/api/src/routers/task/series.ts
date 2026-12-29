@@ -239,14 +239,15 @@ export function startSeries(
   recurrence: TaskRecurrence
 ): SeriesChange {
   const rule = newRule(task, recurrence);
-  const { dueDate, seriesMasterId, startDate } = rule;
+  // A done task stays on its own day, before the days still to do.
+  const { dueDate, startDate } = task.status === "done" ? task : rule;
   const first = {
     ...task,
     dueDate,
     isException: false,
     originalDate: startDate,
     recurrence: null,
-    seriesMasterId,
+    seriesMasterId: rule.seriesMasterId,
     startDate,
   };
   return { remove: [task.id], rows: [first, rule] };

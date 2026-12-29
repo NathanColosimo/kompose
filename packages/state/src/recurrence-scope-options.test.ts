@@ -8,6 +8,7 @@ import {
 const unchanged: EventSaveChanges = {
   calendarMoved: false,
   dateMoved: false,
+  othersMeeting: false,
   patternChanged: false,
   seriesRuleLoaded: true,
 };
@@ -42,5 +43,12 @@ describe("event save scopes", () => {
   test("keeps the user's available choice", () => {
     expect(chosenScope("all", "this", {})).toBe("all");
     expect(chosenScope("all", "this", { all: true })).toBe("this");
+  });
+  test("keeps the user's choice while the series loads again", () => {
+    const disabled = eventSaveDisabledScopes({
+      ...unchanged,
+      seriesRuleLoaded: false,
+    });
+    expect(chosenScope("following", "this", disabled)).toBe("following");
   });
 });

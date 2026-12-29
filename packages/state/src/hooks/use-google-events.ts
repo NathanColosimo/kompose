@@ -7,6 +7,7 @@ import { useCallback, useMemo } from "react";
 import type { GoogleEventWithSource } from "../atoms/google-data";
 import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import { useStateConfig } from "../config";
+import { hasFailedToLoad } from "../failed-queries";
 import type { GoogleEventsWindow } from "../google-calendar-query-keys";
 import { getGoogleEventsQueryKey } from "../google-calendar-query-keys";
 
@@ -48,12 +49,20 @@ export function useGoogleEvents({
           },
         ])
       ),
+      failedMonths: windows
+        .map(({ timeMin }) => timeMin)
+        .filter((month) => {
+          const inMonth = queries.filter(
+            (_query, index) => sources[index]?.window.timeMin === month
+          );
+          return inMonth.length > 0 && inMonth.every(hasFailedToLoad);
+        }),
       isLoading: queries.some((query) => query.isLoading),
     }),
-    [sources]
+    [sources, windows]
   );
 
-  const { byQuery, isLoading } = useQueries({
+  const { byQuery, failedMonths, isLoading } = useQueries({
     combine,
     queries: sources.map(({ calendar, window }) => ({
       queryFn: async () =>
@@ -86,5 +95,10 @@ export function useGoogleEvents({
     }
     return [...byId.values()];
   }, [byQuery]);
-  return { events, isLoading };
+  return {
+    events,
+    /** The start of each month that none of the calendars could load. */
+    failedMonths,
+    isLoading,
+  };
 }

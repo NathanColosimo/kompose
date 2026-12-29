@@ -114,9 +114,11 @@ export const CreationPreview = memo(function CreationPreviewComponent({
         top: `${top}px`,
       }}
     >
-      {/* What a drag will create, as it grows: "1:00 – 2:30 PM". */}
+      {/* What a drag will create, as it grows: "1:00 – 2:30 PM". Its line is
+          the slot's tint made solid, so the words of a block under the slot
+          don't run through it. */}
       {type === "creating" ? (
-        <span className="text-foreground/80 block truncate px-1.5 text-[11px] leading-[18px] tabular-nums">
+        <span className="text-foreground/80 block truncate rounded-t-sm bg-[color-mix(in_srgb,var(--primary)_15%,var(--background))] px-1.5 text-[11px] leading-[18px] tabular-nums">
           {formatTimeRange(start, end)}
         </span>
       ) : null}

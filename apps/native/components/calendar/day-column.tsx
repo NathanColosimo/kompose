@@ -360,6 +360,7 @@ function TaskSegmentBlock({
       {...rest}
       details={blockDetail(block, now, BLOCK_STATE_ICONS)}
       unmarked={block !== null && blockState(block, now) === "unmarked"}
+      worked={block?.done}
     />
   );
 }
@@ -636,7 +637,6 @@ function WeekDayHeader({
   isToday: boolean;
   onOpenDay: (day: Temporal.PlainDate) => void;
 }) {
-  const textScale = useCalendarTextScale();
   return (
     <Pressable
       accessibilityHint="Opens this day"
@@ -650,7 +650,8 @@ function WeekDayHeader({
       <Text
         className={`text-[12px] ${isToday ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}
         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-        style={{ lineHeight: DAY_HEADER_DATE_PT * textScale }}
+        // React Native scales it with the text, as the number's circle is.
+        style={{ lineHeight: DAY_HEADER_DATE_PT }}
       >
         {day.toLocaleString(undefined, { weekday: "narrow" })}
       </Text>
@@ -848,7 +849,7 @@ export const DayColumn = memo(function DayColumnInner({
   /** A finger came down on an event: its page is built (`prefetchPage`). */
   onPrepareEvent: (source: GoogleEventSource) => void;
   sleeps: SleepSegment[];
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   tasks: TaskSegment[];
   timeZone: string;
   visibleDays: number;
@@ -1175,13 +1176,13 @@ export const DayColumn = memo(function DayColumnInner({
                 block.id,
                 segment,
                 (change, putBack) => onDragTask(segment, change, putBack),
-                { isBlock: segment.block !== null, task }
+                { block: segment.block, task }
               )}
               key={`${block.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
               onPress={() => onOpenTask(task)}
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
               onPressOut={endPagePress}
-              onToggleDone={() => onToggleTask(task)}
+              onToggleDone={() => onToggleTask(task, segment.block)}
               title={task.title}
               {...placeOf(block.id, segment)}
             />
