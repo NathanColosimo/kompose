@@ -39,14 +39,11 @@
       --color-primary: hsl(0 0% 8.2%);
       --color-primary-foreground: hsl(0 0% 100%);
       --color-secondary: hsl(0 0% 95%);
-      --color-secondary-foreground: hsl(0 0% 8.2%);
       --color-muted: hsl(0 0% 96%);
       --color-muted-foreground: hsl(0 0% 35%);
       --color-accent: hsl(0 0% 92%);
       --color-destructive: hsl(355.909 61.6822% 41.9608%);
-      --color-destructive-foreground: hsl(0 0% 100%);
       --color-border: hsl(0 0% 89%);
-      --color-input: hsl(0 0% 78%);
       --color-sidebar: hsl(0 0% 98%);
       --color-sidebar-accent: hsl(0 0% 91%);
     }
@@ -60,14 +57,11 @@
       --color-primary: hsl(0 0% 97%);
       --color-primary-foreground: hsl(0 0% 0%);
       --color-secondary: hsl(0 0% 11%);
-      --color-secondary-foreground: hsl(0 0% 97%);
       --color-muted: hsl(0 0% 10%);
       --color-muted-foreground: hsl(0 0% 68.6%);
       --color-accent: hsl(0 0% 16%);
       --color-destructive: hsl(0 84.2365% 60.1961%);
-      --color-destructive-foreground: hsl(0 0% 100%);
       --color-border: hsl(0 0% 14%);
-      --color-input: hsl(0 0% 24%);
       --color-sidebar: hsl(0 0% 6.3%);
       --color-sidebar-accent: hsl(0 0% 16%);
     }

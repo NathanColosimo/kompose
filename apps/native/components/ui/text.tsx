@@ -13,15 +13,8 @@ const textVariants = cva(
   {
     variants: {
       variant: {
-        body: "",
-        heading: "font-sans-semibold text-4xl tracking-tight",
         title: "font-sans-semibold text-2xl tracking-tight",
-        subtitle: "font-sans-semibold text-lg tracking-tight",
         caption: "text-muted-foreground text-sm",
-        link: cn(
-          "text-primary underline",
-          Platform.select({ web: "underline-offset-4 hover:underline" })
-        ),
       },
     },
   }
@@ -35,11 +28,7 @@ function Text({
   VariantProps<typeof textVariants> &
   React.RefAttributes<RNText>) {
   return (
-    <RNText
-      className={cn(textVariants({ variant }), className)}
-      role={variant === "heading" ? "heading" : undefined}
-      {...props}
-    />
+    <RNText className={cn(textVariants({ variant }), className)} {...props} />
   );
 }
 
