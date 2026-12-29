@@ -176,9 +176,9 @@ const commands: Record<string, () => Promise<void>> = {
   /** List the sandboxes on this machine. */
   async ls() {
     for (const sandbox of await sandboxes()) {
-      console.log(
-        `${sandbox.state}\t${address(sandbox.name)}\t${sandbox.checkout}`
-      );
+      // Nothing wakes a sandbox whose daemon is gone, as after a reboot.
+      const state = isKept(sandbox.checkout) ? sandbox.state : "stopped";
+      console.log(`${state}\t${address(sandbox.name)}\t${sandbox.checkout}`);
     }
   },
 };

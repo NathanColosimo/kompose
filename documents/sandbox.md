@@ -18,8 +18,16 @@ Run `bun sandbox up` again after changing code. It needs Docker running
   containers stop. The next request starts them again and is answered about
   2.5 s later. Asleep, a sandbox is one Node process (about 100 MB); awake it
   is about 350 MB.
+- **In T3 Code it stays while the thread's session does.** T3 Code stops what
+  an agent left running a few minutes after the agent goes idle, unless a
+  listening process has the thread's id (`T3CODE_THREAD_ID`) in its
+  environment. The daemon has it from `up`, so T3 Code keeps the session, and
+  with it the sandbox, until `down`. An idle session is about 200 MB. A
+  delegated agent's session ends with its task, and so does a sandbox it
+  started: run `bun sandbox up` yourself before you hand over the address.
 - **Data stays until `down`.** Sleeping, `up` and rebooting keep what is in
-  Postgres and Redis. After a reboot, run `bun sandbox up` again.
+  Postgres and Redis. After a reboot the daemon is gone: `ls` says `stopped`
+  and the address doesn't answer until the next `bun sandbox up`.
 - **`up` ends open requests.** It replaces the server, so a browser tab's
   sync stream ends and the tab reconnects.
 - **It cleans up after itself.** T3 Code runs `bun sandbox down` when a thread
