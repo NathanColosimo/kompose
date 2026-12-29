@@ -47,9 +47,9 @@ test("finds text in a title, in notes and in a tag's name", () => {
   });
 });
 
-test("finds a checklist item, but not text over two items", () => {
+test("finds a checklist item, and words from two items", () => {
   expect(titles("oat m").todo).toEqual(["Groceries"]);
-  expect(titles("milk eggs").todo).toEqual([]);
+  expect(titles("milk eggs").todo).toEqual(["Groceries"]);
 });
 
 test("ignores case, accents and spaces around the text", () => {
@@ -58,9 +58,11 @@ test("ignores case, accents and spaces around the text", () => {
   expect(titles("Zoe").done).toEqual(["Café with Zoë"]);
 });
 
-test("matches part of a word, and the whole text rather than each word", () => {
+test("matches part of a word, and every word in any order and place", () => {
   expect(titles("pass").todo).toEqual(["Renew passport"]);
-  expect(titles("passport renew").todo).toEqual([]);
+  expect(titles("passport renew").todo).toEqual(["Renew passport"]);
+  expect(titles("lisbon renew").todo).toEqual(["Renew passport"]);
+  expect(titles("passport zebra").todo).toEqual([]);
 });
 
 test("blank text and text nothing contains find nothing", () => {
