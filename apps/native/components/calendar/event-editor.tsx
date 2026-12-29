@@ -214,9 +214,25 @@ export function EventEditor({
 }: {
   initialDraft: EditEventDraft;
 }) {
+  const [edits, setEdits] = useKeptState<EventEdits>("edits", {});
+  const time = [
+    initialDraft.allDay,
+    initialDraft.startDate,
+    initialDraft.startTime,
+    initialDraft.endDate,
+    initialDraft.endTime,
+  ].join();
+  const [lastTime, setLastTime] = useKeptState("time", time);
+  if (time !== lastTime) {
+    // The event was moved, which is newer than a time typed before it.
+    setLastTime(time);
+    setEdits(
+      ({ allDay, endDate, endTime, startDate, startTime, ...others }) => others
+    );
+  }
   return (
     <EventForm
-      editsState={useKeptState<EventEdits>("edits", {})}
+      editsState={[edits, setEdits]}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}
