@@ -562,6 +562,14 @@ test.each([
 );
 
 test.each([
+  ["[M:half a thought]", "half a thought"],
+  ["[T:run] for [M:half a mile] [S:tomorrow]", "run for half a mile"],
+])("a length that says no time stays in the title: %s", (marked, title) => {
+  const result = fields(marked);
+  expect([result.title, result.durationMinutes]).toEqual([title, null]);
+});
+
+test.each([
   ["[T:Buy stamps] [S:3]", "Buy stamps 3"],
   ["[T:email bob] [U:2]", "email bob 2"],
   ["[T:Buy stamps] [M:30]", "Buy stamps 30"],
