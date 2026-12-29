@@ -51,7 +51,10 @@ export default function SettingsPageClient() {
 
           <ConnectedAgentsSettings />
 
-          {isDesktop ? <DesktopShortcutSettings /> : null}
+          {/* An installed app from before this gets its update first. */}
+          {isDesktop && window.komposeDesktop?.readShortcut ? (
+            <DesktopShortcutSettings />
+          ) : null}
         </div>
       </div>
     </div>
