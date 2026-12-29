@@ -60,7 +60,7 @@ Fetches the page and reads its Open Graph tags (`og:title`, `og:description`, `o
 
 Links are deduplicated by URL at multiple layers:
 
-- **Frontend prevention**: the add-link input in web popover, native editor, and command bar all reject a URL that already exists in the current links array.
+- **Add-link inputs** in web task forms and the native editor reject URLs already linked to the task.
 - **Frontend build**: `dedupeLinks()` from `@kompose/state/link-meta-utils` is applied when assembling the `links` array before save/create. Later entries win when URLs collide.
 - **Backend enforcement**: the task router applies `dedupeLinks` on both create and update before persisting.
 
