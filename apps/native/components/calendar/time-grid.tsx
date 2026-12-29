@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useLayoutEffect, useState } from "react";
+import { createContext, useLayoutEffect, useRef, useState } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -80,6 +80,7 @@ export function TimeGrid({
   // Kept as it was first given: a new `contentOffset` would scroll the grid.
   const [contentOffset] = useState(() => ({ x: 0, y: initialScrollTop() }));
   useScrollOffset(scrollRef, scrollTop);
+  const hasScrolled = useRef(false);
   // `scrollTop` follows scroll events only. Set here, once this grid has
   // replaced the last one: set sooner, the outgoing grid read the new
   // offset against its own scroll and drew other hours until this one came.
@@ -157,7 +158,22 @@ export function TimeGrid({
           className="flex-1"
           contentInset={{ bottom: tabBarHeight }}
           contentOffset={contentOffset}
-          onScroll={onScroll}
+          onScroll={(event) => {
+            onScroll(event);
+            // iOS scrolls back a grid it first laid out too tall, before
+            // `useScrollOffset` listens: `scrollTop` kept the start, and drops
+            // landed hours late. This event does come, but behind the UI
+            // thread, so a later one could undo a newer `scrollTop`.
+            if (hasScrolled.current) {
+              return;
+            }
+            hasScrolled.current = true;
+            const { y } = event.nativeEvent.contentOffset;
+            scrollTop.modify((top) => {
+              "worklet";
+              return top === contentOffset.y ? y : top;
+            });
+          }}
           ref={scrollRef}
           refreshControl={refreshControl}
           scrollEnabled={scrollEnabled}
