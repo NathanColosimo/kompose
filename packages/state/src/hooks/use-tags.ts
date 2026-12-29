@@ -43,7 +43,9 @@ export function useTags() {
         }
         return {
           ...task,
-          tags: task.tags.map((row) => (row.id === tag.id ? tag : row)),
+          tags: task.tags
+            .map((row) => (row.id === tag.id ? tag : row))
+            .sort(byName),
         };
       })
     );
@@ -94,20 +96,18 @@ export function useTags() {
         return;
       }
       addTag(previous);
-      // Back where each task had it. What else changed on a task stays.
-      const tagIndexByTask = new Map(
-        tasks?.map((task) => [
-          task.id,
-          task.tags.findIndex((tag) => tag.id === id),
-        ])
+      // Back on each task that had it. What else changed on a task stays.
+      const tagged = new Set(
+        tasks
+          ?.filter((task) => task.tags.some((tag) => tag.id === id))
+          .map((task) => task.id)
       );
       changeTasks(queryClient, (current) =>
-        current.map((task) => {
-          const index = tagIndexByTask.get(task.id) ?? -1;
-          return index === -1 || task.tags.some((tag) => tag.id === id)
+        current.map((task) =>
+          !tagged.has(task.id) || task.tags.some((tag) => tag.id === id)
             ? task
-            : { ...task, tags: task.tags.toSpliced(index, 0, previous) };
-        })
+            : { ...task, tags: [...task.tags, previous].sort(byName) }
+        )
       );
     },
   });
