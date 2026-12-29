@@ -389,10 +389,10 @@ function useSidebarOffset({
 }
 
 /**
- * Whether the sidebar is shown, and where. Beside the calendar and over it
- * (`overlay`) each keep their own choice, so a window resized across the
- * line finds the sidebar as it was left there. A task carried to the
- * calendar's left edge brings a hidden sidebar out (`revealed`).
+ * Whether the sidebar is shown, and where: beside the calendar as it was left
+ * there, and over it (`overlay`) hidden each time the window gets too narrow
+ * for both. A task carried to the calendar's left edge brings a hidden
+ * sidebar out (`revealed`).
  */
 function useSidebar(windowWidth: number, inspectorOpen: boolean) {
   const givesWay =
@@ -408,8 +408,8 @@ function useSidebar(windowWidth: number, inspectorOpen: boolean) {
   const [wasNarrow, setWasNarrow] = useState(isNarrow);
   if (wasNarrow !== isNarrow) {
     setWasNarrow(isNarrow);
-    if (isNarrow && isListInUse) {
-      setShownOver(true);
+    if (isNarrow) {
+      setShownOver(isListInUse);
     }
   }
   const [wasOpen, setWasOpen] = useState(inspectorOpen);

@@ -2,6 +2,7 @@ import { useNavigation } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
 import type { ParamListBase } from "expo-router/react-navigation";
 import React from "react";
+import { Keyboard } from "react-native";
 import { useIsInInspector, useIsWorkspace } from "@/lib/layout";
 
 type Navigation = NativeStackNavigationProp<ParamListBase>;
@@ -51,5 +52,13 @@ export function useHeldPress() {
       }
     };
   }, [isHeld, navigation]);
-  return { hold: () => setIsHeld(holds), isHeld };
+  return {
+    hold: () => {
+      // iOS gives the keyboard back to a field that had it when its column was
+      // hidden, and on an iPad the page can hide the task list.
+      Keyboard.dismiss();
+      setIsHeld(holds);
+    },
+    isHeld,
+  };
 }
