@@ -224,10 +224,6 @@ setInterval(async () => {
     // With nothing on file, `.sandbox` was deleted and no daemon is left to
     // stop the containers.
     await (onFile ? inTurn(stopServer) : sleep());
-    // The two registered their names in either order.
-    if (onFile) {
-      await routeTo(onFile.port);
-    }
     process.exit();
   }
   if (server && openRequests === 0 && Date.now() - lastRequest > IDLE_MS) {
