@@ -158,7 +158,7 @@ export function TaskActionMenu({
               const day = pickerDateToTemporal(date);
               // Any save moves a task up in its tag's list.
               if (!task.startDate?.equals(day)) {
-                update({ startDate: day });
+                update(changesForDay(task, day, timeZone));
               }
             }}
             required
