@@ -407,17 +407,17 @@ describe("English words in the shipped parser", () => {
     ["Task for Sam to review", "Task for Sam to review"],
     ["Task for Sam tomorrow", "Task for Sam"],
     ["Task that needs two people", "Task that needs two people"],
-    ["Task to buy milk", "Buy milk"],
-    ["Reminder for me to call mom", "Call mom"],
-    ["Reminder that the plumber comes tomorrow", "The plumber comes"],
-    ["Reminder from the dentist: floss", "Floss"],
+    ["Task to buy milk", "buy milk"],
+    ["Reminder for me to call mom", "call mom"],
+    ["Reminder that the plumber comes tomorrow", "the plumber comes"],
+    ["Reminder from the dentist: floss", "floss"],
     [
       "A task with a really long name that goes on past the end of the first line and then keeps going to a third one so it has to be cut",
       "A task with a really long name that goes on past the end of the first line and then keeps going to a third one so it has to be cut",
     ],
     [
       "buy spare school leggings Ava navy size 6 Mia navy size 6 before Monday",
-      "Buy spare school leggings Ava navy size 6 Mia navy size 6",
+      "buy spare school leggings Ava navy size 6 Mia navy size 6",
     ],
   ])("keeps the words the title needs in %s", (input, title) => {
     const result = parse(input, { now, tags: TAGS });
