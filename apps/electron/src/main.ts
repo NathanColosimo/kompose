@@ -746,8 +746,11 @@ app
     // saved window state), when windows can't be created yet. Listening from
     // here skips that early event; the showMain() above opens the window.
     app.on("activate", showMain);
-    // Kept loaded and hidden so the shortcut opens it instantly.
-    commandWindow = createCommandWindow();
+    // Kept loaded and hidden so the shortcut opens it instantly. It starts
+    // after the main window has loaded, so the two don't compete at launch.
+    mainWindow?.webContents.once("did-finish-load", () => {
+      commandWindow ??= createCommandWindow();
+    });
     // Better Auth can start its token exchange in an earlier ready handler.
     // Install CAs now, before that request's socket connects.
     trustSystemCertificates();
