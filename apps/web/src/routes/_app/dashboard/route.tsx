@@ -12,7 +12,7 @@ import {
 } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useLayoutEffect } from "react";
-import { SessionFeedback } from "@/components/auth/session-feedback";
+import { useWorkspaceSession } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { CommandBar } from "@/components/command-bar/command-bar";
@@ -21,7 +21,6 @@ import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
 import { createEventRequestedAtom } from "@/state/calendar-navigation";
@@ -46,14 +45,7 @@ function TaskParserPreload() {
 }
 
 function DashboardLayout() {
-  const {
-    data: session,
-    error: sessionError,
-    isPending: isSessionPending,
-    isRefetching,
-    refetch: refetchSession,
-  } = authClient.useSession();
-  const sessionUser = session?.user;
+  const { feedback, isPending, user: sessionUser } = useWorkspaceSession();
   const navigate = useNavigate();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
   const applyCommandBarTaskOpenRequest = useSetAtom(
@@ -138,15 +130,11 @@ function DashboardLayout() {
     };
   }, [applyCommandBarTaskOpenRequest, navigate, sessionUser]);
 
-  if (isSessionPending || (!sessionUser && sessionError)) {
+  if (feedback) {
     return (
       <main className="flex min-h-svh items-center justify-center p-6 text-center text-sm">
-        <SessionFeedback
-          error={Boolean(sessionError)}
-          onRetry={refetchSession}
-          retrying={isRefetching}
-        />
-        {isSessionPending ? <DashboardQueries /> : null}
+        {feedback}
+        {isPending ? <DashboardQueries /> : null}
       </main>
     );
   }

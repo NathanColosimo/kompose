@@ -188,10 +188,8 @@ function DatePopover() {
   const endMonth = new Date(thisYear + PICKER_YEAR_SPAN, 11);
 
   const handleDateSelect = useCallback(
-    (date: Date | undefined) => {
-      if (date) {
-        setCurrentDate(pickerDateToTemporal(date));
-      }
+    (date: Date) => {
+      setCurrentDate(pickerDateToTemporal(date));
       setOpen(false);
     },
     [setCurrentDate]

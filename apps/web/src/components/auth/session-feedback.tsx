@@ -1,8 +1,24 @@
 import { useCallback } from "react";
 import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/auth-client";
 
-/** A failed session read is a connection error, not evidence of signing out. */
-export function SessionFeedback({
+export function useWorkspaceSession() {
+  const { data, error, isPending, isRefetching, refetch } =
+    authClient.useSession();
+  const user = data?.user;
+  // Keep the workspace visible if a refresh fails with a user still loaded.
+  const feedback =
+    isPending || (!user && error) ? (
+      <SessionFeedback
+        error={Boolean(error)}
+        onRetry={refetch}
+        retrying={isRefetching}
+      />
+    ) : null;
+  return { feedback, isPending, user };
+}
+
+function SessionFeedback({
   error,
   retrying,
   onRetry,

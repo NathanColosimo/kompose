@@ -33,6 +33,7 @@ import { blockDetail } from "@kompose/state/task-blocks";
 import {
   formatClockTime,
   formatDuration,
+  formatHourLabel,
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { WorkoutStatKey } from "@kompose/state/workout-stats";
@@ -181,12 +182,6 @@ function NowLine({ hourHeight }: { hourHeight: number }) {
 
 /** At the default text size; its text is 11pt. */
 const NOW_PILL_PT = 18;
-
-function formatHourLabel(hour: number): string {
-  return new Temporal.PlainTime(hour, 0).toLocaleString(undefined, {
-    hour: "numeric",
-  });
-}
 
 /** The faint now line across the days beside today's. */
 const NOW_GUIDE_PT = 1;

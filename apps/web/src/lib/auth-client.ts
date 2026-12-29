@@ -34,7 +34,7 @@ if (typeof window !== "undefined") {
 
 /** Only forward Better Auth's Electron PKCE parameters from browser sign-in pages. */
 export function getElectronAuthQuery() {
-  if (typeof window === "undefined" || isDesktopRuntime()) {
+  if (isDesktopRuntime()) {
     return null;
   }
   const query = new URLSearchParams(window.location.search);

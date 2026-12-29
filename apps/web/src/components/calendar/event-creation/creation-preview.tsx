@@ -1,7 +1,7 @@
+import { minutesFromMidnight } from "@kompose/state/day-items";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { memo, useEffect, useMemo, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
-import { minutesFromMidnight } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
 import {

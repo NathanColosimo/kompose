@@ -1,8 +1,10 @@
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
-import { formatClockTime } from "@kompose/state/temporal-utils";
+import {
+  formatClockTime,
+  formatHourLabel,
+} from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { memo } from "react";
-import { formatHourLabel } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
 import { getHoursRange } from "./slot-utils";
