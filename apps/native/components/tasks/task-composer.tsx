@@ -1,7 +1,6 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import type { ReadField } from "@kompose/state/reading-without";
 import { TASK_TITLE_EXAMPLE } from "@kompose/state/task-reading";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
@@ -57,14 +56,12 @@ export interface TaskComposerHandle {
   open: (linked?: { given: NewTaskGiven; text: string }) => void;
 }
 
-interface Chip {
+type Chip = {
   /** What the tap takes off: a part of the reading, or a tag's ID. */
   field: ReadField | (string & {});
-  icon?: LucideIcon;
   label: string;
   spoken?: string;
-  tag?: TagSelect;
-}
+} & ({ tag: TagSelect } | { icon: LucideIcon });
 
 /** The length shows only when it was read: every task has one. */
 function chipsFor({
@@ -149,7 +146,6 @@ export function TaskComposer({
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const { tagsQuery } = useTags();
-  const { deleteTask } = useTaskMutations();
   const composer = useComposer(isTaskCardOpenAtom);
 
   const [linkedGiven, setLinkedGiven] = useAtom(linkedGivenAtom);
@@ -158,7 +154,6 @@ export function TaskComposer({
   const editsState = useAtom(editsAtom);
   const [{ title = "" }, setEdits] = editsState;
   const [without, setWithout] = useAtom(withoutAtom);
-  /** The task just added, when it went to a list that isn't on screen. */
   const [added, setAdded] = React.useState<{
     created: Promise<{ id: string; seriesMasterId: string | null }[]>;
     label: string;
@@ -186,7 +181,7 @@ export function TaskComposer({
     startTime: without.has("start") ? null : given.startTime,
     tagIds: given.tagIds.filter((id) => !without.has(id)),
   });
-  const { canSave, draft, save, savedTitle } = useTaskEditor({
+  const { canSave, deleteTask, draft, save, savedTitle } = useTaskEditor({
     editsState,
     initialDraft,
     onClose: () => {
@@ -206,17 +201,14 @@ export function TaskComposer({
     setWithout(new Set());
   }
 
-  function undo() {
-    if (!added) {
-      return;
-    }
-    setEdits({ title: added.title });
-    setWithout(added.without);
+  function undo(notice: NonNullable<typeof added>) {
+    setEdits({ title: notice.title });
+    setWithout(notice.without);
     setAdded(null);
-    added.created
+    notice.created
       .then(([task]) => {
         if (task) {
-          deleteTask.mutate({
+          deleteTask({
             id: task.id,
             // A task that repeats goes with every time it would have come.
             scope: task.seriesMasterId ? "following" : "this",
@@ -341,10 +333,10 @@ export function TaskComposer({
                 key={chip.field}
                 label={chip.label}
                 leading={
-                  chip.tag ? (
+                  "tag" in chip ? (
                     <TagGlyph size={13} tag={chip.tag} />
                   ) : (
-                    chip.icon && <ComposerChipIcon as={chip.icon} />
+                    <ComposerChipIcon as={chip.icon} />
                   )
                 }
                 onRemove={() =>
@@ -389,7 +381,7 @@ export function TaskComposer({
             accessibilityRole="button"
             className="active:opacity-60"
             hitSlop={8}
-            onPress={undo}
+            onPress={() => undo(added)}
           >
             <Text className="font-sans-medium text-[14px]">Undo</Text>
           </Pressable>

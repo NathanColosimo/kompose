@@ -1,11 +1,7 @@
 import type { ChecklistItem } from "@kompose/api/routers/task/contract";
 import { oneLine, sameItems, writtenItems } from "@kompose/state/checklist";
-import Check from "lucide-react-native/icons/check";
 import ListTree from "lucide-react-native/icons/list-tree";
-import Menu from "lucide-react-native/icons/menu";
 import Plus from "lucide-react-native/icons/plus";
-import Trash2 from "lucide-react-native/icons/trash";
-import Undo2 from "lucide-react-native/icons/undo-2";
 import React from "react";
 import { Keyboard, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -19,12 +15,20 @@ import {
   useFormScroll,
 } from "@/components/form/form";
 import { inDragOrder, movedTo } from "@/components/reorder/row-slots";
-import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
 import {
+  HELD_ROW,
+  ITEM_CIRCLE,
+  ReorderHandle,
+  RowCopy,
+  useRowDrag,
+} from "@/components/reorder/use-row-drag";
+import {
+  BUTTON_THRESHOLD,
+  DELETE_ACTION,
   FullSwipe,
-  SWIPE_ACTION_WIDTH,
-  SWIPE_SPRING,
-  SwipeAction,
+  SWIPE_OPTIONS,
+  SwipeButtons,
+  TickSwipe,
 } from "@/components/tasks/swipe-actions";
 import { ROW_LEAVES, ROW_MOVES } from "@/components/tasks/task-row";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,12 +36,6 @@ import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
 import { impactHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
-
-/** An item's circle: smaller than the task's own, which is 26pt. */
-const CIRCLE = 22;
-/** How wide the handle at an item's trailing edge is to a finger. */
-const HANDLE = 44;
-const HELD_ROW = { opacity: 0 };
 
 /** An item's row. Its key stays with it while rows above come and go. */
 interface Row extends ChecklistItem {
@@ -55,9 +53,9 @@ function rowsFor(items: ChecklistItem[], before: Row[] = []): Row[] {
     ({ text }) => count(before, text) === count(items, text)
   );
   return items.map((item) => {
-    const row = known.find(({ text }) => text === item.text);
-    if (row) {
-      known.splice(known.indexOf(row), 1);
+    const index = known.findIndex(({ text }) => text === item.text);
+    if (index >= 0) {
+      const [row] = known.splice(index, 1);
       return { ...item, key: row.key };
     }
     lastKey += 1;
@@ -67,10 +65,8 @@ function rowsFor(items: ChecklistItem[], before: Row[] = []): Row[] {
 const keyOf = (row: Row) => row.key;
 
 /**
- * An item a swipe to the right ticks, or unticks, and one to the left
- * deletes, as a task's row in a list. Where the item can become a subtask,
- * a swipe to the left shows Subtask and Delete instead, as a task row shows
- * its buttons.
+ * Swipe right to tick or untick. Swipe left to delete, or to show Subtask
+ * and Delete when the item can become a subtask.
  */
 function SwipedItem({
   children,
@@ -90,7 +86,7 @@ function SwipedItem({
   const swipeable = React.useRef<SwipeableMethods>(null);
   return (
     <ReanimatedSwipeable
-      animationOptions={SWIPE_SPRING}
+      {...SWIPE_OPTIONS}
       enabled={enabled}
       onSwipeableWillOpen={(direction) => {
         if (direction === "right") {
@@ -103,54 +99,31 @@ function SwipedItem({
           onDelete();
         }
       }}
-      overshootFriction={8}
       ref={swipeable}
       renderLeftActions={(opened, moved) => (
-        <FullSwipe
-          icon={done ? Undo2 : Check}
-          label={done ? "Not done" : "Done"}
-          moved={moved}
-          opened={opened}
-          side="left"
-        />
+        <TickSwipe done={done} moved={moved} opened={opened} />
       )}
       renderRightActions={(opened, moved) =>
         onMakeSubtask ? (
-          <View className="flex-row">
-            <SwipeAction
-              className="bg-foreground"
-              icon={ListTree}
-              label="Subtask"
-              onPress={onMakeSubtask}
-              opened={opened}
-              shownBy={0.9}
-              shownFrom={0.45}
-              tint="text-background"
-            />
-            <SwipeAction
-              className="bg-destructive"
-              icon={Trash2}
-              label="Delete"
-              onPress={onDelete}
-              opened={opened}
-              shownBy={0.45}
-              shownFrom={0.05}
-              tint="text-white"
-            />
-          </View>
+          <SwipeButtons
+            action={{
+              icon: ListTree,
+              label: "Subtask",
+              onPress: onMakeSubtask,
+            }}
+            onDelete={onDelete}
+            opened={opened}
+          />
         ) : (
           <FullSwipe
-            className="bg-destructive"
-            icon={Trash2}
-            label="Delete"
+            {...DELETE_ACTION}
             moved={moved}
             opened={opened}
             side="right"
-            tint="text-white"
           />
         )
       }
-      rightThreshold={onMakeSubtask ? SWIPE_ACTION_WIDTH * 0.6 : undefined}
+      rightThreshold={onMakeSubtask ? BUTTON_THRESHOLD : undefined}
     >
       {/* Over what a swipe uncovers. */}
       <View className="bg-card">{children}</View>
@@ -211,7 +184,6 @@ export function TaskChecklist({
   const { containerRef, copy, gesture, heldId, onRowLayout, order } =
     useRowDrag({
       enabled: rows.length > 1,
-      grip: HANDLE,
       onMove: (dropped, key) => {
         // Into the list as another device left it: under the nearest row
         // above it that is still there. If the row itself is gone or was
@@ -265,7 +237,7 @@ export function TaskChecklist({
             impactHaptic("Light");
             changeRow(row.key, { done: isDone }, onArrange);
           }}
-          size={CIRCLE}
+          size={ITEM_CIRCLE}
           style={{ paddingBottom: 7, paddingTop: 15 }}
         />
         <View className="flex-1 py-[11px]">
@@ -274,14 +246,14 @@ export function TaskChecklist({
             className={cn("font-sans text-[17px]", row.done && "line-through")}
             onBlur={() => {
               const text = row.text.trim();
-              change(
-                text
-                  ? rows.map((each) =>
-                      each.key === row.key ? { ...each, text } : each
-                    )
-                  : rows.filter((each) => each.key !== row.key),
-                adding
-              );
+              if (text) {
+                changeRow(row.key, { text });
+              } else {
+                change(
+                  rows.filter((each) => each.key !== row.key),
+                  adding
+                );
+              }
             }}
             onChangeText={(text) => changeRow(row.key, { text: oneLine(text) })}
             returnKeyType="done"
@@ -290,16 +262,8 @@ export function TaskChecklist({
             value={row.text}
           />
         </View>
-        {/* The card's gesture picks the row up from here. As tall as puts
-            it level with the text's first line. */}
-        <View
-          accessibilityLabel={`Reorder ${row.text}`}
-          accessible
-          className="items-center justify-center"
-          style={{ height: 52, width: HANDLE }}
-        >
-          <Icon as={Menu} className="text-muted-foreground/60" size={18} />
-        </View>
+        {/* Level with the text's first line. */}
+        <ReorderHandle height={52} label={row.text} />
       </FormItem>
     );
   }
@@ -348,17 +312,13 @@ export function TaskChecklist({
               </SwipedItem>
             </Animated.View>
           ))}
-          {held ? (
-            <RowCopy className="bg-card" copy={copy}>
-              {itemRow(held)}
-            </RowCopy>
-          ) : null}
+          {held ? <RowCopy copy={copy}>{itemRow(held)}</RowCopy> : null}
         </Animated.View>
       </GestureDetector>
       <FormItem className="flex-row items-start gap-3 px-4" revealWhenFocused>
         <View
           className="items-center justify-center pt-2"
-          style={{ height: 44, width: CIRCLE }}
+          style={{ height: 44, width: ITEM_CIRCLE }}
         >
           <Icon as={Plus} className="text-muted-foreground" size={18} />
         </View>

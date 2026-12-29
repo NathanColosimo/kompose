@@ -4,18 +4,11 @@ import { useTags } from "@kompose/state/hooks/use-tags";
 import { TASK_TITLE_EXAMPLE } from "@kompose/state/task-reading";
 import {
   formatDayLabel,
-  formatDuration,
   getSystemTimeZone,
 } from "@kompose/state/temporal-utils";
 import Check from "lucide-react-native/icons/check";
 import React from "react";
-import {
-  Keyboard,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
   useAnimatedKeyboard,
   useAnimatedStyle,
@@ -35,9 +28,9 @@ import {
   FormTextArea,
   FormTimePicker,
   FormTitleReading,
-  FormWheel,
   MAX_TITLE_TEXT_SCALE,
   titleExampleHint,
+  useFormPicker,
   VALUE_FILL,
 } from "@/components/form/form";
 import { useLeaveGuard } from "@/components/form/leave-guard";
@@ -50,7 +43,7 @@ import {
   SubtaskParentRow,
   TaskSubtasks,
 } from "@/components/tasks/task-subtasks";
-import { TaskTimeRows } from "@/components/tasks/task-time-rows";
+import { DurationRow, TaskTimeRows } from "@/components/tasks/task-time-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -62,11 +55,7 @@ import type {
   TitleReading,
 } from "@/hooks/use-task-editor";
 import { useTaskEditor } from "@/hooks/use-task-editor";
-import {
-  durationOptionsFor,
-  formatPlainTime,
-  spokenDuration,
-} from "@/lib/time-format";
+import { formatPlainTime, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 type OpenPicker = "startDate" | "startTime" | "dueDate" | "duration" | "until";
@@ -312,31 +301,15 @@ function TaskScheduleRows({
         ) : null}
       </FormRow>
       {dueRow}
-      <FormRow
-        label="Duration"
-        trailing={
-          <FormChip
-            accessibilityLabel={`Duration, ${spokenDuration(draft.durationMinutes)}`}
-            active={openPicker === "duration"}
-            onPress={() => togglePicker("duration")}
-          >
-            {formatDuration(draft.durationMinutes)}
-          </FormChip>
+      <DurationRow
+        accessibilityLabel={`Duration, ${spokenDuration(draft.durationMinutes)}`}
+        minutes={draft.durationMinutes}
+        onChange={(durationMinutes) =>
+          updateDraft((current) => ({ ...current, durationMinutes }))
         }
-      >
-        <FormDrawer open={openPicker === "duration"}>
-          <FormWheel
-            onChange={(minutes) =>
-              updateDraft((current) => ({
-                ...current,
-                durationMinutes: Number(minutes),
-              }))
-            }
-            options={durationOptionsFor(draft.durationMinutes)}
-            value={String(draft.durationMinutes)}
-          />
-        </FormDrawer>
-      </FormRow>
+        onToggle={() => togglePicker("duration")}
+        open={openPicker === "duration"}
+      />
     </>
   );
 }
@@ -474,16 +447,7 @@ function TaskForm({
     }
   }
 
-  const [openPicker, setOpenPicker] = React.useState<OpenPicker | null>(null);
-  function togglePicker(picker: OpenPicker) {
-    Keyboard.dismiss();
-    animateFormLayout();
-    setOpenPicker((current) => (current === picker ? null : picker));
-  }
-  function closePicker() {
-    animateFormLayout();
-    setOpenPicker(null);
-  }
+  const { closePicker, openPicker, togglePicker } = useFormPicker<OpenPicker>();
 
   const titleExample = task ? undefined : TASK_TITLE_EXAMPLE;
   return (

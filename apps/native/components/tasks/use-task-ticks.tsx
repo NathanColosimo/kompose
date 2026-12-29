@@ -37,6 +37,9 @@ export function useTaskTicks() {
 
   function setIsCompleting(id: string, isCompleting: boolean) {
     setCompleting((current) => {
+      if (current.has(id) === isCompleting) {
+        return current;
+      }
       const next = new Set(current);
       if (isCompleting) {
         next.add(id);

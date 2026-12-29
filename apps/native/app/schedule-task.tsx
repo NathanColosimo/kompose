@@ -66,7 +66,7 @@ function TaskChoice({
           {formatDuration(task.durationMinutes)}
         </TaskDetail>
         {due ? <TaskDetail danger={due.isLate}>{due.label}</TaskDetail> : null}
-        {tagDetails(task.tags, "")}
+        {tagDetails(task.tags)}
       </View>
     </Pressable>
   );

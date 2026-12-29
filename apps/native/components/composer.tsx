@@ -201,7 +201,7 @@ export function useComposer(isOpenAtom: PrimitiveAtom<boolean>) {
   };
 }
 
-export type ComposerState = ReturnType<typeof useComposer>;
+type ComposerState = ReturnType<typeof useComposer>;
 
 export function Composer({
   addLabel,
@@ -260,8 +260,8 @@ export function Composer({
     const isRiding = rides.get();
     const height = isRiding ? keyboard.height.get() : lift.get();
     return {
-      // Solid from the first frame, and faded only at the end of closing: a
-      // fade in would stop half way while the keyboard is set up.
+      // With a known height, finish fading in before focus stalls the main
+      // thread. On the first ride, stay hidden until the keyboard moves.
       opacity:
         isRiding && height === 0 ? 0 : Math.min(1, shown.get() / DRAWN_AT),
       transform: [

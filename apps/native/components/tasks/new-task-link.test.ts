@@ -4,7 +4,6 @@ import { expect, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
 import { newTaskForList, newTaskFromLink } from "./new-task-link";
 
-// 2:07 in the afternoon in New York.
 const now = Temporal.ZonedDateTime.from(
   "2026-12-02T14:07:30-05:00[America/New_York]"
 );
@@ -89,7 +88,11 @@ test("a task added from a list belongs to it", () => {
   const today = now.toPlainDate();
   const start = (list: string) =>
     newTaskForList(list, today).startDate?.toString();
-  expect(start("inbox")).toBeUndefined();
+  expect(newTaskForList("inbox", today)).toEqual({
+    startDate: null,
+    startTime: null,
+    tagIds: [],
+  });
   expect(start("today")).toBe("2026-12-02");
   expect(start("upcoming")).toBe("2026-12-03");
   expect(start("tag-work")).toBeUndefined();

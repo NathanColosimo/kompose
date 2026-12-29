@@ -93,7 +93,7 @@ const MonthPage = React.memo(function MonthPageInner({
   return (
     <View>
       {monthGridWeeks(month).map((week) => (
-        <View className="flex-row" key={week[0]?.toString()}>
+        <View className="flex-row" key={week[0].toString()}>
           {week.map((day) => {
             const key = day.toString();
             const isChosen = key === valueKey;
@@ -242,7 +242,7 @@ export function DayPicker({
   const [origin] = React.useState(() =>
     month.subtract({ months: MONTHS_EACH_WAY })
   );
-  /** A page's width, and where the scroll view started: given once, as a new offset would scroll it. */
+  /** Keep the same starting offset until the width changes. A new offset would scroll the picker. */
   const [frame, setFrame] = React.useState<{
     start: { x: number; y: number };
     width: number;
@@ -298,7 +298,7 @@ export function DayPicker({
   );
 
   const isChoosingMonth = yearShown !== null;
-  const weekdays = monthGridWeeks(month)[0] ?? [];
+  const weekdays = monthGridWeeks(month)[0];
   const todayKey = today.toString();
   const heading = isChoosingMonth
     ? String(yearShown)

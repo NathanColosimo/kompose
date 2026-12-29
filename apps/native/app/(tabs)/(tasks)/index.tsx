@@ -1,13 +1,11 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
-import { changesForDay } from "@kompose/api/routers/task/presentation";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { TaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
-import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { searchTasks } from "@kompose/state/task-search";
 import {
   formatDayLabel,
@@ -39,9 +37,18 @@ import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
 import { SelectionBar } from "@/components/tasks/selection-bar";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
+import type {
+  TaskListItem,
+  TaskRowsProps,
+} from "@/components/tasks/task-list-rows";
+import {
+  buildSectionItems,
+  TaskRows,
+  tagListItems,
+  useRowButtons,
+  useTaskListActions,
+} from "@/components/tasks/task-list-rows";
 import type { TaskRowActions } from "@/components/tasks/task-row";
-import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
-import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { useSelectedTasks } from "@/components/tasks/task-selection";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
@@ -59,16 +66,9 @@ import {
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
-import { useAskDeleteTask } from "@/lib/scope-alert";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 import { plural } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
-
-interface TaskSection {
-  data: Task[];
-  title: string;
-  tone?: "overdue";
-}
 
 const KEPT_ROWS = 30;
 /** A screenful. */
@@ -125,29 +125,6 @@ function ChipTap({
       <GestureDetector gesture={tap}>{children}</GestureDetector>
     </View>
   );
-}
-
-type TaskListItem =
-  | { count: number; title: string; tone?: "overdue"; type: "header" }
-  | { type: "task"; task: Task };
-
-function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
-  const items: TaskListItem[] = [];
-  for (const section of sections) {
-    if (section.data.length === 0) {
-      continue;
-    }
-    items.push({
-      count: section.data.length,
-      title: section.title,
-      tone: section.tone,
-      type: "header",
-    });
-    for (const task of section.data) {
-      items.push({ task, type: "task" });
-    }
-  }
-  return items;
 }
 
 const CHIP_EDGE = 16;
@@ -289,80 +266,23 @@ function EmptyMessage({ children }: { children: string }) {
   );
 }
 
-function TaskRows({
-  actions,
-  completing,
-  hiddenTagId,
-  isShown,
-  items,
-  limit,
-  onShowButtons,
-  search,
-  selected,
-  today,
-}: {
-  actions: TaskRowActions;
-  completing: ReadonlySet<string>;
-  hiddenTagId: string | null;
-  isShown: boolean;
-  items: TaskListItem[];
-  /** How many of `items` to draw. */
-  limit: number;
-  onShowButtons: (row: SwipeableMethods) => void;
-  search: string;
-  selected: ReadonlySet<string> | null;
-  today: Temporal.PlainDate;
-}) {
-  const timeZone = getSystemTimeZone();
-  // Only the list on screen animates: a hidden row that kept its exit
-  // would fade out over the list that replaces it. Search results don't:
-  // each letter typed replaces them, and the rows a query dropped faded
-  // out over the new results, or over "No results".
-  const animates = isShown && !search;
-  const moves = animates ? ROW_MOVES : undefined;
-  const leaves = animates ? ROW_LEAVES : undefined;
+function TabRows({ isShown, ...props }: TaskRowsProps & { isShown: boolean }) {
+  const inSidebar = useWorkspaceRole() === "sidebar";
   // The list the app opens with builds them right after its first draw. A list
   // built out of sight leaves them to a touch: there can be hundreds of rows.
   const [isFirst] = React.useState(isShown);
   const hasButtons = React.useDeferredValue(isFirst, false);
-  const row = (task: Task) => (
-    <TaskRow
-      actions={actions}
-      completing={completing.has(task.id)}
-      hasButtons={hasButtons}
-      hiddenTagId={hiddenTagId}
-      onShowButtons={onShowButtons}
-      search={search}
-      selected={selected ? selected.has(task.id) : null}
-      task={task}
-      timeZone={timeZone}
-      today={today}
-    />
-  );
-  const inSidebar = useWorkspaceRole() === "sidebar";
+  // Only the list on screen animates: a hidden row that kept its exit
+  // would fade out over the list that replaces it. Search results don't:
+  // each letter typed replaces them, and the rows a query dropped faded
+  // out over the new results, or over "No results".
   return (
-    <>
-      {items.slice(0, limit).map((item) =>
-        item.type === "header" ? (
-          <TaskSectionHeading
-            count={item.count}
-            exiting={leaves}
-            key={`header-${item.title}`}
-            layout={moves}
-            title={item.title}
-            tone={item.tone}
-          />
-        ) : (
-          <Animated.View exiting={leaves} key={item.task.id} layout={moves}>
-            {inSidebar ? (
-              <SidebarCarry task={item.task}>{row(item.task)}</SidebarCarry>
-            ) : (
-              row(item.task)
-            )}
-          </Animated.View>
-        )
-      )}
-    </>
+    <TaskRows
+      {...props}
+      animates={isShown && !props.search}
+      hasButtons={hasButtons}
+      Wrapper={inSidebar ? SidebarCarry : undefined}
+    />
   );
 }
 
@@ -398,11 +318,7 @@ function useListItems(
     ]);
     empty = <NoResults message={`No tasks match “${search}”`} />;
   } else if (isTag) {
-    items = buildSectionItems([
-      { data: tagged.overdueTasks, title: "Overdue", tone: "overdue" },
-      { data: tagged.todoTasks, title: "To do" },
-      { data: tagged.doneTasks, title: "Done" },
-    ]);
+    items = tagListItems(tagged);
     empty = <EmptyMessage>No tasks with this tag yet.</EmptyMessage>;
   } else if (list === "today") {
     // In the web Today view's order.
@@ -540,7 +456,7 @@ function TaskListBody({
       {source.length === 0 ? (
         empty
       ) : (
-        <TaskRows
+        <TabRows
           actions={actions}
           completing={isShown ? completing : laterCompleting}
           hiddenTagId={hiddenTagId}
@@ -680,12 +596,6 @@ export default function TasksScreen() {
   const router = useRouter();
 
   const { sections, tasksQuery } = useTaskSections();
-  const { deleteTask, updateTask, updateTaskOrAsk } = useTaskMutations();
-  // A mutation is a new object on every render; its `mutate` is not, and
-  // every row is drawn again when what it calls changes.
-  const { mutate: update } = updateTask;
-  const { mutate: remove } = deleteTask;
-
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
 
@@ -820,7 +730,8 @@ export default function TasksScreen() {
     toggleDone,
     undoNotice,
   } = useTaskTicks();
-  const askDeleteTask = useAskDeleteTask();
+  const { moveTo, onDelete, remove, update } = useTaskListActions();
+  const { closeRowButtons, showRowButtons } = useRowButtons();
 
   const data = {
     failed: hasFailedToLoad(tasksQuery),
@@ -839,35 +750,11 @@ export default function TasksScreen() {
   } = useActiveList(list, search, data);
   const selectedTodo = selectedTasks.filter((task) => task.status !== "done");
 
-  const rowShowingButtons = React.useRef<SwipeableMethods | null>(null);
-  function showRowButtons(row: SwipeableMethods) {
-    if (rowShowingButtons.current !== row) {
-      rowShowingButtons.current?.close();
-    }
-    rowShowingButtons.current = row;
-  }
-
-  // Outside `actions`: a callback that reaches into `actions` (as `onSchedule`
-  // would) has the compiler build it again on every render, and every row too.
-  function moveTo(
-    task: Task,
-    startDate: Temporal.PlainDate | null,
-    // A parent's new day can leave subtasks outside it, which asks first.
-    send = updateTaskOrAsk
-  ) {
-    send({
-      id: task.id,
-      scope: "this",
-      task: changesForDay(task, startDate, timeZone),
-    });
-  }
-
   const actions: TaskRowActions = {
-    onDelete: (task) =>
-      askDeleteTask(task, (scope) => remove({ id: task.id, scope })),
+    onDelete,
     onMoveTo: moveTo,
     onSelect: (task) => {
-      rowShowingButtons.current?.close();
+      closeRowButtons();
       setSelected((current) => {
         const next = new Set(current);
         if (!next.delete(task.id)) {
@@ -948,7 +835,7 @@ export default function TasksScreen() {
             setGrown({ list, rows: moreRows + KEPT_ROWS });
           }
         }}
-        onScrollBeginDrag={() => rowShowingButtons.current?.close()}
+        onScrollBeginDrag={closeRowButtons}
         ref={scrollRef}
         refreshControl={
           <RefreshControl
@@ -967,7 +854,7 @@ export default function TasksScreen() {
             list={list}
             onBottom={setListTop}
             onPick={(next) => {
-              rowShowingButtons.current?.close();
+              closeRowButtons();
               grewAt.current = 0;
               setGrown({ list: next, rows: 0 });
               setPicked(next);
@@ -1047,7 +934,7 @@ export default function TasksScreen() {
         onNewTask={() => composer.current?.open()}
         onOpenSearch={() => setSearchText("")}
         onSelect={() => {
-          rowShowingButtons.current?.close();
+          closeRowButtons();
           setSelected(new Set());
         }}
         onToggleAll={onToggleAll}

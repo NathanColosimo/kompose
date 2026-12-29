@@ -1,8 +1,10 @@
 import { MenuView } from "@expo/ui/community/menu";
 import type {
   BlockSlot,
+  DeleteBlockInput,
   Task,
   TaskBlock,
+  UpdateBlockInput,
 } from "@kompose/api/routers/task/contract";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { useAddTime, useTaskBlocks } from "@kompose/state/hooks/use-tasks";
@@ -51,7 +53,7 @@ export function TaskTimeRows({
 }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
   const adding = useAddTime(task, parent);
-  const { splitTask } = useTaskBlocks();
+  const { deleteBlock, splitTask, updateBlock } = useTaskBlocks();
   const { durationMinutes, startDate, startTime } = task;
   // The server refuses blocks on a repeating task.
   if (!(startDate && startTime) || task.recurrence || task.seriesMasterId) {
@@ -71,7 +73,14 @@ export function TaskTimeRows({
         </FormItem>
       ) : null}
       {task.blocks.map((block) => (
-        <BlockRow block={block} key={block.id} now={now} taskId={task.id} />
+        <BlockRow
+          block={block}
+          deleteBlock={deleteBlock.mutate}
+          key={block.id}
+          now={now}
+          taskId={task.id}
+          updateBlock={updateBlock.mutate}
+        />
       ))}
       {adding.block ? (
         <AddTimeRows
@@ -122,14 +131,17 @@ export function TaskTimeRows({
 
 function BlockRow({
   block,
+  deleteBlock,
   now,
   taskId,
+  updateBlock,
 }: {
   block: TaskBlock;
+  deleteBlock: (input: DeleteBlockInput) => void;
   now: Temporal.ZonedDateTime;
   taskId: string;
+  updateBlock: (input: UpdateBlockInput) => void;
 }) {
-  const { deleteBlock, updateBlock } = useTaskBlocks();
   const state = blockState(block, now);
   const start = block.startDate.toZonedDateTime({
     plainTime: block.startTime,
@@ -158,10 +170,10 @@ function BlockRow({
         ]}
         onPressAction={({ nativeEvent: { event } }) => {
           if (event === "delete") {
-            deleteBlock.mutate({ blockId: block.id, taskId });
+            deleteBlock({ blockId: block.id, taskId });
             return;
           }
-          updateBlock.mutate({
+          updateBlock({
             block: { done: !block.done },
             blockId: block.id,
             taskId,
@@ -187,6 +199,43 @@ function BlockRow({
         </View>
       </MenuView>
     </FormItem>
+  );
+}
+
+export function DurationRow({
+  accessibilityLabel,
+  minutes,
+  onChange,
+  onToggle,
+  open,
+}: {
+  accessibilityLabel?: string;
+  minutes: number;
+  onChange: (minutes: number) => void;
+  onToggle: () => void;
+  open: boolean;
+}) {
+  return (
+    <FormRow
+      label="Duration"
+      trailing={
+        <FormChip
+          accessibilityLabel={accessibilityLabel}
+          active={open}
+          onPress={onToggle}
+        >
+          {formatDuration(minutes)}
+        </FormChip>
+      }
+    >
+      <FormDrawer open={open}>
+        <FormWheel
+          onChange={(value) => onChange(Number(value))}
+          options={durationOptionsFor(minutes)}
+          value={String(minutes)}
+        />
+      </FormDrawer>
+    </FormRow>
   );
 }
 
@@ -240,27 +289,12 @@ function AddTimeRows({
           />
         </FormDrawer>
       </FormRow>
-      <FormRow
-        label="Duration"
-        trailing={
-          <FormChip
-            active={picker === "length"}
-            onPress={() => toggle("length")}
-          >
-            {formatDuration(block.durationMinutes)}
-          </FormChip>
-        }
-      >
-        <FormDrawer open={picker === "length"}>
-          <FormWheel
-            onChange={(minutes) =>
-              setBlock({ ...block, durationMinutes: Number(minutes) })
-            }
-            options={durationOptionsFor(block.durationMinutes)}
-            value={String(block.durationMinutes)}
-          />
-        </FormDrawer>
-      </FormRow>
+      <DurationRow
+        minutes={block.durationMinutes}
+        onChange={(durationMinutes) => setBlock({ ...block, durationMinutes })}
+        onToggle={() => toggle("length")}
+        open={picker === "length"}
+      />
       <FormItem className="flex-row flex-wrap justify-end gap-2 p-3">
         <FormChip
           muted

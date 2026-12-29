@@ -2,6 +2,7 @@ import type React from "react";
 import Animated from "react-native-reanimated";
 import { Text } from "@/components/ui/text";
 import { useSurfaceClass } from "@/lib/layout";
+import { plural } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 type AnimatedViewProps = React.ComponentProps<typeof Animated.View>;
@@ -22,7 +23,7 @@ export function TaskSectionHeading({
   const surface = useSurfaceClass();
   return (
     <Animated.View
-      accessibilityLabel={`${title}, ${count} ${count === 1 ? "task" : "tasks"}`}
+      accessibilityLabel={`${title}, ${plural(count, "task")}`}
       accessibilityRole="header"
       accessible
       className={cn(surface, "flex-row items-baseline gap-1.5 px-4 pt-6 pb-1")}

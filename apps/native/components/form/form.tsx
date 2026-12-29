@@ -63,6 +63,23 @@ export function animateFormLayout() {
   });
 }
 
+export function useFormPicker<Picker extends string>() {
+  const [openPicker, setOpenPicker] = React.useState<Picker | null>(null);
+
+  function togglePicker(picker: Picker) {
+    Keyboard.dismiss();
+    animateFormLayout();
+    setOpenPicker((current) => (current === picker ? null : picker));
+  }
+
+  function closePicker() {
+    animateFormLayout();
+    setOpenPicker(null);
+  }
+
+  return { closePicker, openPicker, togglePicker };
+}
+
 const RevealContext = React.createContext<
   (row: HostInstance, hasOpened: boolean) => void
 >(() => undefined);
@@ -550,7 +567,11 @@ export function FormDrawer({
   if (open && !isBuilt) {
     setIsBuilt(true);
   }
-  React.useEffect(() => enqueue?.(() => setIsBuilt(true)), [enqueue]);
+  React.useEffect(() => {
+    if (!isBuilt) {
+      return enqueue?.(() => setIsBuilt(true));
+    }
+  }, [enqueue, isBuilt]);
   return (
     <View
       accessibilityElementsHidden={!open}

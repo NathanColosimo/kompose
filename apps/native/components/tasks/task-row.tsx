@@ -11,13 +11,10 @@ import { formatDue, formatScheduledAt } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
 import { atom, useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import Check from "lucide-react-native/icons/check";
 import ListChecks from "lucide-react-native/icons/list-checks";
 import Repeat from "lucide-react-native/icons/repeat";
 import Sun from "lucide-react-native/icons/sun";
 import Sunrise from "lucide-react-native/icons/sunrise";
-import Trash2 from "lucide-react-native/icons/trash";
-import Undo2 from "lucide-react-native/icons/undo-2";
 import React from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
@@ -26,10 +23,11 @@ import { FadeOut, LinearTransition } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import {
-  FullSwipe,
+  BUTTON_THRESHOLD,
   SWIPE_ACTION_WIDTH,
-  SWIPE_SPRING,
-  SwipeAction,
+  SWIPE_OPTIONS,
+  SwipeButtons,
+  TickSwipe,
 } from "@/components/tasks/swipe-actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
@@ -112,6 +110,10 @@ function rowMenu(
   today: Temporal.PlainDate
 ) {
   const tomorrow = today.add({ days: 1 });
+  const isToday = task.startDate?.equals(today) ?? false;
+  const quickDay = isToday
+    ? { date: tomorrow, icon: Sunrise, label: "Tomorrow" }
+    : { date: today, icon: Sun, label: "Today" };
   const days: MenuAction[] = [];
   const move = (
     id: string,
@@ -119,7 +121,7 @@ function rowMenu(
     icon: MenuAction["icon"],
     day: Temporal.PlainDate | null
   ) => days.push({ icon, id, run: () => actions.onMoveTo(task, day), title });
-  if (canMove && !task.startDate?.equals(today)) {
+  if (canMove && !isToday) {
     move("today", "Do today", "sun.max", today);
   }
   if (canMove && !task.startDate?.equals(tomorrow)) {
@@ -145,7 +147,7 @@ function rowMenu(
     run: () => actions.onDelete(task),
     title: "Delete",
   });
-  return { days, rest };
+  return { days, quickDay, rest };
 }
 
 /**
@@ -240,8 +242,8 @@ export function WorkedButton({
 /** Tags as their icons, and by name where the name is what a search found. */
 export const tagDetails = (
   tags: Task["tags"],
-  search: string,
-  size: { detail: string; icon: number } = ROW_SIZES.list
+  size: { detail: string; icon: number } = ROW_SIZES.list,
+  match?: { ids: ReadonlySet<string>; search: string }
 ) =>
   tags.map((tag) => (
     <View
@@ -252,12 +254,12 @@ export const tagDetails = (
       key={tag.id}
     >
       <TagGlyph size={size.icon} tag={tag} />
-      {lineWith(tag.name, search) ? (
+      {match?.ids.has(tag.id) ? (
         <Text
           className={cn("text-muted-foreground shrink", size.detail)}
           numberOfLines={1}
         >
-          <MatchText search={search} text={tag.name} />
+          <MatchText search={match.search} text={tag.name} />
         </Text>
       ) : null}
     </View>
@@ -288,7 +290,11 @@ function TaskDetails({
   const steps = taskSteps(task, subtasks);
   const size = useRowSize();
   const { fontScale } = useWindowDimensions();
-  const isTagFound = tags.some((tag) => lineWith(tag.name, search));
+  const matches = search
+    ? new Set(
+        tags.filter((tag) => lineWith(tag.name, search)).map((tag) => tag.id)
+      )
+    : undefined;
   return (
     <View className="flex-row items-center gap-2.5">
       {asked ? (
@@ -304,7 +310,9 @@ function TaskDetails({
         className="flex-1 flex-row flex-wrap items-center gap-x-2.5 overflow-hidden"
         style={{ maxHeight: 20 * fontScale }}
       >
-        {isTagFound ? tagDetails(tags, search, size) : null}
+        {matches?.size
+          ? tagDetails(tags, size, { ids: matches, search })
+          : null}
         {task.startDate && task.startTime && !asked ? (
           <TaskDetail>
             {task.startDate.equals(today)
@@ -355,7 +363,7 @@ function TaskDetails({
             />
           </View>
         ) : null}
-        {isTagFound ? null : tagDetails(tags, search, size)}
+        {matches?.size ? null : tagDetails(tags, size)}
         {subtasks?.parentTitle === undefined ? null : (
           <Text
             className={cn("text-muted-foreground min-w-24 flex-1", size.detail)}
@@ -390,7 +398,7 @@ function MatchedNotes({ search, task }: { search: string; task: Task }) {
 // does follows in a transition (`toggleDone`).
 function useTapped(listDone: boolean) {
   const [tapped, setTapped] = React.useState<boolean | null>(null);
-  if (tapped !== null && tapped === listDone) {
+  if (tapped === listDone) {
     setTapped(null);
   }
   return [tapped ?? listDone, setTapped] as const;
@@ -468,12 +476,7 @@ export const TaskRow = React.memo(function TaskRowInner({
   // A repeating task's day belongs to its series, so it moves from the
   // editor, where the change can be scoped. One with blocks moves by them.
   const canMove = !(isDone || task.seriesMasterId || task.blocks.length > 0);
-  const tomorrow = today.add({ days: 1 });
-  const isToday = task.startDate?.equals(today) ?? false;
-  const quickDay = isToday
-    ? { date: tomorrow, icon: Sunrise, label: "Tomorrow" }
-    : { date: today, icon: Sun, label: "Today" };
-  const { days, rest } = rowMenu(task, actions, canMove, today);
+  const { days, quickDay, rest } = rowMenu(task, actions, canMove, today);
   const menuRef = React.use(RowMenuContext);
 
   function run(action: () => void) {
@@ -523,7 +526,7 @@ export const TaskRow = React.memo(function TaskRowInner({
 
   const row = (
     <ReanimatedSwipeable
-      animationOptions={SWIPE_SPRING}
+      {...SWIPE_OPTIONS}
       enabled={selected === null}
       onSwipeableClose={() => setSwiped(null)}
       onSwipeableOpen={(direction) => {
@@ -546,56 +549,39 @@ export const TaskRow = React.memo(function TaskRowInner({
           showButtons();
         }
       }}
-      overshootFriction={8}
       ref={swipeable}
       renderLeftActions={(opened, moved) =>
         isBuilt ? (
-          <FullSwipe
-            icon={swipeUndoes ? Undo2 : Check}
-            label={swipeUndoes ? "Not done" : "Done"}
-            moved={moved}
-            opened={opened}
-            side="left"
-          />
+          <TickSwipe done={swipeUndoes} moved={moved} opened={opened} />
         ) : (
           <View className="w-full" />
         )
       }
       renderRightActions={(opened) =>
         isBuilt ? (
-          <View className="flex-row">
-            {canMove ? (
-              <SwipeAction
-                className="bg-foreground"
-                icon={quickDay.icon}
-                label={quickDay.label}
-                onPress={() => run(() => actions.onMoveTo(task, quickDay.date))}
-                opened={opened}
-                shownBy={0.9}
-                shownFrom={0.45}
-                tint="text-background"
-              />
-            ) : null}
-            <SwipeAction
-              className="bg-destructive"
-              icon={Trash2}
-              label="Delete"
-              onPress={() => run(() => actions.onDelete(task))}
-              opened={opened}
-              shownBy={canMove ? 0.45 : 0.9}
-              shownFrom={0.05}
-              tint="text-white"
-            />
-          </View>
+          <SwipeButtons
+            action={
+              canMove
+                ? {
+                    icon: quickDay.icon,
+                    label: quickDay.label,
+                    onPress: () =>
+                      run(() => actions.onMoveTo(task, quickDay.date)),
+                  }
+                : undefined
+            }
+            onDelete={() => run(() => actions.onDelete(task))}
+            opened={opened}
+          />
         ) : (
           <View style={{ width: SWIPE_ACTION_WIDTH * (canMove ? 2 : 1) }} />
         )
       }
-      rightThreshold={SWIPE_ACTION_WIDTH * 0.6}
+      rightThreshold={BUTTON_THRESHOLD}
     >
       <View
         className={selected ? "bg-secondary" : surface}
-        onTouchStart={touch}
+        onTouchStart={isBuilt ? undefined : touch}
       >
         <Link asChild href={`/task/${task.id}`} onPress={held.hold}>
           <Link.Trigger>
@@ -654,7 +640,7 @@ export const TaskRow = React.memo(function TaskRowInner({
           asks={selected === null && asksFirst}
           // While selecting, the circle is the selection mark.
           checked={selected ?? isDone}
-          // 26 by 34pt. The slop makes the target 44pt.
+          // In the full list the slop brings the 34pt height to 44pt.
           hitSlop={{ bottom: 5, left: 16, right: 12, top: 5 }}
           onCheckedChange={toggleDone}
           size={size.circle}

@@ -14,7 +14,6 @@ import { Alert } from "react-native";
 export function TaskQuestionAlerts() {
   const [question, setQuestion] = useAtom(taskQuestionAtom);
   const { updateTaskOrAsk } = useTaskMutations();
-  // An alert is opened by a call, not drawn.
   React.useEffect(() => {
     if (!question) {
       return;

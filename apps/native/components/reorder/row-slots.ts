@@ -4,7 +4,7 @@ export interface Slots {
    * a short one can't then swap back and forth under a still finger.
    */
   middles: number[];
-  /** The dragged row's top edge in each place it can take, the first place first. */
+  /** The dragged row's top edge at each slot, from 0 through middles.length. */
   tops: number[];
 }
 
@@ -23,7 +23,7 @@ export function slotsAmong(others: number[], top: number): Slots {
 export function slotAt(middles: number[], top: number): number {
   "worklet";
   let slot = 0;
-  while (slot < middles.length && (middles[slot] ?? 0) < top) {
+  while (slot < middles.length && middles[slot] < top) {
     slot += 1;
   }
   return slot;

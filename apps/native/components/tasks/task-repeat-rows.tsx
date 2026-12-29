@@ -22,15 +22,17 @@ import {
   FormStepper,
   FormWeekdays,
 } from "@/components/form/form";
+import {
+  END_LABELS,
+  REPEAT_ENDS,
+  REPEAT_FREQUENCIES,
+} from "@/components/form/repeat-options";
 import { Text } from "@/components/ui/text";
 import type { TaskDraft } from "@/hooks/use-task-editor";
 
 const FREQUENCY_OPTIONS = [
   { label: "Never", value: "NONE" },
-  { label: "Daily", value: "DAILY" },
-  { label: "Weekly", value: "WEEKLY" },
-  { label: "Monthly", value: "MONTHLY" },
-  { label: "Yearly", value: "YEARLY" },
+  ...REPEAT_FREQUENCIES,
 ] as const satisfies readonly {
   label: string;
   value: TaskRecurrenceFrequency | "NONE";
@@ -38,8 +40,7 @@ const FREQUENCY_OPTIONS = [
 
 const END_OPTIONS = [
   { label: "Never", value: "never" },
-  { label: "On a date", value: "until" },
-  { label: "After a number of times", value: "count" },
+  ...REPEAT_ENDS,
 ] as const satisfies readonly { label: string; value: TaskRecurrenceEndType }[];
 
 export function TaskRepeatRows({
@@ -158,7 +159,7 @@ export function TaskRepeatRows({
               options={END_OPTIONS}
               value={state.endType}
             />
-            {state.endType === "until" && state.until ? (
+            {state.until ? (
               <FormChip
                 accessibilityLabel="Repeat until"
                 active={isUntilOpen}
@@ -178,7 +179,7 @@ export function TaskRepeatRows({
           </>
         }
       >
-        {state.endType === "until" && state.until ? (
+        {state.until ? (
           <FormDrawer open={isUntilOpen}>
             <DayPicker
               minimum={start}
@@ -192,6 +193,3 @@ export function TaskRepeatRows({
     </>
   );
 }
-
-/** The Ends chip's text once an end is chosen; the menu spells them out. */
-const END_LABELS = { count: "After", until: "On" } as const;
