@@ -7,6 +7,7 @@ import {
 } from "@/components/calendar/event-editor";
 import { eventEditorDraftAtom, useLatestDraft } from "@/hooks/use-event-editor";
 import { useKeptState } from "@/hooks/use-kept-state";
+import { withoutFromLink } from "@/lib/link-params";
 
 export default function EventScreen() {
   const pressed = useAtomValue(eventEditorDraftAtom);
@@ -28,7 +29,7 @@ export default function EventScreen() {
     <NewEventEditor
       initialDraft={draft}
       title={params.title}
-      without={new Set(params.without?.split(","))}
+      without={withoutFromLink(params.without)}
     />
   ) : (
     <EventEditor initialDraft={draft} />

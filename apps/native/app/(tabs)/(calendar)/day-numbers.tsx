@@ -54,7 +54,7 @@ export default function DayNumbersScreen() {
         style={style}
       >
         {groups.map((group) => (
-          <FormSection key={group[0]?.key}>
+          <FormSection key={group[0].key}>
             {group.map(({ amount, goal, icon, key, label, unit, value }) => (
               <FormItem key={key}>
                 <View

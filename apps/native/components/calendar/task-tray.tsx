@@ -10,7 +10,7 @@ import {
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { slotTasks } from "@kompose/state/slot-tasks";
-import { formatDue, formatDuration } from "@kompose/state/temporal-utils";
+import { formatDuration } from "@kompose/state/temporal-utils";
 import { Stack } from "expo-router/stack";
 import { atom, useAtomValue } from "jotai";
 import type { ReactNode } from "react";
@@ -24,12 +24,12 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { EASE_OUT, EASE_OUT_CSS } from "@/lib/easing";
 import { TAB_SCROLL_EDGE_EFFECTS } from "@/lib/stack-options";
-import { formatShortDate, spokenDuration } from "@/lib/time-format";
+import { dueDetail, formatShortDate, spokenDuration } from "@/lib/time-format";
 import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import {
@@ -108,10 +108,7 @@ function chipDate(
   today: Temporal.PlainDate
 ): { isLate: boolean; label: string } | null {
   if (task.dueDate) {
-    return {
-      isLate: Temporal.PlainDate.compare(task.dueDate, today) < 0,
-      label: formatDue(task.dueDate, today),
-    };
+    return dueDetail(task.dueDate, today);
   }
   return task.startDate
     ? { isLate: false, label: formatShortDate(task.startDate) }

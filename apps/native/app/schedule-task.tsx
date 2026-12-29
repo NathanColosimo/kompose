@@ -5,9 +5,8 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
-import { slotTasks } from "@kompose/state/slot-tasks";
-import { searchTasks } from "@kompose/state/task-search";
-import { formatDue, formatDuration } from "@kompose/state/temporal-utils";
+import { searchSlotTasks, slotTasks } from "@kompose/state/slot-tasks";
+import { formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
@@ -16,7 +15,7 @@ import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import { useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { useAnimatedRef } from "react-native-reanimated";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import { LeaveButton } from "@/components/form/form";
 import { TaskDetail, tagDetails } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
@@ -29,7 +28,7 @@ import { useHeldPress } from "@/hooks/use-held-press";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
-import { spokenDuration } from "@/lib/time-format";
+import { dueDetail, spokenDuration } from "@/lib/time-format";
 
 /** At least. At a large text size the line wraps. */
 const SLOT_LINE_PT = 32;
@@ -48,6 +47,7 @@ function TaskChoice({
   today: Temporal.PlainDate;
 }) {
   const held = useHeldPress();
+  const due = task.dueDate && dueDetail(task.dueDate, today);
   return (
     <Pressable
       accessibilityHint="Schedules it at the chosen time"
@@ -65,13 +65,7 @@ function TaskChoice({
         <TaskDetail label={spokenDuration(task.durationMinutes)}>
           {formatDuration(task.durationMinutes)}
         </TaskDetail>
-        {task.dueDate ? (
-          <TaskDetail
-            danger={Temporal.PlainDate.compare(task.dueDate, today) < 0}
-          >
-            {formatDue(task.dueDate, today)}
-          </TaskDetail>
-        ) : null}
+        {due ? <TaskDetail danger={due.isLate}>{due.label}</TaskDetail> : null}
         {tagDetails(task.tags, "")}
       </View>
     </Pressable>
@@ -105,10 +99,11 @@ function ScheduleTask({
         ]
       : [];
   const rows: Row[] = query
-    ? searchTasks(
-        [...offered.due, ...offered.inbox, ...offered.later],
-        query
-      ).todo.map((task) => ({ key: task.id, task, type: "task" }))
+    ? searchSlotTasks(offered, query).map((task) => ({
+        key: task.id,
+        task,
+        type: "task",
+      }))
     : [
         ...section("Overdue and today", offered.due),
         ...section("Inbox", offered.inbox),

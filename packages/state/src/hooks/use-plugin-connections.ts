@@ -50,21 +50,45 @@ function lastDataReceived(syncedAt: Temporal.Instant | null): string {
  */
 export function describeConnection(
   plugin: Plugin,
-  connection: PluginConnection
-): { detail: string; name: string } {
+  connection: PluginConnection,
+  {
+    link,
+    unlink,
+  }: Pick<ReturnType<typeof usePluginConnections>, "link" | "unlink">
+) {
+  const needsReauth = connection.status === "needs-reauth";
+  let name = connection.name || `${plugin.name} account`;
+  let detail = connection.email;
   if (plugin.link === "device") {
-    return {
-      detail: lastDataReceived(connection.syncedAt),
-      name: "Your iPhone",
-    };
+    name = "Your iPhone";
+    detail = lastDataReceived(connection.syncedAt);
+  } else if (needsReauth) {
+    detail = "Kompose lost access. Reconnect to keep syncing.";
   }
   return {
-    detail:
-      connection.status === "needs-reauth"
-        ? "Kompose lost access. Reconnect to keep syncing."
-        : connection.email,
-    name: connection.name || `${plugin.name} account`,
+    detail,
+    label: connection.email || name,
+    name,
+    reconnect: needsReauth && plugin.link === "oauth" ? plugin : null,
+    reconnectCronometer: needsReauth && plugin.id === "cronometer",
+    unlinkDescription: `Kompose stops syncing ${plugin.name} from it.`,
+    unlinkDisabled: unlink.isPending || link.isPending,
+    unlinkPendingLabel:
+      unlink.isPending && unlink.variables.id === connection.id
+        ? "Unlinking…"
+        : null,
   };
+}
+
+export function usePluginSections() {
+  const connectionsQuery = useAtomValue(pluginConnectionsQueryAtom);
+  const sections: PluginSection[] = plugins.map((plugin) => ({
+    connections: (connectionsQuery.data ?? []).filter(
+      (connection) => connection.pluginId === plugin.id
+    ),
+    plugin,
+  }));
+  return { connectionsQuery, sections };
 }
 
 /**
@@ -77,14 +101,7 @@ export function usePluginConnections(
 ) {
   const queryClient = useQueryClient();
   const { orpc } = useStateConfig();
-  const connectionsQuery = useAtomValue(pluginConnectionsQueryAtom);
-
-  const sections: PluginSection[] = plugins.map((plugin) => ({
-    connections: (connectionsQuery.data ?? []).filter(
-      (connection) => connection.pluginId === plugin.id
-    ),
-    plugin,
-  }));
+  const { connectionsQuery, sections } = usePluginSections();
 
   /**
    * Refetch after linking or unlinking. Day data too: a connection's days

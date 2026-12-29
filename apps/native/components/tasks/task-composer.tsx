@@ -40,6 +40,7 @@ import { useTitleReading } from "@/hooks/use-magic-task";
 import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
 import { newTaskDraft, useTaskEditor } from "@/hooks/use-task-editor";
 import { impactHaptic } from "@/lib/haptics";
+import { withoutParam } from "@/lib/link-params";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { TAB_SCROLL_EDGE_EFFECTS } from "@/lib/stack-options";
 import { formatPlainTime, spokenDuration } from "@/lib/time-format";
@@ -261,7 +262,7 @@ export function TaskComposer({
           : {}),
         ...(initialDraft.tagIds[0] ? { tagId: initialDraft.tagIds[0] } : {}),
         ...(title ? { title } : {}),
-        ...(without.size > 0 ? { without: [...without].join(",") } : {}),
+        ...withoutParam(without),
       },
       pathname: "/task/new" as const,
     };

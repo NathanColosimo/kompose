@@ -173,7 +173,10 @@ function useNow(timeZone: string): Temporal.ZonedDateTime {
   return now;
 }
 
-function timeTop(time: Temporal.ZonedDateTime, hourHeight: number): number {
+export function timeTop(
+  time: Pick<Temporal.PlainTime, "hour" | "minute">,
+  hourHeight: number
+): number {
   return (time.hour + time.minute / 60) * hourHeight;
 }
 

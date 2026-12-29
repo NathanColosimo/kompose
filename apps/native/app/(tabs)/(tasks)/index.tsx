@@ -7,10 +7,7 @@ import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { TaskSections } from "@kompose/state/hooks/use-task-sections";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
-import {
-  useTaskMutations,
-  useTasksQuery,
-} from "@kompose/state/hooks/use-tasks";
+import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { searchTasks } from "@kompose/state/task-search";
 import {
   formatDayLabel,
@@ -45,7 +42,7 @@ import { TaskComposer } from "@/components/tasks/task-composer";
 import type { TaskRowActions } from "@/components/tasks/task-row";
 import { ROW_LEAVES, ROW_MOVES, TaskRow } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
-import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
+import { useSelectedTasks } from "@/components/tasks/task-selection";
 import { useTaskTicks } from "@/components/tasks/use-task-ticks";
 import { Icon } from "@/components/ui/icon";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -64,6 +61,7 @@ import { useColor } from "@/hooks/use-color";
 import { useWorkspaceRole } from "@/lib/layout";
 import { useAskDeleteTask } from "@/lib/scope-alert";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
+import { plural } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 interface TaskSection {
@@ -133,7 +131,6 @@ type TaskListItem =
   | { count: number; title: string; tone?: "overdue"; type: "header" }
   | { type: "task"; task: Task };
 
-// Build the Today view sections to match the web Today view ordering.
 function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
   const items: TaskListItem[] = [];
   for (const section of sections) {
@@ -369,18 +366,32 @@ function TaskRows({
   );
 }
 
-function useListItems(list: string, search: string, sections: TaskSections) {
-  const today = useAtomValue(todayPlainDateAtom);
-  const tasksQuery = useTasksQuery();
+interface ListData {
+  failed: boolean;
+  isLoading: boolean;
+  sections: TaskSections;
+  tasks: Task[];
+  today: Temporal.PlainDate;
+}
+
+function useListItems(
+  list: string | null,
+  search: string,
+  { failed, isLoading, sections, tasks, today }: ListData
+) {
+  const isTag = !(list === "inbox" || list === "today" || list === "upcoming");
+  const hiddenTagId = isTag && !search ? list : null;
+  const tagged = useTagTaskSections(hiddenTagId);
+  if (list === null) {
+    return { empty: null, hiddenTagId, items: [], search, today };
+  }
   const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
     sections;
-  const isTag = !(list === "inbox" || list === "today" || list === "upcoming");
-  const tagged = useTagTaskSections(isTag ? list : null);
 
   let items: TaskListItem[];
   let empty: React.ReactElement;
   if (search) {
-    const found = searchTasks(tasksQuery.data ?? [], search);
+    const found = searchTasks(tasks, search);
     items = buildSectionItems([
       { data: found.todo, title: "To do" },
       { data: found.done, title: "Done" },
@@ -404,8 +415,8 @@ function useListItems(list: string, search: string, sections: TaskSections) {
     empty = <EmptyMessage>Nothing planned for today.</EmptyMessage>;
   } else if (list === "upcoming") {
     items = buildSectionItems(
-      upcomingDays(tasksQuery.data ?? [], today).map(({ date, tasks }) => ({
-        data: tasks,
+      upcomingDays(tasks, today).map(({ date, tasks: dayTasks }) => ({
+        data: dayTasks,
         title: formatDayLabel(date, today),
       }))
     );
@@ -416,27 +427,49 @@ function useListItems(list: string, search: string, sections: TaskSections) {
       <EmptyMessage>Your inbox is empty. Tap + to add a task.</EmptyMessage>
     );
   }
-  if (hasFailedToLoad(tasksQuery)) {
+  if (failed) {
     empty = <LoadFailed tasks />;
-  } else if (tasksQuery.isLoading) {
+  } else if (isLoading) {
     empty = <EmptyMessage>Loading tasks…</EmptyMessage>;
   }
-  return { empty, isTag, items, today };
+  return { empty, hiddenTagId, items, search, today };
 }
 
-function TaskList({
-  actions,
-  completing,
-  isShown,
-  list,
-  listTop,
-  onShowButtons,
-  rows,
-  search = "",
-  sections,
-  selected,
-  swap,
-}: {
+function useActiveList(list: string, search: string, data: ListData) {
+  const { selected, selectedTasks, setSelected } = useSelectedTasks(data.tasks);
+  // The mounted lists build their own rows. Only search and Select All need
+  // the full list here, including the rows that haven't been drawn yet.
+  const active = useListItems(search || selected ? list : null, search, data);
+  const shownIds = selected
+    ? active.items.flatMap((item) =>
+        item.type === "task" ? [item.task.id] : []
+      )
+    : [];
+  const isAllSelected =
+    shownIds.length > 0 && shownIds.every((id) => selected?.has(id));
+  const selectAllShown = () =>
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const id of shownIds) {
+        if (isAllSelected) {
+          next.delete(id);
+        } else {
+          next.add(id);
+        }
+      }
+      return next;
+    });
+  return {
+    active,
+    isAllSelected,
+    onToggleAll: shownIds.length === 0 ? null : selectAllShown,
+    selected,
+    selectedTasks,
+    setSelected,
+  };
+}
+
+interface TaskListProps {
   actions: TaskRowActions;
   completing: ReadonlySet<string>;
   isShown: boolean;
@@ -446,16 +479,39 @@ function TaskList({
   listTop: number | null;
   onShowButtons: (row: SwipeableMethods) => void;
   rows: number;
-  search?: string;
-  /** Sorted once, by the screen. */
-  sections: TaskSections;
   /** Null when not selecting. */
   selected: ReadonlySet<string> | null;
   /** The list a chip's tap is showing, ahead of React (`ChipTap`). */
   swap: SharedValue<string | null>;
-}) {
-  const { empty, isTag, items, today } = useListItems(list, search, sections);
+}
 
+function TaskList({
+  data,
+  itemCountRef,
+  ...props
+}: TaskListProps & { data: ListData; itemCountRef: React.RefObject<number> }) {
+  const content = useListItems(props.list, "", data);
+  // Let the shared scroll view page the visible list without building it twice.
+  React.useLayoutEffect(() => {
+    if (props.isShown) {
+      itemCountRef.current = content.items.length;
+    }
+  }, [content.items.length, itemCountRef, props.isShown]);
+  return <TaskListBody {...props} content={content} />;
+}
+
+function TaskListBody({
+  actions,
+  completing,
+  content: { empty, hiddenTagId, items, search, today },
+  isShown,
+  list,
+  listTop,
+  onShowButtons,
+  rows,
+  selected,
+  swap,
+}: TaskListProps & { content: ReturnType<typeof useListItems> }) {
   const laterItems = React.useDeferredValue(items);
   const laterRows = React.useDeferredValue(rows);
   const laterSelected = React.useDeferredValue(selected);
@@ -487,7 +543,7 @@ function TaskList({
         <TaskRows
           actions={actions}
           completing={isShown ? completing : laterCompleting}
-          hiddenTagId={isTag && !search ? list : null}
+          hiddenTagId={hiddenTagId}
           isShown={isShown}
           items={source}
           limit={isShown ? Math.max(laterRows, FIRST_ROWS) : laterRows}
@@ -643,6 +699,7 @@ export default function TasksScreen() {
   const scrollRef = React.useRef<ScrollViewInstance>(null);
   const headerHeight = useHeaderHeight();
   const grewAt = React.useRef(0);
+  const itemCountRef = React.useRef(0);
   const committedList = React.useRef(list);
   const pane = useWorkspacePane();
   const inSidebar = pane?.role === "sidebar";
@@ -765,30 +822,22 @@ export default function TasksScreen() {
   } = useTaskTicks();
   const askDeleteTask = useAskDeleteTask();
 
-  const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
-  const selectedTasks = selected
-    ? (tasksQuery.data ?? []).filter((task) => selected.has(task.id))
-    : [];
+  const data = {
+    failed: hasFailedToLoad(tasksQuery),
+    isLoading: tasksQuery.isLoading,
+    sections,
+    tasks: tasksQuery.data ?? [],
+    today,
+  };
+  const {
+    active,
+    isAllSelected,
+    onToggleAll,
+    selected,
+    selectedTasks,
+    setSelected,
+  } = useActiveList(list, search, data);
   const selectedTodo = selectedTasks.filter((task) => task.status !== "done");
-  // Select All is about the list on screen, drawn yet or not.
-  const { empty, items } = useListItems(list, search, sections);
-  const shownIds = items.flatMap((item) =>
-    item.type === "task" ? [item.task.id] : []
-  );
-  const isAllSelected =
-    shownIds.length > 0 && shownIds.every((id) => selected?.has(id));
-  const selectAllShown = () =>
-    setSelected((current) => {
-      const next = new Set(current);
-      for (const id of shownIds) {
-        if (isAllSelected) {
-          next.delete(id);
-        } else {
-          next.add(id);
-        }
-      }
-      return next;
-    });
 
   const rowShowingButtons = React.useRef<SwipeableMethods | null>(null);
   function showRowButtons(row: SwipeableMethods) {
@@ -853,7 +902,7 @@ export default function TasksScreen() {
   function deleteSelected() {
     const count = selectedTasks.length;
     Alert.alert(
-      count === 1 ? "Delete 1 task?" : `Delete ${count} tasks?`,
+      `Delete ${plural(count, "task")}?`,
       selectedTasks.some((task) => task.seriesMasterId)
         ? "This can't be undone. A repeating task loses this occurrence only."
         : "This can't be undone.",
@@ -886,12 +935,13 @@ export default function TasksScreen() {
         keyboardShouldPersistTaps="handled"
         onScroll={({ nativeEvent: scroll }) => {
           const height = scroll.contentSize.height;
+          const itemCount = search ? active.items.length : itemCountRef.current;
           const toEnd =
             height - scroll.contentOffset.y - scroll.layoutMeasurement.height;
           // Scroll events can repeat the old height until the deferred rows draw.
           if (
             toEnd < scroll.layoutMeasurement.height &&
-            KEPT_ROWS + moreRows < items.length &&
+            KEPT_ROWS + moreRows < itemCount &&
             height !== grewAt.current
           ) {
             grewAt.current = height;
@@ -928,17 +978,16 @@ export default function TasksScreen() {
             tags={tags}
           />
         )}
-        {search && items.length > 0 ? (
-          <TaskList
+        {search && active.items.length > 0 ? (
+          <TaskListBody
             actions={actions}
             completing={completing}
+            content={active}
             isShown
             list={list}
             listTop={null}
             onShowButtons={showRowButtons}
             rows={KEPT_ROWS + moreRows}
-            search={search}
-            sections={sections}
             selected={selected}
             swap={swap}
           />
@@ -957,13 +1006,14 @@ export default function TasksScreen() {
             <TaskList
               actions={actions}
               completing={completing}
+              data={data}
               isShown={isShown}
+              itemCountRef={itemCountRef}
               key={each}
               list={each}
               listTop={pressedList === each ? listTop : null}
               onShowButtons={showRowButtons}
               rows={rows}
-              sections={sections}
               selected={selected}
               swap={swap}
             />
@@ -972,9 +1022,9 @@ export default function TasksScreen() {
       </ScrollView>
 
       {/* The last matches can still be scrolled under the bar as they leave. */}
-      {Boolean(search) && items.length === 0 && (
+      {Boolean(search) && active.items.length === 0 && (
         <View className="absolute inset-0" pointerEvents="box-none">
-          {empty}
+          {active.empty}
         </View>
       )}
 
@@ -1000,7 +1050,7 @@ export default function TasksScreen() {
           rowShowingButtons.current?.close();
           setSelected(new Set());
         }}
-        onToggleAll={shownIds.length === 0 ? null : selectAllShown}
+        onToggleAll={onToggleAll}
         selectedCount={selected ? selectedTasks.length : null}
         tags={tags}
       />

@@ -1,4 +1,7 @@
-import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
+import {
+  AGENT_COPY,
+  useConnectedAgents,
+} from "@kompose/state/hooks/use-connected-agents";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,8 +15,7 @@ import {
 
 /** AI apps connected over MCP, each revocable. See documents/mcp.md. */
 export function ConnectedAgentsSettings() {
-  const { agentsQuery, revokeAgent } = useConnectedAgents();
-  const agents = agentsQuery.data ?? [];
+  const { agents = [], agentsQuery, revokeAgent } = useConnectedAgents();
   const mcpUrl = `${window.location.origin}/api/mcp`;
 
   const copyUrl = async () => {
@@ -33,10 +35,7 @@ export function ConnectedAgentsSettings() {
     });
 
   return (
-    <SettingsSection
-      description="Let ChatGPT, Claude, and other MCP apps manage your tasks. Add this URL as a custom connector in the app."
-      title="AI agents"
-    >
+    <SettingsSection description={AGENT_COPY.connector} title="AI agents">
       <div className="flex items-center gap-3 px-4 py-2.5">
         {/* Wraps rather than truncates: the /api/mcp end is what tells it
             apart from the site's own URL. */}
@@ -50,26 +49,21 @@ export function ConnectedAgentsSettings() {
       </div>
       {agentsQuery.isLoading ? <SettingsRowSkeleton /> : null}
       {agentsQuery.isSuccess && agents.length === 0 ? (
-        <SettingsEmpty>No apps connected yet.</SettingsEmpty>
+        <SettingsEmpty>{AGENT_COPY.empty}</SettingsEmpty>
       ) : null}
       {agents.map((agent) => (
         <SettingsRow
           action={
             <RemoveButton
-              description="It will immediately lose access to your tasks."
+              description={AGENT_COPY.remove}
               disabled={revokeAgent.isPending}
               label="Remove"
               name={agent.name}
               onConfirm={() => revoke(agent.clientId, agent.name)}
-              pendingLabel={
-                revokeAgent.isPending &&
-                revokeAgent.variables === agent.clientId
-                  ? "Removing…"
-                  : null
-              }
+              pendingLabel={agent.pendingLabel}
             />
           }
-          detail={`Connected ${new Date(agent.connectedAt).toLocaleDateString()}`}
+          detail={agent.detail}
           image={agent.icon}
           key={agent.clientId}
           name={agent.name}

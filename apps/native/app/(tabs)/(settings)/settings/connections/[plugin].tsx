@@ -192,68 +192,59 @@ function ConnectionRow({
   plugin: Plugin;
 }) {
   const syncProblem = useAtomValue(pluginSettings[plugin.id].syncProblemAtom);
-  const { detail, name } = describeConnection(plugin, connection);
-  const label = connection.email || name;
+  const row = describeConnection(plugin, connection, { link, unlink });
+  const { reconnect } = row;
 
   const confirmUnlink = () => {
-    Alert.alert(
-      `Unlink ${label}?`,
-      `Kompose stops syncing ${plugin.name} from it.`,
-      [
-        { style: "cancel", text: "Cancel" },
-        {
-          onPress: () =>
-            unlink.mutate(connection, {
-              onError: (error) =>
-                Alert.alert("Failed to unlink account", error.message),
-            }),
-          style: "destructive",
-          text: "Unlink",
-        },
-      ]
-    );
+    Alert.alert(`Unlink ${row.label}?`, row.unlinkDescription, [
+      { style: "cancel", text: "Cancel" },
+      {
+        onPress: () =>
+          unlink.mutate(connection, {
+            onError: (error) =>
+              Alert.alert("Failed to unlink account", error.message),
+          }),
+        style: "destructive",
+        text: "Unlink",
+      },
+    ]);
   };
 
   return (
     <SettingsRow
       action={
         <View>
-          {plugin.link === "oauth" && connection.status === "needs-reauth" ? (
+          {reconnect ? (
             <RowAction
-              accessibilityLabel={`Reconnect ${label}`}
+              accessibilityLabel={`Reconnect ${row.label}`}
               disabled={link.isPending}
               label="Reconnect"
-              onPress={() => link.mutate(plugin)}
+              onPress={() => link.mutate(reconnect)}
             />
           ) : null}
-          {plugin.id === "cronometer" &&
-          connection.status === "needs-reauth" ? (
+          {row.reconnectCronometer ? (
             <ReconnectCronometerAction
               connect={connectCronometer}
               connection={connection}
             />
           ) : null}
           <RowAction
-            accessibilityLabel={`Unlink ${label}`}
-            disabled={unlink.isPending || link.isPending}
-            label={
-              unlink.isPending && unlink.variables.id === connection.id
-                ? "Unlinking…"
-                : "Unlink"
-            }
+            accessibilityLabel={`Unlink ${row.label}`}
+            disabled={row.unlinkDisabled}
+            label={row.unlinkPendingLabel ?? "Unlink"}
             onPress={confirmUnlink}
           />
         </View>
       }
-      detail={syncProblem || detail}
+      detail={syncProblem || row.detail}
       leading={
         <Avatar
           icon={PLUGIN_ICONS[plugin.id]}
           image={connection.image}
-          name={name}
+          name={row.name}
         />
       }
-      title={name}
+      title={row.name}
     />
   );
 }

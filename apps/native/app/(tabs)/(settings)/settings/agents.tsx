@@ -1,4 +1,7 @@
-import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
+import {
+  AGENT_COPY,
+  useConnectedAgents,
+} from "@kompose/state/hooks/use-connected-agents";
 import { Alert, View } from "react-native";
 import { FormSection } from "@/components/form/form";
 import {
@@ -13,34 +16,26 @@ import { env } from "@/lib/env";
 const MCP_URL = `${env.EXPO_PUBLIC_SERVER_URL}/api/mcp`;
 
 export default function AgentsScreen() {
-  const { agentsQuery, revokeAgent } = useConnectedAgents();
-  const agents = agentsQuery.data;
+  const { agents, agentsQuery, revokeAgent } = useConnectedAgents();
 
   const confirmRevoke = (clientId: string, name: string) => {
-    Alert.alert(
-      `Remove ${name}?`,
-      "It will immediately lose access to your tasks.",
-      [
-        { style: "cancel", text: "Cancel" },
-        {
-          onPress: () =>
-            revokeAgent.mutate(clientId, {
-              onError: () =>
-                Alert.alert("Failed to remove agent", "Please try again."),
-            }),
-          style: "destructive",
-          text: "Remove",
-        },
-      ]
-    );
+    Alert.alert(`Remove ${name}?`, AGENT_COPY.remove, [
+      { style: "cancel", text: "Cancel" },
+      {
+        onPress: () =>
+          revokeAgent.mutate(clientId, {
+            onError: () =>
+              Alert.alert("Failed to remove agent", "Please try again."),
+          }),
+        style: "destructive",
+        text: "Remove",
+      },
+    ]);
   };
 
   return (
     <SettingsPage>
-      <FormSection
-        footer="Let ChatGPT, Claude, and other MCP apps manage your tasks. Add this URL as a custom connector in the app."
-        title="Connector URL"
-      >
+      <FormSection footer={AGENT_COPY.connector} title="Connector URL">
         <View className="min-h-[52px] justify-center px-4 py-3">
           <Text className="font-mono text-[15px]" selectable>
             {MCP_URL}
@@ -56,7 +51,7 @@ export default function AgentsScreen() {
           <SettingsRow title="Couldn't load connected apps." tone="muted" />
         ) : null}
         {agents?.length === 0 ? (
-          <SettingsRow title="No apps connected yet." tone="muted" />
+          <SettingsRow title={AGENT_COPY.empty} tone="muted" />
         ) : null}
         {agents?.map((agent) => (
           <SettingsRow
@@ -64,16 +59,11 @@ export default function AgentsScreen() {
               <RowAction
                 accessibilityLabel={`Remove ${agent.name}`}
                 disabled={revokeAgent.isPending}
-                label={
-                  revokeAgent.isPending &&
-                  revokeAgent.variables === agent.clientId
-                    ? "Removing…"
-                    : "Remove"
-                }
+                label={agent.pendingLabel ?? "Remove"}
                 onPress={() => confirmRevoke(agent.clientId, agent.name)}
               />
             }
-            detail={`Connected ${new Date(agent.connectedAt).toLocaleDateString()}`}
+            detail={agent.detail}
             key={agent.clientId}
             leading={<Avatar image={agent.icon} name={agent.name} />}
             title={agent.name}

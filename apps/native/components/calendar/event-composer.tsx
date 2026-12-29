@@ -43,6 +43,7 @@ import {
 } from "@/hooks/use-event-editor";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { impactHaptic } from "@/lib/haptics";
+import { withoutParam } from "@/lib/link-params";
 import { prefetchPage } from "@/lib/page-prefetch";
 import { formatPlainTime } from "@/lib/time-format";
 
@@ -222,7 +223,7 @@ export function EventComposer({
     return {
       params: {
         ...(summary ? { title: summary } : {}),
-        ...(without.size > 0 ? { without: [...without].join(",") } : {}),
+        ...withoutParam(without),
       },
       pathname: "/event" as const,
     };
