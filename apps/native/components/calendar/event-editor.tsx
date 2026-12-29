@@ -61,8 +61,8 @@ function EventLocationRows({
   const [isFocused, setIsFocused] = React.useState(false);
   // Not a saved or picked place: opening an event asks for no search.
   const [typed, setTyped] = React.useState("");
-  const places = useLocationSearch(typed).data ?? [];
-  const shownPlaces = isFocused && typed.trim().length >= 2 ? places : [];
+  const { canSearch, results } = useLocationSearch(typed);
+  const shownPlaces = isFocused && canSearch ? (results.data ?? []) : [];
 
   return (
     <>
@@ -319,24 +319,31 @@ function EventForm({
     description: draft.description,
     location: draft.location,
   });
+  const joinChip = meetingLink ? (
+    <FormChip onPress={() => Linking.openURL(meetingLink.url)}>
+      {`Join ${meetingLink.label}`}
+    </FormChip>
+  ) : null;
   const mapsUrl = draft.location.trim()
     ? getMapsSearchUrl(draft.location)
     : null;
 
-  if (readOnlyReason) {
+  if (readOnlyReason && draft.mode === "edit") {
     return (
       <EventDetails
         calendarColor={calendarColor}
         // Google keeps birthdays on the primary calendar; name what they are.
         calendarName={
-          sourceEvent?.eventType === "birthday" ? "Birthdays" : calendar?.label
+          draft.sourceEvent.eventType === "birthday"
+            ? "Birthdays"
+            : calendar?.label
         }
         draft={draft}
+        joinChip={joinChip}
         mapsUrl={mapsUrl}
-        meetingLink={meetingLink}
         ownCalendar={ownCalendar}
         reason={readOnlyReason}
-        repeat={repeat}
+        repeats={repeat.words}
       />
     );
   }
@@ -424,11 +431,7 @@ function EventForm({
           <FormRow
             label="Video call"
             trailing={
-              meetingLink ? (
-                <FormChip onPress={() => Linking.openURL(meetingLink.url)}>
-                  {`Join ${meetingLink.label}`}
-                </FormChip>
-              ) : (
+              joinChip ?? (
                 // Google makes the link when the event saves.
                 <FormChip
                   active={Boolean(draft.conferenceData)}

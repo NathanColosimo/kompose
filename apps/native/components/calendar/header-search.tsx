@@ -142,7 +142,6 @@ function EventSearchResults({
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         keyExtractor={(row) => row.key}
-        // A search that failed says so in the line above the list.
         ListEmptyComponent={error ? undefined : empty}
         ListHeaderComponent={
           error ? (

@@ -332,7 +332,6 @@ function TrayCard({
 }) {
   const { bottom: tabBarHeight } = useSafeAreaInsets();
   const drop = useAtomValue(trayDropAtom);
-  // Closed, it covers nothing.
   useEffect(() => () => height.set(0), [height]);
   const [drawnChips, setDrawnChips] = useState(FIRST_CHIPS);
   const idleHint = tasks.length > 0 ? "Hold and drag to a day or time" : null;

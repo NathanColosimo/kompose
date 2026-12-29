@@ -20,7 +20,7 @@ import type {
 } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { minutesFromMidnight } from "@kompose/state/day-items";
-import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
+import { eventNeedsScope } from "@kompose/state/google-event-recurrence";
 import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
@@ -298,7 +298,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       if (!update) {
         return;
       }
-      if (isRecurringGoogleEvent(data) || data.event.originalStartTime) {
+      if (eventNeedsScope(data.event)) {
         setGooglePick(null);
         setPendingGoogleUpdate({
           moved: data.type === "google-event",

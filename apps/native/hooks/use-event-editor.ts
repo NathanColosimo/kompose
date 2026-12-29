@@ -25,9 +25,9 @@ import {
 import type { EventRecurrencePattern } from "@kompose/state/google-event-recurrence";
 import {
   buildGoogleEventRecurrenceRule,
+  eventNeedsScope,
   eventTimeZone,
   getPrimaryRecurrenceRule,
-  isRecurringGoogleEvent,
   occurrenceRepeatShown,
   parseGoogleEventRecurrenceRule,
   repeatChanged,
@@ -66,6 +66,7 @@ import {
   DEFAULT_END_TIME,
   DEFAULT_START_TIME,
   draftTimes,
+  NEW_EVENT_MINUTES,
   wholeDays,
   withEventEdits,
 } from "@/components/calendar/event-times";
@@ -120,7 +121,7 @@ export function useNewEventCalendar() {
   };
 }
 
-/** A new 30-minute event starting `minutes` after midnight on `day`. */
+/** A new event starting `minutes` after midnight on `day`. */
 export function newEventDraft(
   calendar: CalendarIdentifier,
   day: Temporal.PlainDate,
@@ -128,7 +129,9 @@ export function newEventDraft(
 ): CreateEventDraft {
   const startTime = slotTime(minutes);
   // Onto the next day from 11:45 PM.
-  const end = day.toPlainDateTime(startTime).add({ minutes: 30 });
+  const end = day
+    .toPlainDateTime(startTime)
+    .add({ minutes: NEW_EVENT_MINUTES });
   return {
     allDay: false,
     calendar,
@@ -415,6 +418,12 @@ export function useEventEditor({
           (option) => option.calendarId === draft.sourceCalendar.calendarId
         )
       : undefined;
+  const readOnlyReason = sourceEvent
+    ? calendarEventEditBlockReason(
+        sourceEvent,
+        sourceCalendarOption?.accessRole
+      )
+    : null;
 
   // An existing event keeps its own zone (Google repeats a series in its
   // start's zone); a new one takes the app's.
@@ -515,12 +524,7 @@ export function useEventEditor({
     };
   }
 
-  function repeats(current: EditEventDraft): boolean {
-    return (
-      isRecurringGoogleEvent({ event: current.sourceEvent }) ||
-      Boolean(current.sourceEvent.originalStartTime)
-    );
-  }
+  const needsScope = sourceEvent !== undefined && eventNeedsScope(sourceEvent);
 
   // Switching to timed and back leaves the default clocks on an all-day draft.
   const draftForComparison =
@@ -586,7 +590,7 @@ export function useEventEditor({
       }
       return;
     }
-    if (!repeats(draft)) {
+    if (!needsScope) {
       commitUpdate(draft, "this");
       return;
     }
@@ -612,7 +616,7 @@ export function useEventEditor({
       });
       onClose();
     };
-    askDeleteEvent(repeats(draft), deleteIn);
+    askDeleteEvent(needsScope, deleteIn);
   }
 
   // The day the repeat's unstated days count from: the start, in the
@@ -625,6 +629,9 @@ export function useEventEditor({
     seriesRecurrence,
     unusable: series.ruleUnavailable,
   });
+  // Only details can say “Repeats” without a rule. The editor uses an empty
+  // label to distinguish a failed first load from a failed refresh.
+  const readOnlyEvent = readOnlyReason ? sourceEvent : undefined;
 
   return {
     /** Why Save is off, unless it has no title or no changes. */
@@ -634,12 +641,7 @@ export function useEventEditor({
     canSave,
     draft,
     hasChanges,
-    readOnlyReason: sourceEvent
-      ? calendarEventEditBlockReason(
-          sourceEvent,
-          sourceCalendarOption?.accessRole
-        )
-      : null,
+    readOnlyReason,
     repeat: {
       day: repeatDay,
       failed: series.ruleFailed,
@@ -650,7 +652,6 @@ export function useEventEditor({
       retry: series.retry,
       rule: repeatRule,
       setRule: setRepeatRule,
-      shown: repeatShown,
       timeZone: seriesTimeZone,
       /** The series' rule can't be used yet (loading, or its load failed). */
       unavailable: series.ruleUnavailable,
@@ -662,6 +663,8 @@ export function useEventEditor({
           )
         ),
       words: describeEventRecurrence({
+        eventType: readOnlyEvent?.eventType,
+        recurringEventId: readOnlyEvent?.recurringEventId,
         rules: repeatShown,
         start: repeatDay,
         timeZone: seriesTimeZone,

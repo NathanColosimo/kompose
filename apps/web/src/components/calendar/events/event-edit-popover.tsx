@@ -53,6 +53,7 @@ import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { getMapsSearchUrl } from "@kompose/state/locations";
 import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
+import { recurrenceIntervalUnit } from "@kompose/state/recurrence-interval";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import {
   chosenScope,
@@ -282,16 +283,6 @@ function CountField({
 
 const NON_DIGITS = /\D/gu;
 
-const UNIT_WORDS: Record<
-  Exclude<Frequency, "none" | "custom">,
-  [string, string]
-> = {
-  DAILY: ["day", "days"],
-  MONTHLY: ["month", "months"],
-  WEEKLY: ["week", "weeks"],
-  YEARLY: ["year", "years"],
-};
-
 function RecurrenceEditor({
   allDay,
   endFrom,
@@ -373,7 +364,7 @@ function RecurrenceEditor({
               value={pattern.interval}
             />
             <span className="text-muted-foreground">
-              {UNIT_WORDS[pattern.freq][pattern.interval === 1 ? 0 : 1]}
+              {recurrenceIntervalUnit(pattern.freq, pattern.interval)}
             </span>
           </>
         )}
@@ -2359,7 +2350,8 @@ export function EventEditForm({
   const rawWatched = useWatch({ control });
   const watchedValues = resolveWatchedDefaults(rawWatched);
   const locationQuery = watchedValues.location.trim();
-  const locationSearch = useLocationSearch(typedLocation);
+  const { canSearch, results: locationSearch } =
+    useLocationSearch(typedLocation);
   const locationSuggestions = locationSearch.data ?? [];
   // Pending as well: the search starts a moment after the first letters.
   const isLocationSearching =
@@ -2388,8 +2380,7 @@ export function EventEditForm({
   const canCreateMeeting = !(meetingLink || isConferencePending);
   const mapsUrl = locationQuery ? getMapsSearchUrl(locationQuery) : null;
   // Closed while a save runs: its suggestions render outside the fieldset.
-  const locationPopoverOpen =
-    locationOpen && !isSaving && typedLocation.trim().length >= 2;
+  const locationPopoverOpen = locationOpen && !isSaving && canSearch;
 
   const effectiveAccountId = watchedValues.selectedAccountId ?? accountId;
   const effectiveCalendarId = watchedValues.selectedCalendarId ?? calendarId;

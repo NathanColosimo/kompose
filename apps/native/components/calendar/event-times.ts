@@ -10,6 +10,8 @@ import type {
   EventEdits,
 } from "@/components/calendar/calendar-editor-types";
 
+export const NEW_EVENT_MINUTES = 30;
+
 export function withEventEdits(
   base: EventDraft,
   given: EventEdits,
@@ -107,7 +109,6 @@ export function moveDraftStart(
 
 /** A Google start or end as loaded. */
 interface SourceTime {
-  date?: string | null;
   dateTime?: string | null;
 }
 

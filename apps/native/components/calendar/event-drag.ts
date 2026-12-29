@@ -5,7 +5,7 @@ import type {
   GoogleEventSource,
   PositionedGoogleEvent,
 } from "@kompose/state/day-items";
-import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
+import { eventNeedsScope } from "@kompose/state/google-event-recurrence";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import { useAtomValue } from "jotai";
@@ -56,7 +56,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
           },
           { onError: putBack }
         );
-      if (!(isRecurringGoogleEvent({ event }) || event.originalStartTime)) {
+      if (!eventNeedsScope(event)) {
         save("this");
         return;
       }

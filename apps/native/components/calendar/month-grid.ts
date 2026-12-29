@@ -31,7 +31,9 @@ export function jumpedMonthStrip(
   const slot = monthsBetween(strip.origin, strip.month);
   return {
     center: month,
-    drawn: [...strip.drawn, month],
+    drawn: strip.drawn.some((drawn) => drawn.equals(month))
+      ? strip.drawn
+      : [...strip.drawn, month],
     month,
     origin: month.subtract({ months: slot }),
   };

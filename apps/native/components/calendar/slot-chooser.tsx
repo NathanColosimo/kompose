@@ -22,10 +22,9 @@ import {
   useCalendarTextScale,
 } from "./calendar-blocks";
 import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
+import { NEW_EVENT_MINUTES } from "./event-times";
 import { chooserBarPlace } from "./slot-placement";
 
-/** A new event's length, which the ghost block shows. */
-const GHOST_MINUTES = 30;
 /** The bar with "Event", "Task" and "Pick a task" in a row. */
 const BAR_WIDTH_PT = 296;
 /** The part for a task there already, whose words are the longest. */
@@ -43,7 +42,6 @@ const COLUMN_MIN_PT = 116;
 /** A day narrower than this (the week's) has its ghost block fill it. */
 const NARROW_DAY_PT = 72;
 const BAR_GAP_PT = 6;
-/** The bar and the ghost block keep this far from the edges of the days' area. */
 const SCREEN_MARGIN_PT = 16;
 
 const ENTER_MS = 130;
@@ -171,7 +169,7 @@ export function SlotChooser({
   const columnScale = useColumnScale();
   const columnHeight = 3 * COLUMN_ROW_PT * columnScale;
   const top = (minutes / 60) * hourHeight;
-  const height = (GHOST_MINUTES / 60) * hourHeight;
+  const height = (NEW_EVENT_MINUTES / 60) * hourHeight;
   // The ghost block's place: the last day's column ends at the screen's edge.
   const columnLeft = TIME_GUTTER_WIDTH_PT + column * dayWidth;
   const slotLeft = columnLeft + 1;
