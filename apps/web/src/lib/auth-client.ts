@@ -28,6 +28,12 @@ export const authClient = createAuthClient({
   ],
 });
 
+// The dashboard and the command bar wait for the session, so ask for it before
+// React has drawn them.
+if (typeof window !== "undefined") {
+  authClient.$store.atoms.session.get();
+}
+
 /** Only forward Better Auth's Electron PKCE parameters from browser sign-in pages. */
 export function getElectronAuthQuery() {
   if (typeof window === "undefined" || isDesktopRuntime()) {
