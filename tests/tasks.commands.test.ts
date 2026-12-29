@@ -69,7 +69,8 @@ const pattern = fc.record({
   count: fc.integer({ max: 4, min: 1 }),
   interval: fc.integer({ max: 2, min: 1 }),
 });
-const orNull = <T>(value: fc.Arbitrary<T>) => fc.option(value, { freq: 1 });
+// Null half the time: null has weight 1 and the value `freq` minus 1.
+const orNull = <T>(value: fc.Arbitrary<T>) => fc.option(value, { freq: 2 });
 
 const weighted: [weight: number, action: fc.Arbitrary<Action>][] = [
   [
