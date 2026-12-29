@@ -246,6 +246,25 @@ export function decodeSpans(
     }
     lastToken = index;
   });
+  // When the model stops before the text does, all that follows the last title
+  // or note it read carries that on, around the links, so no words are lost.
+  const last = spans.findLast(({ label }) => label === "T" || label === "D");
+  const read = encoded.offsets.filter(([start]) => start >= 0);
+  const stop = read[MAX_TEXT_TOKENS - 1]?.[1];
+  if (last && stop !== undefined && text.slice(stop).trim()) {
+    let from = last.end;
+    for (const [start, end] of [
+      ...encoded.links,
+      [text.length, text.length] as const,
+    ]) {
+      const words = text.slice(from, start).trimEnd();
+      if (words) {
+        const to = from + words.length;
+        spans.push({ end: to, label: last.label, start: from, text: words });
+      }
+      from = Math.max(from, end);
+    }
+  }
   for (const [start, end] of encoded.links) {
     const link = text.slice(start, end);
     spans.push({ end, label: toLink(link) ? "L" : "T", start, text: link });
