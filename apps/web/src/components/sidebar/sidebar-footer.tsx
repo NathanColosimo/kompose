@@ -281,6 +281,8 @@ function TagRow({
     const trimmed = name.trim();
     if (trimmed && trimmed !== tag.name) {
       onUpdate({ id: tag.id, name: trimmed });
+    } else {
+      setName(tag.name);
     }
     setEditingName(false);
   };
@@ -291,6 +293,7 @@ function TagRow({
       saveName();
     } else if (e.key === "Escape") {
       e.preventDefault();
+      setName(tag.name);
       setEditingName(false);
     }
   };
