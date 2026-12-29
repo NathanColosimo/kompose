@@ -122,9 +122,11 @@ change at midnight or as time passes (overdue, the now line).
 
 ## Realtime
 
-`use-realtime-sync.ts` is the shared SSE hook. The first connection needs no
-catch-up. On the first event of each replacement stream the client refreshes
-tasks, calendars and day data to cover missed changes. See
+`use-realtime-sync.ts` is the shared SSE hook. On the first event of any
+stream the client tries again whatever failed to load, as an app opened
+offline has nothing. The first stream needs no other catch-up; on each
+replacement the client also refreshes tasks, calendars and day data to cover
+missed changes. See
 [the connection lifecycle](./services.md#sse-realtime-sync).
 
 ## Subtasks
@@ -145,7 +147,8 @@ column, with no dates or status of their own.
   new dates that leave subtasks outside are refused unless the update sends
   `moveSubtasksInside: true`, and `completeOpenSubtasks: true` on an update
   that leaves the parent done finishes its open subtasks. The apps ask the
-  user first, from the cached tasks. A subtask's status never changes its
+  user first, from the cached tasks. Saying no still saves what was typed in
+  an editor, which has closed by then. A subtask's status never changes its
   parent's.
 - **Order:** `subtaskPosition`, then `createdAt`. A new subtask keeps the
   default 0 and `tasks.reorderSubtasks` writes positions below zero, so
@@ -223,7 +226,8 @@ all read it.
   considered. Remaining unfinished dated untimed tasks open their own date.
   Completed untimed tasks open their local completion date, the same date
   used by Done.
-- **Order:** Inbox sorts by newest update. Date sections keep query order.
+- **Order:** Inbox sorts by newest update, Planned by start time. The other date
+  sections keep query order (newest created first).
   Tags sort Overdue by the earliest due-date midnight or scheduled start,
   Todo by due date then start date (nulls last) then newest update, and
   Done by newest completion.

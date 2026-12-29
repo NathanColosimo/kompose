@@ -21,9 +21,10 @@ import {
 import {
   dedupeLinks,
   getLinkDurationMinutes,
+  getLinkTitle,
   getLinkWordCount,
   getProviderLabel,
-  URL_REGEX,
+  webAddress,
 } from "@kompose/state/link-meta-utils";
 import {
   SCOPE_DIALOG_COPY,
@@ -31,7 +32,11 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { resolvedTitle, withReading } from "@kompose/state/task-reading";
+import {
+  resolvedTitle,
+  TASK_TITLE_EXAMPLE,
+  withReading,
+} from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
@@ -50,7 +55,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Image from "next/image";
-import type { ReactElement, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import {
   useCallback,
   useEffect,
@@ -60,6 +65,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type {
   FieldPathValue,
   UseFormReturn,
@@ -89,6 +95,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -111,15 +118,15 @@ import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
 import { TaskTimeSection } from "./task-time-section";
 
 interface TaskEditPopoverProps {
-  align?: "start" | "center" | "end";
-  children: ReactElement;
-  side?: "top" | "right" | "bottom" | "left";
+  /** Holds the `PopoverTrigger`. */
+  children: ReactNode;
   /**
    * Where a search result opens this editor. Null for a block that isn't
    * the one search opens: a task has an editor on each of its blocks.
    */
   surface: "calendar" | "sidebar" | null;
   task: Task;
+  triggerRef: RefObject<HTMLButtonElement | null>;
 }
 
 export const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
@@ -188,8 +195,7 @@ export function TaskEditPopover({
   task,
   children,
   surface,
-  side = "right",
-  align = "start",
+  triggerRef,
 }: TaskEditPopoverProps) {
   const [open, setOpen] = useState(false);
   const isNarrow = useAtomValue(isNarrowViewportAtom);
@@ -208,7 +214,6 @@ export function TaskEditPopover({
   });
   const today = useAtomValue(todayPlainDateAtom);
   const shown = over ?? task;
-  const showTask = (id: string) => setOverId(id === task.id ? null : id);
 
   const handleCancel = useCallback(() => {
     setOpen(false);
@@ -216,11 +221,20 @@ export function TaskEditPopover({
     setIsAddingSubtask(false);
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
-  // Radix types the trigger as a button; the child here can be any element.
-  const setTrigger = useCallback((element: HTMLElement | null) => {
-    triggerRef.current = element;
-  }, []);
+  // When one form takes another's place, the focus would go with the old one,
+  // and the next letters would be the calendar's shortcuts.
+  const showTask = (id: string) => {
+    contentRef.current?.focus();
+    setOverId(id === task.id ? null : id);
+  };
+  const showNewSubtask = (isShown: boolean) => {
+    flushSync(() => setIsAddingSubtask(isShown));
+    contentRef.current
+      ?.querySelector<HTMLElement>(
+        `form:not([hidden]) ${isShown ? "input" : "[data-add-subtask]"}`
+      )
+      ?.focus();
+  };
   const handleOpenAutoFocus = useCallback(
     (event: Event) => {
       // Focus moves into the editor, so Tab reaches its fields, but not to
@@ -232,10 +246,7 @@ export function TaskEditPopover({
       }
       // Opened from search, the task can be scrolled out of its list or
       // the calendar's hours; the editor follows it, so bring it into view.
-      triggerRef.current?.scrollIntoView({
-        block: "center",
-        inline: "nearest",
-      });
+      bringIntoView(triggerRef.current);
 
       setOpen(true);
       setOpenRequest((currentRequest) =>
@@ -244,7 +255,7 @@ export function TaskEditPopover({
           : currentRequest
       );
     },
-    [matchesOpenRequest, openRequest, setOpenRequest]
+    [matchesOpenRequest, openRequest, setOpenRequest, triggerRef]
   );
 
   return (
@@ -256,27 +267,23 @@ export function TaskEditPopover({
       }}
       open={open || matchesOpenRequest}
     >
-      <PopoverTrigger asChild ref={setTrigger}>
-        {children}
-      </PopoverTrigger>
+      {children}
       <PopoverContent
-        align={align}
+        align="start"
         className={cn(
           "max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] gap-0 p-0",
           isAddingSubtask && "gap-3 overflow-y-auto p-4"
         )}
         collisionPadding={8}
         data-editor=""
-        // React would bubble it to the task's own menu (`TaskActionMenu`),
-        // the editor's parent in React's tree; the browser's menu stays.
-        onContextMenu={(e) => e.stopPropagation()}
+        onCloseAutoFocus={(e) => returnFocus(e, triggerRef.current)}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
           // Back to the form underneath, if any.
           if (isAddingSubtask) {
-            setIsAddingSubtask(false);
+            showNewSubtask(false);
           } else if (over) {
-            setOverId(null);
+            showTask(task.id);
           } else {
             handleCancel();
           }
@@ -289,13 +296,13 @@ export function TaskEditPopover({
         ref={contentRef}
         // A phone has no room beside the task, and Radix only slides a side
         // placement up or down, so the editor opens below it instead.
-        side={isNarrow ? "bottom" : side}
+        side={isNarrow ? "bottom" : "right"}
       >
         <TaskEditForm
           editorRef={contentRef}
           hidden={over !== undefined || isAddingSubtask}
           key={task.id}
-          onAddSubtask={() => setIsAddingSubtask(true)}
+          onAddSubtask={() => showNewSubtask(true)}
           onClose={handleCancel}
           onShowTask={showTask}
           open={open && !over && !isAddingSubtask}
@@ -306,8 +313,8 @@ export function TaskEditPopover({
             editorRef={contentRef}
             hidden={isAddingSubtask}
             key={over.id}
-            onAddSubtask={() => setIsAddingSubtask(true)}
-            onClose={() => setOverId(null)}
+            onAddSubtask={() => showNewSubtask(true)}
+            onClose={() => showTask(task.id)}
             onShowTask={showTask}
             open={open && !isAddingSubtask}
             task={over}
@@ -316,7 +323,7 @@ export function TaskEditPopover({
         {isAddingSubtask ? (
           <>
             <SubtaskParentLink
-              onOpen={() => setIsAddingSubtask(false)}
+              onOpen={() => showNewSubtask(false)}
               parent={shown}
             />
             <TaskCreateForm
@@ -324,7 +331,7 @@ export function TaskEditPopover({
               initialValues={{
                 startDate: clampSubtaskDate(today, shown),
               }}
-              onCreated={() => setIsAddingSubtask(false)}
+              onCreated={() => showNewSubtask(false)}
               parent={shown}
             />
           </>
@@ -697,12 +704,15 @@ function TaskEditForm({
           onArrangeChecklist={arrangeChecklist}
           onMakeSubtask={
             canHaveSubtasks
-              ? (item) =>
+              ? (item) => {
                   createTask.mutate({
                     parentTaskId: task.id,
                     status: item.done ? "done" : "todo",
                     title: item.text,
-                  })
+                  });
+                  // The item's row goes, and the focus with it.
+                  editorRef.current?.focus();
+                }
               : undefined
           }
           setField={(name, value) =>
@@ -779,7 +789,6 @@ function TaskEditForm({
       </div>
 
       <RecurrenceScopeDialog
-        confirmLabel="Apply"
         description={SCOPE_DIALOG_COPY.saveTask.description}
         onConfirm={() => {
           const pendingUpdate = pendingUpdateRef.current;
@@ -860,7 +869,7 @@ export function TaskCreateForm({
         (first && getLinkDurationMinutes(first)) ??
         initial.durationMinutes;
     }
-    const title = resolvedTitle(values, read) || text;
+    const title = resolvedTitle(values, read);
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
@@ -940,7 +949,7 @@ export function TaskCreateForm({
         loadingLinks={linkQueries.some((query) => query.isPending)}
         savedTitle={
           magic.parse.status === "reading" &&
-          magic.parse.task?.spans.every((span) => span.label === "T")
+          magic.parse.task?.title === magic.parse.task?.text
             ? text
             : title
         }
@@ -957,6 +966,18 @@ export function TaskCreateForm({
         </div>
       )}
     </form>
+  );
+}
+
+/** Under a new task's title, as on the phone. */
+function titleNote(typed: string, saved: string): ReactNode {
+  if (!(typed || saved)) {
+    return `Try “${TASK_TITLE_EXAMPLE}”`;
+  }
+  return saved === typed ? null : (
+    <>
+      Saves as <span className="text-foreground">“{saved}”</span>
+    </>
   );
 }
 
@@ -996,6 +1017,7 @@ function TaskFields({
   timeSection?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
+  const titleNoteId = useId();
   const setChecklist = (next: ChecklistItem[]) => setField("checklist", next);
   const { startDate, startTime, dueDate, durationMinutes, links, recurrence } =
     values;
@@ -1003,20 +1025,21 @@ function TaskFields({
     <>
       <div>
         <Input
+          aria-describedby={savedTitle === undefined ? undefined : titleNoteId}
           onChange={(e) => setField("title", e.target.value)}
           placeholder="Task title"
+          // It would underline "monday" and "8am" in a new task, which are read
+          // as its time.
+          spellCheck={editForm ? undefined : false}
           value={values.title}
         />
         {savedTitle !== undefined && (
           <p
             className="text-muted-foreground h-5 truncate pt-1 text-xs"
+            id={titleNoteId}
             title={savedTitle}
           >
-            {/* A capital letter alone isn't worth a line, as on the phone. */}
-            {savedTitle &&
-            savedTitle.toLowerCase() !== values.title.trim().toLowerCase()
-              ? `Saves as ${savedTitle}`
-              : null}
+            {titleNote(values.title.trim(), savedTitle)}
           </p>
         )}
       </div>
@@ -1251,6 +1274,7 @@ function LinkMetaPreview({
   meta: LinkMeta;
   onRemove?: () => void;
 }) {
+  const title = getLinkTitle(meta);
   const label = getProviderLabel(meta.provider);
   const durationMinutes = getLinkDurationMinutes(meta);
   const wordCount = getLinkWordCount(meta);
@@ -1259,7 +1283,7 @@ function LinkMetaPreview({
     <div className="group bg-muted/50 flex items-start gap-2 rounded-md border p-2">
       {meta.thumbnailUrl && (
         <Image
-          alt={meta.title ?? "Link thumbnail"}
+          alt=""
           className="size-10 shrink-0 rounded object-cover"
           height={40}
           src={meta.thumbnailUrl}
@@ -1272,9 +1296,7 @@ function LinkMetaPreview({
         onClick={() => window.open(meta.url, "_blank", "noopener,noreferrer")}
         type="button"
       >
-        <p className="truncate text-xs font-medium">
-          {meta.title ?? "Untitled"}
-        </p>
+        <p className="truncate text-xs font-medium">{title}</p>
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
           <span>{label}</span>
           {durationMinutes !== null && <span>{durationMinutes}m</span>}
@@ -1285,7 +1307,7 @@ function LinkMetaPreview({
       </button>
       {onRemove && (
         <button
-          aria-label={`Remove ${meta.title ?? "link"}`}
+          aria-label={`Remove ${title}`}
           className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
           onClick={onRemove}
           type="button"
@@ -1311,19 +1333,14 @@ function LinkListEditor({
   const linkInputId = useId();
   const [linkInput, setLinkInput] = useState("");
 
-  const submitUrl = (raw: string) => {
-    const trimmed = raw.trim();
-    if (!trimmed) {
+  const submitUrl = (typed: string) => {
+    const url = webAddress(typed);
+    if (!url) {
       return;
     }
-    if (!URL_REGEX.test(trimmed)) {
-      return;
+    if (links.every((link) => link.url !== url)) {
+      onAddLink(url);
     }
-    if (links.some((l) => l.url === trimmed)) {
-      setLinkInput("");
-      return;
-    }
-    onAddLink(trimmed);
     setLinkInput("");
   };
 
@@ -1363,8 +1380,9 @@ function LinkListEditor({
             }
           }}
           onPaste={(e) => {
-            const pasted = e.clipboardData.getData("text/plain").trim();
-            if (pasted && URL_REGEX.test(pasted)) {
+            const pasted = e.clipboardData.getData("text/plain");
+            // A whole one: "page.html" can be the rest of what's typed.
+            if (webAddress(pasted) === pasted.trim()) {
               e.preventDefault();
               submitUrl(pasted);
             }

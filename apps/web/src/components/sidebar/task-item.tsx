@@ -21,13 +21,11 @@ import { formatPlainDate, formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
-import {
-  EMPTY_TASK_FORM_VALUES,
-  TaskEditPopover,
-} from "../task-form/task-edit-popover";
+import { EMPTY_TASK_FORM_VALUES } from "../task-form/task-edit-popover";
 import { DueFact, FactsLine, StepsFact } from "../task-form/task-facts";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { PopoverTrigger } from "../ui/popover";
 
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
@@ -95,7 +93,7 @@ export const TaskItem = memo(function TaskItemInner({
         />
 
         <div className="min-w-0 flex-1">
-          <TaskEditPopover surface="sidebar" task={task}>
+          <PopoverTrigger asChild>
             <button
               // With dnd-kit's drag instructions (set on DndContext).
               aria-describedby={`${factsId} ${canDrag ? attributes["aria-describedby"] : ""}`}
@@ -111,7 +109,7 @@ export const TaskItem = memo(function TaskItemInner({
             >
               {task.title}
             </button>
-          </TaskEditPopover>
+          </PopoverTrigger>
           <div
             className="text-muted-foreground flex items-center gap-2 pr-1"
             id={factsId}

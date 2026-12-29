@@ -18,10 +18,11 @@ import { act } from "react";
 import type { Button as NativeButton } from "@/components/ui/button";
 
 let user: string | null;
+let check: { error: Error | null; isPending: boolean };
 const browser = Promise.withResolvers<{ error: null }>();
 mock.module("@/lib/auth-client", () => ({
   authClient: {
-    useSession: () => ({ data: user && { user: { id: user } } }),
+    useSession: () => ({ data: user && { user: { id: user } }, ...check }),
     getCookie: () => "",
     getLastUsedLoginMethod: () => null,
     signIn: { social: () => browser.promise },
@@ -116,6 +117,7 @@ function renderAs(id: string | null) {
 }
 
 beforeEach(() => {
+  check = { error: null, isPending: false };
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   Reflect.set(globalThis, "window", { HTMLIFrameElement: class {} });
   notifyManager.setScheduler((notify) => notify());
@@ -170,4 +172,29 @@ test("both providers are available again after cancelling sign-in", async () => 
   // Expo resolves normally when the user cancels.
   await act(async () => browser.resolve({ error: null }));
   expect(buttons().map((button) => button.disabled)).toEqual([false, false]);
+});
+
+test("a screen stays up, busy, while the sign-in is checked again", async () => {
+  const buttons = () => Button.mock.calls.map(([props]) => props);
+  const checkAgain = () => {
+    check = { error: null, isPending: true };
+    Button.mockClear();
+    return renderAs(null);
+  };
+  await checkAgain();
+  expect(buttons()).toEqual([]);
+
+  check = { error: new Error("offline"), isPending: false };
+  await renderAs(null);
+  await checkAgain();
+  expect(buttons().map(({ loading }) => loading)).toEqual([true]);
+
+  check = { error: null, isPending: false };
+  await renderAs(null);
+  await checkAgain();
+  expect(buttons().map(({ loading }) => loading)).toEqual([false, false]);
+  await act(async () => buttons()[0].onPress());
+  await checkAgain();
+  expect(buttons().map(({ loading }) => loading)).toEqual([true, false]);
+  expect(buttons().map(({ disabled }) => disabled)).toEqual([true, true]);
 });

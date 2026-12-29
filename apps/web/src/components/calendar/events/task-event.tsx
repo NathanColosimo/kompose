@@ -23,10 +23,10 @@ import { memo, useCallback, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
-import { TaskEditPopover } from "../../task-form/task-edit-popover";
 import { useBlockFeedback } from "../../task-form/use-block-feedback";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
+import { PopoverTrigger } from "../../ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { PIXELS_PER_HOUR } from "../constants";
 import { ownPresses } from "../dnd/helpers";
@@ -220,7 +220,7 @@ export const TaskEvent = memo(function TaskEventInner({
     // The editor trigger covers the block, with Done or "Worked 1h?" above it.
     <TaskActionMenu
       editorButtonRef={editorButtonRef}
-      surface="calendar"
+      surface={opensFromSearch({ block, task }) ? "calendar" : null}
       task={task}
     >
       <div
@@ -260,12 +260,7 @@ export const TaskEvent = memo(function TaskEventInner({
             </span>
           )}
           <div className="grid h-full min-w-0 flex-1 grid-rows-[minmax(0,1fr)]">
-            <TaskEditPopover
-              align="start"
-              side="right"
-              surface={opensFromSearch({ block, task }) ? "calendar" : null}
-              task={task}
-            >
+            <PopoverTrigger asChild>
               <button
                 aria-describedby={attributes["aria-describedby"]}
                 aria-label={`${task.title} ${formatTimeRange(taskStart, taskEnd)}`}
@@ -273,7 +268,7 @@ export const TaskEvent = memo(function TaskEventInner({
                 ref={editorButtonRef}
                 type="button"
               />
-            </TaskEditPopover>
+            </PopoverTrigger>
             <div
               className="pointer-events-none col-start-1 row-start-1 flex min-w-0 flex-col"
               onClickCapture={onClickCapture}

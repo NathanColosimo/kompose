@@ -197,6 +197,15 @@
   --tracking-widest: calc(var(--tracking-normal) + 0.1em);
 }
 
+/* Radix puts this on the body as a dialog or menu opens and takes it off as it
+   closes. Nothing we use reads it, but a property that's inherited makes the
+   browser style the whole page again each time. */
+/* biome-ignore lint/suspicious/useBaseline: a browser without it is only slower */
+@property --removed-body-scroll-bar-size {
+  syntax: "*";
+  inherits: false;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -205,6 +214,18 @@
   body {
     letter-spacing: var(--tracking-normal);
     @apply bg-background text-foreground font-sans;
+  }
+
+  /* A press shows before it's let go, as in the iPhone app. Not on the
+     calendar's blocks and hours, where it may be a drag. Mouse only: Safari
+     might show it each time a finger starts a scroll on a button. */
+  @media (hover: hover) and (pointer: fine) {
+    :is(button:enabled, a[data-slot="button"]):active:not(
+      .event-surface,
+      [data-day-column] :not([data-slot="checkbox"])
+    ) {
+      opacity: 0.6;
+    }
   }
 
   @supports (overscroll-behavior-y: none) {
@@ -232,6 +253,15 @@
     --block-fill: color-mix(in oklab, var(--event) 24%, var(--background));
     border-color: color-mix(in oklab, var(--event) 32%, var(--background));
     box-shadow: inset 3px 0 0 var(--event);
+  }
+}
+
+/* iPhone Safari zooms into a field whose text is under 16px, and the page
+   stays zoomed. Unlayered, so it wins over a field's own text size. */
+@media (pointer: coarse) and ((width < 48rem) or (height < 30rem)) {
+  input,
+  textarea {
+    font-size: 1rem;
   }
 }
 

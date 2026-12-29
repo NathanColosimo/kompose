@@ -13,6 +13,7 @@ import Animated, {
   cancelAnimation,
   useAnimatedReaction,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withSpring,
   withTiming,
@@ -44,6 +45,9 @@ export const SETTLE_SPRING = {
  * page in its first frame, so the page seemed to wait before it went.
  */
 const TURN_TIMING = { duration: 300, easing: EASE_OUT };
+
+/** Days are counted from here on the UI thread. */
+const DAY_ZERO = Temporal.PlainDate.from("2000-01-01");
 
 interface StripDay {
   date: Temporal.PlainDate;
@@ -135,6 +139,8 @@ export function useDayPager({
   const position = useSharedValue(0);
   const rest = useSharedValue(0);
   const dragStart = useSharedValue(0);
+  const origin = DAY_ZERO.until(strip.origin).days;
+  const originDay = useDerivedValue(() => origin);
 
   const turnPage = (turnedDays: number) => {
     selectionHaptic();
@@ -219,6 +225,8 @@ export function useDayPager({
     days,
     dayWidth,
     gesture,
+    /** The day at slot 0, as a number of days: a jump gives the slots new days. */
+    originDay,
     page: (pages: 1 | -1) => scheduleOnUI(slide, pages, 0),
     /** The slot at the strip's left edge; between slots while it moves. */
     position,
@@ -268,10 +276,17 @@ export function DayStripRow({
   /** Drawn over the days. It places itself: a slot's day is `slot * dayWidth` from the left. */
   over?: ReactNode;
   pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
-  /** A day drawn over its neighbours, while a task is dragged out of it. */
+  /** A day drawn over its neighbours, for the parts of its lifted block. */
   raisedDay?: string;
 }) {
   const { count, days, dayWidth, stripStyle } = pager;
+  // It stays on top until another day is raised. To lower it, React Native
+  // moves its view, and iOS drops the touch that put the block down: a hold on
+  // another block of that day never picked it up.
+  const [topDay, setTopDay] = useState(raisedDay);
+  if (raisedDay && raisedDay !== topDay) {
+    setTopDay(raisedDay);
+  }
   const first = days[0]?.slot ?? 0;
   const last = days.at(-1)?.slot ?? 0;
   return (
@@ -302,7 +317,7 @@ export function DayStripRow({
                   (day.slot - (days[index - 1]?.slot ?? day.slot - 1) - 1) *
                   dayWidth,
                 width: dayWidth,
-                zIndex: day.key === raisedDay ? 1 : 0,
+                zIndex: day.key === topDay ? 1 : 0,
               }}
             >
               {children(day)}

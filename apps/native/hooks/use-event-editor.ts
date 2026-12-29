@@ -1,13 +1,15 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
+import { isOthersMeeting } from "@kompose/google-cal/event-guests";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { monthWindows, timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import {
   googleAccountsDataAtom,
   googleCalendarsDataAtom,
+  googleCalendarsFailedAtom,
   googleCalendarsLoadingAtom,
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
@@ -32,7 +34,9 @@ import {
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
 import { withEditedTime } from "@kompose/state/google-event-times";
+import type { UpdateGoogleEventVariables } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { useMoveGoogleEventMutation } from "@kompose/state/hooks/use-move-google-event-mutation";
 import { useRecurringEventMaster } from "@kompose/state/hooks/use-recurring-event-master";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
@@ -41,6 +45,7 @@ import {
   seriesEditFields,
 } from "@kompose/state/series-edit";
 import type { ParsedTask } from "@kompose/task-parser/parser";
+import { useMutationState } from "@tanstack/react-query";
 import { atom, useAtomValue } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -82,6 +87,7 @@ export function useNewEventCalendar() {
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const hasGoogleAccount = useAtomValue(googleAccountsDataAtom).length > 0;
   const loading = useAtomValue(googleCalendarsLoadingAtom);
+  const hasFailed = useAtomValue(googleCalendarsFailedAtom);
   const shown = googleCalendars.find(
     (entry) =>
       canWriteCalendar(entry.calendar.accessRole) &&
@@ -89,7 +95,9 @@ export function useNewEventCalendar() {
   );
   if (!shown) {
     return {
-      blockedReason: eventCreationBlockedReason({ hasGoogleAccount, loading }),
+      blockedReason: hasFailed
+        ? "Couldn't load your calendars."
+        : eventCreationBlockedReason({ hasGoogleAccount, loading }),
       calendar: undefined,
     };
   }
@@ -180,6 +188,55 @@ export function draftFromEvent(
   };
 }
 
+const startOf = ({ start }: Pick<GoogleEvent, "start">) =>
+  Date.parse(start.dateTime ?? start.date ?? "");
+
+/** `draft` as its event is now: it can change while its page is open. */
+export function useLatestDraft(draft: EventDraft | null) {
+  const timeZone = useAtomValue(timezoneAtom);
+  const opened = draft?.mode === "edit" ? draft : null;
+  const { events } = useGoogleEvents({
+    visibleCalendars: opened ? [opened.sourceCalendar] : [],
+    // It can move over a month's end, so the week on each side too.
+    windows: opened
+      ? monthWindows(
+          opened.startDate.subtract({ days: 7 }),
+          opened.startDate.add({ days: 7 }),
+          timeZone
+        )
+      : [],
+  });
+  const drag = useMutationState({
+    filters: {
+      predicate: ({ state }) => {
+        // Only an update has a `recurrenceScope`.
+        const sent = state.variables as UpdateGoogleEventVariables | undefined;
+        return Boolean(
+          sent?.recurrenceScope && sent.eventId === opened?.eventId
+        );
+      },
+      status: "success",
+    },
+    select: ({ state }) => ({
+      saved: state.data as GoogleEvent,
+      sent: state.variables as UpdateGoogleEventVariables,
+    }),
+  }).at(-1);
+  const latest =
+    events.find(({ event }) => event.id === opened?.eventId) ??
+    // A series that's moved gives its events new ids, so by where it was
+    // dropped. "This and following" makes a new series, also `saved`.
+    (drag &&
+      events.find(
+        ({ event }) =>
+          event.recurringEventId === drag.saved.id &&
+          startOf(event) === startOf(drag.sent.event)
+      ));
+  return latest && latest.event !== opened?.sourceEvent
+    ? draftFromEvent(latest, timeZone)
+    : draft;
+}
+
 export type EventTitleReading = Pick<TitleReading, "parse" | "resolve">;
 
 /** Undefined keeps the series' pattern; an empty list means "doesn't repeat". */
@@ -233,10 +290,11 @@ export function useEventEditor({
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
 
+  const read = reading?.parse.task ?? null;
   const typedTitle = (edits.summary ?? initialDraft.summary).trim();
   const { draft: untouched, title: readTitle } = readEventTitle(
     initialDraft,
-    reading?.parse.task ?? null,
+    read,
     appTimeZone
   );
   const draft = withEventEdits(untouched, edits);
@@ -244,11 +302,15 @@ export function useEventEditor({
 
   function updateDraft(updater: (previous: EventDraft) => EventDraft) {
     setEdits((current) => {
-      const shown = withEventEdits(untouched, current);
-      const changed = changedFields(shown, withEventEdits(updater(shown)));
+      // Read again: with `untouched` this function, and so the whole form,
+      // would be a new one for every letter.
+      const start = readEventTitle(initialDraft, read, appTimeZone).draft;
+      const shown = withEventEdits(start, current);
+      const next = withEventEdits(updater(shown));
       return shown.mode === "create"
-        ? mergeEventEdits(current, changed)
-        : { ...current, ...changed };
+        ? mergeEventEdits(current, changedFields(shown, next))
+        : // Against the event, so a field that's put back follows it again.
+          changedFields(start, next);
     });
   }
 
@@ -337,7 +399,7 @@ export function useEventEditor({
     draft.mode === "edit" &&
     draft.calendar.calendarId !== draft.sourceCalendar.calendarId;
 
-  function payloadOf(from: EventDraft, summary = from.summary.trim()) {
+  function payloadOf(from: EventDraft, summary?: string) {
     const times = draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
     return {
       colorId: from.colorId ?? undefined,
@@ -347,7 +409,8 @@ export function useEventEditor({
       location: from.location.trim() || undefined,
       recurrence: recurrenceToSend(from, seriesRecurrence),
       start: times.start,
-      summary,
+      // As a default value it would keep React Compiler from taking the hook.
+      summary: summary ?? from.summary.trim(),
     };
   }
 
@@ -416,6 +479,7 @@ export function useEventEditor({
       calendarMoved,
       // The draft opened on the occurrence's own day (`draftFromEvent`).
       dateMoved: !initialDraft.startDate.equals(current.startDate),
+      othersMeeting: isOthersMeeting(current.sourceEvent),
       patternChanged: sentRecurrence !== undefined,
       seriesRuleFailed: series.ruleFailed,
       seriesRuleLoaded: Boolean(

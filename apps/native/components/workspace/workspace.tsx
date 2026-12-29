@@ -6,6 +6,7 @@ import {
   appendMissingPlaceholderTabDescriptors,
   appendMissingPlaceholderTabRoutes,
 } from "expo-router/build/standard-navigation/appendMissingPlaceholderTabRoutes";
+import { TabActions } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Settings } from "lucide-react-native";
@@ -39,8 +40,13 @@ import {
   SidebarRightContext,
 } from "@/components/calendar/drag-session";
 import { carriedOverTrayAtom } from "@/components/calendar/task-tray";
+import { MAX_TIGHT_TEXT_SCALE } from "@/components/form/form";
 import { Avatar } from "@/components/settings/settings-list";
-import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
+import {
+  isTaskListInUseAtom,
+  pickedListAtom,
+  taskSearchAtom,
+} from "@/components/tasks/picked-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { NoticeHost } from "@/components/ui/undo-notice";
@@ -93,6 +99,16 @@ export function sidebarWidth(windowWidth: number) {
  */
 export function isNarrowWindow(windowWidth: number) {
   return windowWidth - sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
+}
+
+/** How many points of the calendar's right side the inspector is drawn over. */
+export function useInspectorOver() {
+  const { width } = useWindowDimensions();
+  const isOpen = use(InspectorOpenContext);
+  const isCalendar = use(WorkspaceRoleContext) === "main";
+  return isOpen && isCalendar && isNarrowWindow(width)
+    ? sidebarWidth(width)
+    : 0;
 }
 
 /** A slide from `from` points over to `to`, by default where it is laid out. */
@@ -154,6 +170,11 @@ export function useWorkspacePane() {
   return use(WorkspacePaneContext);
 }
 
+/** Whether a column's bar has the sidebar's button, drawn yet or not. */
+export function hasSidebarButton({ role, sidebarOver }: WorkspacePane) {
+  return role === "main" || (role === "sidebar" && sidebarOver);
+}
+
 function Pane({
   children,
   height,
@@ -196,12 +217,7 @@ function Pane({
  */
 export function useSidebarButton() {
   const pane = useWorkspacePane();
-  if (
-    !(
-      pane?.buttonsSettled &&
-      (pane.role === "main" || (pane.role === "sidebar" && pane.sidebarOver))
-    )
-  ) {
+  if (!(pane?.buttonsSettled && hasSidebarButton(pane))) {
     return null;
   }
   return (
@@ -243,7 +259,12 @@ function SidebarFooter({ onPress }: { onPress: () => void }) {
       style={[HOVER, { height: FOOTER_HEIGHT }]}
     >
       {user ? <Avatar image={user.image} name={user.name} size={30} /> : null}
-      <Text className="flex-1 text-[15px]" numberOfLines={1}>
+      <Text
+        className="flex-1 text-[15px]"
+        // The footer's height is fixed.
+        maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
+        numberOfLines={1}
+      >
         {user?.name ?? "Settings"}
       </Text>
       <Icon as={Settings} className="text-muted-foreground" size={20} />
@@ -378,9 +399,20 @@ function useSidebar(windowWidth: number, inspectorOpen: boolean) {
   const givesWay =
     inspectorOpen &&
     windowWidth - 2 * sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
-  const isOver = isNarrowWindow(windowWidth) || givesWay;
+  const isNarrow = isNarrowWindow(windowWidth);
+  const isOver = isNarrow || givesWay;
   const [shownBeside, setShownBeside] = useState(true);
-  const [shownOver, setShownOver] = useState(false);
+  // In use, the list stays in view as the window gets too narrow for both:
+  // hidden, its field would lose the keyboard, and the card would close.
+  const isListInUse = useAtomValue(isTaskListInUseAtom);
+  const [shownOver, setShownOver] = useState(isNarrow && isListInUse);
+  const [wasNarrow, setWasNarrow] = useState(isNarrow);
+  if (wasNarrow !== isNarrow) {
+    setWasNarrow(isNarrow);
+    if (isNarrow && isListInUse) {
+      setShownOver(true);
+    }
+  }
   const [wasOpen, setWasOpen] = useState(inspectorOpen);
   if (wasOpen !== inspectorOpen) {
     setWasOpen(inspectorOpen);
@@ -504,14 +536,21 @@ function useWorkspaceShortcuts(
   );
 }
 
+interface TabsProps {
+  jumpTo: (tab: string) => void;
+}
+
 function WorkspaceContent({
   actions,
   descriptors,
+  jumpTo,
   state,
-}: NavigatorContentProps<object>) {
+}: NavigatorContentProps<object, Record<string, never>, object, TabsProps>) {
   // Drawn afresh (the window widened from a phone's width), the sidebar's
   // list comes the drawing after the rest, so iOS's resize fades into the
-  // workspace, not the phone's layout held at the new size.
+  // workspace, not the phone's layout held at the new size. Settings, if it
+  // starts in front, comes then too: with a stack in it, the page that iOS is
+  // still putting in place now and then crashed the app.
   const listDrawn = useDeferredValue(true, false);
   const window = useWindowDimensions();
   const keyOf = (name: string) =>
@@ -542,13 +581,20 @@ function WorkspaceContent({
     [actions]
   );
   // A tab not yet opened is only a placeholder, which draws nothing. Both
-  // columns show from the start, so the calendar is opened at once.
+  // columns show from the start, so the calendar is opened at once, and
+  // Settings goes back in front if a link to it started the app.
   const calendarIsPlaceholder = calendarKey === "(calendar)";
+  // A phone's width shows the tab in front: Tasks while its list is in use.
+  const tabInUse = useAtomValue(isTaskListInUseAtom) ? "(tasks)" : "(calendar)";
   useEffect(() => {
     if (calendarIsPlaceholder) {
-      actions.navigate("(calendar)");
+      jumpTo("(calendar)");
     }
-  }, [actions, calendarIsPlaceholder]);
+    const inFront = focused === "(settings)" ? focused : tabInUse;
+    if (calendarIsPlaceholder || focused !== inFront) {
+      jumpTo(inFront);
+    }
+  }, [calendarIsPlaceholder, focused, jumpTo, tabInUse]);
 
   const { isDarkColorScheme } = useColorScheme();
   const sideWidth = sidebarWidth(window.width);
@@ -678,7 +724,7 @@ function WorkspaceContent({
           <SidebarFooter onPress={() => actions.navigate("(settings)")} />
           <SidebarDropArea />
         </Animated.View>
-        {settingsKey && settingsDrawn ? (
+        {settingsKey && settingsDrawn && listDrawn ? (
           <SettingsCard
             height={cardHeight}
             onClose={closeCard}
@@ -706,6 +752,12 @@ export const Workspace = createStandardRouterNavigator(
   WorkspaceContent,
   TabRouter,
   {
+    // Not `navigate`: that brings the tabs to the front as well, which closes
+    // the page open beside them.
+    createProps: ({ dispatch, state }): TabsProps => ({
+      jumpTo: (tab) =>
+        dispatch({ ...TabActions.jumpTo(tab), target: state.key }),
+    }),
     processDescriptors: appendMissingPlaceholderTabDescriptors,
     processState: appendMissingPlaceholderTabRoutes,
   }
