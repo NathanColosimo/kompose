@@ -548,7 +548,9 @@ function WorkspaceContent({
 }: NavigatorContentProps<object, Record<string, never>, object, TabsProps>) {
   // Drawn afresh (the window widened from a phone's width), the sidebar's
   // list comes the drawing after the rest, so iOS's resize fades into the
-  // workspace, not the phone's layout held at the new size.
+  // workspace, not the phone's layout held at the new size. Settings, if it
+  // starts in front, comes then too: with a stack in it, the page that iOS is
+  // still putting in place now and then crashed the app.
   const listDrawn = useDeferredValue(true, false);
   const window = useWindowDimensions();
   const keyOf = (name: string) =>
@@ -722,7 +724,7 @@ function WorkspaceContent({
           <SidebarFooter onPress={() => actions.navigate("(settings)")} />
           <SidebarDropArea />
         </Animated.View>
-        {settingsKey && settingsDrawn ? (
+        {settingsKey && settingsDrawn && listDrawn ? (
           <SettingsCard
             height={cardHeight}
             onClose={closeCard}
