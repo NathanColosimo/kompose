@@ -172,8 +172,6 @@ export function useTaskMutations() {
 
   const createTask = useMutation({
     mutationKey: TASK_WRITE_KEY,
-    // Sent one at a time, so the server lists them in the order they were added.
-    scope: { id: "task-create" },
     onError: undo,
     onSettled,
     mutationFn: (task: CreateTaskInput) => orpc.tasks.create(task),
