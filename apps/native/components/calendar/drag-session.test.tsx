@@ -39,7 +39,7 @@ mock.module("react-native-worklets", () => ({
     run(...given),
   scheduleOnUI: (run: () => void) => run(),
 }));
-mock.module("./day-strip", () => ({ LANDED_PT: 4, TIME_GUTTER_WIDTH_PT: 56 }));
+mock.module("./day-strip", () => ({ TIME_GUTTER_WIDTH_PT: 56 }));
 mock.module("./time-grid", () => ({ furthestScrollTop: () => 820 }));
 mock.module("./today-button", () => ({
   useBesideTabBar: () => ({ bottom: 0, side: 6, size: 48 }),
@@ -77,6 +77,8 @@ const frames = (count: number) => {
   }
 };
 
+type MoveTo = (x: number, y: number) => BlockChange | undefined;
+
 /** A finger holds a block that is on from `start` to `end` (hours) on the middle day, and lets go where `then` left it. */
 function hold(
   {
@@ -85,14 +87,17 @@ function hold(
     start,
   }: { end: number; part?: Grab["part"]; start: number },
   finger: { x: number; y: number },
-  then: (moveTo: (x: number, y: number) => void) => void
+  then: (moveTo: MoveTo) => void
 ) {
+  let latest: BlockChange | undefined;
   let saved: BlockChange | undefined;
   session.listen({
     onDrop: (change) => {
       saved = change;
     },
-    onStep: () => undefined,
+    onStep: (change) => {
+      latest = change;
+    },
   });
   const frame = { height: (end - start) * 60, left: 0, top: 0, width: 110 };
   session.grab(
@@ -115,6 +120,7 @@ function hold(
   then((x, y) => {
     session.move(part, { x, y });
     frames(5);
+    return latest;
   });
   session.release(part, false);
   return saved;
@@ -160,8 +166,8 @@ test("a block taken partly out of view goes as far as the finger", () => {
 });
 
 test("a block carried away and back to where it was taken stays there", () => {
-  const back = (moveTo: (x: number, y: number) => void) => {
-    moveTo(350, 460);
+  const back = (moveTo: MoveTo) => {
+    expect(moveTo(350, 460)).toEqual({ ...still, days: 1, minutes: 60 });
     moveTo(middle.x + 2, middle.y);
   };
   expect(hold({ end: 15, start: 14 }, middle, back)).toEqual(still);

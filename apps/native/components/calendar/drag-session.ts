@@ -18,6 +18,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { EASE_OUT } from "@/lib/easing";
 import type { BlockChange, BlockEdge } from "./block-drag";
 import {
+  BLOCK_GAP_PT,
   carriedChange,
   columnUnder,
   edgePageDirection,
@@ -27,12 +28,14 @@ import {
   isOverTray,
   isOverTrayButtonCorner,
   isSameChange,
+  resizedHeight,
   snapBlockResize,
   timeTagTop,
   unmoved,
 } from "./block-drag";
+import { hasLanded } from "./day-paging";
 import type { DayPager } from "./day-strip";
-import { LANDED_PT, TIME_GUTTER_WIDTH_PT } from "./day-strip";
+import { TIME_GUTTER_WIDTH_PT } from "./day-strip";
 import { furthestScrollTop } from "./time-grid";
 import { useBesideTabBar } from "./today-button";
 
@@ -63,9 +66,6 @@ const KEPT_IN_VIEW_PT = 30;
 
 /** A finger this near the tray's button, past its right side, is on it. */
 const TRAY_BUTTON_SLOP_PT = 8;
-
-/** A block's top is this far under its start: half the gap between blocks. */
-const BLOCK_GAP_PT = 0.5;
 
 /** How long a carried block takes to change shape between the hours and the row. */
 const RESHAPE_MS = 150;
@@ -105,7 +105,7 @@ export interface Grab {
   row: Frame;
   /** Which of its days in the row the finger has, counted from the first. */
   rowDay: number;
-  /** Minutes from midnight to the block's top on its day. */
+  /** Minutes from midnight to the block's top, zero for a bar or a tray task. */
   startMinutes: number;
   /** A task, which the tray takes. */
   toTray?: boolean;
@@ -223,7 +223,7 @@ export function useDragSession({
       listener.current?.onDrop(next, canceled);
     const isLanded = () => {
       "worklet";
-      return Math.abs(position.get() - rest.get()) * dayWidth < LANDED_PT;
+      return hasLanded(position.get(), rest.get(), dayWidth);
     };
     const findBounds = () => {
       "worklet";
@@ -271,8 +271,7 @@ export function useDragSession({
           width: block.row.width,
         };
       }
-      const startMinutes =
-        (block.fromRow ? 0 : block.startMinutes) + to.minutes;
+      const startMinutes = block.startMinutes + to.minutes;
       // After the drop the grid is the user's to scroll again.
       const scrolledTo = held.get() ? scrolled.get() : scrollTop.get();
       return {
@@ -282,15 +281,14 @@ export function useDragSession({
           gridTop -
           rowTop +
           (startMinutes * hourHeight) / 60 +
-          BLOCK_GAP_PT -
+          BLOCK_GAP_PT / 2 -
           scrolledTo,
         width: block.hours.width,
       };
     };
-    /** `placeOf`, on its way there from the shape it had in the other area. */
-    const frameOf = (block: Held, to: BlockChange): Frame => {
+    /** On the way to `place` from the shape it had in the other area. */
+    const reshaping = (place: Frame): Frame => {
       "worklet";
-      const place = placeOf(block, to);
       const done = reshaped.get();
       if (done >= 1) {
         return place;
@@ -432,23 +430,26 @@ export function useDragSession({
         });
       }
       const { gridBottom, gridLeft, gridTop } = bounds.get();
-      return carriedChange({
-        // The day under the finger on the page shown, or the page being
-        // turned to.
-        days:
-          originDay.get() +
-          rest.get() +
-          columnUnder(x - gridLeft - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
-          block.day,
+      // The day under the finger on the page shown, or the page being turned to.
+      const days =
+        originDay.get() +
+        rest.get() +
+        columnUnder(x - gridLeft - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
+        block.day;
+      if (isOverAllDayRow(y, gridTop, last.allDay)) {
+        return carriedChange(days);
+      }
+      if (block.fromRow) {
         // A bar's new block keeps its top above the tab bar.
-        fingerMinutes:
-          ((Math.min(Math.max(y, gridTop), gridBottom - KEPT_IN_VIEW_PT) -
-            gridTop +
-            scrolled.get()) *
-            60) /
-          hourHeight,
-        fromRow: block.fromRow,
-        overRow: isOverAllDayRow(y, gridTop, last.allDay),
+        const top = Math.min(
+          Math.max(y, gridTop),
+          gridBottom - KEPT_IN_VIEW_PT
+        );
+        return carriedChange(days, {
+          fingerMinutes: ((top - gridTop + scrolled.get()) * 60) / hourHeight,
+        });
+      }
+      return carriedChange(days, {
         startMinutes: block.startMinutes,
         travelMinutes: travelMinutes(block, y),
       });
@@ -461,9 +462,12 @@ export function useDragSession({
        */
       above: (block: Held, to: BlockChange) => {
         "worklet";
+        if (to.allDay) {
+          return 0;
+        }
         const { gridTop, rowTop } = bounds.get();
-        const top = Math.max(placeOf(block, to).top, frameOf(block, to).top);
-        return to.allDay ? 0 : gridTop - rowTop - top;
+        const place = placeOf(block, to);
+        return gridTop - rowTop - Math.max(place.top, reshaping(place).top);
       },
       drop: (canceled: boolean) => {
         "worklet";
@@ -483,7 +487,7 @@ export function useDragSession({
           return;
         }
         if (isOtherArea(next, last)) {
-          reshapedFrom.set(frameOf(block, last));
+          reshapedFrom.set(reshaping(placeOf(block, last)));
           reshaped.set(0);
           reshaped.set(
             withTiming(1, {
@@ -495,7 +499,10 @@ export function useDragSession({
         change.set(next);
         scheduleOnRN(onStep, next);
       },
-      frameOf,
+      frameOf: (block: Held, to: BlockChange) => {
+        "worklet";
+        return reshaping(placeOf(block, to));
+      },
       /**
        * `at` and `columnLeft` (the left edge of the day it was taken on;
        * without it, the first day in view) are in window points. A handle's
@@ -648,9 +655,11 @@ export function useDragSession({
     const block = taken.get();
     const { lengthen, minutes } = change.get();
     return {
-      height: Math.max(
-        (block?.height ?? 0) + (lengthen * hourHeight) / 60,
-        block?.minHeight ?? 0
+      height: resizedHeight(
+        block?.height ?? 0,
+        block?.minHeight ?? 0,
+        lengthen,
+        hourHeight
       ),
       transform: [{ translateY: (minutes * hourHeight) / 60 }],
     };

@@ -13,6 +13,7 @@ import type {
 } from "@kompose/state/day-items";
 import { allDayKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { EVENT_FROM_ROW_MINUTES } from "@kompose/state/google-event-times";
 import { useAtomValue } from "jotai";
 import type { ComponentProps, ReactElement } from "react";
 import { memo } from "react";
@@ -22,9 +23,14 @@ import Animated from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
 import { Text } from "@/components/ui/text";
 import { formatLongDay } from "@/lib/time-format";
-import { ALL_DAY_BAR_PT, ALL_DAY_MORE_PT, allDayBarTop } from "./all-day-bars";
-import type { BlockChange } from "./block-drag";
-import { EVENT_FROM_ROW_MINUTES } from "./block-drag";
+import {
+  ALL_DAY_BAR_PT,
+  ALL_DAY_MORE_PT,
+  allDayBarTop,
+  barInsets,
+} from "./all-day-bars";
+import type { BlockChange, CarriedBar } from "./block-drag";
+import { columnUnder } from "./block-drag";
 import type { BlockMenuOf, BlockMenuSpec } from "./block-menu";
 import {
   AllDayBlock,
@@ -34,9 +40,10 @@ import {
   useCalendarTextScale,
   useCardMenu,
 } from "./calendar-blocks";
-import type { Carry } from "./carry";
+import type { Carry, CarryEnd } from "./carry";
 import { carriedOverRowAtom, useCarryGesture } from "./carry";
 import {
+  blockAreaWidth,
   blockHeight,
   createGutterPt,
   MoreEventRow,
@@ -44,6 +51,7 @@ import {
 } from "./day-column";
 import type { DayPager } from "./day-strip";
 import { DayStripRow } from "./day-strip";
+import type { AllDayEventDrag } from "./drop-saves";
 import { MoreMenu, MoreTaskRow } from "./more-blocks";
 
 const AllDayEventBar = memo(function AllDayEventBarInner({
@@ -97,15 +105,9 @@ function BarPlace({
   days: number;
   drag:
     | {
-        carry: Omit<Carry, "hours">;
+        carry: Omit<Carry, "hours" | "from"> & { from: CarriedBar };
         menu?: BlockMenuSpec;
-        /** Its length in the hours. */
-        minutes: number;
-        onEnd: (
-          change: BlockChange | null,
-          putBack: () => void,
-          rowDay: number
-        ) => void;
+        onEnd: CarryEnd;
         onHold: () => void;
       }
     | undefined;
@@ -117,28 +119,20 @@ function BarPlace({
   style: { height: number; left: number; top: number; width: number };
 }) {
   // Its size in the hours, as a block of its own day.
-  const minutes = drag?.minutes ?? 0;
+  const minutes = drag?.carry.from.length ?? 0;
   const hours = {
     height: blockHeight(minutes, hourHeight),
-    width: dayWidth - 1 - createGutterPt(count),
+    width: blockAreaWidth(dayWidth, createGutterPt(count)),
   };
-  const menu = useCardMenu(drag?.menu);
+  const menu = useCardMenu(drag?.menu, drag?.onEnd);
   const { carried, pan } = useCarryGesture({
     carry: drag && { ...drag.carry, hours },
-    onEnd: (change, putBack, rowDay) => {
-      drag?.onEnd(change, putBack, rowDay);
-      if (!change) {
-        menu.open();
-      }
-    },
+    onEnd: menu.onCarryEnd,
     onHold: () => drag?.onHold(),
     take: (event) => {
       "worklet";
       // A bar over several days is carried by the day the finger is on.
-      const rowDay = Math.min(
-        Math.max(Math.floor((event.x + inset) / dayWidth), 0),
-        days - 1
-      );
+      const rowDay = columnUnder(event.x + inset, dayWidth, days);
       return {
         block: {
           endMinutes: minutes,
@@ -267,12 +261,9 @@ export function AllDayRow({
     event?: GoogleEventSource
   ) => void;
   onBarLetGo: (lifted: boolean) => void;
-  /**
-   * `item` is as of the day the finger took its bar by; `putBack` undraws
-   * a change that isn't saved.
-   */
+  /** `putBack` undraws a change that isn't saved. */
   onDragEvent: (
-    item: AllDayGoogleEvent,
+    item: AllDayEventDrag,
     change: BlockChange,
     putBack: () => void
   ) => void;
@@ -289,11 +280,8 @@ export function AllDayRow({
   const scale = useCalendarTextScale();
   const overRow = useAtomValue(carriedOverRowAtom);
   const { count, days, dayWidth } = pager;
-  const inView = new Set(
-    days.filter((day) => day.inView).map((day) => day.slot)
-  );
-  // Same edges as the timed cards below, inside their 1pt ring.
-  const inset = { left: 1, right: createGutterPt(count) + 2 };
+  const bySlot = Object.fromEntries(days.map((day) => [day.slot, day]));
+  const inset = barInsets(createGutterPt(count));
   return (
     <DayStripRow
       over={layout.bars.map((bar) => {
@@ -306,8 +294,7 @@ export function AllDayRow({
         const width = bar.days * dayWidth - left - right;
         const { item } = bar;
         // An event's own date is its first day, which can be a page back.
-        const firstDay =
-          days.find((day) => day.slot === bar.slot)?.date ?? item.date;
+        const { date: firstDay, inView } = bySlot[bar.slot];
         const id = allDayKey(item);
         const what =
           "task" in item ? { task: item.task } : { source: item.source };
@@ -319,11 +306,7 @@ export function AllDayRow({
           ) === null;
         const minutes =
           "task" in item ? item.task.durationMinutes : EVENT_FROM_ROW_MINUTES;
-        const onEnd = (
-          change: BlockChange | null,
-          putBack: () => void,
-          rowDay: number
-        ) => {
+        const onEnd: CarryEnd = (change, putBack, rowDay) => {
           onBarLetGo(false);
           if (!change) {
             return;
@@ -333,7 +316,7 @@ export function AllDayRow({
           if ("task" in item) {
             onDragTask({ ...item, date }, change, putBack);
           } else {
-            onDragEvent({ ...item, date }, change, putBack);
+            onDragEvent({ ...item, grabbedDate: date }, change, putBack);
           }
         };
         return (
@@ -351,7 +334,6 @@ export function AllDayRow({
                       what,
                     },
                     menu: menuOf?.(what),
-                    minutes,
                     onEnd,
                     onHold: () =>
                       onBarHeld(
@@ -362,7 +344,7 @@ export function AllDayRow({
                   }
                 : undefined
             }
-            hidden={!inView.has(bar.slot)}
+            hidden={!inView}
             hourHeight={hourHeight}
             inset={left}
             // A new place once its days are saved, so a dropped bar doesn't
@@ -399,27 +381,30 @@ export function AllDayRow({
       })}
       pager={pager}
     >
-      {(day) => (
-        <View className="border-border h-full border-r">
-          {layout.hidden[day.slot] ? (
-            <MoreAllDay
-              count={layout.hidden[day.slot] ?? 0}
-              day={day.date}
-              isShort={count === 7}
-              items={items.get(day.key) ?? []}
-              onOpen={onOpen}
-              onOpenTask={onOpenTask}
-              style={{
-                height: ALL_DAY_MORE_PT * scale,
-                left: inset.left,
-                top: allDayBarTop(MAX_ALL_DAY_LANES, scale),
-                // The day's width, less its border and the bars' edges.
-                width: dayWidth - 1 - inset.left - inset.right,
-              }}
-            />
-          ) : null}
-        </View>
-      )}
+      {(day) => {
+        const hidden = layout.hidden[day.slot];
+        return (
+          <View className="border-border h-full border-r">
+            {hidden ? (
+              <MoreAllDay
+                count={hidden}
+                day={day.date}
+                isShort={count === 7}
+                items={items.get(day.key) ?? []}
+                onOpen={onOpen}
+                onOpenTask={onOpenTask}
+                style={{
+                  height: ALL_DAY_MORE_PT * scale,
+                  left: inset.left,
+                  top: allDayBarTop(MAX_ALL_DAY_LANES, scale),
+                  // The day's width, less its border and the bars' edges.
+                  width: dayWidth - 1 - inset.left - inset.right,
+                }}
+              />
+            ) : null}
+          </View>
+        );
+      }}
     </DayStripRow>
   );
 }

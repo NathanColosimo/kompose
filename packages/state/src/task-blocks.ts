@@ -51,19 +51,18 @@ export function blockDetail<Icon>(
   icons: Record<Exclude<BlockState, "planned">, Icon>
 ) {
   if (!block) {
-    return [];
+    return { details: [], unmarked: false };
   }
   const state = blockState(block, now);
   if (state === "planned") {
-    return [];
+    return { details: [], unmarked: false };
   }
-  return [
-    {
-      icon: icons[state],
-      label: blockStateLabel(block, state),
-      needsLabel: true,
-    },
-  ];
+  const detail = {
+    icon: icons[state],
+    label: blockStateLabel(block, state),
+    needsLabel: true,
+  };
+  return { details: [detail], unmarked: state === "unmarked" };
 }
 
 /** A task's length and how much of it is worked: without blocks, its own

@@ -20,7 +20,7 @@ export const ALL_DAY_BAR_PT = 20;
 const ALL_DAY_GAP_PT = 4;
 export const ALL_DAY_MORE_PT = 14;
 
-/** `rows` is the most any day in view needs (`AllDayLayout.rows`); `scale` is the text scale. */
+/** `rows` is this slot's lane count, zero when empty. `scale` is the text scale. */
 export function allDayRowHeight(rows: number, scale: number): number {
   const bars = Math.min(rows, MAX_ALL_DAY_LANES);
   const lines =
@@ -33,4 +33,24 @@ export function allDayRowHeight(rows: number, scale: number): number {
 
 export function allDayBarTop(lane: number, scale: number): number {
   return ALL_DAY_GAP_PT + lane * (ALL_DAY_BAR_PT * scale + ALL_DAY_GAP_PT);
+}
+
+/** Same edges as timed cards, inside their 1pt ring. */
+export function barInsets(gutter: number) {
+  return { left: 1, right: gutter + 2 };
+}
+
+/** A block from the hours or tray previews in the first lane. */
+export function carriedBarFrame(
+  spanWidth: number,
+  gutter: number,
+  scale: number
+) {
+  const { left, right } = barInsets(gutter);
+  return {
+    height: ALL_DAY_BAR_PT * scale,
+    left,
+    top: allDayBarTop(0, scale),
+    width: spanWidth - left - right,
+  };
 }

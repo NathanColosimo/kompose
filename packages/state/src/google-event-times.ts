@@ -6,6 +6,9 @@ import {
   recurrenceEndDay,
 } from "./google-event-recurrence";
 
+/** An all-day event moved into the hours has no prior duration to restore. */
+export const EVENT_FROM_ROW_MINUTES = 60;
+
 /** A Google event's start or end, as it sends them. */
 export type EventTime = GoogleEvent["start"];
 

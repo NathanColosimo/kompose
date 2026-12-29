@@ -44,10 +44,8 @@ const DELETE: Omit<MenuAction, "run"> = {
 };
 
 /**
- * The workspace calendar's block menus, which the phone doesn't have: there
- * a block let go where it was is lifted. Open; Mark as done for a task, or
- * Duplicate for an event; Resize; and Delete, asked first as the pages ask.
- * A split task's block has its own Mark worked and Delete too.
+ * Releasing a timed block in place opens its menu in the workspace.
+ * On a phone it stays lifted.
  */
 export function useBlockMenus({
   onOpenEvent,

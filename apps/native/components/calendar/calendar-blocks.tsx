@@ -37,7 +37,7 @@ import type { BlockMenuHandle } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
-import { changedTimes, unmoved } from "./block-drag";
+import { changedTimes, resizedHeight, unmoved } from "./block-drag";
 import {
   breakAtSoftHyphen,
   cutTitle,
@@ -46,15 +46,18 @@ import {
   isStub,
   lineBottoms,
   NARROW_BLOCK_PT,
+  NARROW_TITLE_PT,
   RAIL_BAR_PT,
+  ROW_PT,
   SLIM_BLOCK_PT,
+  SLIM_TITLE_PT,
   TIME_PT,
   titleWords,
   wholeLinesHeight,
   wholeWordsThatFit,
 } from "./block-fit";
 import type { BlockMenuSpec } from "./block-menu";
-import type { Carry } from "./carry";
+import type { Carry, CarryEnd } from "./carry";
 import { useCarryGesture } from "./carry";
 import type { Grab } from "./drag-session";
 import { useGridDrag } from "./drag-session";
@@ -109,9 +112,9 @@ function shownMinutes(
   return { drawn, text: uncovered < timed ? uncovered : drawn };
 }
 
-/** Blocks shorter than this show only their title, on one line. */
+/** Base cutoff for a separate time row. */
 const TITLE_ONLY_MINUTES = 45;
-/** Blocks at least this long also list their details. */
+/** Base cutoff for detail rows. */
 const DETAILS_MINUTES = 60;
 /**
  * Points around a block's text: the gap below it, its ring, border and
@@ -128,7 +131,7 @@ function minutesFor(atDefault: number, linesPt: number, scale: number) {
   return Math.max(atDefault, linesPt * scale + BLOCK_CHROME_PT);
 }
 
-/** Blocks shorter than this center one line with no vertical padding. */
+/** Base cutoff below which blocks use compact padding. */
 const COMPACT_MINUTES = 30;
 
 /** `scale` already holds the system text size, so these texts turn the system's scaling off. */
@@ -182,15 +185,15 @@ interface CardFit {
 interface BlockPosition extends CardFit {
   /** Width of the day's block area in points, less the create strip. */
   areaWidth: number;
-  columnIndex?: number;
-  columnSpan?: number;
+  columnIndex: number;
+  columnSpan: number;
   height: number;
   hitSlop?: { bottom: number; top: number };
   /** Points at the area's left kept for rails beside the lanes. */
-  inset?: number;
+  inset: number;
   top: number;
-  totalColumns?: number;
-  zIndex?: number;
+  totalColumns: number;
+  zIndex: number;
 }
 
 /**
@@ -199,13 +202,13 @@ interface BlockPosition extends CardFit {
  */
 function positionStyle({
   areaWidth,
-  columnIndex = 0,
-  columnSpan = 1,
+  columnIndex,
+  columnSpan,
   height,
-  inset = 0,
+  inset,
   top,
-  totalColumns = 1,
-  zIndex = 1,
+  totalColumns,
+  zIndex,
 }: BlockPosition) {
   const lane = (areaWidth - inset) / totalColumns;
   return {
@@ -240,9 +243,9 @@ interface BlockTextProps {
    */
   sides: string;
   start: Temporal.ZonedDateTime;
-  struck?: boolean;
+  struck: boolean;
   /** Fit the title on one 12pt line, for a thin block or strip. */
-  tight?: boolean;
+  tight: boolean;
   title: string;
   width: number;
 }
@@ -339,10 +342,10 @@ function titleType(
   { narrow, slim }: { narrow: boolean; slim: boolean }
 ) {
   if (slim) {
-    return { line: 11, narrow, size: 9 };
+    return { line: 11, narrow, size: SLIM_TITLE_PT };
   }
   if (narrow) {
-    return { line: 12, narrow, size: 10 };
+    return { line: 12, narrow, size: NARROW_TITLE_PT };
   }
   return { line: tight ? 12 : 14, narrow, size: 11 };
 }
@@ -475,7 +478,7 @@ function BlockTitle({
             return;
           }
           // The ellipsis can push the last word kept off its line.
-          setKept(Math.max(Math.min(fit, kept - 1), CUT_BY_IOS));
+          setKept(Math.min(fit, kept - 1));
         }}
         style={blockType(type.size, type.line, scale)}
       >
@@ -664,8 +667,8 @@ function BlockText({
   room,
   sides,
   start,
-  struck = false,
-  tight = false,
+  struck,
+  tight,
   title,
   width,
 }: BlockTextProps) {
@@ -689,7 +692,7 @@ function BlockText({
   // Short blocks keep one line, unless narrow: then the title takes the
   // lines (titleLines) and the time is left out.
   const isShort =
-    !narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + 13, scale);
+    !narrow && minutes < minutesFor(TITLE_ONLY_MINUTES, 14 + TIME_PT, scale);
   const maxTitleLines = isShort
     ? 1
     : Math.min(
@@ -719,12 +722,9 @@ function BlockText({
   // 2pt gap), where there is room for each.
   const fitsRest =
     !(isShort || narrow) &&
-    minutes >= minutesFor(TITLE_ONLY_MINUTES, titlePt + 13, scale);
+    minutes >= minutesFor(TITLE_ONLY_MINUTES, titlePt + TIME_PT, scale);
   const showsDetails =
-    minutes >= minutesFor(DETAILS_MINUTES, titlePt + 13 + 15, scale);
-  // Beside the title they share its line, so nothing sits lower and is cut
-  // off by a thin block's edge.
-  const inline = inlineDetails(details, meta, scale, isShort ? line : 13);
+    minutes >= minutesFor(DETAILS_MINUTES, titlePt + TIME_PT + ROW_PT, scale);
   const rest = fitBlockRest({
     detailCount: showsDetails ? details.length : 0,
     // What's left under the title and time (minutes are points).
@@ -733,13 +733,13 @@ function BlockText({
   });
   return (
     <WholeLines
-      bottoms={lineBottoms({
+      lines={{
         ...rest,
         hasTime: fitsRest,
         scale,
         titleLinePt: line,
         titleLines: titleCount,
-      })}
+      }}
     >
       {/* Short blocks keep one line: the time and details wrap onto a
           hidden second line when they don't fit beside the whole title. */}
@@ -767,7 +767,8 @@ function BlockText({
             scale={scale}
             start={start}
           >
-            {inline}
+            {/* Share the title's line so the edge of a thin block cuts nothing off. */}
+            {inlineDetails(details, meta, scale, line)}
           </BlockTimeRow>
         ) : null}
       </View>
@@ -781,7 +782,7 @@ function BlockText({
           scale={scale}
           start={start}
         >
-          {showsDetails ? null : inline}
+          {showsDetails ? null : inlineDetails(details, meta, scale, TIME_PT)}
         </BlockTimeRow>
       ) : null}
       {fitsRest ? (
@@ -806,16 +807,15 @@ const PinnedRoomContext = createContext<SharedValue<number | null> | null>(
 );
 
 function WholeLines({
-  bottoms,
   children,
+  lines,
 }: {
-  /** See `lineBottoms`. */
-  bottoms: number[];
   children: ReactNode;
+  lines: Parameters<typeof lineBottoms>[0];
 }) {
   const room = use(PinnedRoomContext);
   return room ? (
-    <ClippedLines bottoms={bottoms} room={room}>
+    <ClippedLines bottoms={lineBottoms(lines)} room={room}>
       {children}
     </ClippedLines>
   ) : (
@@ -936,18 +936,18 @@ function blockPadding(compact: boolean, narrow: boolean) {
 
 function Surface({
   children,
-  compact = false,
+  compact,
   continuesAfter = false,
   continuesBefore = false,
   covered = false,
   cutTop = false,
   surface,
   tight = false,
-  widths = { narrow: false, slim: false },
+  widths,
 }: {
   children: ReactNode;
   /** Center one line vertically, for short blocks and the all-day row. */
-  compact?: boolean;
+  compact: boolean;
   /** An all-day bar that goes on past its page: that end is square and open. */
   continuesAfter?: boolean;
   continuesBefore?: boolean;
@@ -958,7 +958,7 @@ function Surface({
   /** No top padding, for the tight title line. */
   tight?: boolean;
   surface: ReturnType<typeof useEventSurface>;
-  widths?: { narrow: boolean; slim: boolean };
+  widths: { narrow: boolean; slim: boolean };
 }) {
   return (
     <View
@@ -1085,7 +1085,7 @@ function useBlockDrag(
   const placement = positionStyle(position);
   const { hourHeight, minHeight = 0 } = position;
   const session = useGridDrag();
-  const menu = useCardMenu(drag?.menu);
+  const menu = useCardMenu(drag?.menu, drag?.onEnd);
   const [resized, setResized] = useState<BlockChange | null>(null);
   const taken = {
     endMinutes: drag?.endMinutes ?? 0,
@@ -1106,12 +1106,7 @@ function useBlockDrag(
       ...drag.carry,
       hours: { height: taken.hours.height, minHeight, width: placement.width },
     },
-    onEnd: (change, putBack) => {
-      drag?.onEnd(change, putBack);
-      if (!change) {
-        menu.open();
-      }
-    },
+    onEnd: menu.onCarryEnd,
     onHold: () => drag?.onHold(),
     take: (event) => {
       "worklet";
@@ -1156,9 +1151,11 @@ function useBlockDrag(
   const lifted = drag?.lifted ?? false;
   const { lengthen, minutes } = resized ?? NOT_RESIZED;
   const top = position.top + (minutes * hourHeight) / 60;
-  const height = Math.max(
-    placement.height + (lengthen * hourHeight) / 60,
-    minHeight
+  const height = resizedHeight(
+    placement.height,
+    minHeight,
+    lengthen,
+    hourHeight
   );
   const shown = resized ? changedTimes(times.start, times.end, resized) : times;
   const liftedParts = drag?.lifted && {
@@ -1208,20 +1205,21 @@ function useBlockDrag(
   };
 }
 
-/**
- * A block's menu (`BlockMenu`) in the workspace, with what `open` shows
- * beside the block from code; without `spec`, none.
- */
-export function useCardMenu(spec: BlockMenuSpec | undefined) {
+/** In the workspace, letting a block go unchanged opens its menu. */
+export function useCardMenu(
+  spec: BlockMenuSpec | undefined,
+  onEnd: CarryEnd | undefined
+) {
   const ref = useRef<BlockMenuHandle>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const open = () => {
-    if (spec) {
+  const onCarryEnd: CarryEnd = (change, putBack, rowDay) => {
+    onEnd?.(change, putBack, rowDay);
+    if (change === null && spec) {
       setIsOpen(true);
       ref.current?.present().catch(() => setIsOpen(false));
     }
   };
-  return { close: () => setIsOpen(false), isOpen, open, ref, spec };
+  return { close: () => setIsOpen(false), isOpen, onCarryEnd, ref, spec };
 }
 
 /** A block's card in its menu (`useCardMenu`), which a secondary click opens too. */

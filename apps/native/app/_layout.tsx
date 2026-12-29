@@ -11,6 +11,7 @@ import { Provider as JotaiProvider } from "jotai";
 import React from "react";
 import {
   Alert,
+  AppState,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -42,6 +43,15 @@ import { createQueryClient, orpc } from "@/utils/orpc";
 
 SplashScreen.preventAutoHideAsync();
 const appearanceReady = restoreColorScheme();
+
+function subscribeToResume(refresh: () => void) {
+  const subscription = AppState.addEventListener("change", (state) => {
+    if (state === "active") {
+      refresh();
+    }
+  });
+  return () => subscription.remove();
+}
 
 export const unstable_settings = {
   initialRouteName: "(tabs)",
@@ -213,7 +223,11 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <JotaiProvider>
-        <StateProvider config={stateConfig} storage={storage}>
+        <StateProvider
+          config={stateConfig}
+          storage={storage}
+          subscribeToResume={subscribeToResume}
+        >
           {children}
         </StateProvider>
       </JotaiProvider>

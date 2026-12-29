@@ -50,15 +50,11 @@ test("a dragged bottom edge moves the end to the nearest slot", () => {
     endMinutes: 10 * 60 + 20,
     startMinutes: 9 * 60,
   };
-  expect(snapBlockResize({ ...block, travelMinutes: 30 }).lengthen).toBe(25);
+  const change = snapBlockResize({ ...block, travelMinutes: 30 });
+  expect(change.lengthen).toBe(25);
   expect(snapBlockResize({ ...block, travelMinutes: 4 }).lengthen).toBe(0);
   const end = Temporal.ZonedDateTime.from("2026-11-23T10:20[UTC]");
-  const resized = changedTimes(end.subtract({ minutes: 80 }), end, {
-    allDay: false,
-    days: 0,
-    lengthen: 25,
-    minutes: 0,
-  });
+  const resized = changedTimes(end.subtract({ minutes: 80 }), end, change);
   expect(resized.start.toPlainTime().toString()).toBe("09:00:00");
   expect(resized.end.toPlainTime().toString()).toBe("10:45:00");
 });
@@ -126,14 +122,8 @@ test("a finger above the hours has what it carries in the all-day row, and takes
 });
 
 test("a carried block is all day over the row, and has a time over the hours", () => {
-  const carried = {
-    days: 1,
-    fingerMinutes: 14 * 60 + 40,
-    startMinutes: 9 * 60,
-    travelMinutes: 62,
-  };
   // Over the row it keeps only its day.
-  expect(carriedChange({ ...carried, fromRow: false, overRow: true })).toEqual({
+  expect(carriedChange(1)).toEqual({
     allDay: true,
     days: 1,
     lengthen: 0,
@@ -141,24 +131,19 @@ test("a carried block is all day over the row, and has a time over the hours", (
   });
   // A block of the hours moves as its top moves.
   expect(
-    carriedChange({ ...carried, fromRow: false, overRow: false }).minutes
+    carriedChange(1, { startMinutes: 9 * 60, travelMinutes: 62 }).minutes
   ).toBe(60);
   // A bar from the row starts at the quarter hour under the finger.
-  expect(carriedChange({ ...carried, fromRow: true, overRow: false })).toEqual({
+  expect(carriedChange(1, { fingerMinutes: 14 * 60 + 40 })).toEqual({
     allDay: false,
     days: 1,
     lengthen: 0,
     minutes: 14 * 60 + 30,
   });
   // Never past the day's last slot.
-  expect(
-    carriedChange({
-      ...carried,
-      fingerMinutes: 24 * 60 + 20,
-      fromRow: true,
-      overRow: false,
-    }).minutes
-  ).toBe(23 * 60 + 45);
+  expect(carriedChange(1, { fingerMinutes: 24 * 60 + 20 }).minutes).toBe(
+    23 * 60 + 45
+  );
 });
 
 test("a drag that comes back to where it took the block changes nothing", () => {

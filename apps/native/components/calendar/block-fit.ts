@@ -3,7 +3,7 @@ import { hyphenateSync } from "hyphen/en-us";
 /** The time line under a title. */
 export const TIME_PT = 13;
 /** Points a detail row takes: its 2pt top margin and a 13pt line. */
-const ROW_PT = 2 + 13;
+export const ROW_PT = 2 + 13;
 /** A description line is 13pt; the first also has a 2pt top margin. */
 const DESCRIPTION_LINE_PT = 13;
 const DESCRIPTION_GAP_PT = 2;
@@ -219,6 +219,9 @@ export const NARROW_BLOCK_PT = 72;
  */
 export const SLIM_BLOCK_PT = 48;
 
+export const NARROW_TITLE_PT = 10;
+export const SLIM_TITLE_PT = 9;
+
 /** Beside a narrow block's title: its ring, border, colour bar and padding. */
 const NARROW_CHROME_PT = 11;
 /**
@@ -263,7 +266,7 @@ const ADVANCES = new Map(
       609, 595, 713, 716, 280, 607, 656, 583, 890, 745, 751, 657, 745, 680, 654,
       568, 694, 688, 968, 633, 594, 561, 673, 406, 630, 625, 629, 641, 604, 531,
       624, 606, 418, 186, 243, 302, 649, 213, 213, 494, 290, 290,
-    ][index] ?? 0,
+    ][index],
   ])
 );
 /** A letter not in `ADVANCES`: a wide one, so a title is never thought to fit when it doesn't. */
@@ -291,8 +294,9 @@ export function laneTitleFits(
   if (width >= NARROW_BLOCK_PT) {
     return true;
   }
-  const size = (width < SLIM_BLOCK_PT ? 9 : 10) * scale;
-  const [first = ""] = titleWords(hyphenate(title));
+  const size =
+    (width < SLIM_BLOCK_PT ? SLIM_TITLE_PT : NARROW_TITLE_PT) * scale;
+  const [first] = titleWords(hyphenate(title));
   const pieces = first.split(SOFT_HYPHEN);
   return pieces.every(
     (piece, index) =>
@@ -339,9 +343,7 @@ export function badgeTop(block: Frame, from: number): number {
     block.top + BADGE_LINE_ROOM_PT,
     block.top + BADGE_TEXT_COMFORT_PT,
     last,
-  ]
-    .filter((top) => top >= first && top <= last)
-    .sort((a, b) => a - b);
+  ].filter((top) => top >= first && top <= last);
   let best = first;
   let bestCost = Number.POSITIVE_INFINITY;
   for (const top of candidates) {
@@ -357,5 +359,5 @@ export function badgeTop(block: Frame, from: number): number {
 /** Undefined where the badge is too near the block's top for a line above it. */
 export function textAboveBadge(block: Frame, top: number): number | undefined {
   const above = top - block.top;
-  return above >= BADGE_LINE_ROOM_PT && block.bottom > top ? above : undefined;
+  return above >= BADGE_LINE_ROOM_PT ? above : undefined;
 }

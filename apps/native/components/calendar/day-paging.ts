@@ -19,6 +19,16 @@ export function eventDays(picked: Temporal.PlainDate) {
 }
 
 const FLING_POINTS_PER_SECOND = 400;
+const LANDED_PT = 4;
+
+export function hasLanded(
+  position: number,
+  rest: number,
+  unitWidth: number
+): boolean {
+  "worklet";
+  return Math.abs(position - rest) * unitWidth < LANDED_PT;
+}
 
 export interface DayStrip {
   /** The first day of the page whose neighbours are drawn. */

@@ -115,8 +115,8 @@ test("the day of a dragged block stays drawn however far the drag pages", () => 
 
 test("a slow release goes to the nearest page", () => {
   expect(releasePage(0.4, 0)).toBe(0);
-  expect(releasePage(0.6, 100)).toBe(1);
-  expect(releasePage(-0.6, -100)).toBe(-1);
+  expect(releasePage(0.6, -100)).toBe(1);
+  expect(releasePage(-0.6, 100)).toBe(-1);
 });
 
 test("a fling pages in its direction, however short the drag", () => {

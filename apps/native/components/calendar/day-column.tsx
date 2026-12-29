@@ -27,8 +27,9 @@ import {
   minutesFromMidnight,
   segmentEndMinutes,
 } from "@kompose/state/day-items";
+import { recoveryBand } from "@kompose/state/day-metrics";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { blockDetail, blockState } from "@kompose/state/task-blocks";
+import { blockDetail } from "@kompose/state/task-blocks";
 import {
   formatClockTime,
   formatDuration,
@@ -50,7 +51,7 @@ import Mountain from "lucide-react-native/icons/mountain";
 import Route from "lucide-react-native/icons/route";
 import Utensils from "lucide-react-native/icons/utensils";
 import type { ComponentProps } from "react";
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import { Pressable, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
@@ -58,9 +59,9 @@ import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { formatLongDay } from "@/lib/time-format";
-import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
+import { carriedBarFrame } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
-import { allDayDates } from "./block-drag";
+import { allDayDates, BLOCK_GAP_PT } from "./block-drag";
 import {
   badgeTop,
   laneCount,
@@ -87,7 +88,6 @@ import {
 import { MoreBlocks, MoreRow, MoreTaskRow } from "./more-blocks";
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
-const EVENT_BLOCK_INSET_PX = 1;
 /** From this width a day header has room for two calorie counts in full. */
 const WIDE_DAY_HEADER_PT = 150;
 
@@ -116,6 +116,11 @@ export function createGutterPt(visibleDays: number): number {
   return visibleDays >= 3 ? 10 : 16;
 }
 
+/** Leave the day border and the create strip clear. */
+export function blockAreaWidth(dayWidth: number, gutter: number) {
+  return dayWidth - 1 - gutter;
+}
+
 function segmentMinutes({ segmentEnd, segmentStart }: DaySegment): number {
   return Math.round(segmentEnd.since(segmentStart).total({ unit: "minutes" }));
 }
@@ -123,7 +128,7 @@ function segmentMinutes({ segmentEnd, segmentStart }: DaySegment): number {
 function blockTop(segment: DaySegment, hourHeight: number): number {
   return (
     (minutesFromMidnight(segment.segmentStart) / 60) * hourHeight +
-    EVENT_BLOCK_INSET_PX / 2
+    BLOCK_GAP_PT / 2
   );
 }
 
@@ -145,32 +150,7 @@ export function blockFrame(
 
 export function blockHeight(minutes: number, hourHeight: number): number {
   const drawn = Math.max(minutes, minDrawnMinutes(hourHeight));
-  return (drawn / 60) * hourHeight - EVENT_BLOCK_INSET_PX;
-}
-
-function nowToTheMinute(timeZone: string): Temporal.ZonedDateTime {
-  return Temporal.Now.zonedDateTimeISO(timeZone).round({
-    roundingMode: "floor",
-    smallestUnit: "minute",
-  });
-}
-
-/** The now line moves within this of a minute turning. */
-const NOW_CHECK_MS = 10_000;
-
-function useNow(timeZone: string): Temporal.ZonedDateTime {
-  const [now, setNow] = useState(() => nowToTheMinute(timeZone));
-  useEffect(() => {
-    const check = () =>
-      setNow((shown) => {
-        const next = nowToTheMinute(timeZone);
-        return next.equals(shown) ? shown : next;
-      });
-    check();
-    const interval = setInterval(check, NOW_CHECK_MS);
-    return () => clearInterval(interval);
-  }, [timeZone]);
-  return now;
+  return (drawn / 60) * hourHeight - BLOCK_GAP_PT;
 }
 
 export function timeTop(
@@ -182,14 +162,8 @@ export function timeTop(
 
 const NOW_LINE_PT = 1.5;
 
-function NowLine({
-  hourHeight,
-  timeZone,
-}: {
-  hourHeight: number;
-  timeZone: string;
-}) {
-  const now = useNow(timeZone);
+function NowLine({ hourHeight }: { hourHeight: number }) {
+  const now = useAtomValue(nowZonedDateTimeAtom);
   return (
     <View
       className="absolute right-0 left-0 bg-red-500"
@@ -221,17 +195,15 @@ export const HourGutter = memo(function HourGutterInner({
   daysWidth,
   hourHeight,
   showsNow,
-  timeZone,
   width,
 }: {
   daysWidth: number;
   hourHeight: number;
   showsNow: boolean;
-  timeZone: string;
   width: number;
 }) {
   const textScale = useCalendarTextScale();
-  const now = useNow(timeZone);
+  const now = useAtomValue(nowZonedDateTimeAtom);
   const nowTop = timeTop(now, hourHeight);
   // An hour's label is about as tall as the pill.
   const pill = NOW_PILL_PT * textScale;
@@ -295,7 +267,7 @@ export function useGoogleEventColors(
     GoogleEventSource,
     "accountId" | "calendarBackgroundColor" | "calendarColorId"
   > &
-    Partial<Pick<GoogleEventSource, "calendarForegroundColor" | "event">>
+    Partial<Pick<GoogleEventSource, "event">>
 ) {
   const palette = useAtomValue(
     normalizedGoogleColorsAtomFamily(source.accountId)
@@ -307,8 +279,6 @@ export function useGoogleEventColors(
   return resolveGoogleEventColors({
     calendarBackgroundColor:
       source.calendarBackgroundColor ?? calendarPaletteColor?.background,
-    calendarForegroundColor:
-      source.calendarForegroundColor ?? calendarPaletteColor?.foreground,
     colorId: source.event?.colorId,
     palette: palette?.event,
   });
@@ -359,15 +329,14 @@ export function MoreEventRow({
 function TaskSegmentBlock({
   block,
   ...rest
-}: Omit<ComponentProps<typeof TaskBlock>, "details" | "unmarked"> & {
+}: Omit<ComponentProps<typeof TaskBlock>, "details" | "unmarked" | "worked"> & {
   block: TaskSegment["block"];
 }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
   return (
     <TaskBlock
       {...rest}
-      details={blockDetail(block, now, BLOCK_STATE_ICONS)}
-      unmarked={block !== null && blockState(block, now) === "unmarked"}
+      {...blockDetail(block, now, BLOCK_STATE_ICONS)}
       worked={block?.done}
     />
   );
@@ -388,16 +357,17 @@ function blockTitle(block: DayBlock): string {
   return block.segment.title || "Workout";
 }
 
-function hoursOf(blocks: DayBlock[]): string {
-  const start = blocks
-    .map(({ segment }) => segment.segmentStart)
-    .sort(Temporal.ZonedDateTime.compare)
-    .at(0);
-  const end = blocks
-    .map(({ segment }) => segment.segmentEnd)
-    .sort(Temporal.ZonedDateTime.compare)
-    .at(-1);
-  return start && end ? formatTimeRange(start, end) : "";
+function hoursOf(host: DayBlock, hidden: DayBlock[]): string {
+  let { segmentStart: start, segmentEnd: end } = host.segment;
+  for (const { segment } of hidden) {
+    if (Temporal.ZonedDateTime.compare(segment.segmentStart, start) < 0) {
+      start = segment.segmentStart;
+    }
+    if (Temporal.ZonedDateTime.compare(segment.segmentEnd, end) > 0) {
+      end = segment.segmentEnd;
+    }
+  }
+  return formatTimeRange(start, end);
 }
 
 /** "3 more events", "2 more tasks", or "4 more" of both. */
@@ -410,7 +380,7 @@ function moreLabel(hidden: DayBlock[]): string {
   return `${hidden.length} more ${noun}${hidden.length === 1 ? "" : "s"}`;
 }
 
-/** The label is on the longer part of a night's sleep only, and on every nap. */
+/** Label every nap and any segment with at least half the rounded minutes in bed. */
 function SleepBand({
   hourHeight,
   sleep,
@@ -492,12 +462,14 @@ export function workoutDetails(
   }));
 }
 
-/** The web's bands. */
+const RECOVERY_COLORS = {
+  high: "bg-emerald-500",
+  low: "bg-red-500",
+  medium: "bg-amber-400",
+};
+
 export function recoveryColor(score: number): string {
-  if (score >= 67) {
-    return "bg-emerald-500";
-  }
-  return score >= 34 ? "bg-amber-400" : "bg-red-500";
+  return RECOVERY_COLORS[recoveryBand(score)];
 }
 
 function dayHeaderLabel(
@@ -592,7 +564,9 @@ function DayCalories({
   const items = [
     { icon: Flame, key: "burned", value: metrics?.energy_burned_kcal },
     { icon: Utensils, key: "eaten", value: metrics?.energy_eaten_kcal },
-  ].filter((item) => item.value !== undefined);
+  ].filter(
+    (item): item is typeof item & { value: number } => item.value !== undefined
+  );
   // An empty view would still take the row's gap and push the date off center.
   if (items.length === 0) {
     return null;
@@ -602,19 +576,17 @@ function DayCalories({
       className="shrink flex-row flex-wrap items-center gap-x-1 overflow-hidden"
       style={{ height: 14 * scale }}
     >
-      {items.map(({ icon, key, value }) =>
-        value === undefined ? null : (
-          <View className="flex-row items-center gap-px" key={key}>
-            <Icon as={icon} className="text-muted-foreground" size={10} />
-            <Text
-              className="text-muted-foreground text-[10px]"
-              maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-            >
-              {short ? shortCalories(value) : Math.round(value)}
-            </Text>
-          </View>
-        )
-      )}
+      {items.map(({ icon, key, value }) => (
+        <View className="flex-row items-center gap-px" key={key}>
+          <Icon as={icon} className="text-muted-foreground" size={10} />
+          <Text
+            className="text-muted-foreground text-[10px]"
+            maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
+          >
+            {short ? shortCalories(value) : Math.round(value)}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -817,7 +789,6 @@ export const DayColumn = memo(function DayColumnInner({
   onToggleTask,
   sleeps,
   tasks,
-  timeZone,
   visibleDays,
   workouts,
 }: {
@@ -859,7 +830,6 @@ export const DayColumn = memo(function DayColumnInner({
   sleeps: SleepSegment[];
   onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   tasks: TaskSegment[];
-  timeZone: string;
   visibleDays: number;
   workouts: PositionedWorkout[];
 }) {
@@ -870,8 +840,7 @@ export const DayColumn = memo(function DayColumnInner({
     : WORKOUT_COLOR.light;
   const day = Temporal.PlainDate.from(dayKey);
   const createGutter = createGutterPt(visibleDays);
-  // Its border and the create strip aren't for blocks.
-  const areaWidth = dayWidth - 1 - createGutter;
+  const areaWidth = blockAreaWidth(dayWidth, createGutter);
   const taskBlocks = tasks.map((segment) => ({
     id: segment.block?.id ?? segment.task.id,
     segment,
@@ -888,15 +857,9 @@ export const DayColumn = memo(function DayColumnInner({
     type: "workout" as const,
   }));
   const blocks: DayBlock[] = [...taskBlocks, ...eventBlocks, ...workoutBlocks];
-  /** In points from midnight, before a short block grows. */
-  const spanOf = (segment: DayBlock["segment"]) => {
-    const top = blockTop(segment, hourHeight);
-    return {
-      bottom: top + blockHeight(segmentMinutes(segment), hourHeight),
-      top,
-    };
-  };
-  const titles = new Map(blocks.map((block) => [block.id, blockTitle(block)]));
+  const titles = Object.fromEntries(
+    blocks.map((block) => [block.id, blockTitle(block)])
+  );
   const layouts = calculateCollisionLayout(
     blocks.map(({ id, segment, type }) => ({
       endMinutes: segmentEndMinutes(segment),
@@ -907,7 +870,7 @@ export const DayColumn = memo(function DayColumnInner({
     {
       laneFits: (id, lanes, rails) =>
         laneTitleFits(
-          titles.get(id) ?? "",
+          titles[id],
           (areaWidth - rails * RAIL_PT) / lanes,
           textScale
         ),
@@ -917,48 +880,57 @@ export const DayColumn = memo(function DayColumnInner({
       stacks: false,
     }
   );
-  const hiddenBy = (id: string) => layouts.get(id)?.hiddenBy ?? null;
-  const railOf = (id: string) => layouts.get(id)?.rail ?? null;
-  // Not drawn in a lane: hidden with no rest drawn later, or a rail.
-  const isHidden = (id: string) =>
-    (hiddenBy(id) !== null && layouts.get(id)?.continuesFrom === null) ||
-    railOf(id) !== null;
-  // From where a lane freed, for a block hidden at its start; else all of it.
-  const shownPart = <Segment extends DaySegment>(
-    id: string,
-    segment: Segment
-  ): Segment => {
-    const from = layouts.get(id)?.continuesFrom ?? null;
-    return from === null
-      ? segment
-      : {
-          ...segment,
-          segmentStart: segment.segmentStart.add({
-            minutes: from - minutesFromMidnight(segment.segmentStart),
-          }),
-        };
+  const placed = blocks.map((block) => {
+    const layout = layouts.get(block.id);
+    if (!layout) {
+      throw new Error("Every block in the day must have a collision layout");
+    }
+    return { ...block, layout };
+  });
+  // Keep the original segments for rails and menus. A hidden block may
+  // resume in a lane that frees up partway through it.
+  const shownPart = <Block extends DayBlock>(
+    block: Block,
+    from: number | null
+  ): Block => {
+    if (from === null) {
+      return block;
+    }
+    const { segment } = block;
+    return {
+      ...block,
+      segment: {
+        ...segment,
+        segmentStart: segment.segmentStart.add({
+          minutes: from - minutesFromMidnight(segment.segmentStart),
+        }),
+      },
+    };
   };
-  const drawn = blocks
-    .filter(({ id }) => !isHidden(id))
-    .map(({ id, segment }) => ({ id, segment: shownPart(id, segment) }));
-  const tops = drawn.map(({ segment }) => blockTop(segment, hourHeight));
-  const frames = new Map(
-    drawn.map(({ id, segment }) => {
-      const { bottom, top } = spanOf(segment);
-      const minHeight = minBlockHeight({
-        gap: EVENT_BLOCK_INSET_PX,
-        top,
-        tops,
-      });
-      return [
-        id,
-        { bottom: Math.max(bottom, top + minHeight), id, minHeight, top },
-      ];
-    })
-  );
-  const badges = blocks.flatMap((host) => {
+  const drawn = placed.flatMap((block) => {
+    const { continuesFrom, hiddenBy, rail } = block.layout;
+    if (rail !== null || (hiddenBy !== null && continuesFrom === null)) {
+      return [];
+    }
+    const shown = shownPart(block, continuesFrom);
+    return [{ ...shown, position: blockFrame(shown.segment, hourHeight) }];
+  });
+  const tops = drawn.map(({ position }) => position.top);
+  const cards = drawn.map((block) => {
+    const { height, top } = block.position;
+    const minHeight = minBlockHeight({ gap: BLOCK_GAP_PT, top, tops });
+    const frame = {
+      bottom: Math.max(top + height, top + minHeight),
+      id: block.id,
+      minHeight,
+      top,
+    };
+    return { ...block, frame };
+  });
+  const frames = new Map(cards.map(({ frame }) => [frame.id, frame]));
+  const badges = placed.flatMap((host) => {
     const frame = frames.get(host.id);
-    const hidden = blocks.filter(({ id }) => hiddenBy(id) === host.id);
+    const hidden = placed.filter(({ layout }) => layout.hiddenBy === host.id);
     if (!frame || hidden.length === 0) {
       return [];
     }
@@ -967,30 +939,33 @@ export const DayColumn = memo(function DayColumnInner({
     );
     return [
       {
-        heading: hoursOf(rows),
+        heading: hoursOf(host, hidden),
         hidden,
         host: host.id,
         rows,
         top: badgeTop(
           frame,
-          Math.min(...hidden.map(({ segment }) => spanOf(segment).top))
+          Math.min(
+            ...hidden.map(({ segment }) => blockTop(segment, hourHeight))
+          )
         ),
       },
     ];
   });
-  const badgeOn = (id: string) => badges.find(({ host }) => host === id);
   const badgeZIndex =
     Math.max(0, ...[...layouts.values()].map(({ zIndex }) => zIndex)) + 1;
   const slops = touchSlops([...frames.values()]);
+  type Card = (typeof cards)[number];
   // In points from the block's top. Its badge is the one thing drawn over
   // a block.
-  const clearSpansOf = (id: string) => {
-    const frame = frames.get(id);
-    if (!frame || frame.bottom - frame.top < PINNED_TITLE_BLOCK_PT) {
+  const clearSpansOf = (
+    frame: Card["frame"],
+    badge: { top: number } | undefined
+  ) => {
+    const height = frame.bottom - frame.top;
+    if (height < PINNED_TITLE_BLOCK_PT) {
       return;
     }
-    const height = frame.bottom - frame.top;
-    const badge = badgeOn(id);
     if (!badge) {
       return [{ bottom: height, top: 0 }];
     }
@@ -1000,28 +975,24 @@ export const DayColumn = memo(function DayColumnInner({
       { bottom: height, top: above + MORE_BADGE_PT.height },
     ];
   };
-  const placeOf = (id: string, segment: DayBlock["segment"]) => {
-    const frame = frames.get(id);
-    const badge = badgeOn(id);
-    const room = frame && badge ? textAboveBadge(frame, badge.top) : undefined;
-    const layout = layouts.get(id);
+  const placeOf = ({ frame, id, layout, position }: Card) => {
+    const badge = badges.find(({ host }) => host === id);
+    const room = badge ? textAboveBadge(frame, badge.top) : undefined;
     return {
-      ...blockFrame(segment, hourHeight),
+      ...position,
       areaWidth,
-      clearSpans: clearSpansOf(id),
-      columnIndex: layout?.columnIndex,
-      columnSpan: layout?.columnSpan,
+      clearSpans: clearSpansOf(frame, badge),
+      columnIndex: layout.columnIndex,
+      columnSpan: layout.columnSpan,
       hitSlop: slops.get(id),
-      inset: (layout?.rails ?? 0) * RAIL_PT,
-      minHeight: frame?.minHeight,
-      totalColumns: layout?.totalColumns,
+      inset: layout.rails * RAIL_PT,
+      minHeight: frame.minHeight,
+      totalColumns: layout.totalColumns,
       uncoveredMinutes:
         room === undefined ? undefined : (room * 60) / hourHeight,
-      zIndex: layout?.zIndex,
+      zIndex: layout.zIndex,
     };
   };
-  // Same edges as the all-day row's bars, inside their 1pt ring.
-  const barInset = { left: 1, right: createGutter + 2 };
   // In the all-day row an event is a bar over the days it covers, and a
   // task a bar on the day it is carried to.
   const dragOf = (
@@ -1054,12 +1025,7 @@ export const DayColumn = memo(function DayColumnInner({
       onHold: () =>
         onBlockHeld(day, id, "source" in what ? what.source : undefined),
       row: {
-        row: {
-          height: ALL_DAY_BAR_PT * textScale,
-          left: barInset.left,
-          top: allDayBarTop(0, textScale),
-          width: days * dayWidth - barInset.left - barInset.right,
-        },
+        row: carriedBarFrame(days * dayWidth, createGutter, textScale),
         // The day of its bar the finger has: an overnight event's second
         // day is its bar's second.
         rowDay: allDay ? allDay.start.until(day).days : 0,
@@ -1068,25 +1034,29 @@ export const DayColumn = memo(function DayColumnInner({
     };
   };
 
+  const eventPress = (source: GoogleEventSource) => ({
+    onPress: () => onOpenEvent(source),
+    onPressIn: () => onPrepareEvent(source),
+    onPressOut: endPagePress,
+  });
+  const taskPress = (task: Task) => ({
+    onPress: () => onOpenTask(task),
+    onPressIn: () => prefetchPage(`/task/${task.id}`),
+    onPressOut: endPagePress,
+  });
   const pressOf = (block: DayBlock) => {
     if (block.type === "google-event") {
-      const { source } = block.segment;
-      return {
-        onPress: () => onOpenEvent(source),
-        onPressIn: () => onPrepareEvent(source),
-        onPressOut: endPagePress,
-      };
+      return eventPress(block.segment.source);
     }
     if (block.type === "task") {
-      const { task } = block.segment;
-      return {
-        onPress: () => onOpenTask(task),
-        onPressIn: () => prefetchPage(`/task/${task.id}`),
-        onPressOut: endPagePress,
-      };
+      return taskPress(block.segment.task);
     }
     return { onPress: () => onOpenWorkout(block.segment) };
   };
+
+  const eventCards = cards.filter((card) => card.type === "google-event");
+  const workoutCards = cards.filter((card) => card.type === "workout");
+  const taskCards = cards.filter((card) => card.type === "task");
 
   return (
     <Pressable
@@ -1118,11 +1088,8 @@ export const DayColumn = memo(function DayColumnInner({
           top: 0,
         }}
       >
-        {eventBlocks.map((block) => {
-          if (isHidden(block.id)) {
-            return null;
-          }
-          const event = shownPart(block.id, block.segment);
+        {eventCards.map((block) => {
+          const event = block.segment;
           const { source } = event;
           return (
             <TimedGoogleEventBlock
@@ -1142,20 +1109,15 @@ export const DayColumn = memo(function DayColumnInner({
               // With its times, so a dragged event is a new block; see
               // `BlockDrag.onEnd`.
               key={`${block.id}-${event.start.epochMilliseconds}-${event.end.epochMilliseconds}`}
-              onPress={() => onOpenEvent(source)}
-              onPressIn={() => onPrepareEvent(source)}
-              onPressOut={endPagePress}
+              {...eventPress(source)}
               source={source}
-              {...placeOf(block.id, event)}
+              {...placeOf(block)}
             />
           );
         })}
 
-        {workoutBlocks.map((block) => {
-          if (isHidden(block.id)) {
-            return null;
-          }
-          const workout = shownPart(block.id, block.segment);
+        {workoutCards.map((block) => {
+          const workout = block.segment;
           return (
             <EventBlock
               color={workoutColor}
@@ -1163,16 +1125,13 @@ export const DayColumn = memo(function DayColumnInner({
               key={workout.id}
               onPress={() => onOpenWorkout(workout)}
               title={blockTitle(block)}
-              {...placeOf(block.id, workout)}
+              {...placeOf(block)}
             />
           );
         })}
 
-        {taskBlocks.map((block) => {
-          if (isHidden(block.id)) {
-            return null;
-          }
-          const segment = shownPart(block.id, block.segment);
+        {taskCards.map((block) => {
+          const segment = block.segment;
           const { end, start, task } = segment;
           return (
             <TaskSegmentBlock
@@ -1187,23 +1146,22 @@ export const DayColumn = memo(function DayColumnInner({
                 { block: segment.block, task }
               )}
               key={`${block.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
-              onPress={() => onOpenTask(task)}
-              onPressIn={() => prefetchPage(`/task/${task.id}`)}
-              onPressOut={endPagePress}
+              {...taskPress(task)}
               onToggleDone={() => onToggleTask(task, segment.block)}
               title={task.title}
-              {...placeOf(block.id, segment)}
+              {...placeOf(block)}
             />
           );
         })}
 
-        {blocks.map((block) => {
-          const rail = railOf(block.id);
+        {placed.map((block) => {
+          const { rail } = block.layout;
           if (rail === null) {
             return null;
           }
           const { segment } = block;
-          const { bottom, top } = spanOf(segment);
+          const top = blockTop(segment, hourHeight);
+          const bottom = top + blockHeight(segmentMinutes(segment), hourHeight);
           const rest = {
             end: segment.end,
             height: bottom - top,
@@ -1277,7 +1235,7 @@ export const DayColumn = memo(function DayColumnInner({
         ))}
       </View>
 
-      {isToday ? <NowLine hourHeight={hourHeight} timeZone={timeZone} /> : null}
+      {isToday ? <NowLine hourHeight={hourHeight} /> : null}
     </Pressable>
   );
 }, sameDayProps);

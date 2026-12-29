@@ -1,33 +1,30 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import type { AllDayGoogleEvent } from "@kompose/state/day-items";
 import { eventTimeZone } from "@kompose/state/google-event-recurrence";
 import type { EventTime } from "@kompose/state/google-event-times";
-import { withEditedTime } from "@kompose/state/google-event-times";
+import {
+  EVENT_FROM_ROW_MINUTES,
+  withEditedTime,
+} from "@kompose/state/google-event-times";
 import { Temporal } from "temporal-polyfill";
 import type { BlockChange } from "./block-drag";
-import {
-  allDayDates,
-  carriedTimes,
-  changedTimes,
-  EVENT_FROM_ROW_MINUTES,
-} from "./block-drag";
+import { allDayDates, carriedTimes, changedTimes } from "./block-drag";
 
-/**
- * `was` is the block it was taken as: a timed one's times, or an all-day
- * bar's day, the one the finger took it by. The times are the ones the
- * event editor's "All day" switch sends.
- */
+export interface AllDayEventDrag extends AllDayGoogleEvent {
+  /** The day the finger took the bar by, which can be later than `date`. */
+  grabbedDate: Temporal.PlainDate;
+}
+
+/** Use the same times as the event editor's "All day" switch. */
 export function eventDropTimes(
   event: GoogleEvent,
   was:
-    | { date: Temporal.PlainDate }
+    | Pick<AllDayEventDrag, "date" | "grabbedDate">
     | { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime },
   by: BlockChange,
   timeZone: string
 ) {
-  const firstDay =
-    "date" in was
-      ? Temporal.PlainDate.from(event.start.date ?? was.date)
-      : was.start.toPlainDate();
+  const firstDay = "date" in was ? was.date : was.start.toPlainDate();
   const save = (start: EventTime, end: EventTime, day: Temporal.PlainDate) => ({
     dateMoved: !day.equals(firstDay),
     end: withEditedTime(event.end, end),
@@ -37,7 +34,7 @@ export function eventDropTimes(
     const days =
       "date" in was
         ? {
-            end: Temporal.PlainDate.from(event.end.date ?? was.date),
+            end: Temporal.PlainDate.from(event.end.date ?? was.grabbedDate),
             start: firstDay,
           }
         : allDayDates(was.start, was.end);
@@ -49,7 +46,9 @@ export function eventDropTimes(
     );
   }
   const dropped = carriedTimes(
-    "date" in was ? { day: was.date, length: EVENT_FROM_ROW_MINUTES } : was,
+    "date" in was
+      ? { day: was.grabbedDate, length: EVENT_FROM_ROW_MINUTES }
+      : was,
     by,
     timeZone
   );
