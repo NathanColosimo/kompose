@@ -38,8 +38,8 @@ function storeShowing(count: number, viewportWidth: number) {
 
 describe("calendar navigation", () => {
   test("a page turns by the days shown when the window has room for fewer than chosen", () => {
-    // 900px with the task panel open fits three day columns.
-    const store = storeShowing(5, 900);
+    // 850px with the task panel open fits three day columns.
+    const store = storeShowing(5, 850);
     expect(store.get(visibleDaysAtom).map(String)).toEqual([
       "2026-12-09",
       "2026-12-10",
@@ -72,7 +72,7 @@ describe("calendar navigation", () => {
   });
 
   test("a narrow window shows the days that fit from the selected date, and the week when there's room", () => {
-    const store = storeShowing(WEEK_DAYS, 900);
+    const store = storeShowing(WEEK_DAYS, 850);
     expect(store.get(visibleDaysAtom).map(String)).toEqual([
       "2026-12-09",
       "2026-12-10",
@@ -80,7 +80,8 @@ describe("calendar navigation", () => {
     ]);
     store.set(moveDayAtom, 1);
     expect(store.get(currentDateAtom).toString()).toBe("2026-12-10");
-    store.set(dashboardViewportWidthAtom, 1600);
+    // The desktop app's first window (1280px) inside a Windows frame.
+    store.set(dashboardViewportWidthAtom, 1264);
     expect(store.get(visibleDaysAtom)[0]?.toString()).toBe("2026-12-06");
   });
 
