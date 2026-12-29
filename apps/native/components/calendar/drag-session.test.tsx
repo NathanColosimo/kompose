@@ -62,6 +62,7 @@ function Grid() {
     pager: {
       count: 3,
       dayWidth: 120,
+      originDay: shared(0),
       position: turnedTo,
       rest: turnedTo,
       slide: () => undefined,
