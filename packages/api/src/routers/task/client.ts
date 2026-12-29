@@ -1,4 +1,5 @@
 import { Database, DatabaseLive } from "@kompose/db";
+import type { relations } from "@kompose/db/schema/relations";
 import type { TaskTagInsert } from "@kompose/db/schema/tag";
 import { tagTable, taskTagTable } from "@kompose/db/schema/tag";
 import type {
@@ -8,6 +9,7 @@ import type {
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
 import { taskBlockTable } from "@kompose/db/schema/task-block";
+import type { RelationsFilter } from "drizzle-orm";
 import { and, EmptyFilter, eq, inArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
@@ -70,15 +72,26 @@ const taskRelations = {
   tags: true,
 } as const;
 
+/** A condition on the stored tasks, in Drizzle's `where` form. */
+export type TaskFilter = RelationsFilter<
+  (typeof relations)["taskTable"],
+  typeof relations
+>;
+
 /** Escape LIKE wildcards so a search for "50%" matches literally. */
 const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
 
 /**
  * The user's stored tasks and rules with their tags, newest first. Params left
  * unset don't filter (Drizzle needs `EmptyFilter` there; `undefined` throws).
- * What a rule's days can differ in is left to `listedTasks`.
+ * What a rule's days can differ in is left to `listedTasks`. `filter` never
+ * leaves out a rule.
  */
-const dbSelect = (userId: string, params: TaskListParams) =>
+const dbSelect = (
+  userId: string,
+  params: TaskListParams,
+  filter?: TaskFilter
+) =>
   Effect.gen(function* () {
     const db = yield* Database;
     const text = params.query ? `%${escapeLike(params.query)}%` : null;
@@ -91,6 +104,7 @@ const dbSelect = (userId: string, params: TaskListParams) =>
               OR: [
                 { recurrence: { isNotNull: true } },
                 {
+                  AND: [filter ?? EmptyFilter],
                   completedAt: {
                     gte: params.completedAtMin ?? EmptyFilter,
                     lte: params.completedAtMax ?? EmptyFilter,
@@ -166,11 +180,14 @@ type StoredTask = Effect.Success<ReturnType<typeof dbSelect>>[number];
 
 const listTasks = Effect.fn("TaskService.listTasks")(function* (
   userId: string,
-  params: TaskListParams
+  params: TaskListParams,
+  filter?: TaskFilter
 ) {
   yield* Effect.annotateCurrentSpan("userId", userId);
+  // `filter` isn't for `readRepeats`: a done day it left out would come back
+  // as open.
   const [rows, { repeats, taken }] = yield* Effect.all(
-    [dbSelect(userId, params), readRepeats(userId)],
+    [dbSelect(userId, params, filter), readRepeats(userId)],
     { concurrency: "unbounded" }
   );
   const today = Temporal.Now.plainDateISO("UTC");
