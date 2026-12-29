@@ -108,6 +108,8 @@ export interface Phrase {
   time?: TimeSpec;
   /** "this afternoon": today even once it's over. */
   today?: boolean;
+  /** Something wasn't read: a word, a number, or a second day. */
+  unread?: boolean;
   /** "labor day weekend": the Saturday of that day's weekend. */
   weekendOf?: boolean;
   zone?: string;
@@ -1502,6 +1504,8 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
       ) {
         marker = null;
       }
+      phrase.unread ||=
+        token?.kind !== "symbol" && !FILLER_WORDS.has(word(token) ?? "");
       i += 1;
     }
   }
@@ -2118,7 +2122,9 @@ function placeDay(phrase: Phrase, day: DaySpec, marker: Marker) {
     (day.type === "date" || day.type === "monthDay")
   ) {
     phrase.day = day;
+    return;
   }
+  phrase.unread = true;
 }
 
 function mergeRepeat(phrase: Phrase, repeat: RepeatSpec) {

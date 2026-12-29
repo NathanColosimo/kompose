@@ -293,7 +293,7 @@ function toRecurrence(
   date: Temporal.PlainDate,
   today: Temporal.PlainDate
 ): TaskRecurrence | null {
-  if (repeat.unsupported || repeat.monthRule) {
+  if (repeat.unsupported || repeat.monthRule || repeat.interval === 0) {
     return null;
   }
   const count =
@@ -327,7 +327,7 @@ function countIn(
 ) {
   const end = first.add({ [`${span.unit}s`]: Math.round(span.amount) });
   const { freq, interval } = repeat;
-  if (interval <= 0 || !before(first, end)) {
+  if (!before(first, end)) {
     return 0;
   }
   if (freq === "YEARLY") {

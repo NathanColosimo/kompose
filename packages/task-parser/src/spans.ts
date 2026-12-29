@@ -7,8 +7,6 @@ export type Label = (typeof LABELS)[number];
 export interface Span {
   end: number;
   label: Label;
-  /** The user returned this tag to a title that continues past the cutoff. */
-  restoredTag?: true;
   start: number;
   text: string;
 }

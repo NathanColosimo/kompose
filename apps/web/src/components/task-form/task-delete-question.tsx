@@ -34,13 +34,16 @@ export function TaskDeleteQuestion({
 }) {
   const hasSubtasks = useAtomValue(subtaskFactsAtomFamily(taskId))?.total;
   return (
-    <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
+    <AlertDialogContent
+      enterAgrees={!hasSubtasks}
+      onCloseAutoFocus={onCloseAutoFocus}
+    >
       <AlertDialogHeader>
         <AlertDialogTitle>Delete task?</AlertDialogTitle>
         <AlertDialogDescription>
           {hasSubtasks ? "Its subtasks are deleted with it. " : null}
           {isRecurring
-            ? SCOPE_DIALOG_COPY.deleteTask.description
+            ? "This task repeats."
             : SCOPE_DIALOG_COPY.deleteTaskAlone.description}
         </AlertDialogDescription>
       </AlertDialogHeader>
@@ -50,18 +53,24 @@ export function TaskDeleteQuestion({
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         {isRecurring ? (
           <>
-            <AlertDialogAction onClick={() => onDelete("this")}>
+            <AlertDialogAction
+              onClick={() => onDelete("this")}
+              variant="destructive"
+            >
               Only this occurrence
             </AlertDialogAction>
             <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => onDelete("following")}
+              variant="destructive"
             >
               This and following
             </AlertDialogAction>
           </>
         ) : (
-          <AlertDialogAction onClick={() => onDelete("this")}>
+          <AlertDialogAction
+            onClick={() => onDelete("this")}
+            variant="destructive"
+          >
             Delete
           </AlertDialogAction>
         )}

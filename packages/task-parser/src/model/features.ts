@@ -2,6 +2,7 @@
  * Model inputs for (text, tag list). Mirrors training/model/features.py;
  * src/model/features.parity.test.ts checks the two produce the same inputs.
  */
+import { toLink } from "../fields";
 import type { Span } from "../spans";
 import type { WordPiece } from "./tokenizer";
 
@@ -24,18 +25,12 @@ const MAX_TAG_PIECES = 8;
 
 const TLDS =
   "com|org|net|io|dev|so|co|app|ai|me|ly|gg|tv|edu|gov|us|uk|ca|de|fr|jp|au|xyz|info|biz|link|page|site|tech|example|cloud|email|fm|to|sh|is|it|nz|in";
-const URL_CHAR = '[^ \\t\\n\\r\\f\\v<>"]';
+const URL_CHAR = '[^\\s<>"]';
 const LINK_PATTERN = new RegExp(
   `(?:https?://|www\\.)${URL_CHAR}+|\\b[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]+)*\\.(?:${TLDS})\\b(?:/${URL_CHAR}*)?`,
   "giu"
 );
 const TRAILING_LINK_PUNCT = /[.,;:!?)\]'"]+$/u;
-// Plain arrows separate links. An explicit emoji selector survives in the
-// source even when the tokenizer dropped it from the piece.
-const SEPARATOR =
-  /^[\p{P}\p{Sm}\u2190-\u21ff\u2794\u2798-\u27af\u27b1-\u27be\u2b00-\u2b11]+$/u;
-// A suffix attached to a word ("C++", "5%") belongs to the task.
-const ATTACHED = /[\p{L}\p{M}\p{N}][\p{P}\p{S}]+$/u;
 const WHITESPACE = /^\s$/u;
 const HAS_DIGIT = /\p{Nd}/u;
 const ALL_DIGITS = /^\p{Nd}+$/u;
@@ -55,8 +50,6 @@ export interface Encoded {
   spaced: number[];
   specials: number[];
   tagPositions: number[];
-  /** Original UTF-16 bounds up to the next link, even after it is dismissed. */
-  unread?: Readonly<{ cutoff: number; linkStart: number }>;
 }
 
 function findLinks(text: string): [number, number][] {
@@ -66,7 +59,8 @@ function findLinks(text: string): [number, number][] {
     // An email's domain isn't a link.
     if (text[start - 1] !== "@") {
       const link = match[0].replace(TRAILING_LINK_PUNCT, "");
-      links.push([start, start + link.length]);
+      // What's cut off can be part of the address ("https://[::1]").
+      links.push([start, start + (toLink(link) ? link : match[0]).length]);
     }
   }
   return links;
@@ -140,38 +134,23 @@ export function encode(
   add(-1, CLS, -1, -1, 0, text);
   let cursor = 0;
   let count = 0;
-  let unread: Encoded["unread"];
   for (const [linkStart, linkEnd] of [
     ...out.links,
     [text.length, text.length] as [number, number],
   ]) {
-    const gap = text.slice(cursor, linkStart);
-    const pieces = tokenizer.encode(gap);
-    const extra = pieces.splice(MAX_TEXT_TOKENS - count);
-    for (const piece of pieces) {
+    for (const piece of tokenizer.encode(text.slice(cursor, linkStart))) {
+      if (count >= MAX_TEXT_TOKENS) {
+        break;
+      }
       add(piece.id, 0, piece.start + cursor, piece.end + cursor, 0, text);
       count += 1;
     }
-    // Later links still have spans. Keep looking for text between them.
-    if (count === MAX_TEXT_TOKENS) {
-      const first = extra[0] ?? { end: 0, wordStart: gap.length };
-      unread ??= { cutoff: cursor + first.wordStart, linkStart };
-      const attached = ATTACHED.test(
-        gap.slice(0, first.end).replace(TRAILING_LINK_PUNCT, "")
-      );
-      if (
-        attached ||
-        extra.some(
-          ({ start, end }) =>
-            gap[end] === "\ufe0f" || !SEPARATOR.test(gap.slice(start, end))
-        )
-      ) {
-        out.unread = unread;
-        break;
-      }
-    } else if (linkStart < linkEnd) {
+    if (linkStart < linkEnd && count < MAX_TEXT_TOKENS) {
       add(-1, URL, linkStart, linkEnd, 0, text);
       count += 1;
+    }
+    if (count === MAX_TEXT_TOKENS) {
+      break;
     }
     cursor = linkEnd;
   }
@@ -268,7 +247,8 @@ export function decodeSpans(
     lastToken = index;
   });
   for (const [start, end] of encoded.links) {
-    spans.push({ end, label: "L", start, text: text.slice(start, end) });
+    const link = text.slice(start, end);
+    spans.push({ end, label: toLink(link) ? "L" : "T", start, text: link });
   }
   return spans.sort((a, b) => a.start - b.start);
 }

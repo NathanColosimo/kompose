@@ -62,11 +62,13 @@ import {
   googleDropScopes,
   movedEventEnd,
 } from "./dnd/drop-handlers";
+import { RepeatDragMove } from "./dnd/drop-target-change";
 import { startEdgeScroll } from "./dnd/edge-scroll";
 import {
   clipToDay,
   durationInMinutes,
   edgeDay,
+  ignoreRelease,
   MINUTES_STEP,
   resizedRange,
 } from "./dnd/helpers";
@@ -346,7 +348,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       if (event.activatorEvent instanceof PointerEvent) {
         stopEdgeScrollRef.current = startEdgeScroll(
           event.activatorEvent.clientY,
-          data?.type === "google-event"
+          data !== undefined && !("direction" in data)
         );
       }
 
@@ -489,6 +491,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const handleDragCancel = useCallback(() => {
     resetDragState();
+    ignoreRelease();
   }, [resetDragState]);
 
   const buildPreviewRect = useCallback(
@@ -774,6 +777,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         onDragStart={handleDragStart}
         sensors={sensors}
       >
+        <RepeatDragMove onDragMove={handleDragMove} />
         {children}
 
         {previewRect ? (
@@ -806,6 +810,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         disabledScopes={googleDialog.disabled}
         onConfirm={confirmGoogleScope}
         onOpenChange={(open) => setScopeDialog(open ? "google" : null)}
+        onRetry={pendingMaster.ruleFailed ? pendingMaster.retry : undefined}
         onValueChange={setGooglePick}
         open={scopeDialog === "google"}
         options={RECURRENCE_SCOPE_OPTIONS}

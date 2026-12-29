@@ -31,7 +31,11 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { resolvedTitle, withReading } from "@kompose/state/task-reading";
+import {
+  resolvedTitle,
+  TASK_TITLE_EXAMPLE,
+  withReading,
+} from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
@@ -89,6 +93,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
 import {
   formatPlainDate,
   pickerDateToTemporal,
@@ -232,10 +237,7 @@ export function TaskEditPopover({
       }
       // Opened from search, the task can be scrolled out of its list or
       // the calendar's hours; the editor follows it, so bring it into view.
-      triggerRef.current?.scrollIntoView({
-        block: "center",
-        inline: "nearest",
-      });
+      bringIntoView(triggerRef.current);
 
       setOpen(true);
       setOpenRequest((currentRequest) =>
@@ -267,6 +269,7 @@ export function TaskEditPopover({
         )}
         collisionPadding={8}
         data-editor=""
+        onCloseAutoFocus={(e) => returnFocus(e, triggerRef.current)}
         // React would bubble it to the task's own menu (`TaskActionMenu`),
         // the editor's parent in React's tree; the browser's menu stays.
         onContextMenu={(e) => e.stopPropagation()}
@@ -779,7 +782,6 @@ function TaskEditForm({
       </div>
 
       <RecurrenceScopeDialog
-        confirmLabel="Apply"
         description={SCOPE_DIALOG_COPY.saveTask.description}
         onConfirm={() => {
           const pendingUpdate = pendingUpdateRef.current;
@@ -860,7 +862,7 @@ export function TaskCreateForm({
         (first && getLinkDurationMinutes(first)) ??
         initial.durationMinutes;
     }
-    const title = resolvedTitle(values, read) || text;
+    const title = resolvedTitle(values, read);
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
@@ -940,7 +942,8 @@ export function TaskCreateForm({
         loadingLinks={linkQueries.some((query) => query.isPending)}
         savedTitle={
           magic.parse.status === "reading" &&
-          magic.parse.task?.spans.every((span) => span.label === "T")
+          magic.parse.task?.title.toLowerCase() ===
+            magic.parse.task?.text.toLowerCase()
             ? text
             : title
         }
@@ -957,6 +960,19 @@ export function TaskCreateForm({
         </div>
       )}
     </form>
+  );
+}
+
+/** Under a new task's title, as on the phone. */
+function titleNote(typed: string, saved: string): ReactNode {
+  if (!(typed || saved)) {
+    return `Try “${TASK_TITLE_EXAMPLE}”`;
+  }
+  // A capital letter alone isn't worth a line.
+  return saved.toLowerCase() === typed.toLowerCase() ? null : (
+    <>
+      Saves as <span className="text-foreground">“{saved}”</span>
+    </>
   );
 }
 
@@ -996,6 +1012,7 @@ function TaskFields({
   timeSection?: ReactNode;
 }) {
   const { parseLink } = useTaskMutations();
+  const titleNoteId = useId();
   const setChecklist = (next: ChecklistItem[]) => setField("checklist", next);
   const { startDate, startTime, dueDate, durationMinutes, links, recurrence } =
     values;
@@ -1003,20 +1020,21 @@ function TaskFields({
     <>
       <div>
         <Input
+          aria-describedby={savedTitle === undefined ? undefined : titleNoteId}
           onChange={(e) => setField("title", e.target.value)}
           placeholder="Task title"
+          // It would underline "monday" and "8am" in a new task, which are read
+          // as its time.
+          spellCheck={editForm ? undefined : false}
           value={values.title}
         />
         {savedTitle !== undefined && (
           <p
             className="text-muted-foreground h-5 truncate pt-1 text-xs"
+            id={titleNoteId}
             title={savedTitle}
           >
-            {/* A capital letter alone isn't worth a line, as on the phone. */}
-            {savedTitle &&
-            savedTitle.toLowerCase() !== values.title.trim().toLowerCase()
-              ? `Saves as ${savedTitle}`
-              : null}
+            {titleNote(values.title.trim(), savedTitle)}
           </p>
         )}
       </div>

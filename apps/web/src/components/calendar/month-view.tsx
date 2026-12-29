@@ -39,10 +39,10 @@ import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
 import { useDayItems } from "./use-day-items";
 
-/** The day number's row, above the bars. */
-const NUMBER_ROW_PX = 26;
-const BAR_PX = 18;
-const BAR_GAP_PX = 2;
+/** In rem, to grow with the text: the day number's row, then its bars. */
+const NUMBER_ROW = 1.625;
+const BAR = 1.125;
+const BAR_GAP = 0.125;
 /** The days after an empty one its list shows. */
 const NEXT_DAYS = 3;
 
@@ -68,8 +68,9 @@ const longDay = (day: Temporal.PlainDate) =>
 /**
  * The selected date's month, in place of the hours grid: six weeks from
  * Sunday, each day's items as bars with "+N" for the rest. A click (or
- * Enter) on a day lists its items under the grid; on the day listed, it
- * opens that day. Arrow keys move the day, Escape closes the list.
+ * Enter) on a day lists its items beside it (under the grid, where that is
+ * narrow); on the day listed, it opens that day. Arrow keys move the day,
+ * Escape closes the list.
  */
 export function MonthView() {
   const [selected, setSelected] = useAtom(currentDateAtom);
@@ -93,22 +94,27 @@ export function MonthView() {
 
   // How many bars a day has room for, from the weeks' drawn height.
   const [weekHeight, setWeekHeight] = useState<number | null>(null);
+  const [rem, setRem] = useState(16);
   const measureWeeks = useCallback((weeksElement: HTMLElement | null) => {
     if (!weeksElement) {
       return;
     }
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) {
-        setWeekHeight(entry.contentRect.height / MONTH_WEEKS);
-      }
-    });
+    const measure = () => {
+      setWeekHeight(weeksElement.getBoundingClientRect().height / MONTH_WEEKS);
+      const { fontSize } = getComputedStyle(document.documentElement);
+      setRem(Number.parseFloat(fontSize));
+    };
+    // Before the first paint, or its bars would come after it.
+    measure();
+    // Larger text makes the weekday names taller, and so the weeks lower.
+    const observer = new ResizeObserver(measure);
     observer.observe(weeksElement);
     return () => observer.disconnect();
   }, []);
   const lines =
     weekHeight === null
       ? 0
-      : Math.floor((weekHeight - NUMBER_ROW_PX) / (BAR_PX + BAR_GAP_PX));
+      : Math.floor((weekHeight / rem - NUMBER_ROW) / (BAR + BAR_GAP));
 
   // The selected day's button, for the arrow keys (once it is drawn, as it
   // may be in another month) and for Escape to come back to.
@@ -162,7 +168,10 @@ export function MonthView() {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape from anywhere in the month, the grid or its list
     // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
-    <div className="bg-background flex h-full flex-col" onKeyDown={closeList}>
+    <div
+      className="bg-background @container relative flex h-full flex-col"
+      onKeyDown={closeList}
+    >
       {/* Laid out as a flex column of 7-column grids, not as a table. One
           day is a Tab stop; the arrow keys move between them. */}
       <table
@@ -212,6 +221,7 @@ export function MonthView() {
             selectedButton.current?.focus();
           }}
           onOpenDay={() => openDay(selected)}
+          place={besideDay(firstDay.until(selected).days, weekHeight ?? 0)}
           timeZone={timeZone}
           today={today}
         />
@@ -243,8 +253,7 @@ function WeekRow({
   week: Temporal.PlainDate[];
 }) {
   const { bars, days } = weekBars(week, items, lines, month);
-  const lineTop = (line: number) =>
-    NUMBER_ROW_PX + line * (BAR_PX + BAR_GAP_PX);
+  const lineTop = (line: number) => `${NUMBER_ROW + line * (BAR + BAR_GAP)}rem`;
   // Over the whole row (the row is its positioned parent), in its first
   // cell, as a row holds only cells. The days' labels count what is on
   // them: screen readers skip the bars.
@@ -256,7 +265,7 @@ function WeekRow({
               className={cn("absolute", bar.isOutside && "opacity-40")}
               key={bar.key}
               style={{
-                height: BAR_PX,
+                height: `${BAR}rem`,
                 left: daysWide(bar.column),
                 // A bar that runs on meets its next part.
                 paddingLeft: bar.continuesBefore ? 0 : 2,
@@ -277,7 +286,8 @@ function WeekRow({
               key={week[column]?.toString()}
               style={{
                 left: daysWide(column),
-                top: NUMBER_ROW_PX + 2,
+                // Not past the week's end in a very low one.
+                top: `min(${NUMBER_ROW + BAR_GAP}rem, 100% - 8px)`,
                 width: daysWide(1),
               }}
             >
@@ -291,7 +301,7 @@ function WeekRow({
             more > 0 ? (
               <span
                 className={cn(
-                  "text-muted-foreground absolute pl-1.5 text-[11px] leading-[18px]",
+                  "text-muted-foreground absolute pl-1.5 text-[0.6875rem] leading-4.5",
                   week[column]?.month !== month.month && "opacity-40"
                 )}
                 key={week[column]?.toString()}
@@ -373,7 +383,7 @@ function openEnds({ continuesAfter, continuesBefore }: WeekBar): CSSProperties {
 }
 
 const BAR_CLASS =
-  "block h-full truncate rounded-[4px] pr-1 text-[11px] leading-4 font-medium";
+  "block h-full truncate rounded-[4px] pr-1 text-[0.6875rem] leading-4 font-medium";
 
 function MonthBar({ bar }: { bar: WeekBar }) {
   const ends = cn(
@@ -462,8 +472,28 @@ function EventDot({ source }: { source: GoogleEventSource }) {
 }
 
 /**
- * The selected day's items, under the grid. An empty day lists the next
- * days with something, up to the last day loaded.
+ * Beside a day of the grid, on the side with more columns (three at least,
+ * which the list fits in; the left when they are equal, which leaves the next
+ * day in reach) and, along it, in the direction with more weeks.
+ */
+function besideDay(index: number, weekHeight: number) {
+  const column = index % 7;
+  const week = Math.floor(index / 7);
+  const isLeft = column >= 3;
+  const isUp = week >= MONTH_WEEKS / 2;
+  const weeks = isUp ? week + 1 : MONTH_WEEKS - week;
+  return {
+    "--room": `${weeks * weekHeight - 8}px`,
+    bottom: isUp ? (MONTH_WEEKS - weeks) * weekHeight : undefined,
+    left: isLeft ? undefined : daysWide(column + 1),
+    right: isLeft ? daysWide(7 - column) : undefined,
+    top: isUp ? undefined : `calc(100% - ${weeks * weekHeight}px)`,
+  } as CSSProperties;
+}
+
+/**
+ * The selected day's items. An empty day lists the next days with
+ * something, up to the last day loaded.
  */
 function DayList({
   day,
@@ -471,6 +501,7 @@ function DayList({
   lastLoaded,
   onClose,
   onOpenDay,
+  place,
   timeZone,
   today,
 }: {
@@ -479,6 +510,8 @@ function DayList({
   lastLoaded: Temporal.PlainDate;
   onClose: () => void;
   onOpenDay: () => void;
+  /** Where it goes beside its day. */
+  place: CSSProperties;
   timeZone: string;
   today: Temporal.PlainDate;
 }) {
@@ -501,7 +534,10 @@ function DayList({
   return (
     <section
       aria-label={longDay(day)}
-      className="flex h-2/5 shrink-0 flex-col border-t"
+      className="@2xl:bg-popover flex h-2/5 shrink-0 flex-col border-t outline-none @2xl:absolute @2xl:z-10 @2xl:mx-1 @2xl:h-auto @2xl:max-h-(--room) @2xl:w-[min(24rem,300%/7-0.5rem)] @2xl:rounded-lg @2xl:border @2xl:shadow-md"
+      style={place}
+      // A click between its rows puts the focus here, so Escape still closes it.
+      tabIndex={-1}
     >
       <div className="flex items-center gap-1 px-2 py-1.5">
         <Button className="gap-1.5" onClick={onOpenDay} variant="ghost">
@@ -528,7 +564,10 @@ function DayList({
           <X />
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+        key={day.toString()}
+      >
         {rows.length > 0 ? (
           itemList(rows)
         ) : (

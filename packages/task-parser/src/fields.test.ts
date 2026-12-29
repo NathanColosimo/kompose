@@ -412,6 +412,47 @@ describe("English words in the shipped parser", () => {
   });
 
   test.each([
+    ["Errands", "Errands", "Errands", null],
+    ["Side project tomorrow", "Side project", "Side project", "2026-10-24"],
+    ["Christmas", "Christmas", undefined, "2026-12-25"],
+    ["Christmas #home", "Christmas", "Home", "2026-12-25"],
+    ["#home", "", "Home", null],
+    ["Phantom task", "Phantom task", undefined, null],
+    ["The printer is out of ink", "The printer is out of ink", undefined, null],
+    [
+      "The printer is out of ink - work",
+      "The printer is out of ink",
+      "Work",
+      null,
+    ],
+    [
+      "home tomorrow, the keys are under the mat",
+      "The keys are under the mat",
+      "Home",
+      "2026-10-24",
+    ],
+    ["errands: the list", "The list", "Errands", null],
+    ["work: the thing for 30m", "The thing", "Work", null],
+    ["work: for 30m", "Work", "Work", null],
+    ["todo: errands", "Errands", "Errands", null],
+    ["#home, christmas", "Christmas", "Home", "2026-12-25"],
+    ["Tomorrow at", "Tomorrow at", undefined, "2026-10-24"],
+    ["#", "", undefined, null],
+  ])("%s has no title words", (input, title, tag, date) => {
+    const result = parse(input, { now, tags: TAGS });
+    expect([
+      result.title,
+      result.description,
+      result.tags[0]?.name,
+      result.startDate?.toString() ?? null,
+    ]).toEqual([title, null, tag, date]);
+  });
+
+  test("a link alone leaves the title to its page", () => {
+    expect(parse("https://example.com/recipe", { now }).title).toBe("");
+  });
+
+  test.each([
     ["Meet Dom at 9.15", "Meet Dom", "2026-10-24", "09:15:00", null],
     // "for 7" names the alarm's setting, not when to do the task (SPEC.md).
     ["set alarm for 7", "Set alarm for 7", null, null, null],

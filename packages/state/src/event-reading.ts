@@ -103,7 +103,8 @@ function monthlyWeekdayRule(read: ParsedTask) {
     typeof rule.day !== "number" ||
     repeat.until ||
     repeat.span ||
-    repeat.unsupported
+    repeat.unsupported ||
+    repeat.interval === 0
   ) {
     return null;
   }
@@ -189,7 +190,7 @@ export function readOnDay(
     text,
     defaultDay: slot.startDate,
   });
-  let reading = { ...fields, spans, tags: read.tags, text };
+  let reading = { ...read, ...fields, spans };
   if (event.allDay) {
     reading = { ...reading, allDay: true, startTime: null };
   }

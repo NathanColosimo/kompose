@@ -112,9 +112,16 @@ export function AllDayRow({
 }
 
 function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
+  const id = `all-day-${date}`;
   const { isOver, setNodeRef } = useDroppable({
-    id: `all-day-${date}`,
+    id,
     data: { type: "all-day" },
+    // When the row grows or shrinks during a drag, dnd-kit takes the hours'
+    // scrolling with it (days-view.tsx) for the hours having moved.
+    resizeObserverConfig: {
+      timeout: 0,
+      updateMeasurementsFor: [id, `day-column-${date}`],
+    },
   });
   return (
     <div
