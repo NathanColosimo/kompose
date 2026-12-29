@@ -44,7 +44,8 @@ export function describeEventRecurrence(params: {
   start?: Temporal.PlainDate;
   timeZone?: string;
 }): string | null {
-  const rule = getPrimaryRecurrenceRule(params.rules);
+  const rules = params.rules ?? [];
+  const rule = getPrimaryRecurrenceRule(rules);
   if (!rule) {
     if (params.eventType === "birthday") {
       return "Repeats yearly";
@@ -70,11 +71,9 @@ export function describeEventRecurrence(params: {
     }
     const described = new RRuleTemporal({ ...options, temporal: Temporal });
     const custom =
-      (params.rules ?? []).some(
+      rules.some(
         (line) => line.startsWith("RDATE") || line.startsWith("EXRULE")
-      ) ||
-      (params.rules ?? []).filter((line) => line.startsWith("RRULE:")).length >
-        1;
+      ) || rules.filter((line) => line.startsWith("RRULE:")).length > 1;
     return `Repeats ${toText(described, "en", { excludeTzAbbreviation: true })}${custom ? " (custom)" : ""}`;
   } catch {
     return "Repeats (custom)";

@@ -68,7 +68,7 @@ function withHourRanges(spans: Span[], text: string): Span[] {
       continue;
     }
     const hour =
-      span.label === "T" ? span.text.match(TRAILING_HOUR_PATTERN) : null;
+      span.label === "T" ? TRAILING_HOUR_PATTERN.exec(span.text) : null;
     const numbered =
       hour && TITLE_NUMBER_WORD_PATTERN.test(span.text.slice(0, hour.index));
     if (
@@ -83,7 +83,7 @@ function withHourRanges(spans: Span[], text: string): Span[] {
       result.push(span);
       continue;
     }
-    const from = span.start + (hour.index ?? 0);
+    const from = span.start + hour.index;
     const title = span.text.slice(0, hour.index).trimEnd();
     if (title) {
       result.push({ ...span, end: span.start + title.length, text: title });
@@ -343,7 +343,7 @@ export function isAllDayWords(text: string) {
 
 /**
  * The spans of an event's title, adjusted for what an event means:
- * - "all day" anywhere makes it all day.
+ * - "all day" outside a link makes it all day.
  * - "1:1" is part of the title, never a time.
  * - A day the model read as a repeat with no repeat word is a one-off
  *   ("all day Monday", "BBQ sunday").

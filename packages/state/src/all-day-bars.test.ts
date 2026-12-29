@@ -26,6 +26,7 @@ function events(...list: [string, number, number][]) {
         ...(byDay.get(key) ?? []),
         {
           date,
+          end: date.add({ days }),
           source: {
             accessRole: null,
             accountId: "account",
@@ -77,7 +78,6 @@ test("a bar takes the first row free on all of its days", () => {
     "b@1+2 lane 1",
     "c@2+1 lane 0",
   ]);
-  // The last day has two events, and needs both rows.
   expect(layout.rows).toEqual({ 0: 1, 1: 2, 2: 2 });
 });
 
@@ -89,12 +89,11 @@ test("an event that goes on past the page comes before a one-day event", () => {
 test("events past the second row are counted, on each of their days", () => {
   const layout = layoutOf(
     3,
-    ["a", 0, 1],
-    ["b", 0, 1],
+    ["a", 0, 2],
+    ["b", 0, 2],
     ["c", 0, 2],
     ["d", 0, 1]
   );
-  expect(layout.hidden).toEqual({ 0: 2, 1: 0, 2: 0 });
-  // The event over two days is the first, and so is shown.
-  expect(layout.rows).toEqual({ 0: 4, 1: 1, 2: 0 });
+  expect(layout.hidden).toEqual({ 0: 2, 1: 1, 2: 0 });
+  expect(layout.rows).toEqual({ 0: 4, 1: 3, 2: 0 });
 });

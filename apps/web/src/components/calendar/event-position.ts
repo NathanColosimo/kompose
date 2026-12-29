@@ -48,7 +48,6 @@ export function layoutBlocks(
         ? { type: "event", item: { ...event, segmentStart, segmentEnd } }
         : row,
       id,
-      type: row.type === "event" ? "google-event" : row.type,
       startMinutes: minutesFromMidnight(segmentStart),
       endMinutes: segmentEndMinutes(row.item),
     };

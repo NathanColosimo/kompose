@@ -107,9 +107,13 @@ describe("monthly choices", () => {
   });
 
   test("keeps an imported day expression when its matching choice is selected", () => {
-    const selected = choices("RRULE:FREQ=MONTHLY;BYDAY=SA;BYSETPOS=1").find(
-      (x) => x.selected
-    );
+    const options = choices("RRULE:FREQ=MONTHLY;BYDAY=SA;BYSETPOS=1");
+    expect(options.map((option) => option.label)).toEqual([
+      "Day 7",
+      "The 1st Sat",
+    ]);
+    const selected = options.find((option) => option.selected);
+    expect(selected?.label).toBe("The 1st Sat");
     expect(selected?.byDay).toEqual(["SA"]);
     expect(selected?.monthDays).toEqual([]);
   });

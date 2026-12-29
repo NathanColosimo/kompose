@@ -52,5 +52,5 @@ const TOWARD_EDGE = 12;
  */
 export function isHeadedTo(direction: number, travel: number): boolean {
   "worklet";
-  return direction !== 0 && travel * Math.sign(direction) >= TOWARD_EDGE;
+  return travel * Math.sign(direction) >= TOWARD_EDGE;
 }

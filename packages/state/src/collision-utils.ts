@@ -6,29 +6,26 @@
  * first item; otherwise it starts a new group. Members of a group sit side
  * by side, splitting the group's width.
  *
- * No item is covered before one line of it shows. When an item would start
- * within 15 minutes of a member it overlaps, it sits beside that member: if
- * the member joined its group late, the two (and anything after the member)
- * move into a new group stacked on the earlier members, so those still show
- * 15 minutes or more; otherwise the item joins the group.
+ * Stacking leaves room for a line of title on the block underneath.
+ * When an item starts within 15 minutes of a member it overlaps, it joins
+ * that member's group. If the member joined late enough, the two and any
+ * later members form a new group stacked on the earlier ones.
  *
  * Each group is indented one level deeper than the deepest earlier group
  * still running when it starts, and runs to the right edge. So a long block
  * keeps its full width, and a meeting that starts inside it sits on top with
  * a small indent, leaving the block's edge (and its title, above) in view.
  *
- * With `stacks: false` nothing is stacked: every item that overlaps a
- * member of the latest group joins it, in a lane of its own (`lanesOf`,
- * `fittedLanes`, `laneLayout`).
+ * With `stacks: false`, every item that overlaps a member of the latest
+ * group joins it. In either mode a full group hides new starts behind
+ * its last lane until a lane frees. A long item can take a rail beside
+ * the lanes if that leaves fewer items hidden.
  */
 
 /** Items starting closer together than this sit side by side. */
 const SIDE_BY_SIDE_THRESHOLD_MINUTES = 30;
 
-/**
- * No item is stacked over before this much of it shows: one line of title
- * (20px on web; 15pt on a phone, where a covered strip uses a 12pt line).
- */
+/** Minimum time before a deeper group can cover a title (20px on web). */
 const MIN_SHOWN_MINUTES = 15;
 
 export interface PositionedItem {
@@ -37,7 +34,6 @@ export interface PositionedItem {
   id: string;
   /** Start time in minutes from midnight */
   startMinutes: number;
-  type: "task" | "google-event" | "workout";
 }
 
 export interface ItemLayout {
@@ -79,6 +75,7 @@ export interface ItemLayout {
  * resume while the appointment itself is still running. */
 interface DrawnItem extends PositionedItem {
   actualEnd: number;
+  zIndex: number;
 }
 
 interface Group {
@@ -384,7 +381,6 @@ function layoutGroup(
   group: Group,
   later: Group[],
   options: LaneOptions,
-  zIndexOf: Map<string, number>,
   result: Map<string, ItemLayout>
 ): void {
   const {
@@ -421,7 +417,7 @@ function layoutGroup(
         rail: rail >= 0 ? rail : null,
         uncoveredMinutes:
           rail >= 0 ? member.endMinutes - member.startMinutes : 0,
-        zIndex: zIndexOf.get(member.id) ?? 1,
+        zIndex: member.zIndex,
       });
       continue;
     }
@@ -437,7 +433,7 @@ function layoutGroup(
         behind === null
           ? uncoveredMinutes(member, group, later)
           : segment.end - segment.start,
-      zIndex: zIndexOf.get(member.id) ?? 1,
+      zIndex: member.zIndex,
     });
   }
 }
@@ -447,8 +443,8 @@ function layoutGroup(
  * `minDrawnMinutes` is the shortest block the caller draws (its minimum
  * height in minutes): items are laid out as drawn, so a 5-minute task and
  * the one right after it sit side by side instead of hiding each other.
- * `stacks: false` puts every overlapping item side by side, in at most
- * `maxColumns` lanes, with long items as rails where `railMinutes` says.
+ * `stacks: false` puts overlapping items in one group. Each group gets at
+ * most `maxColumns` lanes, with a possible rail for a long item.
  */
 export function calculateCollisionLayout(
   items: PositionedItem[],
@@ -467,6 +463,7 @@ export function calculateCollisionLayout(
     ...item,
     actualEnd: item.endMinutes,
     endMinutes: Math.max(item.endMinutes, item.startMinutes + minDrawnMinutes),
+    zIndex: 0,
   }));
   // Earlier first; for equal starts the longer item goes first, underneath.
   // At the same time by id: a save can change the order they come in.
@@ -477,7 +474,9 @@ export function calculateCollisionLayout(
       (a.id < b.id ? -1 : 1)
   );
   // Later starts render on top so stacked items keep their titles visible.
-  const zIndexOf = new Map(sorted.map((item, index) => [item.id, index + 1]));
+  for (const [index, item] of sorted.entries()) {
+    item.zIndex = index + 1;
+  }
 
   const result = new Map<string, ItemLayout>();
   const groups = groupItems(sorted, stacks);
@@ -489,7 +488,6 @@ export function calculateCollisionLayout(
       group,
       groups.slice(index + 1),
       { laneFits, maxColumns, minContinuation, railMinutes },
-      zIndexOf,
       result
     );
   }

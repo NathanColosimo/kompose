@@ -6,7 +6,6 @@ const item = (id: string, start: number, end: number): PositionedItem => ({
   endMinutes: end,
   id,
   startMinutes: start,
-  type: "google-event",
 });
 
 const at = (hour: number, minute = 0) => hour * 60 + minute;
@@ -71,8 +70,6 @@ describe("calculateCollisionLayout", () => {
   });
 
   test("keeps a long block full width under meetings that start inside it", () => {
-    // A busy morning: a 9–12 block, two meetings at 9:30, two at 10:00 and
-    // 10:15, and one at 10:30.
     const layout = calculateCollisionLayout([
       item("hiring", at(9), at(12)),
       item("standup", at(9, 30), at(9, 45)),
@@ -118,7 +115,6 @@ describe("calculateCollisionLayout", () => {
   });
 
   test("puts every overlapping item in a lane of its own when nothing stacks", () => {
-    // A 9–12 summit with a standup and a block of deep work inside it.
     const layout = calculateCollisionLayout(
       [
         item("summit", at(9), at(12)),
@@ -198,11 +194,8 @@ describe("calculateCollisionLayout", () => {
   test("shows 15 minutes of every item on random busy days", () => {
     for (const items of busyDays(2000)) {
       const layout = calculateCollisionLayout(items);
-      for (const { endMinutes, id, startMinutes } of items) {
-        const drawn = Math.max(15, endMinutes - startMinutes);
-        expect(layout.get(id)?.uncoveredMinutes).toBeGreaterThanOrEqual(
-          Math.min(15, drawn)
-        );
+      for (const { id } of items) {
+        expect(layout.get(id)?.uncoveredMinutes).toBeGreaterThanOrEqual(15);
       }
     }
   });
@@ -399,7 +392,7 @@ describe("calculateCollisionLayout", () => {
     expect(phone.get("c")?.hiddenBy).toBe("b");
   });
 
-  test("leaves no lane free while a hidden item runs", () => {
+  test("fills free lanes and identifies the visible host of each hidden start", () => {
     for (const items of busyDays(500)) {
       for (const maxColumns of [1, 2, 3]) {
         const layout = calculateCollisionLayout(items, {
@@ -407,24 +400,39 @@ describe("calculateCollisionLayout", () => {
           minDrawnMinutes: 0,
           stacks: false,
         });
-        const drawnFrom = (each: (typeof items)[number]) => {
+        const placed = items.map((each) => {
           const place = layout.get(each.id);
-          return (
-            place?.continuesFrom ?? (place?.hiddenBy ? null : each.startMinutes)
+          if (!place) {
+            throw new Error(`Missing layout for ${each.id}`);
+          }
+          return {
+            ...each,
+            ...place,
+            from:
+              place.hiddenBy === null ? each.startMinutes : place.continuesFrom,
+          };
+        });
+        for (const each of placed) {
+          if (each.hiddenBy === null) {
+            continue;
+          }
+          const host = placed.find((other) => other.id === each.hiddenBy);
+          expect(host?.startMinutes).toBeLessThanOrEqual(each.startMinutes);
+          expect(host?.endMinutes).toBeGreaterThan(each.startMinutes);
+          expect(host?.from ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
+            each.startMinutes
           );
-        };
+        }
         for (let minute = at(8); minute < at(13); minute += 5) {
-          const running = items.filter(
+          const running = placed.filter(
             (each) => each.startMinutes <= minute && each.endMinutes > minute
           );
-          const shown = running.filter((each) => {
-            const from = drawnFrom(each);
-            return from !== null && from <= minute;
-          });
-          // Whatever runs unseen is behind a full set of lanes.
-          if (shown.length < running.length) {
-            const lanes = layout.get(running[0]?.id ?? "")?.totalColumns;
-            expect(shown.length).toBe(lanes ?? 0);
+          const shown = running.filter(
+            ({ from }) => from !== null && from <= minute
+          );
+          expect(shown.length).toBe(Math.min(maxColumns, running.length));
+          if (running.length > maxColumns) {
+            expect(running[0]?.totalColumns).toBe(maxColumns);
           }
         }
       }
@@ -504,34 +512,6 @@ describe("calculateCollisionLayout", () => {
     });
     expect(layout.get("flight")?.totalColumns).toBe(2);
     expect(layout.get("roadmap")?.hiddenBy).toBe("deepWork");
-  });
-
-  test("shows an item in a lane wherever items start", () => {
-    for (const items of busyDays(500)) {
-      for (const maxColumns of [1, 2, 3]) {
-        const layout = calculateCollisionLayout(items, {
-          maxColumns,
-          minDrawnMinutes: 0,
-          stacks: false,
-        });
-        for (const each of items) {
-          const behind = layout.get(each.id)?.hiddenBy;
-          if (!behind) {
-            continue;
-          }
-          const host = items.find((other) => other.id === behind);
-          const hostPlace = layout.get(behind);
-          // The host is drawn where the item starts.
-          expect(
-            hostPlace?.hiddenBy === null ||
-              (hostPlace?.continuesFrom ?? Number.POSITIVE_INFINITY) <=
-                each.startMinutes
-          ).toBe(true);
-          expect(host?.startMinutes).toBeLessThanOrEqual(each.startMinutes);
-          expect(host?.endMinutes).toBeGreaterThan(each.startMinutes);
-        }
-      }
-    }
   });
 
   test("leaves lone items flat", () => {

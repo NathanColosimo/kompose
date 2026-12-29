@@ -65,7 +65,9 @@ test("grouping events again gives each day the same items", () => {
   const first = googleEventsByDay([event], [], TIME_ZONE).timed;
   // Paging loads another month: the same event comes in a new list.
   const again = googleEventsByDay([{ ...event }], [], TIME_ZONE).timed;
-  expect(again.get("2026-12-02")?.[0]).toBe(first.get("2026-12-02")?.[0]);
+  const segment = first.get("2026-12-02")?.[0];
+  expect(segment).toBeDefined();
+  expect(again.get("2026-12-02")?.[0]).toBe(segment);
 });
 
 test("an event that ends at midnight is not on the next day", () => {
@@ -140,7 +142,6 @@ test("a timed task keeps its duration, a dated task without a time is all day, a
     TIME_ZONE
   );
   expect(parts(timed)).toEqual({ "2026-12-02": ["09:00–09:05"] });
-  // The open ones first.
   expect(
     allDay.get("2026-12-02")?.map((item) => `${item.task.id} ${item.date}`)
   ).toEqual(["open 2026-12-02", "done 2026-12-02"]);
