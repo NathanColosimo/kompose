@@ -85,21 +85,14 @@ let commandBarPlaced: Point | undefined;
 let commandBarDragged = false;
 const settings = new Conf<{
   commandBarPosition?: Point;
+  commandBarShortcut: string;
   mainWindow?: { bounds: Rectangle; maximized: boolean };
-  shortcut: string;
 }>({
   configName: "settings",
   cwd: app.getPath("userData"),
-  defaults: { shortcut: DESKTOP_DEFAULT_SHORTCUT },
+  defaults: { commandBarShortcut: DESKTOP_DEFAULT_SHORTCUT },
 });
-// Versions with three fixed choices saved the choice's name.
-const namedShortcuts = new Map([
-  ["cmd_or_ctrl_shift_k", DESKTOP_DEFAULT_SHORTCUT],
-  ["ctrl_space", "Control+Space"],
-  ["alt_space", "Alt+Space"],
-]);
-let shortcut =
-  namedShortcuts.get(settings.get("shortcut")) ?? settings.get("shortcut");
+let shortcut = settings.get("commandBarShortcut");
 
 function appURL(route: string) {
   return `${serverURL}${route}`;
@@ -494,7 +487,7 @@ function changeShortcut(accelerator: string) {
   if (accelerator !== shortcut) {
     globalShortcut.unregister(shortcut);
     shortcut = accelerator;
-    settings.set("shortcut", accelerator);
+    settings.set("commandBarShortcut", accelerator);
   }
   return true;
 }
@@ -690,15 +683,9 @@ app
     // Better Auth can start its token exchange in an earlier ready handler.
     // Install CAs now, before that request's socket connects.
     trustSystemCertificates();
-    setUpAutoUpdates();
     // Settings says so when the keys are taken.
-    try {
-      globalShortcut.register(shortcut, toggleCommandBar);
-    } catch {
-      // It throws at a saved value that names no keys.
-      shortcut = DESKTOP_DEFAULT_SHORTCUT;
-      globalShortcut.register(shortcut, toggleCommandBar);
-    }
+    globalShortcut.register(shortcut, toggleCommandBar);
+    setUpAutoUpdates();
   })
   .catch((error: unknown) => {
     console.error(error);
