@@ -25,7 +25,14 @@ import { slotTasks } from "@kompose/state/slot-tasks";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
-import { memo, startTransition, useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  startTransition,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { View } from "react-native";
 import {
   GestureDetector,
@@ -125,70 +132,79 @@ export function useMonthWindows(date: Temporal.PlainDate, timeZone: string) {
   }, [monthKey, timeZone]);
 }
 
+/** One Text, with no views around it: an iPad's months hold hundreds of bars. */
 function Bar({
+  bar,
   color,
-  continuesAfter,
-  continuesBefore,
   height,
   struck,
-  task = false,
   title,
+  top,
 }: {
+  bar: WeekBar;
   color: string | undefined;
-  continuesAfter: boolean;
-  continuesBefore: boolean;
   height: number;
   struck: boolean;
-  task?: boolean;
   title: string;
+  top: number;
 }) {
   const surface = useEventSurface(color);
-  const startRadius = continuesBefore ? 0 : BAR_RADIUS_PT;
-  const endRadius = continuesAfter ? 0 : BAR_RADIUS_PT;
+  const task = "task" in bar.bar.item;
+  const startRadius = bar.continuesBefore ? 0 : BAR_RADIUS_PT;
+  const endRadius = bar.continuesAfter ? 0 : BAR_RADIUS_PT;
+  const place = {
+    height,
+    left: daysWide(bar.column),
+    // A bar that runs on meets its next part.
+    marginLeft: bar.continuesBefore ? 0 : CELL_INSET_PT,
+    opacity: (bar.isOutside ? 0.4 : 1) * (struck ? 0.6 : 1),
+    top,
+  };
   return (
-    <View
-      className={`flex-row overflow-hidden ${task ? "pl-0.5" : ""} ${struck ? "opacity-60" : ""}`}
-      style={{
-        backgroundColor: surface.fill,
-        borderBottomLeftRadius: startRadius,
-        borderBottomRightRadius: endRadius,
-        borderTopLeftRadius: startRadius,
-        borderTopRightRadius: endRadius,
-        height,
-      }}
-    >
-      {task ? <TaskMark color={surface.bar} done={struck} /> : null}
-      {continuesBefore || task ? null : (
-        <View style={{ backgroundColor: surface.bar, width: 2 }} />
-      )}
+    <>
       <Text
-        className={`font-sans-medium text-foreground min-w-0 flex-1 pl-[3px] text-[10px] ${struck ? "line-through" : ""}`}
+        className={`font-sans-medium text-foreground absolute text-[10px] ${task ? "pl-3" : "pl-[3px]"} ${struck ? "line-through" : ""}`}
         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
         numberOfLines={1}
-        // The system scales the line as it scales the text.
-        style={{ lineHeight: BAR_PT }}
+        style={{
+          ...place,
+          backgroundColor: surface.fill,
+          borderBottomLeftRadius: startRadius,
+          borderBottomRightRadius: endRadius,
+          borderColor: surface.bar,
+          borderLeftWidth: bar.continuesBefore || task ? 0 : 2,
+          borderTopLeftRadius: startRadius,
+          borderTopRightRadius: endRadius,
+          // The system scales the line as it scales the text.
+          lineHeight: BAR_PT,
+          marginRight: bar.continuesAfter ? 0 : CELL_INSET_PT,
+          right: daysWide(7 - bar.column - bar.days),
+        }}
       >
         {title}
       </Text>
-    </View>
+      {task ? (
+        <View className="absolute flex-row pl-0.5" style={place}>
+          <TaskMark color={surface.bar} done={struck} />
+        </View>
+      ) : null}
+    </>
   );
 }
 
-type BarEnds = Pick<WeekBar, "continuesAfter" | "continuesBefore">;
-
 function EventBar({
-  height,
   source,
-  ...ends
-}: BarEnds & { height: number; source: GoogleEventSource }) {
+  ...bar
+}: Pick<ComponentProps<typeof Bar>, "bar" | "height" | "top"> & {
+  source: GoogleEventSource;
+}) {
   const { background } = useGoogleEventColors(source);
   return (
     <Bar
       color={background}
-      height={height}
       struck={eventReply(source.event) === "declined"}
       title={eventTitle(source.event)}
-      {...ends}
+      {...bar}
     />
   );
 }
@@ -305,8 +321,7 @@ const WeekRow = memo(function WeekRowInner({
   const month = Temporal.PlainYearMonth.from(monthKey);
   const first = Temporal.PlainDate.from(weekKey);
   const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));
-  // Four lines at most, however tall the week is.
-  const { bars, days } = weekBars(week, items, Math.min(lines, 4), month);
+  const { bars, days } = weekBars(week, items, lines, month);
   const barHeight = BAR_PT * scale;
   const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>
@@ -341,33 +356,27 @@ const WeekRow = memo(function WeekRowInner({
         pointerEvents="none"
         style={[{ left: ROW_INSET_PT, right: ROW_INSET_PT }, barsStyle]}
       >
-        {bars.map(({ bar, column, isOutside, key, line, ...ends }) => (
-          <View
-            className={`absolute ${isOutside ? "opacity-40" : ""}`}
-            key={key}
-            style={{
-              left: daysWide(column),
-              // A bar that runs on meets its next part.
-              paddingLeft: ends.continuesBefore ? 0 : CELL_INSET_PT,
-              paddingRight: ends.continuesAfter ? 0 : CELL_INSET_PT,
-              top: lineTop(line),
-              width: daysWide(ends.days),
-            }}
-          >
-            {"task" in bar.item ? (
-              <Bar
-                color={taskMarkSwatch(bar.item.task)}
-                height={barHeight}
-                struck={bar.item.task.status === "done"}
-                task
-                title={bar.item.task.title}
-                {...ends}
-              />
-            ) : (
-              <EventBar height={barHeight} source={bar.item.source} {...ends} />
-            )}
-          </View>
-        ))}
+        {bars.map((bar) =>
+          "task" in bar.bar.item ? (
+            <Bar
+              bar={bar}
+              color={taskMarkSwatch(bar.bar.item.task)}
+              height={barHeight}
+              key={bar.key}
+              struck={bar.bar.item.task.status === "done"}
+              title={bar.bar.item.task.title}
+              top={lineTop(bar.line)}
+            />
+          ) : (
+            <EventBar
+              bar={bar}
+              height={barHeight}
+              key={bar.key}
+              source={bar.bar.item.source}
+              top={lineTop(bar.line)}
+            />
+          )
+        )}
         {days.map(({ more, moreLine }, column) =>
           more > 0 ? (
             <Text
@@ -525,6 +534,8 @@ export function MonthView({
     }
   }, [strip]);
   const inView = monthsBetween(strip.origin, strip.month);
+  // When Month opens with no day's list, the list is drawn after the month.
+  const isListDrawn = useDeferredValue(true, isOpen) || isOpen;
 
   /** The slot at the strip's left edge; between slots while it moves. */
   const position = useSharedValue(0);
@@ -741,7 +752,13 @@ export function MonthView({
     },
   });
   const listStyle = useAnimatedStyle(() => ({
-    opacity: open.get(),
+    // A pressed day's list starts to open before React has drawn it: until
+    // then the closed one still holds another day's.
+    opacity:
+      isOpen ||
+      (chosenColumn.get() === dateColumn && chosenWeek.get() === dateWeek)
+        ? open.get()
+        : 0,
     transform: [{ translateY: MONTH_WEEKS * rowHeightAt(open.get()) }],
   }));
 
@@ -868,25 +885,27 @@ export function MonthView({
             listStyle,
           ]}
         >
-          <MonthDayList
-            bottomInset={tabBarHeight}
-            day={date}
-            dragDown={dragDown}
-            hasDayFailed={hasDayFailed(date)}
-            hasFailed={hasFailed}
-            onClose={closeList}
-            onCreate={onCreate}
-            onOpenDay={onOpenDay}
-            onOpenEvent={onOpenEvent}
-            onOpenTask={onOpenTask}
-            onOpenWorkout={onOpenWorkout}
-            onToggleTask={onToggleTask}
-            planned={planned}
-            plannedThrough={lastLoadedDay(date)}
-            rows={dayRows}
-            today={today}
-            undated={undated}
-          />
+          {isListDrawn ? (
+            <MonthDayList
+              bottomInset={tabBarHeight}
+              day={date}
+              dragDown={dragDown}
+              hasDayFailed={hasDayFailed(date)}
+              hasFailed={hasFailed}
+              onClose={closeList}
+              onCreate={onCreate}
+              onOpenDay={onOpenDay}
+              onOpenEvent={onOpenEvent}
+              onOpenTask={onOpenTask}
+              onOpenWorkout={onOpenWorkout}
+              onToggleTask={onToggleTask}
+              planned={planned}
+              plannedThrough={lastLoadedDay(date)}
+              rows={dayRows}
+              today={today}
+              undated={undated}
+            />
+          ) : null}
         </Animated.View>
       </View>
     </Animated.View>
