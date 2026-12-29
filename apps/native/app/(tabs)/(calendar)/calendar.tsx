@@ -778,14 +778,18 @@ export default function CalendarTab() {
   );
 
   const openCreateTaskAt = useCallback(
-    (day: Temporal.PlainDate, minutes: number) =>
-      router.push(slotPage("/task/new", day, minutes)),
+    (day: Temporal.PlainDate, minutes: number) => {
+      setChosenSlot(null);
+      router.push(slotPage("/task/new", day, minutes));
+    },
     [router]
   );
 
   const openScheduleTaskAt = useCallback(
-    (day: Temporal.PlainDate, minutes: number) =>
-      router.push(slotPage("/schedule-task", day, minutes)),
+    (day: Temporal.PlainDate, minutes: number) => {
+      setChosenSlot(null);
+      router.push(slotPage("/schedule-task", day, minutes));
+    },
     [router]
   );
 
