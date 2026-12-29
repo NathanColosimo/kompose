@@ -63,3 +63,14 @@ Never write a test that needs an empty database.
 
 The address is random because several first sign-ins at once with one new
 address can fail in Better Auth (`unable_to_create_user`).
+
+## Other checking tools
+
+Any tool may be run to hunt for a bug or to check a design: a model checker
+where the order of steps matters (TLA-ts takes a model written in
+TypeScript, `npx tla model.tla.ts`), generated inputs, anything else. Run it
+from a folder outside the repo, or on a branch that is never merged. Adding
+one to a `package.json` or to CI needs the owner's approval.
+
+What a checker prints is true of the model, not yet of the code. Run the same
+steps against a sandbox before calling it a bug.
