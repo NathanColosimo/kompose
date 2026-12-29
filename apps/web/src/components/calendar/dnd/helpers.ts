@@ -120,9 +120,7 @@ export function clipToDay(
 
 export function durationInMinutes(
   start: Temporal.ZonedDateTime,
-  end: Temporal.ZonedDateTime,
-  minimum = 0
+  end: Temporal.ZonedDateTime
 ): number {
-  const mins = end.since(start).total({ unit: "minutes" });
-  return Math.max(minimum, Math.round(mins));
+  return Math.round(end.since(start).total({ unit: "minutes" }));
 }
