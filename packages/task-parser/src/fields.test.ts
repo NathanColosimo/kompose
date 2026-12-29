@@ -523,7 +523,7 @@ test.each([
   ],
   [
     "[T:Take pills] [R:every day with dinner]",
-    "Take pills",
+    "Take pills with dinner",
     "2026-10-23",
     null,
     null,

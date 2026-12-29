@@ -1,6 +1,6 @@
 import { Temporal } from "temporal-polyfill";
 import type { TaskFields } from "./fields";
-import { resolveFields } from "./fields";
+import { HASH_PATTERN, resolveFields } from "./fields";
 import { decodeSpans, encode, viterbi } from "./model/features";
 import type { KernelModule } from "./model/kernel";
 import { Kernel } from "./model/kernel";
@@ -119,7 +119,7 @@ export function parsedTask(
   const read = spans.some(({ label }) => label === "T")
     ? spans.map(
         (span): Span =>
-          span.label === "G" && span.text.startsWith("#") && !isTag(span)
+          span.label === "G" && HASH_PATTERN.test(span.text) && !isTag(span)
             ? { ...span, label: "T" }
             : span
       )

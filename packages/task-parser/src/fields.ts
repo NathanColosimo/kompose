@@ -53,7 +53,7 @@ const TRAILING_JOINER_PATTERN =
 
 /** "to" left over from "remind me to …" when the filler span stops early. */
 const LEADING_TO_PATTERN = /^to\s+(?!do\b)(?=\S+\s+\S)/iu;
-const HASH_PATTERN = /^[#@]/u;
+export const HASH_PATTERN = /^[#@]./u;
 /** What follows a tag that is the heading of the task: ": the list". */
 const HEADED_PATTERN = /^\s*[:–—-].*[\p{L}\p{N}\p{S}]/su;
 /** What a tag taken out of a text leaves at its ends: "#home - christmas". */
@@ -212,7 +212,7 @@ export function toLink(text: string) {
 const VERSION_LEAD =
   /\b(?:v|(?:version|release|build|chapter|section|episode|(?:install|upgrade|downgrade) +[\w-]+)\s*)$/iu;
 const PLACE_NUMBER_LEAD =
-  /\b(?:aisle|room|rm|gate|platform|track|bay|dock|door|lane|row|seat|table|unit|apt|suite|floor|level|lot|bin|shelf|slot|locker|page|pg|step|item|question|problem|lesson|module|exit|pier|court|hole|stall|booth)\s*$/iu;
+  /\b(?:aisle|room|rm|gate|platform|track|bay|dock|door|lane|row|seat|table|unit|apt|suite|floor|level|lot|bin|shelf|slot|locker|page|pg|step|item|question|problem|quiz|homework|hw|lesson|module|ios|android|exit|pier|court|hole|stall|booth)\s*$/iu;
 const TITLE_NUMBER = /^\d+(?:\.\d+)*(?=\s|$)/u;
 const TITLE_ACRONYM = /^(?:UM|AM)$/u;
 
@@ -240,10 +240,16 @@ function titlePrefix(span: Span, next: Span | undefined, text: string) {
   );
 }
 
-/** What a phrase says of the schedule, whatever else is in it. */
+/**
+ * What a phrase says of the schedule, whatever else is in it. "A week before
+ * the wedding" says nothing: it names no day to count from.
+ */
 function said(text: string, repeating = false) {
-  const { unread: _, ...phrase } = parsePhrase(tokenize(text), repeating);
-  return JSON.stringify(phrase);
+  const { needsDate, shift, unread, ...phrase } = parsePhrase(
+    tokenize(text),
+    repeating
+  );
+  return JSON.stringify([phrase, phrase.day && shift]);
 }
 
 const WORD_START = /(?<=\s)/u;
@@ -252,7 +258,7 @@ const TIME_LEAD =
   /^(?:after|an?|before|bright|coming|during|early|following|her|his|just|later?|latest|mid|my|our|over|right|that)\s*$/iu;
 /** Words that end one: "9 sharp", "the week", "every day at that time". */
 const TIME_END =
-  /^(?:a|days?|each|following|m|months?|o['’]?clock|of|only|onwards?|same|sharp|that|the|time|weeks?|years?)\s*$/iu;
+  /^(?:a|days?|each|following|m|months?|o['’]?clock|of|only|onwards?|same|sharp|that|the|time|total|weeks?|years?)\s*$/iu;
 
 const RANGE_LEAD = /^(?:to|until|till?|through|thru)\b/iu;
 
@@ -304,28 +310,37 @@ function namePrefix(spans: Span[], index: number) {
   );
 }
 
-/** Sets apart its last words that say no time: "Toni" in "tomorrow Toni". */
+/** The first words of a text that say all it says: "friday " in "friday after the gym". */
+function saysIt(text: string, repeating = false) {
+  const words = [...text.split(WORD_START), ""];
+  const all = said(text, repeating);
+  const enough = words.findIndex(
+    (_, i) => said(words.slice(0, i).join(""), repeating) === all
+  );
+  return words.slice(0, enough).join("");
+}
+
+/** Sets apart its last words that say no time: "after the gym" in "friday after the gym". */
 function splitTail(span: Span): Span[] {
-  const words = "SUR".includes(span.label) ? span.text.split(WORD_START) : [];
-  const last = words.findLastIndex((word) => !readWhen(word).phrase.unread);
-  const tail = words.slice(last + 1);
-  const text = tail.join("");
-  const start = span.end - text.length;
-  const [head = span] = without(span, start, span.end);
-  const isRepeat = span.label === "R";
-  return tail.every((word) => TIME_END.test(word)) ||
+  const start = span.start + saysIt(span.text, span.label === "R").length;
+  const text = span.text.slice(start - span.start);
+  return !"SUR".includes(span.label) ||
     // Not "every shift".
-    said(head.text) === said("") ||
-    said(head.text, isRepeat) !== said(span.text, isRepeat) ||
+    start === span.start ||
+    // Nor "three thirty after lunch", "mon-fri 9am for 3 weeks".
+    said(text, true) !== said("") ||
     // `deadlineContext` reads "before [U:Friday's review]".
-    (span.label === "U" && POSSESSIVE_DAY.test(span.text))
+    (span.label === "U" && POSSESSIVE_DAY.test(span.text)) ||
+    text
+      .split(WORD_START)
+      .every((word) => TIME_END.test(word) || !readWhen(word).phrase.unread)
     ? [span]
-    : [head, { ...span, start, text }];
+    : [...without(span, start, span.end), { ...span, start, text }];
 }
 
 const BARE_NUMBER = /^\d{1,2}$/u;
 const ONLY_SPACE = /^\s*$/u;
-const OPENING_PATTERN = /^[\s([]+/u;
+const OPENING_PATTERN = /^(?:[\s([,;:|/–—-]|\.\s)+/u;
 /** The rest of a word a span cut in two: "[L:maps.app].goo.gl/x". */
 const CUT_WORD_PATTERN = /^[./:@_-]*[a-z\d]\S*/iu;
 
@@ -358,6 +373,16 @@ function isTitleNumber(spans: Span[], index: number, text: string) {
   );
 }
 
+/** Whose words left over at a span are: the title's, unless they go on with the note. */
+function fieldAt(spans: Span[], index: number) {
+  const labels = spans.map(({ label }) => label);
+  const before = labels.slice(0, index).findLast((label) => label !== "U");
+  if (labels.includes("T") && before !== "D") {
+    return "T";
+  }
+  return labels.includes("D") ? "D" : null;
+}
+
 const NOUN_GOES_ON = "about|for|from|of|that|which|with|without";
 /**
  * "A task", "Task for", and nothing more. "Reminder for me to" and "reminder
@@ -369,7 +394,7 @@ const TASK_NOUN_PATTERN = new RegExp(
 );
 /** Left out of a title. Any other word on its own or at the end stays in it. */
 const FILLER_PATTERN =
-  /^[^\p{L}\p{N}]*(?:actually|also|anyway|btw|comma|cutoff|do|due|fyi|gotta|he+y|hi|i['’]?ll|ish|latest|like|lol|max|me|must|need|new line|o+h|ok(?:ay)?|period|pl[sz]+|please|porfa|reminder|remember|remind|so+|sorry|sry|tag|th(?:an)?(?:ks|x)|thank you|then|to|to-?do|tops|u(?:gh|[hm]+)|wait|yeah|ye[ps]|yo)?[^\p{L}\p{N}]*$/iu;
+  /^[^\p{L}\p{N}]*(?:actually|also|anyway|btw|comma|cutoff|do|due|fyi|gotta|he+y|hi|i['’]?ll|ish|latest|like|lol|max|me|must|need|new line|o+h|ok(?:ay)?|period|pl[sz]+|please|porfa|reminder|remember|remind|so+|sorry|sry|tag|task|th(?:an)?(?:ks|x)|thank you|then|to|to-?do|tops|u(?:gh|[hm]+)|wait|yeah|ye[ps]|yo)?[^\p{L}\p{N}]*$/iu;
 const NAME_GOES_ON_PATTERN = new RegExp(`^(?:${NOUN_GOES_ON})\\b`, "iu");
 /** Not "that's" and "that one", which start a remark of their own. */
 const CLAUSE_PATTERN = /^(?:that|which|who|whose)\b(?!['’]|\s+one\b)/iu;
@@ -388,17 +413,23 @@ function completesTitle(spans: Span[], index: number, text: string) {
     span &&
     next?.label === "T" &&
     SAME_LINE_PATTERN.test(text.slice(span.end, next.start));
+  const afterTitle =
+    span &&
+    previous?.label === "T" &&
+    SAME_LINE_PATTERN.test(text.slice(previous.end, span.start));
   if (span?.label === "F") {
     const noun = beforeTitle && TASK_NOUN_PATTERN.exec(span.text);
+    // "Maybe call Sam", "call Sam maybe friday", "call Sam friday maybe".
+    const inTitle =
+      afterTitle || (next?.label ?? fieldAt(spans, index)) === "T";
     return (
       (noun && (noun.groups?.goesOn || NAME_GOES_ON_PATTERN.test(next.text))) ||
-      !(span.text.includes(" ") || FILLER_PATTERN.test(span.text))
+      (inTitle && !(span.text.includes(" ") || FILLER_PATTERN.test(span.text)))
     );
   }
   return (
     span?.label === "D" &&
-    previous?.label === "T" &&
-    SAME_LINE_PATTERN.test(text.slice(previous.end, span.start)) &&
+    afterTitle &&
     (beforeTitle || CLAUSE_PATTERN.test(span.text))
   );
 }
@@ -523,11 +554,7 @@ function splitMeal(
   const twoDays = readWhen(lead).phrase.day && readWhen(after).phrase.day;
   // "[S:Business lunch]", "[S:tomorrow business lunch]": what says no time
   // before it is the title's too.
-  const words = [...before.split(WORD_START), ""];
-  const says = words.findIndex(
-    (_, i) => said(words.slice(0, i).join("")) === said(lead)
-  );
-  const start = span.start + words.slice(0, says).join("").length;
+  const start = span.start + saysIt(lead).length;
   const end = span.start + meal.index + meal[0].length;
   const title: Span = { end, label: "T", start, text: text.slice(start, end) };
   const rest = without(span, start, end).map((each, i) => {
@@ -586,19 +613,15 @@ export function prepareSpans(original: Span[], text: string) {
       )
     );
   // The words after the last span: "Buy milk [S:friday] instead".
-  const last = spans.at(-1);
+  const field = fieldAt(spans, spans.length);
   const ending = text
-    .slice(last?.end)
+    .slice(spans.at(-1)?.end)
     .replace(CUT_WORD_PATTERN, "")
     .replace(OPENING_PATTERN, "");
-  if (
-    last &&
-    spans.some(({ label }) => label === "T") &&
-    !FILLER_PATTERN.test(ending)
-  ) {
+  if (field && !FILLER_PATTERN.test(ending)) {
     spans.push({
       end: text.length,
-      label: last.label === "D" ? "D" : "T",
+      label: field,
       start: text.length - ending.length,
       text: ending,
     });
@@ -616,6 +639,7 @@ export function prepareSpans(original: Span[], text: string) {
     const prefix =
       span &&
       ((previous?.label === "T" && titlePrefix(span, spans[i + 1], text)) ||
+        (span.label === "T" && HASH_PATTERN.test(span.text) && span.text) ||
         namePrefix(spans, i));
     if (!prefix) {
       continue;
@@ -625,12 +649,9 @@ export function prepareSpans(original: Span[], text: string) {
     const words = text
       .slice(previous?.end ?? span.start, end)
       .replace(OPENING_PATTERN, "");
-    const inNote =
-      spans.slice(0, i).findLast(({ label }) => "DT".includes(label))?.label ===
-      "D";
     spans[i] = {
       end,
-      label: inNote ? "D" : "T",
+      label: fieldAt(spans, i) ?? "T",
       start: end - words.length,
       text: words,
     };
@@ -815,33 +836,42 @@ function prosePart(
     due?.label === "U"
       ? deadlineContext(span, due, spans[index + 2], text)
       : "";
-  return (
-    (first ? "" : joiner) +
-    heading +
-    span.text +
-    (context || dueClock(span, due, text))
-  );
+  return (first ? "" : joiner) + heading + span.text + context;
 }
 
-const DUE_CUE = /^[\s,]*(?<cue>by|before|due(?: by| at)?|at)\s+/iu;
+/** "At" only right after a field: not in "bed hold expires at [U:3]". */
+const DUE_CUE = /(?:^\s*at|(?<![^\s,(])(?:by|before|b4|due(?: by| at)?))\s+$/iu;
 
 /** "by 5pm" of "by friday 5pm": a due date is a day, so the words keep its hour. */
-function dueClock({ end }: Span, due: Span | undefined, text: string) {
-  const cue = due?.label === "U" && DUE_CUE.exec(text.slice(end, due.end));
-  if (!cue || end + cue[0].length < due.start) {
-    return "";
-  }
-  const when = text.slice(end + cue[0].length, due.end);
+function appendDueClock(
+  prose: { D: string; T: string },
+  due: Span,
+  index: number,
+  spans: Span[],
+  text: string
+) {
+  const field = fieldAt(spans, index);
+  const gap = text.slice(spans[index - 1]?.end ?? 0, due.start);
+  const cue = DUE_CUE.exec(gap)?.[0].trim();
   const clockIn = (part: string) => {
     const { time, zone } = readWhen(part).phrase;
     return time && JSON.stringify([time, zone]);
   };
-  const clock = when
+  const clock = due.text
     .split(" ")
     .flatMap((_, i, words) => [words.slice(0, i + 1), words.slice(-i - 1)])
     .map((words) => words.join(" "))
-    .find((part) => clockIn(part) && clockIn(part) === clockIn(when));
-  return clock ? ` ${cue.groups?.cue} ${clock}` : "";
+    .find(
+      (part) =>
+        clockIn(part) &&
+        clockIn(part) === clockIn(due.text) &&
+        !readWhen(part).phrase.day
+    );
+  if (field && cue && clock) {
+    // The model leaves the last dot of "5 p.m." out.
+    const dot = text.startsWith(".m.", due.end - 2) ? "." : "";
+    prose[field] += `${prose[field] && " "}${cue} ${clock}${dot}`;
+  }
 }
 
 const LUNCH_PATTERN = /\blunch\b/iu;
@@ -916,6 +946,9 @@ function collectFields(
       case "S":
       case "U":
         appendSchedule(schedule[label], span, previous, now, text);
+        if (label === "U") {
+          appendDueClock(prose, span, index, spans, text);
+        }
         break;
       case "D":
       case "T":
