@@ -37,13 +37,14 @@ struct TodayRing: View {
   var body: some View {
     let total = agenda.tasks.count
     let open = agenda.openTasks
+    let done = total - open.count
     VStack(alignment: .leading, spacing: 0) {
       Eyebrow(text: "Today")
       HStack(spacing: 10) {
-        ProgressRing(value: total == 0 ? 0 : Double(agenda.doneCount) / Double(total))
+        ProgressRing(value: total == 0 ? 0 : Double(done) / Double(total))
           .frame(width: 62, height: 62)
           .overlay {
-            (Text("\(agenda.doneCount)").font(.label(17, semibold: true))
+            (Text("\(done)").font(.label(17, semibold: true))
               + Text("/\(total)").font(.label(11)).foregroundStyle(theme.muted))
           }
         VStack(alignment: .leading, spacing: 0) {
@@ -80,9 +81,10 @@ struct TodayHeader: View {
   let agenda: Agenda
 
   var body: some View {
+    let left = agenda.openTasks.count
     HStack(alignment: .center, spacing: 6) {
       Text("Today").font(.kompose(15, medium: true))
-      Text(agenda.openTasks.isEmpty ? "· all done" : "· \(agenda.openTasks.count) left")
+      Text(left == 0 ? "· all done" : "· \(left) left")
         .font(.label(12)).foregroundStyle(theme.muted)
       Spacer()
       Link(destination: AppLink.newTask()) { AddButton(size: 22) }
@@ -141,10 +143,7 @@ struct NextCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         if let meeting = block.meeting {
-          Button(intent: OpenLinkIntent(url: meeting.url)) {
-            Pill(title: "Join", symbol: "video.fill", style: .accent, height: 34).frame(width: 76)
-          }
-          .buttonStyle(.plain)
+          JoinButton(meeting: meeting, height: 34, width: 76)
         }
       }
       .padding(.horizontal, 10)
@@ -157,14 +156,13 @@ struct NextCard: View {
     if isNow {
       return Text("until \(agenda.time(block.end))")
     }
-    guard agenda.isToday(block.start) else {
-      return Text("\(agenda.weekday(block.start)) \(agenda.timeRange(block))")
+    if let range = agenda.otherDayTimeRange(block) {
+      return Text("\(range)")
     }
     return Text("\(agenda.timeRange(block)) · \(Agenda.relative(to: block.start))")
   }
 }
 
-/// How today's list stands: how much still has no time, and what is late.
 struct PlanWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "Plan", provider: KomposeProvider()) { entry in

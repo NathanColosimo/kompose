@@ -3,14 +3,14 @@ import WidgetKit
 
 /// Today's blocks on a time grid, like the app's calendar: hour lines, tinted
 /// blocks side by side where they overlap, and a red line at now. The grid
-/// starts an hour before now and shows `span` hours.
+/// shows `span` hours.
 struct DayGrid: View {
   @Environment(\.theme) private var theme
   let agenda: Agenda
   let span: Int
   /// Width kept for the hour numbers.
   let gutter: CGFloat
-  var fontSize: CGFloat = 11
+  let fontSize: CGFloat
 
   var body: some View {
     GeometryReader { proxy in
@@ -113,7 +113,7 @@ struct DayGrid: View {
   }
 
   private func detail(_ block: Snapshot.Block) -> String {
-    guard let place = block.meeting?.label ?? block.location else {
+    guard let place = block.place else {
       return agenda.timeRange(block)
     }
     return "\(agenda.time(block.start)) · \(place)"
@@ -132,7 +132,7 @@ struct DayGrid: View {
   /// after it moves aside instead of covering its title.
   private func placed(minimumHours: Double) -> [Placed] {
     let windowEnd = windowStart + Double(span) * 3600
-    let blocks = agenda.snapshot.blocks.filter { $0.end > windowStart && $0.start < windowEnd }
+    let blocks = agenda.blocks(from: windowStart, to: windowEnd)
 
     var result: [Placed] = []
     var cluster: [(block: Snapshot.Block, lane: Int)] = []

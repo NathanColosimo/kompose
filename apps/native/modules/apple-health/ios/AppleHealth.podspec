@@ -2,7 +2,7 @@ Pod::Spec.new do |s|
   s.name           = 'AppleHealth'
   s.version        = '1.0.0'
   s.summary        = 'Reads daily totals from HealthKit for Kompose.'
-  s.description    = 'Reads daily totals from HealthKit for Kompose.'
+  s.description    = s.summary
   s.license        = 'UNLICENSED'
   s.author         = 'Kompose'
   s.homepage       = 'https://kompose.dev'

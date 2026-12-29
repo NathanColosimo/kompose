@@ -16,7 +16,7 @@ interface KeyCommand {
    * Answered while a field is typed in too, though it has no modifier. A
    * key with none is otherwise the field's.
    */
-  typing?: boolean;
+  typing: boolean;
 }
 
 interface NativeProps extends ViewProps {
@@ -53,7 +53,6 @@ export function KeyCommands({
   );
 }
 
-/** An item of a block's menu. */
 export interface BlockMenuItem {
   destructive?: boolean;
   /** An SF Symbol's name. */
@@ -62,7 +61,6 @@ export interface BlockMenuItem {
   title: string;
 }
 
-/** Shows a `BlockMenu`'s menu. */
 export interface BlockMenuHandle {
   present: () => Promise<void>;
 }
@@ -76,7 +74,7 @@ interface BlockMenuProps extends ViewProps {
   onDismiss: () => void;
   onSelect: (event: { nativeEvent: { id: string } }) => void;
   ref: Ref<NativeBlockMenuHandle>;
-  title?: string;
+  title: string;
 }
 
 const NativeBlockMenu = NativeKeyCommandsView
@@ -84,11 +82,11 @@ const NativeBlockMenu = NativeKeyCommandsView
   : null;
 
 /**
- * iOS's menu for `children`, listing `items` with their icons under `title`,
- * as a button's menu (the edit menu before iOS 17.4). `present` opens it
- * beside the view, or over it where there is no room (`menuPlace`); a
- * secondary click on the view opens it at the pointer. Without the module
- * (an app built before it), only `children`.
+ * The iOS menu lists the items under the title for its child. Before iOS
+ * 17.4 it uses an edit menu. A secondary click opens the button menu at
+ * the pointer. The edit menu uses the view’s bounds. `present` opens the
+ * menu beside the view, or over it when space is tight (`menuPlace`).
+ * An older app without the native module shows only the child.
  */
 export function BlockMenu({
   children,
@@ -105,7 +103,7 @@ export function BlockMenu({
   onSelect: (id: string) => void;
   ref: Ref<BlockMenuHandle>;
   /** What the items act on, above them. */
-  title?: string;
+  title: string;
 }) {
   const view = useRef<NativeBlockMenuHandle>(null);
   // Measured for where the menu opens; the native view's ref can't be.

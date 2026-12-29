@@ -1,6 +1,10 @@
 import SwiftUI
 import WidgetKit
 
+private func taskCountLabel(_ count: Int) -> String {
+  "\(count) \(count == 1 ? "task" : "tasks")"
+}
+
 /// The calendar: the rest of today on a time grid, three days as lists, or
 /// the day on a tall grid.
 struct DayWidget: Widget {
@@ -75,7 +79,6 @@ struct ThreeDays: View {
   }
 }
 
-/// A block as a row in a list: its title over its start time.
 struct BlockChip: View {
   @Environment(\.theme) private var theme
   let agenda: Agenda
@@ -137,11 +140,10 @@ struct DayAgenda: View {
 
   private var tasksLeft: String {
     let left = agenda.openTasks.count
-    return left == 0 ? "No tasks left" : "\(left) \(left == 1 ? "task" : "tasks") left"
+    return left == 0 ? "No tasks left" : "\(taskCountLabel(left)) left"
   }
 }
 
-/// The date and what is left of today, as a short list.
 struct AgendaWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "Agenda", provider: KomposeProvider()) { entry in
@@ -274,7 +276,7 @@ struct WeekView: View {
           }
         }
         .frame(width: strip, height: 18)
-        Text(day.openTaskCount == 0 ? "–" : "\(day.openTaskCount) \(day.openTaskCount == 1 ? "task" : "tasks")")
+        Text(day.openTaskCount == 0 ? "–" : taskCountLabel(day.openTaskCount))
           .font(.label(11.5)).foregroundStyle(theme.muted)
           .lineLimit(1).minimumScaleFactor(0.7)
           .frame(width: countColumn, alignment: .trailing)
@@ -320,6 +322,6 @@ struct WeekView: View {
       }
     }
     let tasks = agenda.snapshot.days.reduce(0) { $0 + $1.openTaskCount }
-    return "\(Int((booked / 3600).rounded()))h booked · \(tasks) \(tasks == 1 ? "task" : "tasks")"
+    return "\(Int((booked / 3600).rounded()))h booked · \(taskCountLabel(tasks))"
   }
 }

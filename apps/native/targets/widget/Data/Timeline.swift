@@ -42,16 +42,18 @@ struct KomposeProvider: TimelineProvider {
       let loaded = await SnapshotStore.load()
       // After the fetch: one that crosses midnight answers for the new day.
       let now = Date.now
-      guard case .snapshot(let snapshot) = loaded, let agenda = Agenda(snapshot: snapshot, now: now)
-      else {
-        completion(Timeline(entries: [Self.entry(loaded, at: now)], policy: .after(now + Self.refresh)))
+      let first = Self.entry(loaded, at: now)
+      guard case .agenda(let agenda) = first.content else {
+        completion(Timeline(entries: [first], policy: .after(now + Self.refresh)))
         return
       }
       // Today's task list is only right until midnight, so the timeline ends
       // there and the next fetch starts the new day.
       let midnight = agenda.startOfDay(1)
-      let entries = Self.dates(for: agenda, until: midnight, showsNowLine: showsNowLine).compactMap { date in
-        Agenda(snapshot: snapshot, now: date).map { KomposeEntry(date: date, content: .agenda($0)) }
+      let dates = Self.dates(for: agenda, until: midnight, showsNowLine: showsNowLine)
+      let entries = dates.compactMap { date -> KomposeEntry? in
+        if date == now { return first }
+        return Agenda(snapshot: agenda.snapshot, now: date).map { KomposeEntry(date: date, content: .agenda($0)) }
       }
       completion(Timeline(entries: entries, policy: .after(min(now + Self.refresh, midnight))))
     }

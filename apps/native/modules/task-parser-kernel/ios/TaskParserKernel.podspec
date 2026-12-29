@@ -2,7 +2,7 @@ Pod::Spec.new do |s|
   s.name           = 'TaskParserKernel'
   s.version        = '1.0.0'
   s.summary        = 'The task parser model\'s math for Kompose, in C.'
-  s.description    = 'The task parser model\'s math for Kompose, in C.'
+  s.description    = s.summary
   s.license        = 'UNLICENSED'
   s.author         = 'Kompose'
   s.homepage       = 'https://kompose.dev'

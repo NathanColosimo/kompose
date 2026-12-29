@@ -2,7 +2,7 @@ Pod::Spec.new do |s|
   s.name           = 'KeyCommands'
   s.version        = '1.0.0'
   s.summary        = 'Hardware keyboard shortcuts for Kompose.'
-  s.description    = 'Hardware keyboard shortcuts for Kompose.'
+  s.description    = s.summary
   s.license        = 'UNLICENSED'
   s.author         = 'Kompose'
   s.homepage       = 'https://kompose.dev'

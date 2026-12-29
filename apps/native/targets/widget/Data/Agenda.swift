@@ -38,9 +38,11 @@ struct Agenda {
   /// The blocks that touch the `index`th day, so one that crosses midnight
   /// is on both.
   func blocks(onDay index: Int) -> [Snapshot.Block] {
-    let start = startOfDay(index)
-    let end = startOfDay(index + 1)
-    return snapshot.blocks.filter { $0.end > start && $0.start < end }
+    blocks(from: startOfDay(index), to: startOfDay(index + 1))
+  }
+
+  func blocks(from start: Date, to end: Date) -> [Snapshot.Block] {
+    snapshot.blocks.filter { $0.end > start && $0.start < end }
   }
 
   /// What is on right now. A task already ticked off no longer counts. When
@@ -50,8 +52,8 @@ struct Agenda {
   }
 
   /// Everything still to start, today and on the days after, soonest first.
-  var upcoming: [Snapshot.Block] {
-    snapshot.blocks.filter { $0.start > now && $0.done != true }
+  var upcoming: some Collection<Snapshot.Block> {
+    snapshot.blocks.lazy.filter { $0.start > now && $0.done != true }
   }
 
   var next: Snapshot.Block? { upcoming.first }

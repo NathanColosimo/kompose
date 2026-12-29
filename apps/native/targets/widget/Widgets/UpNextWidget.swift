@@ -43,7 +43,6 @@ struct UpNextView: View {
   }
 }
 
-/// What starts next, or that nothing does.
 struct NextBlock: View {
   @Environment(\.theme) private var theme
   let agenda: Agenda
@@ -81,19 +80,16 @@ struct NextBlock: View {
           .font(.kompose(11.5)).foregroundStyle(theme.muted).lineLimit(1)
       }
       if let meeting = block.meeting {
-        Button(intent: OpenLinkIntent(url: meeting.url)) {
-          Pill(title: "Join", symbol: "video.fill", style: .accent)
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
+        JoinButton(meeting: meeting, height: 32)
+          .padding(.top, 8)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private func detail(_ block: Snapshot.Block) -> String {
-    let when = agenda.isToday(block.start) ? agenda.timeRange(block) : "\(agenda.weekday(block.start)) \(agenda.timeRange(block))"
-    guard let place = block.meeting?.label ?? block.location else {
+    let when = agenda.otherDayTimeRange(block) ?? agenda.timeRange(block)
+    guard let place = block.place else {
       return when
     }
     return "\(when) · \(place)"
@@ -105,11 +101,12 @@ struct TodayTasks: View {
   let agenda: Agenda
 
   var body: some View {
+    let left = agenda.openTasks.count
     VStack(alignment: .leading, spacing: 0) {
       HStack {
         Eyebrow(text: "Today")
         Spacer()
-        Eyebrow(text: agenda.openTasks.isEmpty ? "All done" : "\(agenda.openTasks.count) left")
+        Eyebrow(text: left == 0 ? "All done" : "\(left) left")
       }
       TaskList(agenda: agenda, rows: 4).padding(.top, 8)
     }
