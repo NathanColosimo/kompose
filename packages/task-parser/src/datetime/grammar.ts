@@ -7,10 +7,13 @@ import type { Holiday } from "./holidays";
 import { HOLIDAYS } from "./holidays";
 import type { DayPart, Unit } from "./lexicon";
 import {
+  CLOCK_CUES,
   FRACTION_WORDS,
   lookup,
   MONTHS,
   NUMBER_WORDS,
+  OFFSET_LEADS,
+  OFFSET_TAIL,
   ORDINAL_WORDS,
   TIME_UNITS,
   UNIT_WORDS,
@@ -88,7 +91,7 @@ export interface RepeatSpec {
 }
 
 export interface Phrase {
-  /** "all day": the whole day, so no time. */
+  /** "all day" marks the whole day and suppresses the default day-part hour. */
   allDay?: boolean;
   businessShift: number;
   day?: DaySpec;
@@ -97,7 +100,7 @@ export interface Phrase {
   lastDay?: DaySpec;
   /** "later this week", "after lunch" alone, "2 weeks after I finish". */
   needsDate?: boolean;
-  /** "eod": the day, explicitly with no time. */
+  /** "eod" suppresses an implied day-part hour but keeps an explicit clock. */
   noTime?: boolean;
   part?: DayPart;
   repeat?: RepeatSpec;
@@ -142,7 +145,6 @@ export function hasWeekdayList(tokens: Token[]) {
 
 const DAY_PART_ALIASES: Record<string, DayPart> = {
   afternoon: "afternoon",
-  afternoons: "afternoon",
   eve: "evening",
   evening: "evening",
   evenings: "evening",
@@ -162,11 +164,15 @@ const START_WORDS = new Set(
   "starting start beginning begin begins from effective commencing".split(" ")
 );
 const UNTIL_WORDS = new Set(["until", "through", "ending", "ends"]);
-const TIME_LEADS = new Set(
-  "at @ around about by before after from until to between and ~ approx approximately".split(
-    " "
-  )
-);
+const TIME_LEADS = new Set([
+  ...CLOCK_CUES,
+  "until",
+  "to",
+  "and",
+  "~",
+  "approx",
+  "approximately",
+]);
 
 /** Words after a bare hour that make it a clock time ("4 pm", "4ish"). */
 const CLOCK_MARKS = new Set(["am", "pm", "oclock", "ish", "sharp"]);
@@ -278,7 +284,7 @@ function numberAt(tokens: Token[], i: number): Read<number> {
     return null;
   }
   // "twenty one", "forty-five"
-  if (value >= 20 && value % 10 === 0) {
+  if (value >= 20) {
     const hyphen = is(tokens[i + 1], "-") ? 1 : 0;
     const unit = lookup(NUMBER_WORDS, word(tokens[i + 1 + hyphen]));
     if (unit !== undefined && unit >= 1 && unit <= 9) {
@@ -370,7 +376,7 @@ export function isElapsedOffset(tokens: Token[]): boolean {
 
 /** "in 2 weeks", "3 days from now", "in an hour and a half", "a fortnight". */
 function readOffset(tokens: Token[], i: number): Read<Offset> {
-  const lead = is(tokens[i], "in", "within", "after") ? 1 : 0;
+  const lead = isExpected(tokens[i], OFFSET_LEADS) ? 1 : 0;
   const amount = amountAt(tokens, i + lead);
   if (!(amount || lead)) {
     return null;
@@ -413,8 +419,8 @@ function readOffset(tokens: Token[], i: number): Read<Offset> {
 }
 
 const elapsedSuffix = phraseTable([
-  ["from|after now|today", true],
-  ["later", true],
+  [`${OFFSET_TAIL.preposition} ${OFFSET_TAIL.anchor}`, true],
+  [OFFSET_TAIL.single, true],
 ]);
 
 function toOffset(
@@ -449,7 +455,6 @@ function yearAt(tokens: Token[], i: number): Read<number> {
   const token = tokens[i + comma];
   if (
     token?.kind === "number" &&
-    !token.ordinal &&
     token.digits.length === 4 &&
     token.value >= 2000 &&
     token.value < 2100
@@ -468,7 +473,7 @@ function dayNumberAt(tokens: Token[], i: number): Read<number> {
   }
   // "november third"
   const ordinal = token?.kind === "word" ? ordinalAt(token) : null;
-  if (ordinal !== null && ordinal >= 1) {
+  if (ordinal !== null) {
     return read(ordinal, the + 1);
   }
   const oh = is(token, "oh", "o") ? 1 : 0;
@@ -479,7 +484,10 @@ function dayNumberAt(tokens: Token[], i: number): Read<number> {
 }
 
 /** "nov 3", "november 3rd, 2026", "3 nov", "the 3rd of november". */
-function readCalendarDate(tokens: Token[], i: number): Read<DaySpec> {
+function readCalendarDate(
+  tokens: Token[],
+  i: number
+): Read<Extract<DaySpec, { type: "date" }>> {
   const token = tokens[i];
   if (token?.kind === "date") {
     const { day, month, year } = token;
@@ -648,7 +656,7 @@ const partAt = phraseTable<Part>([
   ]),
 ]);
 
-const week = (part: WeekPart, offset = 0): Period => ({
+const week = (part: WeekPart, offset: number): Period => ({
   type: "period",
   unit: "week",
   part,
@@ -691,7 +699,7 @@ for (const quarter of [1, 2, 3, 4]) {
 }
 const fixedDayAt = phraseTable(fixedDays);
 
-/** "eom", "q3 end", "early next week", "end of the month", "this weekend". */
+/** "early next week", "end of the month", "this weekend". */
 function readPeriod(tokens: Token[], i: number): Read<DaySpec> {
   let at = skipOptional(tokens, i, "the");
   const prefix = partAt(tokens, at);
@@ -964,7 +972,7 @@ function readTime(
   return withMeridiemWord(tokens, i, length, spec);
 }
 
-/** Military "0800", "1530" (and "2030" only after "at": 2030 is a year). */
+/** Military "0800", "1530". A possible year like "2030" needs a clock cue. */
 function militaryTime(
   number: Extract<Token, { kind: "number" }>,
   lead: boolean
@@ -976,7 +984,7 @@ function militaryTime(
     minute <= 59 &&
     (lead || number.digits.startsWith("0") || hour < 20)
   ) {
-    const bare = number.digits.length === 3 && hour >= 1 && hour <= 12;
+    const bare = number.digits.length === 3 && hour >= 1;
     return clock(hour, minute, bare ? null : "24");
   }
   return null;
@@ -1139,7 +1147,7 @@ function isPartAfter(tokens: Token[], i: number) {
   const at = wordsAt(tokens, i, "in", "the") ? i + 2 : i;
   return (
     lookup(DAY_PART_ALIASES, word(tokens[at])) !== undefined ||
-    is(tokens[at], "tonight", "today", "tomorrow")
+    is(tokens[at], "today", "tomorrow")
   );
 }
 
@@ -1161,7 +1169,7 @@ function withMeridiemWord(
       return read(value, total);
     }
     if ((text === "am" || text === "pm") && value.meridiem !== "24") {
-      if (value.hour < 1 || value.hour > 12) {
+      if (value.hour < 1) {
         return null;
       }
       value = { ...value, meridiem: text };
@@ -1513,19 +1521,18 @@ export function parsePhrase(tokens: Token[], repeating = false): Phrase {
       marker = clause.value;
       i += clause.length;
     } else {
+      const unread =
+        token?.kind !== "symbol" && !FILLER_WORDS.has(word(token) ?? "");
       // Date markers reach past prose ("until my exam on Dec 8"), but not past
       // an hour ("9 until 5 next week").
       if (
         is(token, "before", "after", "dinner", "breakfast") ||
         (marker === "until" && bareHour(token)) ||
-        (marker === "range" &&
-          token?.kind !== "symbol" &&
-          !FILLER_WORDS.has(word(token) ?? ""))
+        (marker === "range" && unread)
       ) {
         marker = null;
       }
-      phrase.unread ||=
-        token?.kind !== "symbol" && !FILLER_WORDS.has(word(token) ?? "");
+      phrase.unread ||= unread;
       i += 1;
     }
   }
@@ -1609,7 +1616,7 @@ function readIdiom(
     if (is(tokens[i + 1], "lunch")) {
       if (is(first, "after")) {
         phrase.time ??= clock(13, 0, "24");
-        phrase.needsDate ||= !phrase.day && i === 0 && tokens.length === 2;
+        phrase.needsDate ||= i === 0 && tokens.length === 2;
       } else {
         phrase.noTime = true;
       }
@@ -1670,9 +1677,12 @@ function readClause(
   if (afterTime) {
     return read(null, afterTime);
   }
-  const time =
-    !(is(tokens[i], "after") && readOffset(tokens, i)) &&
-    readTime(tokens, i, !!phrase.day || marker === "start");
+  // "after 2 days" is an offset. "after 2" is a clock.
+  const offset = is(tokens[i], "after") && readOffset(tokens, i);
+  if (offset) {
+    return readDayClause(tokens, i, phrase, marker, offset);
+  }
+  const time = readTime(tokens, i, !!phrase.day || marker === "start");
   if (time) {
     if (!phrase.time) {
       phrase.time = time.value;
@@ -1689,9 +1699,9 @@ function readDayClause(
   tokens: Token[],
   i: number,
   phrase: Phrase,
-  marker: Marker
+  marker: Marker,
+  day = readDay(tokens, i, marker === "through")
 ): Read<Marker> {
-  const day = readDay(tokens, i, marker === "through");
   if (!day) {
     const tail = readDayTail(tokens, phrase, i);
     return tail ? read(null, tail) : null;
@@ -1816,12 +1826,7 @@ function readSharedMonth(tokens: Token[], phrase: Phrase, i: number) {
     return 0;
   }
   const last = readCalendarDate(tokens, i + 2);
-  if (
-    last?.value.type !== "date" ||
-    !Number.isInteger(first.value) ||
-    first.value < 1 ||
-    first.value >= last.value.day
-  ) {
+  if (!last || first.value < 1 || first.value >= last.value.day) {
     return 0;
   }
   phrase.day = { ...last.value, day: first.value };
@@ -1842,8 +1847,6 @@ function readLastMonthDay(tokens: Token[], phrase: Phrase, i: number) {
     day?.type !== "date" ||
     phrase.lastDay ||
     token?.kind !== "number" ||
-    !Number.isInteger(token.value) ||
-    token.value < 1 ||
     token.value > 31 ||
     token.value <= day.day ||
     !endsRange(tokens[i - 1]) ||

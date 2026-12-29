@@ -26,6 +26,24 @@ export const MONTHS =
 export const DAY_PARTS = { afternoon: 13, evening: 18, morning: 9, night: 20 };
 export type DayPart = keyof typeof DAY_PARTS;
 
+export const APPROXIMATE_CLOCK_CUES = ["around", "about"];
+export const CLOCK_CUES = [
+  "at",
+  ...APPROXIMATE_CLOCK_CUES,
+  "by",
+  "before",
+  "after",
+  "from",
+  "between",
+  "@",
+];
+export const OFFSET_LEADS = ["in", "within", "after"];
+export const OFFSET_TAIL = {
+  single: "later",
+  preposition: "from|after",
+  anchor: "now|today",
+};
+
 const CARDINALS =
   "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
     " "

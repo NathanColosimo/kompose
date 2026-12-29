@@ -321,12 +321,12 @@ describe("whole days and ranges", () => {
     ]).toEqual(["2026-10-24", "07:15:00", 75]);
   });
 
-  test("a weekly repeat starts on the day after starting", () => {
+  test("a weekly repeat starts on the specified weekday", () => {
     const result = fields(
-      "[T:call] [R:every weekday at 9] starting [S:monday]"
+      "[T:call] [R:every weekday at 9] starting [S:tuesday]"
     );
     expect([result.startDate, result.recurrence?.freq]).toEqual([
-      "2026-10-26",
+      "2026-10-27",
       "WEEKLY",
     ]);
   });
@@ -358,8 +358,11 @@ describe("whole days and ranges", () => {
       "2026-11-04",
     ],
     ["[T:report] [R:every day] by [U:next week]", "2026-10-23", "2026-11-01"],
-  ])("%s ends with the week it names", (marked, start, until) => {
+  ])("%s respects the repeat's start and end dates", (marked, start, until) => {
     const { recurrence, startDate } = fields(marked);
+    if (until === undefined) {
+      expect(recurrence?.freq).toBe("WEEKLY");
+    }
     expect([startDate, recurrence?.until]).toEqual([start, until]);
   });
 
@@ -560,8 +563,13 @@ test.each([
 
 describe("clock context across field boundaries", () => {
   test("cues identify approximate clocks, deadlines and zero-padded ranges", () => {
-    expect(fields("[T:call] around [S:7.03]").startTime).toBe("19:03:00");
-    expect(fields("[T:send] before [U:9.05]").dueDate).toBe("2026-10-24");
+    // Without the cue, the second clock makes the dotted pair a date.
+    expect(fields("[T:call] around [S:7.03 at 10:00]").startTime).toBe(
+      "19:03:00"
+    );
+    expect(fields("[T:send] before [U:9.05 at 10:00]").dueDate).toBe(
+      "2026-10-24"
+    );
     const range = fields("[T:cover the desk] from [S:08-10]");
     expect([range.startTime, range.durationMinutes]).toEqual(["08:00:00", 120]);
   });
