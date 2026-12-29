@@ -7,7 +7,7 @@ import type { CalendarIdentifier } from "@kompose/state/atoms/visible-calendars"
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
-import { useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { CalendarClock, ChevronsUpDown, Repeat } from "lucide-react-native";
 import React from "react";
 import { View } from "react-native";
@@ -56,6 +56,27 @@ interface Draft {
 
 const EMPTY_DRAFT: Draft = { edits: {}, without: new Set() };
 
+const isOpenAtom = atom(false);
+const startAtom = atom<{ day: Temporal.PlainDate; minutes: number } | null>(
+  null
+);
+const editsAtom = atom<EventEdits>({});
+const withoutAtom = atom<ReadonlySet<string>>(new Set<string>());
+/**
+ * The event just added stays in the card as it goes down, and is cleared at
+ * the next open: emptied at once, the card showed the placeholder leaving.
+ */
+const isAddedAtom = atom(false);
+/**
+ * `at` is the slot the card's text belongs to, or null for +. The text of
+ * the one not showing waits in `slot` or `plus`.
+ */
+const parkedAtom = atom<{
+  at: string | null;
+  plus: Draft;
+  slot: (Draft & { at: string }) | null;
+}>({ at: null, plus: EMPTY_DRAFT, slot: null });
+
 /** What the notice after an Add says, and what Undo and a tap on it need. */
 interface Added {
   calendar: CalendarIdentifier;
@@ -81,29 +102,16 @@ export function EventComposer({
   const today = useAtomValue(todayPlainDateAtom);
   const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
   const { deleteEvent } = useGoogleEventMutations();
-  const composer = useComposer();
+  const composer = useComposer(isOpenAtom);
   const added = useUndoNotice<Added>();
 
-  const [start, setStart] = React.useState<{
-    day: Temporal.PlainDate;
-    minutes: number;
-  } | null>(null);
-  const editsState = React.useState<EventEdits>({});
+  const [start, setStart] = useAtom(startAtom);
+  const editsState = useAtom(editsAtom);
   const [edits, setEdits] = editsState;
   const { summary = "" } = edits;
-  const [without, setWithout] = React.useState<ReadonlySet<string>>(new Set());
-
-  // The event just added stays in the card as it goes down, and is cleared
-  // at the next open: emptied at once, the card showed the placeholder
-  // leaving.
-  const isAdded = React.useRef(false);
-  // `at` is the slot the card's text belongs to, or null for +. The text of
-  // the one not showing waits in `parked`.
-  const at = React.useRef<string | null>(null);
-  const parked = React.useRef<{
-    plus: Draft;
-    slot: (Draft & { at: string }) | null;
-  }>({ plus: EMPTY_DRAFT, slot: null });
+  const [without, setWithout] = useAtom(withoutAtom);
+  const [isAdded, setIsAdded] = useAtom(isAddedAtom);
+  const [parked, setParked] = useAtom(parkedAtom);
 
   const startDay = start?.day ?? today;
   const initialDraft = newEventDraft(calendar, startDay, start?.minutes ?? 0);
@@ -120,7 +128,7 @@ export function EventComposer({
       initialDraft,
       onClose: () => {
         impactHaptic("Light");
-        isAdded.current = true;
+        setIsAdded(true);
         composer.close();
       },
       onCreate: (event, title, created) => {
@@ -146,19 +154,17 @@ export function EventComposer({
 
   /** `slot` is the slot tapped, or null for +. */
   function open(day: Temporal.PlainDate, minutes: number, slot: string | null) {
-    const shown = isAdded.current ? EMPTY_DRAFT : { edits, without };
-    isAdded.current = false;
-    if (at.current === null) {
-      parked.current.plus = shown;
-    } else {
-      parked.current.slot = { ...shown, at: at.current };
-    }
-    let next = parked.current.plus;
+    const shown = isAdded ? EMPTY_DRAFT : { edits, without };
+    setIsAdded(false);
+    const waiting =
+      parked.at === null
+        ? { ...parked, plus: shown }
+        : { ...parked, slot: { ...shown, at: parked.at } };
+    setParked({ ...waiting, at: slot });
+    let next = waiting.plus;
     if (slot !== null) {
-      next =
-        parked.current.slot?.at === slot ? parked.current.slot : EMPTY_DRAFT;
+      next = waiting.slot?.at === slot ? waiting.slot : EMPTY_DRAFT;
     }
-    at.current = slot;
     setEdits(next.edits);
     setWithout(next.without);
     added.hide();
@@ -172,7 +178,7 @@ export function EventComposer({
 
   function undo(event: Added) {
     added.hide();
-    isAdded.current = false;
+    setIsAdded(false);
     event.created.then((created) => {
       if (created) {
         deleteEvent.mutate({

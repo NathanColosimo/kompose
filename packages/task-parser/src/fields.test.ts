@@ -27,7 +27,7 @@ test("keeps the event a deadline refers to", () => {
     )
   ).toMatchObject({
     dueDate: "2026-10-26",
-    title: "Finish charcoal study of the old church doorway before critique",
+    title: "finish charcoal study of the old church doorway before critique",
   });
   expect(
     fields(
@@ -48,31 +48,31 @@ test.each([
   [
     "[F:remind me to] [T:call mom about the trip] [S:tmrw at 4] for [M:30 min], [D:ask her to bring passports] [G:#family]",
     {
-      description: "Ask her to bring passports",
+      description: "ask her to bring passports",
       dueDate: null,
       durationMinutes: 30,
       links: [],
       recurrence: null,
       startDate: "2026-10-24",
       startTime: "16:00:00",
-      title: "Call mom about the trip",
+      title: "call mom about the trip",
     },
   ],
   [
     "[T:call] [S:tomorrow] [T:the landlord]",
-    { title: "Call the landlord", startDate: "2026-10-24" },
+    { title: "call the landlord", startDate: "2026-10-24" },
   ],
   [
     "[T:fix the totals] — [D:formula skips row 28]; [D:check tab 3], [D:ask Sam] and [D:send it]",
-    { description: "Formula skips row 28; check tab 3, ask Sam and send it" },
+    { description: "formula skips row 28; check tab 3, ask Sam and send it" },
   ],
   [
     "[F:remind me] [T:to ask Maya for the folder]",
-    { title: "Ask Maya for the folder" },
+    { title: "ask Maya for the folder" },
   ],
-  ["[T:to do list]", { title: "To do list" }],
-  ["[T:stretch for] [M:10 minutes]", { title: "Stretch" }],
-  ["[T:check in] [S:tomorrow]", { title: "Check in" }],
+  ["[T:to do list]", { title: "to do list" }],
+  ["[T:stretch for] [M:10 minutes]", { title: "stretch" }],
+  ["[T:check in] [S:tomorrow]", { title: "check in" }],
   [
     "[T:call the church office] [S:monday morning] to [D:confirm I can cover the desk] [S:november 4]",
     { startDate: "2026-10-26" },
@@ -157,15 +157,15 @@ test.each([
   ],
   [
     "[T:Check the oven] [S:in] [D:two hours]",
-    { description: "Two hours", startDate: null, durationMinutes: null },
+    { description: "two hours", startDate: null, durationMinutes: null },
   ],
   [
     "[T:meet at gate] [S:5 tmrw]",
-    { title: "Meet at gate 5", startDate: "2026-10-24", startTime: null },
+    { title: "meet at gate 5", startDate: "2026-10-24", startTime: null },
   ],
   [
     "[T:clean room] [U:12]",
-    { title: "Clean room 12", startDate: null, dueDate: null, startTime: null },
+    { title: "clean room 12", startDate: null, dueDate: null, startTime: null },
   ],
 ] satisfies [string, Partial<ReturnType<typeof fields>>][])(
   "%s",
@@ -331,6 +331,38 @@ describe("whole days and ranges", () => {
     ]);
   });
 
+  test.each([
+    ["[T:gym] [R:mon and wed] [S:next week]", "2026-10-26", "2026-11-01"],
+    ["[T:gym] [S:next week monday and wednesday]", "2026-10-26", "2026-11-01"],
+    ["[T:gym] [R:mon and wed] starting [S:next week]", "2026-10-26", undefined],
+    ["[T:gym] [R:weekly] [S:next week]", "2026-10-26", undefined],
+    [
+      "[T:gym] [R:every other mon and wed] [S:next week]",
+      "2026-10-26",
+      undefined,
+    ],
+    [
+      "[T:gym] [R:mon and wed] effective [S:next week]",
+      "2026-10-26",
+      undefined,
+    ],
+    ["[T:gym] [R:mon and wed] [S:next week] onwards", "2026-10-26", undefined],
+    [
+      "[T:work] [R:every day 9 until 5] [S:next week]",
+      "2026-10-26",
+      "2026-11-01",
+    ],
+    [
+      "[T:gym] [R:every day] [S:next week] [R:until nov 4]",
+      "2026-10-26",
+      "2026-11-04",
+    ],
+    ["[T:report] [R:every day] by [U:next week]", "2026-10-23", "2026-11-01"],
+  ])("%s ends with the week it names", (marked, start, until) => {
+    const { recurrence, startDate } = fields(marked);
+    expect([startDate, recurrence?.until]).toEqual([start, until]);
+  });
+
   test("a repeat keeps the length of its time range", () => {
     const result = fields("[T:team standup] [R:every weekday 9:30-9:45]");
     expect([result.startTime, result.durationMinutes]).toEqual([
@@ -365,6 +397,166 @@ describe("whole days and ranges", () => {
     ]).toEqual(["2026-10-23", "16:00:00", "2026-10-26", null]);
   });
 });
+
+test.each([
+  [
+    "[S:Lunch tomorrow] [T:with Ann]",
+    "Lunch with Ann",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  ["[R:every friday lunch]", "lunch", "2026-10-23", "12:00:00", null],
+  ["[S:in 2 days lunch]", "lunch", "2026-10-25", "12:00:00", null],
+  ["[S:Lunch tomorrow 1pm]", "Lunch", "2026-10-24", "13:00:00", null],
+  ["[S:Lunch tomorrow until 2pm]", "Lunch", "2026-10-24", "12:00:00", 120],
+  ["[S:tomorrow lunch 1]", "lunch", "2026-10-24", "13:00:00", null],
+  ["[S:Tuesday lunch nov 3]", "lunch", "2026-11-03", "12:00:00", null],
+  ["[S:Next week lunch friday at 1]", "lunch", "2026-10-30", "13:00:00", null],
+  ["[S:First lunch tomorrow]", "First lunch", "2026-10-24", "12:00:00", null],
+  [
+    "[S:tomorrow lunch] & [T:learn]",
+    "lunch & learn",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  ["[T:Team] [S:lunch tomorrow]", "Team lunch", "2026-10-24", "12:00:00", null],
+  // The model can mark the rest as a start of its own.
+  [
+    "[T:Kickoff] [S:lunch] at [S:1:30 tomorrow]",
+    "Kickoff lunch",
+    "2026-10-24",
+    "13:30:00",
+    null,
+  ],
+  [
+    "[T:Kickoff] [S:lunch] [S:tomorrow until 2]",
+    "Kickoff lunch",
+    "2026-10-24",
+    "12:00:00",
+    120,
+  ],
+  [
+    "[T:Kickoff] [S:lunch] till [S:2]",
+    "Kickoff lunch",
+    "2026-10-23",
+    "12:00:00",
+    120,
+  ],
+  [
+    "[S:Business lunch] from [S:12:30 tomorrow]",
+    "Business lunch",
+    "2026-10-24",
+    "12:30:00",
+    null,
+  ],
+  // Only its end.
+  [
+    "[T:Team lunch] [S:tomorrow until 2]",
+    "Team lunch",
+    "2026-10-24",
+    "12:00:00",
+    120,
+  ],
+  [
+    "[T:Team lunch] until [U:1:30 tomorrow]",
+    "Team lunch",
+    "2026-10-24",
+    "12:00:00",
+    90,
+  ],
+  ["[S:Lunch until 2]", "Lunch", "2026-10-23", "12:00:00", 120],
+  [
+    "[T:Team lunch] [R:every saturday until 2]",
+    "Team lunch",
+    "2026-10-24",
+    "12:00:00",
+    120,
+  ],
+  [
+    "[T:Team lunch] at [S:1 tomorrow] until [U:2]",
+    "Team lunch",
+    "2026-10-24",
+    "13:00:00",
+    60,
+  ],
+  // Not its end.
+  [
+    "[T:Postpone lunch] until [S:2]",
+    "Postpone lunch",
+    "2026-10-23",
+    "14:00:00",
+    null,
+  ],
+  [
+    "[T:Lunch with Ann] until [S:monday at 1]",
+    "Lunch with Ann",
+    "2026-10-26",
+    "13:00:00",
+    null,
+  ],
+  [
+    "[T:Team lunch] [R:saturdays until dec 5 from 1 to 3]",
+    "Team lunch",
+    "2026-10-24",
+    "13:00:00",
+    120,
+  ],
+  // Only a time.
+  [
+    "[S:tomorrow at lunch] [T:call Bob]",
+    "call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  [
+    "[S:tomorrow around lunch] [T:call Bob]",
+    "call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  [
+    "[T:Take pills] [R:every day with dinner]",
+    "Take pills",
+    "2026-10-23",
+    null,
+    null,
+  ],
+  [
+    "[T:Call Bob] [S:tomorrow lunch]",
+    "Call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  [
+    "[T:Call Bob] [S:lunch break tomorrow]",
+    "Call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+  [
+    "[T:Call Bob] [S:lunch-time tomorrow]",
+    "Call Bob",
+    "2026-10-24",
+    "12:00:00",
+    null,
+  ],
+])(
+  "a meal in a start is the title: %s",
+  (marked, title, startDate, startTime, durationMinutes) => {
+    expect(fields(marked)).toMatchObject({
+      durationMinutes,
+      startDate,
+      startTime,
+      title,
+    });
+  }
+);
 
 describe("clock context across field boundaries", () => {
   test("cues identify approximate clocks, deadlines and zero-padded ranges", () => {
@@ -403,6 +595,27 @@ describe("English words in the shipped parser", () => {
     );
   });
 
+  test.each([
+    ["Task for Sam to review", "Task for Sam to review"],
+    ["Task for Sam tomorrow", "Task for Sam"],
+    ["Task that needs two people", "Task that needs two people"],
+    ["Task to buy milk", "buy milk"],
+    ["Reminder for me to call mom", "call mom"],
+    ["Reminder that the plumber comes tomorrow", "the plumber comes"],
+    ["Reminder from the dentist: floss", "floss"],
+    [
+      "A task with a really long name that goes on past the end of the first line and then keeps going to a third one so it has to be cut",
+      "A task with a really long name that goes on past the end of the first line and then keeps going to a third one so it has to be cut",
+    ],
+    [
+      "buy spare school leggings Ava navy size 6 Mia navy size 6 before Monday",
+      "buy spare school leggings Ava navy size 6 Mia navy size 6",
+    ],
+  ])("keeps the words the title needs in %s", (input, title) => {
+    const result = parse(input, { now, tags: TAGS });
+    expect([result.title, result.description]).toEqual([title, null]);
+  });
+
   test("anchors a clock qualified by early tonight to the same day", () => {
     const evening = Temporal.ZonedDateTime.from(
       "2026-12-04T19:41:00-05:00[America/New_York]"
@@ -412,19 +625,60 @@ describe("English words in the shipped parser", () => {
   });
 
   test.each([
+    ["Errands", "Errands", "Errands", null],
+    ["Side project tomorrow", "Side project", "Side project", "2026-10-24"],
+    ["Christmas", "Christmas", undefined, "2026-12-25"],
+    ["Christmas #home", "Christmas", "Home", "2026-12-25"],
+    ["#home", "", "Home", null],
+    ["Phantom task", "Phantom task", undefined, null],
+    ["The printer is out of ink", "The printer is out of ink", undefined, null],
+    [
+      "The printer is out of ink - work",
+      "The printer is out of ink",
+      "Work",
+      null,
+    ],
+    [
+      "home tomorrow, the keys are under the mat",
+      "the keys are under the mat",
+      "Home",
+      "2026-10-24",
+    ],
+    ["errands: the list", "the list", "Errands", null],
+    ["work: the thing for 30m", "the thing", "Work", null],
+    ["work: for 30m", "work", "Work", null],
+    ["todo: errands", "errands", "Errands", null],
+    ["#home, christmas", "christmas", "Home", "2026-12-25"],
+    ["Tomorrow at", "Tomorrow at", undefined, "2026-10-24"],
+    ["#", "", undefined, null],
+  ])("%s has no title words", (input, title, tag, date) => {
+    const result = parse(input, { now, tags: TAGS });
+    expect([
+      result.title,
+      result.description,
+      result.tags[0]?.name,
+      result.startDate?.toString() ?? null,
+    ]).toEqual([title, null, tag, date]);
+  });
+
+  test("a link alone leaves the title to its page", () => {
+    expect(parse("https://example.com/recipe", { now }).title).toBe("");
+  });
+
+  test.each([
     ["Meet Dom at 9.15", "Meet Dom", "2026-10-24", "09:15:00", null],
     // "for 7" names the alarm's setting, not when to do the task (SPEC.md).
-    ["set alarm for 7", "Set alarm for 7", null, null, null],
+    ["set alarm for 7", "set alarm for 7", null, null, null],
     ["Buy stamps 3", "Buy stamps 3", null, null, null],
     ["Buy stamps 1", "Buy stamps 1", null, null, null],
-    ["email bob 2", "Email bob 2", null, null, null],
+    ["email bob 2", "email bob 2", null, null, null],
     ["Chapter 3", "Chapter 3", null, null, null],
-    ["iPhone 17", "IPhone 17", null, null, null],
+    ["iPhone 17", "iPhone 17", null, null, null],
     ["Buy 2 lightbulbs", "Buy 2 lightbulbs", null, null, null],
     ["Q3 review", "Q3 review", null, null, null],
     ["Review chapter 4", "Review chapter 4", null, null, null],
-    ["call mom at 4", "Call mom", "2026-10-23", "16:00:00", null],
-    ["gym 6-7pm", "Gym", "2026-10-23", "18:00:00", null],
+    ["call mom at 4", "call mom", "2026-10-23", "16:00:00", null],
+    ["gym 6-7pm", "gym", "2026-10-23", "18:00:00", null],
     ["Buy stamps 3pm", "Buy stamps", "2026-10-23", "15:00:00", null],
     ["Buy stamps 3 pm", "Buy stamps", "2026-10-23", "15:00:00", null],
     ["Buy stamps 3:00", "Buy stamps", "2026-10-23", "15:00:00", null],
@@ -468,8 +722,16 @@ test.each([
 );
 
 test.each([
+  ["[M:half a thought]", "half a thought"],
+  ["[T:run] for [M:half a mile] [S:tomorrow]", "run for half a mile"],
+])("a length that says no time stays in the title: %s", (marked, title) => {
+  const result = fields(marked);
+  expect([result.title, result.durationMinutes]).toEqual([title, null]);
+});
+
+test.each([
   ["[T:Buy stamps] [S:3]", "Buy stamps 3"],
-  ["[T:email bob] [U:2]", "Email bob 2"],
+  ["[T:email bob] [U:2]", "email bob 2"],
   ["[T:Buy stamps] [M:30]", "Buy stamps 30"],
   ["[T:Buy stamps] [S:3] [G:#errands]", "Buy stamps 3"],
   ["[S:3]", "3"],
@@ -485,12 +747,12 @@ test.each([
 });
 
 test.each([
-  ["[T:call mom] at [S:4]", "Call mom", "16:00:00", null],
-  ["[T:call mom] @[S:4]", "Call mom", "16:00:00", null],
-  ["[T:dinner] [S:tmrw] [S:7]", "Dinner", "19:00:00", null],
-  ["[T:standup] [S:9] [M:15m]", "Standup", "09:00:00", 15],
-  ["[T:stretch] for [M:20]", "Stretch", null, 20],
-  ["[T:run the backup] [S:1530]", "Run the backup", "15:30:00", null],
+  ["[T:call mom] at [S:4]", "call mom", "16:00:00", null],
+  ["[T:call mom] @[S:4]", "call mom", "16:00:00", null],
+  ["[T:dinner] [S:tmrw] [S:7]", "dinner", "19:00:00", null],
+  ["[T:standup] [S:9] [M:15m]", "standup", "09:00:00", 15],
+  ["[T:stretch] for [M:20]", "stretch", null, 20],
+  ["[T:run the backup] [S:1530]", "run the backup", "15:30:00", null],
 ])(
   "a number with a cue or beside a time is read: %s",
   (marked, title, time, minutes) => {
@@ -505,7 +767,7 @@ test.each([
 
 test("a number after the title follows a deadline's cue", () => {
   const result = fields("[T:send report] by [U:5]");
-  expect([result.title, result.dueDate]).toEqual(["Send report", "2026-10-23"]);
+  expect([result.title, result.dueDate]).toEqual(["send report", "2026-10-23"]);
 });
 
 describe("splitRepeatTime", () => {

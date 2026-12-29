@@ -53,10 +53,15 @@ export function useTags() {
       tags?.map((row) => (row.id === tag.id ? tag : row)).sort(byName)
     );
     queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
-      tasks?.map((task) => ({
-        ...task,
-        tags: task.tags.map((row) => (row.id === tag.id ? tag : row)),
-      }))
+      tasks?.map((task) => {
+        if (!task.tags.some((row) => row.id === tag.id)) {
+          return task;
+        }
+        return {
+          ...task,
+          tags: task.tags.map((row) => (row.id === tag.id ? tag : row)),
+        };
+      })
     );
   }
 

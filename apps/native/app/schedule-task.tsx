@@ -1,17 +1,18 @@
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { slotTasks } from "@kompose/state/slot-tasks";
 import { searchTasks } from "@kompose/state/task-search";
-import { formatDuration } from "@kompose/state/temporal-utils";
+import { formatDue, formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
-import { CalendarClock, CalendarDays, Clock } from "lucide-react-native";
+import { CalendarClock } from "lucide-react-native";
 import { useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { useAnimatedRef } from "react-native-reanimated";
@@ -20,6 +21,7 @@ import { LeaveButton } from "@/components/form/form";
 import { TaskDetail, tagDetails } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { Icon } from "@/components/ui/icon";
+import { LoadFailed } from "@/components/ui/load-failed";
 import { NoResults } from "@/components/ui/no-results";
 import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
@@ -27,8 +29,9 @@ import { useHeldPress } from "@/hooks/use-held-press";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
-import { formatShortDate, spokenDuration } from "@/lib/time-format";
+import { spokenDuration } from "@/lib/time-format";
 
+/** At least. At a large text size the line wraps. */
 const SLOT_LINE_PT = 32;
 
 type Row =
@@ -36,20 +39,20 @@ type Row =
   | { key: string; task: Task; type: "task" };
 
 function TaskChoice({
-  isPastDue,
   onPress,
   task,
+  today,
 }: {
-  isPastDue: boolean;
   onPress: () => void;
   task: Task;
+  today: Temporal.PlainDate;
 }) {
   const held = useHeldPress();
   return (
     <Pressable
       accessibilityHint="Schedules it at the chosen time"
       accessibilityRole="button"
-      className={`gap-1 px-4 py-3 ${held.isHeld ? "opacity-60" : "active:opacity-60"}`}
+      className={`px-4 py-3 ${held.isHeld ? "opacity-60" : "active:opacity-60"}`}
       onPress={() => {
         held.hold();
         onPress();
@@ -58,13 +61,15 @@ function TaskChoice({
       <Text className="text-[17px] leading-[22px]" numberOfLines={2}>
         {task.title}
       </Text>
-      <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-        <TaskDetail icon={Clock} label={spokenDuration(task.durationMinutes)}>
+      <View className="flex-row flex-wrap items-center gap-x-2.5">
+        <TaskDetail label={spokenDuration(task.durationMinutes)}>
           {formatDuration(task.durationMinutes)}
         </TaskDetail>
         {task.dueDate ? (
-          <TaskDetail danger={isPastDue} icon={CalendarDays}>
-            {`Due ${formatShortDate(task.dueDate)}`}
+          <TaskDetail
+            danger={Temporal.PlainDate.compare(task.dueDate, today) < 0}
+          >
+            {formatDue(task.dueDate, today)}
           </TaskDetail>
         ) : null}
         {tagDetails(task.tags, "")}
@@ -82,9 +87,11 @@ function ScheduleTask({
 }) {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
-  const { data: tasks = [], isPending } = useTasksQuery();
+  const tasksQuery = useTasksQuery();
+  const { data: tasks = [], isPending } = tasksQuery;
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
+  const [slotHeight, setSlotHeight] = useState(SLOT_LINE_PT);
   const list = useAnimatedRef<FlatList>();
   const headerHeight = useHeaderHeight();
   const query = text.trim();
@@ -134,11 +141,13 @@ function ScheduleTask({
       </Text>
     </View>
   );
-  if (query) {
+  if (hasFailedToLoad(tasksQuery)) {
+    empty = <LoadFailed tasks />;
+  } else if (query) {
     empty = (
       <NoResults
         message={`No unscheduled tasks match “${query}”`}
-        pinned={SLOT_LINE_PT}
+        pinned={slotHeight}
       />
     );
   } else if (isPending) {
@@ -155,7 +164,7 @@ function ScheduleTask({
         placeholder="Search tasks"
       />
       <FlatList
-        contentContainerStyle={{ paddingBottom: 24, paddingTop: SLOT_LINE_PT }}
+        contentContainerStyle={{ paddingBottom: 24, paddingTop: slotHeight }}
         contentInsetAdjustmentBehavior="automatic"
         data={rows}
         keyboardDismissMode="on-drag"
@@ -168,25 +177,23 @@ function ScheduleTask({
             <TaskSectionHeading count={row.count} title={row.heading} />
           ) : (
             <TaskChoice
-              isPastDue={
-                row.task.dueDate !== null &&
-                Temporal.PlainDate.compare(row.task.dueDate, today) < 0
-              }
               onPress={() => place(row.task)}
               task={row.task}
+              today={today}
             />
           )
         }
       />
-      <ScrolledBar pinned={SLOT_LINE_PT} scrollRef={list} />
+      <ScrolledBar pinned={slotHeight} scrollRef={list} />
       <LeaveButton />
       <View
         className="absolute inset-x-0 flex-row items-center gap-1.5 px-4"
+        onLayout={(event) => setSlotHeight(event.nativeEvent.layout.height)}
         pointerEvents="none"
-        style={{ height: SLOT_LINE_PT, top: headerHeight }}
+        style={{ minHeight: SLOT_LINE_PT, top: headerHeight }}
       >
         <Icon as={CalendarClock} className="text-muted-foreground" size={15} />
-        <Text className="shrink text-[15px]" numberOfLines={1}>
+        <Text className="shrink text-[15px]">
           {day.toPlainDateTime(time).toLocaleString(undefined, {
             day: "numeric",
             hour: "numeric",

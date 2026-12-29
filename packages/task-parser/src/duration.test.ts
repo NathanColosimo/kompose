@@ -26,6 +26,7 @@ test.each([
   ["2 hours and ½", 150],
   ["2 1/2 hours", 150],
   ["constructor 2 hours", 120],
+  ["half a mile", null],
   ["", null],
 ])("%p is %p minutes", (phrase, minutes) => {
   expect(parseDuration(phrase)).toBe(minutes);

@@ -23,6 +23,11 @@ export function TaskQuestionAlerts() {
     // Through the same check, so finishing can go on to ask about the dates.
     const answer = (value: boolean) =>
       updateTaskOrAsk({ ...question.update, [question.flag]: value });
+    const cancel = () => {
+      if (question.rest) {
+        updateTaskOrAsk(question.rest);
+      }
+    };
     Alert.alert(
       question.title,
       question.message,
@@ -30,10 +35,10 @@ export function TaskQuestionAlerts() {
         ? [
             { onPress: () => answer(true), text: "Finish all" },
             { onPress: () => answer(false), text: "No, just this task" },
-            { style: "cancel", text: "Cancel" },
+            { onPress: cancel, style: "cancel", text: "Cancel" },
           ]
         : [
-            { style: "cancel", text: "Keep old dates" },
+            { onPress: cancel, style: "cancel", text: "Keep old dates" },
             { onPress: () => answer(true), text: "Move subtasks" },
           ]
     );

@@ -37,6 +37,13 @@ and their composers have
   that is the screen's first child.
 - **A tab's bar has room for its title and three buttons.** Given a fourth,
   iOS folds the buttons into a menu.
+- **Text drawn in the bar stops growing at 1.2 times** (`MAX_BAR_TEXT_SCALE`).
+  iOS's bar doesn't grow with the text size and its buttons grow only a little
+  (three go from 156 to 173 pt), so a larger title vanished, and its width
+  folded + and Search into a second ⋯. Page titles stop at 2
+  (`MAX_TITLE_TEXT_SCALE`), the composer at 1.6 (`MAX_TIGHT_TEXT_SCALE`).
+  Where the bar leaves a title too little room to be read, `ListTitle` draws
+  it as the list's first line.
 - **A native bar button has an action or a menu, not both,** so the
   calendar's + has no long-press menu.
 
@@ -106,8 +113,8 @@ from its route params and clears them:
   change is gated on that width or on a workspace column
   (`useWorkspaceRole`), so nothing changes the phone's layout.
 - **Crossing 700 pt remounts the screens:** the tabs' layout swaps its
-  navigator. The list picked survives, in an atom; a search ends, since its
-  field is drawn afresh, empty.
+  navigator. The list picked, a search and what is typed in the add cards
+  survive, in atoms.
 - **Shared screens size to their column** (`usePaneSize`), not the window.
 - **The sidebar is beside the calendar while the calendar keeps 540 pt.**
   Narrower, it is drawn over the calendar and starts hidden, as iPadOS draws
@@ -130,12 +137,12 @@ from its route params and clears them:
     only: on a phone it would take over iOS's own Back, which slides back
     without waiting for JavaScript. A dev build runs its callback twice
     (React re-runs expo-router's reducer); a Release build asks once.
-  - An event's draft is a global atom set before the push, so an event page
-    in the inspector holds its own event. Otherwise another event's press
-    replaced it under "Discard changes?".
+  - An event's draft is a global atom set before the push, so an open event
+    page holds its own event. Otherwise another event's press replaced it
+    under "Discard changes?".
   - The root stack is a different navigator on each side of 700 pt, so an
-    open page is drawn afresh when the window crosses it, and its unsaved
-    changes are lost.
+    open page is built again when the window crosses it. Unsaved changes are
+    held in `useKeptState`; plain `useState` starts again.
   - A page built on press-in (`prefetchPage`) is built in the inspector only
     where it would stack; one that replaces is drawn in another place.
   - A form builds its pickers once the column has slid in: built during the
@@ -173,8 +180,8 @@ Building a screen of rows holds the app for 35 to 70 ms, so every list's
 rows are built ahead and a chip only changes which list shows (`TaskList`
 in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 
-- **No row renders when a chip is tapped.** `TaskRow` is memoized, and the
-  screen passes it mutation functions, not mutation objects, which are new
+- **No row renders when a chip is tapped.** `TaskRow` is memoized, and its
+  handlers use a mutation's functions, not the mutation object, which is new
   on every render.
 - **One scroll view for every list, and the screen's first child.** A
   scroll view per list was tried, and the tab bar stopped shrinking.

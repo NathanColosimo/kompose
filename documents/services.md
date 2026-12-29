@@ -237,9 +237,10 @@ The handlers' logic is `routers/google-cal/service.ts`.
   (`use-realtime-sync.ts`), so a backgrounded app stops using function
   time. Returning reconnects. Closing a stream aborts its RPC request, so a
   pending read can't hold the connection open.
-- **The first connection invalidates nothing.** On the first event of each
-  replacement stream the client refreshes task, calendar and day data
-  queries, which covers changes missed while disconnected.
+- **The first connection invalidates nothing.** It only tries again what
+  failed to load. On the first event of each replacement stream the client
+  refreshes task, calendar and day data queries, which covers changes missed
+  while disconnected.
 - **`publishToUser` is best effort:** a failure is logged as
   `SYNC_PUBLISH_ERROR` and never fails the caller.
 
@@ -306,6 +307,15 @@ A webhook subscription keeps both, and they are not interchangeable
 
 `ratelimit.ts`, Redis-backed through `@orpc/ratelimit`, per user:
 
-- `globalRateLimit`: 200 requests a minute, on every authenticated
-  procedure.
+- `globalRateLimit`: 600 requests a minute, on every authenticated
+  procedure, MCP's tools included. All of a person's devices and agents share
+  it. The calendar asks once per calendar and month, so with 10 calendars
+  200 ran out after about 18 new months, and saves were then refused too. It
+  isn't higher because Google's Calendar API refuses an account after 600 a
+  minute, and the apps don't wait that refusal out.
 - `mapsRateLimit`: 20 a minute, on Maps search, on top of the global one.
+- `signInRateLimit`: 5 a minute, on connecting a plugin with a typed
+  password, on top of the global one.
+
+The apps wait as long as `Retry-After` says, up to the full minute, before
+they ask again. A refused save looks saved until then.

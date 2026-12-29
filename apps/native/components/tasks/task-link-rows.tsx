@@ -3,13 +3,13 @@ import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
   dedupeLinks,
   getLinkDurationMinutes,
+  getLinkTitle,
   getLinkWordCount,
   getProviderLabel,
-  URL_REGEX,
+  webAddress,
 } from "@kompose/state/link-meta-utils";
 import { Image } from "expo-image";
 import { Link2, X } from "lucide-react-native";
-import React from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -21,25 +21,12 @@ import { FormItem, FormSection } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
+import { useKeptState } from "@/hooks/use-kept-state";
 import type { TaskDraft } from "@/hooks/use-task-editor";
 import { spokenDuration } from "@/lib/time-format";
 
-/**
- * An http(s) address the URL parser accepts too: the pattern alone lets
- * through "https://host:abc", whose hostname the title fallback reads.
- */
-function isWebUrl(text: string): boolean {
-  if (!URL_REGEX.test(text)) {
-    return false;
-  }
-  try {
-    return new URL(text).hostname.length > 0;
-  } catch {
-    return false;
-  }
-}
-
 function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
+  const title = getLinkTitle(meta);
   const providerLabel = getProviderLabel(meta.provider);
   const durationMinutes = getLinkDurationMinutes(meta);
   const wordCount = getLinkWordCount(meta);
@@ -50,7 +37,7 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
       <Pressable
         // Spoken as one link; "12m" would be read as meters.
         accessibilityLabel={[
-          meta.title ?? "Untitled",
+          title,
           providerLabel,
           durationMinutes === null ? null : spokenDuration(durationMinutes),
           words,
@@ -69,7 +56,7 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
         ) : null}
         <View className="min-w-0 flex-1">
           <Text className="text-base" numberOfLines={1}>
-            {meta.title ?? "Untitled"}
+            {title}
           </Text>
           <Text className="text-muted-foreground text-[13px]" numberOfLines={1}>
             {[
@@ -83,7 +70,7 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
         </View>
       </Pressable>
       <Pressable
-        accessibilityLabel={`Remove link ${meta.title ?? meta.url}`}
+        accessibilityLabel={`Remove link ${title}`}
         accessibilityRole="button"
         className="size-11 items-center justify-center active:opacity-50"
         onPress={onRemove}
@@ -102,28 +89,41 @@ export function TaskLinkRows({
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
 }) {
   const { parseLink } = useTaskMutations();
-  const [input, setInput] = React.useState("");
+  // An address is one of the task's links as it's typed, so it's saved, or
+  // asked about, without "Done" on the keyboard.
+  const [typed, setTyped] = useKeptState<{ text: string; url: string | null }>(
+    "link",
+    { text: "", url: null }
+  );
+  const added = links.filter((link) => link.url !== typed.url);
   const placeholderColor = useColor("textMuted");
   const textColor = useColor("text");
 
-  function addLink(raw: string) {
-    const url = raw.trim();
-    if (!isWebUrl(url)) {
+  function type(text: string) {
+    const address = webAddress(text);
+    const url = added.some((link) => link.url === address) ? null : address;
+    setTyped({ text, url });
+    updateDraft((current) => {
+      const others = current.links.filter((link) => link.url !== typed.url);
+      const fetchedAt = new Date().toISOString();
+      return {
+        ...current,
+        links: url
+          ? [...others, { fetchedAt, provider: "unknown", url }]
+          : others,
+      };
+    });
+  }
+
+  function addLink() {
+    const { text, url } = typed;
+    if (webAddress(text)) {
+      setTyped({ text: "", url: null });
+    }
+    if (!url) {
       return;
     }
-    setInput("");
-    if (links.some((link) => link.url === url)) {
-      return;
-    }
-    const isFirstLink = links.length === 0;
-    // A placeholder goes in at once, so the link survives a quick save.
-    updateDraft((current) => ({
-      ...current,
-      links: dedupeLinks([
-        ...current.links,
-        { fetchedAt: new Date().toISOString(), provider: "unknown", url },
-      ]),
-    }));
+    const isFirstLink = added.length === 0;
     // mutate()'s onSuccess fires only for the latest call, so a second link
     // would leave the first a placeholder. A failed parse keeps it too.
     parseLink
@@ -153,7 +153,7 @@ export function TaskLinkRows({
 
   return (
     <FormSection>
-      {links.map((meta) => (
+      {added.map((meta) => (
         <LinkRow
           key={meta.url}
           meta={meta}
@@ -177,14 +177,14 @@ export function TaskLinkRows({
           autoCorrect={false}
           className="flex-1 py-3 font-sans text-base"
           keyboardType="url"
-          onBlur={() => addLink(input)}
-          onChangeText={setInput}
-          onSubmitEditing={() => addLink(input)}
+          onBlur={addLink}
+          onChangeText={type}
+          onSubmitEditing={addLink}
           placeholder="Add a link"
           placeholderTextColor={placeholderColor}
           returnKeyType="done"
           style={{ color: textColor }}
-          value={input}
+          value={typed.text}
         />
       </FormItem>
     </FormSection>

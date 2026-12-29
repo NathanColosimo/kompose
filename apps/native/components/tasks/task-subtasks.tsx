@@ -18,7 +18,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
 import { FormItem, FormSection, useFormScroll } from "@/components/form/form";
-import { inDragOrder, movedTo } from "@/components/reorder/row-slots";
+import { inDragOrder } from "@/components/reorder/row-slots";
 import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
 import { ROW_MOVES } from "@/components/tasks/task-row";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -137,11 +137,8 @@ export function TaskSubtasks({
     useRowDrag({
       enabled: subtasks.length > 1,
       grip: HANDLE,
-      onMove: ({ from, to }) =>
-        reorderSubtasks.mutate({
-          parentTaskId: parent.id,
-          subtaskIds: movedTo(subtasks, from, to).map(({ id }) => id),
-        }),
+      onMove: (subtaskIds) =>
+        reorderSubtasks.mutate({ parentTaskId: parent.id, subtaskIds }),
       run: subtasks.map(({ id }) => id),
       scroll: useFormScroll(),
     });

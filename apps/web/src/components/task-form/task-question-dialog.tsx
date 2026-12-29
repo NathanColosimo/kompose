@@ -33,9 +33,15 @@ export function TaskQuestionDialog() {
     setQuestion(null);
     updateTaskOrAsk({ ...question.update, [question.flag]: value });
   };
+  const cancel = () => {
+    setQuestion(null);
+    if (question.rest) {
+      updateTaskOrAsk(question.rest);
+    }
+  };
 
   return (
-    <AlertDialog onOpenChange={() => setQuestion(null)} open>
+    <AlertDialog onOpenChange={cancel} open>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{question.title}</AlertDialogTitle>
