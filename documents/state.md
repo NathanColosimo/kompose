@@ -145,7 +145,8 @@ column, with no dates or status of their own.
   new dates that leave subtasks outside are refused unless the update sends
   `moveSubtasksInside: true`, and `completeOpenSubtasks: true` on an update
   that leaves the parent done finishes its open subtasks. The apps ask the
-  user first, from the cached tasks. A subtask's status never changes its
+  user first, from the cached tasks. Saying no still saves what was typed in
+  an editor, which has closed by then. A subtask's status never changes its
   parent's.
 - **Order:** `subtaskPosition`, then `createdAt`. A new subtask keeps the
   default 0 and `tasks.reorderSubtasks` writes positions below zero, so
@@ -223,7 +224,8 @@ all read it.
   considered. Remaining unfinished dated untimed tasks open their own date.
   Completed untimed tasks open their local completion date, the same date
   used by Done.
-- **Order:** Inbox sorts by newest update. Date sections keep query order.
+- **Order:** Inbox sorts by newest update, Planned by start time. The other date
+  sections keep query order (newest created first).
   Tags sort Overdue by the earliest due-date midnight or scheduled start,
   Todo by due date then start date (nulls last) then newest update, and
   Done by newest completion.

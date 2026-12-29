@@ -23,9 +23,11 @@ export function NoResults({
     <Animated.View
       className="items-center justify-center px-8"
       style={{
-        height: windowHeight - top - Math.max(insets.bottom, keyboardHeight),
+        // At the largest text sizes the message is taller than this room.
+        minHeight:
+          windowHeight - top - Math.max(insets.bottom, keyboardHeight),
         transitionDuration: 250,
-        transitionProperty: "height",
+        transitionProperty: "minHeight",
       }}
     >
       <Icon as={Search} className="text-muted-foreground" size={44} />

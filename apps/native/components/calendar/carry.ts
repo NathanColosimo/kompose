@@ -1,7 +1,7 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { GoogleEventSource } from "@kompose/state/day-items";
 import { atom, useStore } from "jotai";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { usePanGesture } from "react-native-gesture-handler";
 import { scheduleOnRN } from "react-native-worklets";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
@@ -34,9 +34,17 @@ export interface Carried extends Carry {
 
 export const carriedAtom = atom<Carried | null>(null);
 
+/**
+ * Whether something carried is over the all-day row. After a drop, its id,
+ * until its save draws it: the row's bars are over the layer, and would
+ * cover it.
+ */
 export const carriedOverRowAtom = atom((get) => {
   const carried = get(carriedAtom);
-  return carried !== null && !carried.dropped && carried.change.allDay;
+  if (!carried?.change.allDay) {
+    return false;
+  }
+  return carried.dropped ? carried.id : true;
 });
 
 /**
@@ -67,12 +75,13 @@ export function useCarryGesture({
   onMenu?: () => void;
   /** A worklet. `dayLeft` is the left edge, in window points, of the day the finger took it on. */
   take: (finger: { absoluteX: number; x: number }) => {
-    block: Omit<Grab, "part">;
+    block: Omit<Grab, "by" | "part">;
     dayLeft?: number;
   };
 }) {
   const session = useGridDrag();
   const store = useStore();
+  const by = useId();
   const [carried, setCarried] = useState(false);
   // Whether the layer draws this block, which takes it out when it goes.
   const isMine = useRef(false);
@@ -80,16 +89,19 @@ export function useCarryGesture({
   // The drop is told to the latest `onEnd`: a repeating event's series
   // loads while it is carried, and the drop's question needs it.
   const latestOnEnd = useRef(onEnd);
+  const latestSession = useRef(session);
   useEffect(() => {
     latestOnEnd.current = onEnd;
+    latestSession.current = session;
   });
   useEffect(
     () => () => {
       if (isMine.current) {
         store.set(carriedAtom, null);
       }
+      latestSession.current.leave(by);
     },
-    [store]
+    [by, store]
   );
   const putDown = () => {
     isMine.current = false;
@@ -148,6 +160,9 @@ export function useCarryGesture({
     enabled: canCarry || onMenu !== undefined,
     // Two fingers are a pinch, which zooms the grid.
     maxPointers: 1,
+    // Only the hold picks a block up. The library also starts a pan that moved
+    // exactly as far as a hold may.
+    minDistance: 10_000,
     onActivate: (event) => {
       "worklet";
       if (!canCarry && onMenu) {
@@ -156,7 +171,7 @@ export function useCarryGesture({
       }
       const { block, dayLeft } = take(event);
       const grabbed = session.grab(
-        { ...block, part: "body", toTray },
+        { ...block, by, part: "body", toTray },
         { x: event.absoluteX, y: event.absoluteY },
         dayLeft
       );
@@ -173,5 +188,5 @@ export function useCarryGesture({
       session.move("body", { x: event.absoluteX, y: event.absoluteY });
     },
   });
-  return { carried, pan };
+  return { by, carried, pan };
 }

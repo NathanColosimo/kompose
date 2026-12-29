@@ -29,8 +29,8 @@ import type { LucideIcon } from "lucide-react-native";
 import { ListChecks } from "lucide-react-native";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
+  cloneElement,
   createContext,
-  isValidElement,
   use,
   useCallback,
   useImperativeHandle,
@@ -38,7 +38,11 @@ import {
   useMemo,
   useState,
 } from "react";
-import type { FlatListProps, RefreshControlProps } from "react-native";
+import type {
+  FlatListProps,
+  LayoutChangeEvent,
+  RefreshControlProps,
+} from "react-native";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
@@ -162,7 +166,7 @@ export function DayHeading({
       accessibilityRole="header"
       accessible
       // Stays at the top while its items scroll under it; the line marks its edge.
-      className="border-border bg-background flex-row items-baseline gap-1.5 px-4 pt-4 pb-1.5"
+      className="border-border bg-background flex-row flex-wrap items-baseline gap-1.5 px-4 pt-4 pb-1.5"
       style={{ borderBottomWidth: isEmpty ? 0 : StyleSheet.hairlineWidth }}
     >
       <Text
@@ -479,6 +483,16 @@ function StickyHeading({
 }: ComponentProps<
   NonNullable<FlatListProps<AgendaRow>["StickyHeaderComponent"]>
 >) {
+  // Typed as any node, but the list puts its own cell here, one per heading.
+  const cell = children as ReactElement<{
+    cellKey: string;
+    index: number;
+    onCellLayout?: (
+      event: LayoutChangeEvent,
+      cellKey: string,
+      index: number
+    ) => void;
+  }>;
   const scrollOffset = use(AgendaScrollContext);
   const top = useSharedValue(0);
   const height = useSharedValue(0);
@@ -502,14 +516,14 @@ function StickyHeading({
         top.set(event.nativeEvent.layout.y);
         height.set(event.nativeEvent.layout.height);
         onLayout(event);
-        // The list measures its cell, the one child, through this.
-        if (isValidElement<{ onLayout?: typeof onLayout }>(children)) {
-          children.props.onLayout?.(event);
-        }
+        // In place of the cell, which would report its place in this view: 0
+        // for every heading. The list was then too tall by thousands of points
+        // for a moment, and a fast flick past its real end froze the app.
+        cell.props.onCellLayout?.(event, cell.props.cellKey, cell.props.index);
       }}
       style={style}
     >
-      {children}
+      {cloneElement(cell, { onCellLayout: undefined })}
     </Animated.View>
   );
 }

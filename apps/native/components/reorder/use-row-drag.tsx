@@ -53,12 +53,6 @@ export interface RowScroll {
   ref: AnimatedRef<Animated.ScrollView>;
 }
 
-export interface RowMove {
-  from: number;
-  /** Its place among them now, counting the rows without it. */
-  to: number;
-}
-
 interface Drag {
   /**
    * Null while a finger has the row. Once it is dropped, the rows the list
@@ -90,7 +84,8 @@ export function useRowDrag({
    * their handles.
    */
   grip: number;
-  onMove: (move: RowMove) => void;
+  /** `order` is the `run` the row was picked up from, with `id` where it was dropped. */
+  onMove: (order: string[], id: string) => void;
   /** The rows that can be moved among each other, by ID, in order. */
   run: string[];
   scroll: RowScroll;
@@ -177,8 +172,13 @@ export function useRowDrag({
       span.set(next);
     }
   }
-  // A row that leaves moves no other row of its list, so no layout tells of it.
-  useEffect(syncSpan);
+  /** The latest one: the list can change between a pick-up and its drop. */
+  const move = useRef(onMove);
+  useEffect(() => {
+    move.current = onMove;
+    // A row that leaves moves no other row of its list, so no layout tells of it.
+    syncSpan();
+  });
 
   /** Tells the UI thread where `id` can go among `rows`. */
   function hold(id: string, rows: string[]) {
@@ -216,7 +216,7 @@ export function useRowDrag({
         setDrag(
           (current) => current && { ...current, droppedOn: current.run.join() }
         );
-        onMove({ from, to });
+        move.current(movedTo(run, from, to), id);
       },
       onPass: (to) => {
         selectionHaptic();

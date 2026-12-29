@@ -5,14 +5,13 @@ import { electronClient } from "@better-auth/electron/client";
 import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline";
 import type {
   DesktopBridge,
-  DesktopCommandBarShortcutPresetId,
   DesktopInvokeMethod,
   DesktopTaskSelection,
 } from "@kompose/desktop";
 import {
   DESKTOP_COMMAND_BAR_MAX_HEIGHT,
+  DESKTOP_DEFAULT_SHORTCUT,
   desktopChannel,
-  desktopCommandBarShortcutPresets,
   ELECTRON_AUTH_CLIENT_ID,
   ELECTRON_AUTH_SCHEME,
 } from "@kompose/desktop";
@@ -20,12 +19,14 @@ import { createAuthClient } from "better-auth/client";
 import Conf from "conf";
 import type {
   BrowserWindowConstructorOptions,
+  MenuItemConstructorOptions,
   Point,
   Rectangle,
 } from "electron";
 import {
   app,
   BrowserWindow,
+  clipboard,
   globalShortcut,
   ipcMain,
   Menu,
@@ -55,7 +56,8 @@ const serverURL = app.isPackaged
   ? "https://kompose.dev"
   : (process.env.KOMPOSE_SERVER_URL ?? "https://local.kompose.dev");
 const serverOrigin = new URL(serverURL).origin;
-const MAIN_WINDOW = { height: 840, minHeight: 480, minWidth: 720, width: 1280 };
+// Wide enough that a week's columns hold a task with its checkbox and times.
+const MAIN_WINDOW = { height: 960, minHeight: 480, minWidth: 720, width: 1536 };
 const COMMAND_BAR = { height: 80, minHeight: 56, width: 480 };
 
 app.setName("Kompose");
@@ -84,15 +86,18 @@ let commandBarAnchor: Point | undefined;
 // Where main last placed the popup, so a user drag can be told apart.
 let commandBarPlaced: Point | undefined;
 let commandBarDragged = false;
+// As its page measured it, before the zoom.
+let commandBarHeight = COMMAND_BAR.height;
 const settings = new Conf<{
   commandBarPosition?: Point;
+  commandBarShortcut: string;
   mainWindow?: { bounds: Rectangle; maximized: boolean };
-  shortcut: DesktopCommandBarShortcutPresetId;
 }>({
   configName: "settings",
   cwd: app.getPath("userData"),
-  defaults: { shortcut: "cmd_or_ctrl_shift_k" },
+  defaults: { commandBarShortcut: DESKTOP_DEFAULT_SHORTCUT },
 });
+let shortcut = settings.get("commandBarShortcut");
 
 function appURL(route: string) {
   return `${serverURL}${route}`;
@@ -202,18 +207,67 @@ app.on("web-contents-created", (_event, contents) => {
     }
   });
   contents.on("will-attach-webview", (event) => event.preventDefault());
+  // Electron shows no menu for text by itself. Where the page has its own, such
+  // as a task's, this event isn't sent.
+  contents.on(
+    "context-menu",
+    (
+      _menuEvent,
+      {
+        dictionarySuggestions,
+        editFlags,
+        isEditable,
+        linkURL,
+        selectionText,
+        x,
+        y,
+      }
+    ) => {
+      const items: MenuItemConstructorOptions[] = dictionarySuggestions.map(
+        (word) => ({
+          click: () => contents.replaceMisspelling(word),
+          label: word,
+        })
+      );
+      if (items.length > 0) {
+        items.push({ type: "separator" });
+      }
+      if (linkURL) {
+        items.push({
+          click: () => clipboard.writeText(linkURL),
+          label: "Copy Link",
+        });
+      }
+      if (isEditable) {
+        items.push(
+          { enabled: editFlags.canCut, role: "cut" },
+          { enabled: editFlags.canCopy, role: "copy" },
+          { enabled: editFlags.canPaste, role: "paste" },
+          { type: "separator" },
+          { role: "selectAll" }
+        );
+      } else if (selectionText.trim()) {
+        items.push({ role: "copy" });
+      }
+      if (items.length > 0) {
+        Menu.buildFromTemplate(items).popup({ x, y });
+      }
+    }
+  );
   contents.on(
     "did-fail-load",
     (_loadEvent, code, description, url, isMainFrame) => {
       // -3 is an aborted load, such as a navigation replacing another.
       if (isMainFrame && code !== -3 && isAppURL(url)) {
-        contents.loadURL(offlinePage(url, description));
+        console.warn("Page did not load", description);
+        contents.loadURL(offlinePage(url));
       }
     }
   );
 });
 
-function offlinePage(retryURL: string, reason: string) {
+/** Looks like the web app's own page for a session that can't load, which it can't fetch here. */
+function offlinePage(retryURL: string) {
   const html = `<!doctype html><meta charset="utf-8"><title>Kompose</title>
 <style>
   @font-face { font-family: Geist; font-weight: 100 900; src: url(${geist}) }
@@ -223,23 +277,25 @@ function offlinePage(retryURL: string, reason: string) {
     display: grid;
     place-items: center;
     min-height: 100vh;
-    font: 14px/1.5 Geist, sans-serif;
+    font: 14px/20px Geist, sans-serif;
     letter-spacing: -.012em;
     text-align: center;
     color: light-dark(#151515, #f7f7f7);
     background: light-dark(#fdfdfd, #000);
   }
-  p { margin: 0 0 16px; color: light-dark(#595959, #afafaf) }
+  p { margin: 0 0 12px }
   button {
-    font: inherit;
-    font-weight: 500;
-    background: light-dark(#151515, #f7f7f7);
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 8px;
+    font: 500 12px Geist, sans-serif;
+    letter-spacing: inherit;
     color: light-dark(#fff, #000);
-    border: none;
-    border-radius: 10px;
-    padding: 9px 18px;
+    background: light-dark(#151515, #f7f7f7);
     cursor: pointer;
   }
+  button:hover { opacity: .8 }
   @media (max-height: 160px) {
     main { display: flex; align-items: center; gap: 12px }
     p { margin: 0 }
@@ -247,7 +303,7 @@ function offlinePage(retryURL: string, reason: string) {
   }
 </style>
 <main>
-  <p>Kompose can't reach the server (${reason}).</p>
+  <p>Couldn't reach Kompose. Check your connection and try again.</p>
   <button>Try again</button>
 </main>
 <script>
@@ -293,13 +349,20 @@ function fitOnScreen(bounds: Rectangle, minHeight: number, minWidth: number) {
 
 function createMainWindow() {
   const saved = settings.get("mainWindow");
+  const { height, minHeight, minWidth, width } = MAIN_WINDOW;
+  const area = screen.getPrimaryDisplay().workArea;
+  const centered = {
+    height,
+    width,
+    x: area.x + (area.width - width) / 2,
+    y: area.y + (area.height - height) / 2,
+  };
   const window = createAppWindow(
     {
-      ...MAIN_WINDOW,
+      ...fitOnScreen(saved?.bounds ?? centered, minHeight, minWidth),
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#000000" : "#fdfdfd",
-      ...(saved
-        ? fitOnScreen(saved.bounds, MAIN_WINDOW.minHeight, MAIN_WINDOW.minWidth)
-        : {}),
+      minHeight,
+      minWidth,
       title: "Kompose",
       // In the middle of the web app's 48px top row.
       ...(isMac
@@ -398,16 +461,20 @@ function createCommandWindow() {
   return window;
 }
 
-function placeCommandBar(window: BrowserWindow, height: number) {
+function placeCommandBar(window: BrowserWindow) {
+  // Zooming the main window zooms the popup's page too, but not its window.
+  const zoom = window.webContents.getZoomFactor();
+  const height = Math.ceil(commandBarHeight * zoom);
+  const width = Math.round(COMMAND_BAR.width * zoom);
   if (!commandBarAnchor) {
     // Not opened yet; keep the size so the first open fits its content.
-    window.setSize(COMMAND_BAR.width, Math.max(COMMAND_BAR.minHeight, height));
+    window.setSize(width, Math.max(COMMAND_BAR.minHeight, height));
     return;
   }
   commandBarPlaced = fitOnScreen(
-    { ...commandBarAnchor, height, width: COMMAND_BAR.width },
+    { ...commandBarAnchor, height, width },
     COMMAND_BAR.minHeight,
-    COMMAND_BAR.width
+    width
   );
   window.setBounds(commandBarPlaced);
 }
@@ -452,10 +519,14 @@ function toggleCommandBar() {
     saved && screen.getDisplayNearestPoint(saved).id === display.id
       ? saved
       : {
-          x: workArea.x + (workArea.width - COMMAND_BAR.width) / 2,
+          x:
+            workArea.x +
+            (workArea.width -
+              COMMAND_BAR.width * commandWindow.webContents.getZoomFactor()) /
+              2,
           y: workArea.y + workArea.height * 0.25,
         };
-  placeCommandBar(commandWindow, commandWindow.getBounds().height);
+  placeCommandBar(commandWindow);
   commandBarRequested = true;
   if (commandBarReady) {
     commandWindow.show();
@@ -472,26 +543,20 @@ function dismissCommandBar() {
   }
 }
 
-function applyShortcut(id: unknown) {
-  const preset = desktopCommandBarShortcutPresets.find(
-    (entry) => entry.id === id
-  );
-  if (!preset) {
-    throw new Error("Unknown shortcut preset");
+/** Take the new keys before letting go of the old ones, so a refusal changes nothing. */
+function changeShortcut(accelerator: string) {
+  if (globalShortcut.isRegistered(accelerator)) {
+    return true;
   }
-  if (globalShortcut.isRegistered(preset.accelerator)) {
-    return;
+  if (!globalShortcut.register(accelerator, toggleCommandBar)) {
+    return false;
   }
-  if (!globalShortcut.register(preset.accelerator, toggleCommandBar)) {
-    throw new Error("This shortcut is already in use by another app.");
+  if (accelerator !== shortcut) {
+    globalShortcut.unregister(shortcut);
+    shortcut = accelerator;
+    settings.set("commandBarShortcut", accelerator);
   }
-  // Only this app's registrations are affected; the others are no-ops.
-  for (const other of desktopCommandBarShortcutPresets) {
-    if (other.id !== preset.id) {
-      globalShortcut.unregister(other.accelerator);
-    }
-  }
-  settings.set("shortcut", preset.id);
+  return true;
 }
 
 type DesktopEvent = Exclude<keyof DesktopBridge, DesktopInvokeMethod>;
@@ -581,7 +646,10 @@ function registerBridge() {
     hideCommandBar();
     showMain();
   });
-  handle("getShortcut", () => settings.get("shortcut"));
+  handle("readShortcut", () => ({
+    accelerator: shortcut,
+    works: globalShortcut.isRegistered(shortcut),
+  }));
   handle("getReadyUpdate", () => readyUpdate);
   handle("setTaskListenerReady", (ready, window) => {
     if (window !== mainWindow || typeof ready !== "boolean") {
@@ -590,7 +658,9 @@ function registerBridge() {
     selectionListenerReady = ready;
     deliverSelection();
   });
-  handle("setShortcut", (id) => applyShortcut(id));
+  handle("changeShortcut", (accelerator) =>
+    changeShortcut(String(accelerator))
+  );
   handle("dismissCommandBar", () => dismissCommandBar());
   handle("resizeCommandBar", (height, window) => {
     if (
@@ -600,7 +670,8 @@ function registerBridge() {
     ) {
       return;
     }
-    placeCommandBar(window, Math.min(DESKTOP_COMMAND_BAR_MAX_HEIGHT, height));
+    commandBarHeight = Math.min(DESKTOP_COMMAND_BAR_MAX_HEIGHT, height);
+    placeCommandBar(window);
   });
   // Both windows run our own pages, so the selection is passed through as is.
   handle("openTask", (selection) => {
@@ -680,11 +751,8 @@ app
     // Better Auth can start its token exchange in an earlier ready handler.
     // Install CAs now, before that request's socket connects.
     trustSystemCertificates();
-    try {
-      applyShortcut(settings.get("shortcut"));
-    } catch (error) {
-      console.warn(String(error));
-    }
+    // Settings says so when the keys are taken.
+    globalShortcut.register(shortcut, toggleCommandBar);
     setUpAutoUpdates();
   })
   .catch((error: unknown) => {

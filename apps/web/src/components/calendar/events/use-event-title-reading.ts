@@ -44,6 +44,7 @@ export function useEventTitleReading({
   // Save can run before React renders the result of resolve(). Keep the
   // title paired with the times actually applied to React Hook Form.
   const applied = useRef<{ text: string; title: string | null } | null>(null);
+  const [readTitle, setReadTitle] = useState<string | null>(null);
   const show = useCallback(
     (read: ParsedTask | null) => {
       const { values, title } = readEventForm({
@@ -58,6 +59,10 @@ export function useEventTitleReading({
         }
       }
       applied.current = read && { text: read.text, title };
+      // A capital letter alone isn't worth showing. (A `?.` inside a `?:`
+      // makes React Compiler skip the hook.)
+      const isAsTyped = title?.toLowerCase() === read?.text.toLowerCase();
+      setReadTitle(isAsTyped ? null : title);
     },
     [getValues, setValue, timeZone, when]
   );
@@ -93,6 +98,8 @@ export function useEventTitleReading({
       }));
     },
     fromTaskTab,
+    /** The title it saves as, null when that's the title as typed. */
+    readTitle,
     rebase,
     savedTitle,
     /** Wait for inference already in flight, never the first model download. */

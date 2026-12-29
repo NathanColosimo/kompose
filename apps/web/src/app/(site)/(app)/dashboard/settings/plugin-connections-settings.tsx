@@ -16,6 +16,7 @@ import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient, extractAuthErrorMessage } from "@/lib/auth-client";
 import { CronometerConnectDialog } from "./cronometer-connect-dialog";
 import {
+  RemoveButton,
   SettingsEmpty,
   SettingsRow,
   SettingsRowSkeleton,
@@ -125,6 +126,7 @@ export function PluginConnectionsSettings({
         ) : null}
         {connections.map((connection) => {
           const { detail, name } = describeConnection(plugin, connection);
+          const label = connection.email || name;
           const needsReauth = connection.status === "needs-reauth";
           return (
             <SettingsRow
@@ -139,10 +141,7 @@ export function PluginConnectionsSettings({
                       variant="outline"
                     >
                       Reconnect
-                      <span className="sr-only">
-                        {" "}
-                        {connection.email || name}
-                      </span>
+                      <span className="sr-only"> {label}</span>
                     </Button>
                   ) : null}
                   {plugin.id === "cronometer" && needsReauth ? (
@@ -157,25 +156,24 @@ export function PluginConnectionsSettings({
                       }
                     />
                   ) : null}
-                  <Button
-                    className="hover:bg-destructive/10 hover:text-destructive"
+                  <RemoveButton
+                    description={`Kompose stops syncing ${plugin.name} from it.`}
                     disabled={unlink.isPending || link.isPending}
-                    onClick={() =>
+                    label="Unlink"
+                    name={label}
+                    onConfirm={() =>
                       unlink.mutate(connection, {
                         onError: (error) => toast.error(error.message),
                         onSuccess: () =>
                           toast.success(`${plugin.name} unlinked.`),
                       })
                     }
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    {unlink.isPending && unlink.variables.id === connection.id
-                      ? "Unlinking…"
-                      : "Unlink"}
-                    <span className="sr-only"> {connection.email || name}</span>
-                  </Button>
+                    pendingLabel={
+                      unlink.isPending && unlink.variables.id === connection.id
+                        ? "Unlinking…"
+                        : null
+                    }
+                  />
                 </>
               }
               detail={detail || "Email unavailable"}
