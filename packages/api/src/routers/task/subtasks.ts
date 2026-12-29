@@ -16,7 +16,7 @@ import type { Task, TaskBlock } from "./contract";
 export type TaskDates = Pick<Task, "blocks" | "dueDate" | "startDate">;
 
 /** The dates a task's subtasks must fall within. */
-function subtaskBounds({ blocks, dueDate, startDate }: TaskDates) {
+export function subtaskBounds({ blocks, dueDate, startDate }: TaskDates) {
   return { dueDate, startDate: blocks.length > 0 ? null : startDate };
 }
 
