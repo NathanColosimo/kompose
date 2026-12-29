@@ -172,6 +172,14 @@ async function openPage() {
       Reflect.deleteProperty(globalThis, "window");
       Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
     },
+    /** A drag in the calendar, and what Google answers. */
+    drag: (moved: GoogleEvent, recurrenceScope: string, saved: GoogleEvent) =>
+      act(() =>
+        client
+          .getMutationCache()
+          .build(client, { mutationFn: () => Promise.resolve(saved) })
+          .execute({ event: moved, eventId: event.id, recurrenceScope })
+      ),
     edit: (edits: EventEdits) =>
       act(() => editor.updateDraft((draft) => ({ ...draft, ...edits }))),
     show: (...events: GoogleEvent[]) =>
@@ -196,6 +204,25 @@ test("an open event takes what changes elsewhere, and keeps what was edited", as
     startTime: "10:00:00",
     // Edited, then put back.
     summary: "Daily",
+  });
+  await page.close();
+});
+
+test("an open event's page goes with it when its series is dragged", async () => {
+  const page = await openPage();
+  await page.edit({ location: "Room 3" });
+  const day = (id: string, date: string) => ({
+    end: { dateTime: `${date}T14:30:00Z` },
+    id,
+    recurringEventId: "new series",
+    start: { dateTime: `${date}T14:00:00Z` },
+  });
+  const moved = day("exception", "2026-11-10");
+  await page.drag(moved, "following", { ...moved, id: "new series" });
+  await page.show(day("next", "2026-11-17"), day("dragged", "2026-11-10"));
+  expect(editor.draft).toMatchObject({
+    eventId: "dragged",
+    location: "Room 3",
   });
   await page.close();
 });
