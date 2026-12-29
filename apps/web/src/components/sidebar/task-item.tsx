@@ -3,7 +3,10 @@
 import { useDraggable } from "@dnd-kit/core";
 import { mirroredBlock } from "@kompose/api/routers/task/blocks";
 import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
-import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
+import {
+  nowZonedDateTimeAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import {
   useTaskBlocks,
@@ -138,7 +141,8 @@ function TaskFacts({
 }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
   const subtaskFacts = useAtomValue(subtaskFactsAtomFamily(task.id));
-  const today = now.toPlainDate();
+  // Not now.toPlainDate(): a new object each minute would format every label again.
+  const today = useAtomValue(todayPlainDateAtom);
   const { startDate, startTime } = task;
   const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
   const isAsking = block && blockState(block, now) === "unmarked";
