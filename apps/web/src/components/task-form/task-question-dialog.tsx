@@ -5,6 +5,7 @@ import {
   useTaskMutations,
 } from "@kompose/state/hooks/use-tasks";
 import { useAtom } from "jotai";
+import { useRef } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -15,6 +16,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useGiveFocusBack } from "@/hooks/use-give-focus-back";
 
 /**
  * Asks what an update to a task with subtasks waits on (`taskQuestionAtom`)
@@ -24,6 +26,8 @@ import { Button } from "@/components/ui/button";
 export function TaskQuestionDialog() {
   const [question, setQuestion] = useAtom(taskQuestionAtom);
   const { updateTaskOrAsk } = useTaskMutations();
+  const { giveBack, remember } = useGiveFocusBack();
+  const cancelRef = useRef<HTMLButtonElement>(null);
   if (!question) {
     return null;
   }
@@ -32,6 +36,9 @@ export function TaskQuestionDialog() {
   const answer = (value: boolean) => {
     setQuestion(null);
     updateTaskOrAsk({ ...question.update, [question.flag]: value });
+    // The next question can follow in the same dialog, where the focus would
+    // be on the button that agrees to it.
+    cancelRef.current?.focus();
   };
   const cancel = () => {
     setQuestion(null);
@@ -42,13 +49,17 @@ export function TaskQuestionDialog() {
 
   return (
     <AlertDialog onOpenChange={cancel} open>
-      <AlertDialogContent>
+      <AlertDialogContent
+        onBlur={remember}
+        onCloseAutoFocus={giveBack}
+        onFocus={remember}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{question.title}</AlertDialogTitle>
           <AlertDialogDescription>{question.message}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>
+          <AlertDialogCancel ref={cancelRef}>
             {isFinish ? "Cancel" : "Keep old dates"}
           </AlertDialogCancel>
           {isFinish ? (
