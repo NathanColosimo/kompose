@@ -55,7 +55,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Tooltip,
   TooltipContent,
@@ -213,7 +212,7 @@ function TagsMenu() {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-72 gap-0 p-0"
+        className="max-h-(--radix-popover-content-available-height) w-72 gap-0 p-0"
         // Radix reads Escape before the name fields do. In a field, the first
         // Escape ends the edit; the next one closes the popover.
         onEscapeKeyDown={(event) => {
@@ -234,18 +233,16 @@ function TagsMenu() {
             sidebar.
           </p>
         ) : (
-          <ScrollArea className="max-h-[240px]">
-            <div className="px-1.5 py-0.5">
-              {tags.map((tag) => (
-                <TagRow
-                  key={tag.id}
-                  onDelete={(id) => deleteTag.mutateAsync(id)}
-                  onUpdate={(input) => updateTag.mutate(input)}
-                  tag={tag}
-                />
-              ))}
-            </div>
-          </ScrollArea>
+          <div className="max-h-60 overflow-y-auto px-1.5 py-0.5">
+            {tags.map((tag) => (
+              <TagRow
+                key={tag.id}
+                onDelete={(id) => deleteTag.mutateAsync(id)}
+                onUpdate={(input) => updateTag.mutate(input)}
+                tag={tag}
+              />
+            ))}
+          </div>
         )}
 
         <div className="border-t px-1.5 py-1">
