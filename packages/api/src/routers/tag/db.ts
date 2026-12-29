@@ -1,7 +1,7 @@
 import { Database } from "@kompose/db";
 import type { TagInsertRow, TagUpdate } from "@kompose/db/schema/tag";
 import { tagTable } from "@kompose/db/schema/tag";
-import { and, asc, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 export const dbSelectTags = Effect.fn("TagDB.selectTags")(function* (
@@ -12,7 +12,8 @@ export const dbSelectTags = Effect.fn("TagDB.selectTags")(function* (
     .select()
     .from(tagTable)
     .where(eq(tagTable.userId, userId))
-    .orderBy(asc(tagTable.name))
+    // As the apps sort them. Postgres alone puts capitals before small letters.
+    .orderBy(sql`${tagTable.name} collate "und-x-icu"`)
     .pipe(Effect.orDie);
 });
 

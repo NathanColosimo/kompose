@@ -4,19 +4,10 @@ import type {
   UpdateTagInput,
 } from "@kompose/api/routers/tag/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
-import {
-  cachedTasks,
-  changeTasks,
-  TASK_WRITE_KEY,
-  TASKS_QUERY_KEY,
-} from "../atoms/tasks";
+import { TAG_WRITE_KEY, TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
+import { cachedTasks, changeTasks, TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import { refreshAfterLastWrite } from "./use-tasks";
-
-// Under the task writes' key: a tag save changes what the task list shows,
-// so a list read waits for it as it does for a task save.
-const TAG_WRITE_KEY = [...TASK_WRITE_KEY, "tags"];
 
 function byName(a: TagSelect, b: TagSelect) {
   return a.name.localeCompare(b.name);
