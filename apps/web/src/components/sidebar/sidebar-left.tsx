@@ -15,6 +15,7 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import type { User } from "better-auth";
 import { useAtom, useAtomValue } from "jotai";
 import {
@@ -23,7 +24,6 @@ import {
   CalendarRange,
   Inbox,
 } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
@@ -447,8 +447,8 @@ export function SidebarLeft({ user }: { user: User }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleWidePanel]);
 
-  const pathname = usePathname();
-  const { push } = useRouter();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const navigate = useNavigate();
   const { tagsQuery } = useTags();
   const dateTitle = useMemo(
     () => formatDateSidebarTitle(currentDate, today),
@@ -603,7 +603,7 @@ export function SidebarLeft({ user }: { user: User }) {
                 onClick={() => {
                   setOpen(false);
                   if (pathname !== "/dashboard") {
-                    push("/dashboard");
+                    navigate({ to: "/dashboard" });
                   }
                 }}
                 size="icon"

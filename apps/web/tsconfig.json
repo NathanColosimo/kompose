@@ -3,7 +3,7 @@
   "compilerOptions": {
     "checkers": 1,
     "lib": ["dom", "dom.iterable", "esnext"],
-    "types": ["bun", "node"],
+    "types": ["bun", "node", "vite/client"],
     "noEmit": true,
     "jsx": "react-jsx",
     "incremental": true,
@@ -12,20 +12,10 @@
     "noUncheckedIndexedAccess": false,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
     "paths": {
       "@/*": ["./src/*"]
     }
   },
-  "include": [
-    "**/*.ts",
-    "**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts"
-  ],
+  "include": ["**/*.ts", "**/*.tsx"],
   "exclude": ["node_modules"]
 }

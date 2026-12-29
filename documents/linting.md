@@ -1,6 +1,6 @@
 # Linting
 
-Biome runs with Ultracite's core, Next.js, React, and TanStack presets.
+Biome runs with Ultracite's core, React, and TanStack presets.
 `biome.json` is the source of truth for rules, exclusions, and scoped exceptions.
 Versions live in the root `package.json`; upgrade Biome and Ultracite together.
 

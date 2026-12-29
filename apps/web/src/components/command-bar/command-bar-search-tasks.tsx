@@ -19,6 +19,7 @@ import {
   createCommandBarTaskOpenRequest,
   serializeCommandBarTaskOpenRequest,
 } from "@kompose/state/task-search-routing";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useAtomValue, useStore } from "jotai";
 import {
   CalendarClockIcon,
@@ -28,7 +29,6 @@ import {
   CircleIcon,
   InboxIcon,
 } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import {
@@ -221,8 +221,8 @@ export function CommandBarSearchTasks({
   const timeZone = useAtomValue(timezoneAtom);
 
   const store = useStore();
-  const pathname = usePathname();
-  const { push } = useRouter();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const navigate = useNavigate();
 
   const { todo, done } = useMemo(() => {
     const searchable = (tasks ?? []).filter(
@@ -247,9 +247,9 @@ export function CommandBarSearchTasks({
         return;
       }
 
-      selectLocalTask(store, request, pathname, push);
+      selectLocalTask(store, request, pathname, (to) => navigate({ to }));
     },
-    [selectionMode, store, pathname, push]
+    [selectionMode, store, pathname, navigate]
   );
 
   if (isLoading) {

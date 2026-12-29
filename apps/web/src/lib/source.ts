@@ -5,6 +5,9 @@ const docs = defineDocs({
   dir: "content/docs",
 });
 
+/** The pages' content, for code that also runs in the browser. */
+export const docsClient = docs.client();
+
 export const source = loader({
   baseUrl: "/docs",
   source: docs.toFumadocsSource(),

@@ -10,6 +10,8 @@ const config: KnipConfig = {
     "apps/native/fingerprint.config.js": ["exports"],
     // @bacons/apple-targets loads each target's config the same way.
     "apps/native/targets/*/expo-target.config.js": ["exports"],
+    // Nitro finds each handler and plugin by its path.
+    "apps/web/server/**": ["exports"],
     // Schemas, and the contract pieces built from them, stay exported for
     // later use even when nothing outside their file imports them yet.
     "packages/api/src/realtime/events.ts": ["exports"],
@@ -32,6 +34,7 @@ const config: KnipConfig = {
       ignoreDependencies: ["@expo/fingerprint"],
     },
     "apps/web": {
+      entry: ["server/{plugins,routes}/**/*.ts"],
       ignore: ["src/components/ui/**"],
     },
     "packages/google-cal": {

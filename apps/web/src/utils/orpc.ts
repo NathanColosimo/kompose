@@ -1,6 +1,5 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { rpcSerializer } from "@kompose/api/rpc-serializer";
-import { clientEnv } from "@kompose/env/client";
 import { errorMessage, isUnauthorized } from "@kompose/state/errors";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
@@ -90,18 +89,7 @@ const link = new RPCLink({
       credentials: "include",
     });
   },
-  headers: async () => {
-    if (typeof window !== "undefined") {
-      const h: Record<string, string> = {
-        "x-request-start": Date.now().toString(),
-      };
-      return h;
-    }
-
-    const { headers } = await import("next/headers");
-    return Object.fromEntries(await headers());
-  },
-  origin: clientEnv.NEXT_PUBLIC_WEB_URL,
+  headers: () => ({ "x-request-start": Date.now().toString() }),
   plugins: [new RetryAfterLinkPlugin({ maxAttempts: 2 })],
   serializer: rpcSerializer,
   url: "/api/rpc",

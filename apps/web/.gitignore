@@ -12,7 +12,6 @@
 /coverage
 
 # Build outputs
-/.next/
 /out/
 /build/
 /dist/
@@ -46,7 +45,6 @@ yarn-error.log*
 
 # TypeScript
 *.tsbuildinfo
-next-env.d.ts
 
 # IDE
 .vscode/*

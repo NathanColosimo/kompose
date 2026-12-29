@@ -23,7 +23,6 @@ import { waitUntil } from "@vercel/functions";
  * starts. See documents/otel.md for setup, export targets and measurements.
  */
 
-const STRIP_ATTRIBUTES = ["next.span_name", "next.span_type"];
 const flushAtRequestEnd = env.VERCEL === "1";
 
 function logFlushError(error: unknown): void {
@@ -54,8 +53,7 @@ class ExportSpanProcessor extends BatchSpanProcessor {
   override onStart(span: Span): void {
     if (flushAtRequestEnd && isWorkRoot(span)) {
       // Keep Vercel alive until this span's export finishes. Vercel has to be
-      // asked before the response is sent, and Next ends the request span
-      // after it. See documents/otel.md.
+      // asked before the response is sent. See documents/otel.md.
       waitUntil(
         new Promise<void>((exported) => {
           this.#exported.set(span.spanContext().spanId, exported);
@@ -65,11 +63,6 @@ class ExportSpanProcessor extends BatchSpanProcessor {
   }
 
   override onEnd(span: ReadableSpan): void {
-    // Mutate the attributes before the batch serializes the span.
-    const attributes = span.attributes as Record<string, unknown>;
-    for (const key of STRIP_ATTRIBUTES) {
-      delete attributes[key];
-    }
     super.onEnd(span);
 
     const { spanId } = span.spanContext();

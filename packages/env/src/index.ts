@@ -1,17 +1,8 @@
-import { clientEnv, deploymentEnvs } from "@kompose/env/client";
-import { createEnv } from "@t3-oss/env-nextjs";
+import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
 
 export const env = createEnv({
-  client: {
-    NEXT_PUBLIC_DEPLOYMENT_ENV: z.enum(deploymentEnvs),
-    NEXT_PUBLIC_WEB_URL: z
-      .string()
-      .min(1)
-      .regex(/^https?:\/\//u),
-  },
-
-  experimental__runtimeEnv: clientEnv,
+  runtimeEnv: process.env,
   server: {
     APPLE_APP_BUNDLE_IDENTIFIER: z.string().min(1),
     APPLE_CLIENT_ID: z.string().min(1),
@@ -27,6 +18,11 @@ export const env = createEnv({
     GOOGLE_CLIENT_SECRET: z.string().min(1),
     GOOGLE_MAPS_API_KEY: z.string().min(1),
     GOOGLE_WEBHOOK_TOKEN: z.string().min(1),
+    NEXT_PUBLIC_DEPLOYMENT_ENV: z.enum(["local", "preview", "production"]),
+    NEXT_PUBLIC_WEB_URL: z
+      .string()
+      .min(1)
+      .regex(/^https?:\/\//u),
     // Optional OTLP endpoint, e.g. http://localhost:4318 for Jaeger.
     OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
     REDIS_URL: z.string().min(1),

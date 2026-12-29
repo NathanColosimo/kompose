@@ -15,7 +15,6 @@ import { env } from "@kompose/env";
 import type { PluginProvider } from "@kompose/plugins";
 import { redis } from "@kompose/redis";
 import { betterAuth } from "better-auth/minimal";
-import { nextCookies } from "better-auth/next-js";
 import { genericOAuth, jwt, lastLoginMethod } from "better-auth/plugins";
 import { connectLinkedAccount, reactivateConnection } from "./connections";
 import { googleLinkConsent } from "./google-oauth";
@@ -173,7 +172,6 @@ export const auth = betterAuth({
       fetchClientMetadataResource,
       metadataProfile: "mcp-2026-07-28",
     }),
-    nextCookies(),
   ],
   /** Rate limiting for auth endpoints (sign-in, token refresh, etc.). */
   rateLimit: {

@@ -1,5 +1,5 @@
 import { createSubscriber, redis } from "@kompose/redis";
-import { trace } from "@opentelemetry/api";
+import { SpanKind, trace } from "@opentelemetry/api";
 import type { Cause } from "effect";
 import { Effect, Queue, Stream } from "effect";
 import type { SyncEvent } from "./events";
@@ -41,7 +41,12 @@ export async function* createUserSyncEventIterator(
   signal?: AbortSignal
 ): AsyncGenerator<SyncEvent, void, unknown> {
   const channel = getUserSyncChannel(userId);
-  const connectionSpan = tracer.startSpan("sync.connection");
+  // Lasts longer than its request's span, so it's a root of its own, which the
+  // exporter waits for. See documents/otel.md.
+  const connectionSpan = tracer.startSpan("sync.connection", {
+    kind: SpanKind.CONSUMER,
+    root: true,
+  });
   connectionSpan.setAttribute("userId", userId);
   connectionSpan.setAttribute("channel", channel);
 

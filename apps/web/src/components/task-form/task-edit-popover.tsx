@@ -54,7 +54,6 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import Image from "next/image";
 import type { ReactNode, RefObject } from "react";
 import {
   useCallback,
@@ -1288,12 +1287,12 @@ function LinkMetaPreview({
   return (
     <div className="group bg-muted/50 flex items-start gap-2 rounded-md border p-2">
       {meta.thumbnailUrl && (
-        <Image
+        <img
           alt=""
           className="size-10 shrink-0 rounded object-cover"
           height={40}
+          loading="lazy"
           src={meta.thumbnailUrl}
-          unoptimized
           width={40}
         />
       )}

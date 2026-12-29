@@ -1,12 +1,10 @@
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { usePathname, useRouter } from "next/navigation";
 import { useCallback } from "react";
 import {
   calendarViewAtom,
   createEventRequestedAtom,
 } from "@/state/calendar-navigation";
-
-const CALENDAR_PATH = "/dashboard";
 
 /**
  * Open the new-event editor. The hours grid handles the request, so from
@@ -14,15 +12,15 @@ const CALENDAR_PATH = "/dashboard";
  * the agenda to the days it left.
  */
 export function useRequestCreateEvent() {
-  const router = useRouter();
-  const pathname = usePathname();
+  const navigate = useNavigate();
+  const pathname = useLocation({ select: (location) => location.pathname });
   const requestCreateEvent = useSetAtom(createEventRequestedAtom);
   const setCalendarView = useSetAtom(calendarViewAtom);
   return useCallback(() => {
     setCalendarView("days");
     requestCreateEvent(Date.now());
-    if (pathname !== CALENDAR_PATH) {
-      router.push(CALENDAR_PATH);
+    if (pathname !== "/dashboard") {
+      navigate({ to: "/dashboard" });
     }
-  }, [pathname, requestCreateEvent, router, setCalendarView]);
+  }, [navigate, pathname, requestCreateEvent, setCalendarView]);
 }

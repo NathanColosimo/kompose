@@ -69,10 +69,10 @@ requests share one Postgres pool.
 - Code outside oRPC handlers runs through the same runtime:
 
   ```ts
-  // Webhook route: reply now, do the work after the response is sent
+  // Webhook route: reply now, and keep the function alive for the work
   const { response, work } = await receiveWebhook(source, request);
   if (work) {
-    after(() => appRuntime.runPromise(work));
+    waitUntil(appRuntime.runPromise(work));
   }
   return response;
   ```
@@ -250,8 +250,8 @@ Google's push notifications arrive at the route every outside service calls
 (`/api/webhooks/[source]`; [plugins.md](./plugins.md#webhooks)).
 `handleGoogleCalendarWebhook` checks the `X-Goog-Channel-Id`,
 `X-Goog-Resource-Id` and `X-Goog-Channel-Token` headers (400 when one is
-missing or the token is wrong), replies 200 at once, and does its work in
-`after()`. `handleGoogleNotification` clears the subscription's cache and
+missing or the token is wrong), replies 200 at once, and then does its work
+(`waitUntil`). `handleGoogleNotification` clears the subscription's cache and
 publishes the realtime event. Only a calendar-list change calls
 `refreshAccount` to pick up new calendars. Failed work is only logged
 (`WEBHOOK_WORK_FAILED`), and it is traced as its own root span

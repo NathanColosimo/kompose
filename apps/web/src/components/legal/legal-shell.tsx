@@ -27,12 +27,7 @@ function renderBlock(block: string) {
     return <h2 className="text-2xl font-semibold tracking-tight">{block}</h2>;
   }
 
-  const lines = block.split(LINE_BREAK);
-  if (lines.length === 1) {
-    // No key: React sends keys to the browser, so it would repeat the text.
-    return <p>{block}</p>;
-  }
-  return lines.map((line) => <p key={line}>{line}</p>);
+  return block.split(LINE_BREAK).map((line) => <p key={line}>{line}</p>);
 }
 
 export function LegalShell({
