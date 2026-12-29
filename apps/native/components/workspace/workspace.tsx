@@ -95,6 +95,16 @@ export function isNarrowWindow(windowWidth: number) {
   return windowWidth - sidebarWidth(windowWidth) < MIN_CALENDAR_BESIDE_SIDEBAR;
 }
 
+/** How many points of the calendar's right side the inspector is drawn over. */
+export function useInspectorOver() {
+  const { width } = useWindowDimensions();
+  const isOpen = use(InspectorOpenContext);
+  const isCalendar = use(WorkspaceRoleContext) === "main";
+  return isOpen && isCalendar && isNarrowWindow(width)
+    ? sidebarWidth(width)
+    : 0;
+}
+
 /** A slide from `from` points over to `to`, by default where it is laid out. */
 export function shiftFrom(from: number, to = 0): CSSAnimationKeyframes {
   return {
