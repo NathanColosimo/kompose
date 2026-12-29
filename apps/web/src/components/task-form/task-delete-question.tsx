@@ -34,7 +34,10 @@ export function TaskDeleteQuestion({
 }) {
   const hasSubtasks = useAtomValue(subtaskFactsAtomFamily(taskId))?.total;
   return (
-    <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
+    <AlertDialogContent
+      enterAgrees={!hasSubtasks}
+      onCloseAutoFocus={onCloseAutoFocus}
+    >
       <AlertDialogHeader>
         <AlertDialogTitle>Delete task?</AlertDialogTitle>
         <AlertDialogDescription>

@@ -88,6 +88,7 @@ function DeleteScopeDialog({
       confirmLabel="Delete"
       confirmVariant="destructive"
       description={`“${eventTitle(event)}”`}
+      needsPlainEnter
       onCloseAutoFocus={target.onCloseAutoFocus}
       onConfirm={confirm}
       onOpenChange={onOpenChange}
