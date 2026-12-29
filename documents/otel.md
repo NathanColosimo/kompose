@@ -153,10 +153,12 @@ axiom query "['kompose-api-prod'] | where name == 'orpc.tasks/list' | summarize 
 - `duration` is a timespan; the division above gives milliseconds.
 
 To change the dashboard, edit the JSON and deploy it with the Axiom v2 API.
-The API creates a new dashboard (there is no update in place), so delete the
-old one in the Axiom UI afterwards.
+Set `AXIOM_DASHBOARD_OWNER` to the current dashboard’s owner ID to preserve its
+audience. The [create endpoint](https://axiom.co/docs/restapi/endpoints/createDashboard)
+requires an owner. Use `X-AXIOM-EVERYONE` only for an organization-wide dashboard.
+Check the new dashboard and its sharing settings before removing the old one.
 
 ```bash
-BODY=$(jq '{dashboard: (. | del(.id, .version, .createdAt, .updatedAt, .createdBy, .updatedBy) | .refreshTime = 60)}' documents/axiom-trace-explorer.dashboard.json)
+BODY=$(jq --arg owner "${AXIOM_DASHBOARD_OWNER:?Set the dashboard owner}" '{dashboard: (. + {owner: $owner})}' documents/axiom-trace-explorer.dashboard.json) &&
 curl -X POST -H "Authorization: Bearer $AXIOM_TOKEN" -H "X-Axiom-Org-Id: kompose-i1rh" -H "Content-Type: application/json" -d "$BODY" "https://api.axiom.co/v2/dashboards"
 ```

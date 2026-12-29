@@ -83,7 +83,7 @@
       "warningThreshold": "Above",
       "warningThresholdValue": "1000",
       "query": {
-        "apl": "declare query_parameters (endpoint_filter:string = \"\", status_filter:string = \"\", trace_search:string = \"\");\n['kompose-api-prod']\n| where kind == 'server'\n| extend endpoint = extract('^([^?]+)', 1, tostring(['attributes.custom']['http.target'])), status = toint(['attributes.custom']['http.status_code'])\n| where not(endpoint startswith '/api/rpc/sync')\n| where isempty(endpoint_filter) or endpoint == endpoint_filter\n| where isempty(status_filter) or tostring(status) startswith status_filter\n| where isempty(trace_search) or trace_id contains trace_search\n| summarize ['p95'] = round(percentile(duration, 95) / 1000000, 0)\n| project ['p95']"
+        "apl": "declare query_parameters (endpoint_filter:string = \"\", status_filter:string = \"\", trace_search:string = \"\");\n['kompose-api-prod']\n| where kind == 'server'\n| extend endpoint = extract('^([^?]+)', 1, tostring(['attributes.custom']['http.target'])), status = toint(['attributes.custom']['http.status_code'])\n| where not(endpoint startswith '/api/rpc/sync')\n| where isempty(endpoint_filter) or endpoint == endpoint_filter\n| where isempty(status_filter) or tostring(status) startswith status_filter\n| where isempty(trace_search) or trace_id contains trace_search\n| summarize ['p95'] = round(percentile(duration, 95) / 1000000, 0)"
       }
     },
     {
@@ -97,10 +97,10 @@
     },
     {
       "id": "request-rate-ts",
-      "name": "Request Rate",
+      "name": "Requests per interval",
       "type": "TimeSeries",
       "query": {
-        "apl": "declare query_parameters (endpoint_filter:string = \"\", status_filter:string = \"\", trace_search:string = \"\");\n['kompose-api-prod']\n| where kind == 'server'\n| extend endpoint = extract('^([^?]+)', 1, tostring(['attributes.custom']['http.target'])), status = toint(['attributes.custom']['http.status_code'])\n| where not(endpoint endswith 'sync/events')\n| where isempty(endpoint_filter) or endpoint == endpoint_filter\n| where isempty(status_filter) or tostring(status) startswith status_filter\n| where isempty(trace_search) or trace_id contains trace_search\n| summarize ['req/min'] = count() by bin_auto(_time)"
+        "apl": "declare query_parameters (endpoint_filter:string = \"\", status_filter:string = \"\", trace_search:string = \"\");\n['kompose-api-prod']\n| where kind == 'server'\n| extend endpoint = extract('^([^?]+)', 1, tostring(['attributes.custom']['http.target'])), status = toint(['attributes.custom']['http.status_code'])\n| where not(endpoint endswith 'sync/events')\n| where isempty(endpoint_filter) or endpoint == endpoint_filter\n| where isempty(status_filter) or tostring(status) startswith status_filter\n| where isempty(trace_search) or trace_id contains trace_search\n| summarize ['Requests per interval'] = count() by bin_auto(_time)"
       }
     },
     {
@@ -116,7 +116,7 @@
       "name": "Request Log",
       "type": "LogStream",
       "query": {
-        "apl": "declare query_parameters (endpoint_filter:string = \"\", status_filter:string = \"\", trace_search:string = \"\");\n['kompose-api-prod']\n| where kind == 'server'\n| extend endpoint = extract('^([^?]+)', 1, tostring(['attributes.custom']['http.target'])), status = toint(['attributes.custom']['http.status_code']), method = tostring(['attributes.custom']['http.method'])\n| where isempty(endpoint_filter) or endpoint == endpoint_filter\n| where isempty(status_filter) or tostring(status) startswith status_filter\n| where isempty(trace_search) or trace_id contains trace_search\n| order by _time desc\n| take 500"
+        "apl": "declare query_parameters (endpoint_filter:string = \"\", status_filter:string = \"\", trace_search:string = \"\");\n['kompose-api-prod']\n| where kind == 'server'\n| extend endpoint = extract('^([^?]+)', 1, tostring(['attributes.custom']['http.target'])), status = toint(['attributes.custom']['http.status_code']), method = tostring(['attributes.custom']['http.method'])\n| where isempty(endpoint_filter) or endpoint == endpoint_filter\n| where isempty(status_filter) or tostring(status) startswith status_filter\n| where isempty(trace_search) or trace_id contains trace_search"
       },
       "tableSettings": {
         "columns": [
