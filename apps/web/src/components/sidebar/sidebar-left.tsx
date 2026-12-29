@@ -315,6 +315,7 @@ function TaskSections({
 
 function getSidebarContent({
   activeItem,
+  currentDate,
   dateTitle,
   doneTasks,
   error,
@@ -330,6 +331,7 @@ function getSidebarContent({
   upcomingTasks,
 }: {
   activeItem: SidebarNavItem | null;
+  currentDate: Temporal.PlainDate;
   dateTitle: string;
   doneTasks: Task[];
   error: unknown;
@@ -387,6 +389,8 @@ function getSidebarContent({
       return (
         <TaskSections
           emptyMessage={formatDateSidebarEmptyMessage(dateTitle)}
+          // A ticked row isn't kept in another day's list.
+          key={String(currentDate)}
           sections={[
             { label: "Overdue", tasks: overdueTasks, tone: "overdue" },
             { label: "Unplanned", tasks: unplannedTasks },
@@ -527,6 +531,7 @@ export function SidebarLeft({ user }: { user: User }) {
     () =>
       getSidebarContent({
         activeItem,
+        currentDate,
         dateTitle,
         doneTasks,
         // A failed refresh keeps the tasks already loaded (the query's error
@@ -546,6 +551,7 @@ export function SidebarLeft({ user }: { user: User }) {
       }),
     [
       activeItem,
+      currentDate,
       dateTitle,
       doneTasks,
       inboxTasks,
