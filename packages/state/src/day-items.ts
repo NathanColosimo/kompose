@@ -315,16 +315,16 @@ export function tasksByDay(
     if (!task.startDate) {
       continue;
     }
+    if (!task.startTime) {
+      addToDay(allDay, task.startDate, { date: task.startDate, task });
+      continue;
+    }
     const placed = placedTasks.get(task);
     if (placed?.timeZone === timeZone) {
       addAll(byDay, placed.timed);
       continue;
     }
     const timed: ByDay<TaskSegment> = new Map();
-    if (!task.startTime) {
-      addToDay(allDay, task.startDate, { date: task.startDate, task });
-      continue;
-    }
     for (const { block, ...slot } of taskSlots(task)) {
       const start = slot.startDate.toZonedDateTime({
         plainTime: slot.startTime,
