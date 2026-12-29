@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, mock, spyOn, test } from "bun:test";
 import { Effect } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
@@ -119,6 +119,12 @@ describe.skipIf(!process.env.DATABASE_URL)("widgets.snapshot", () => {
         { accountId: "google-ok", calendarId: "home" },
       ])
     ).toEqual(["google-ok:home:home-event"]);
+
+    using listAccounts = spyOn(
+      await import("../../lib/linked-account"),
+      "listLinkedAccountIds"
+    );
     expect(await eventIds([])).toEqual([]);
+    expect(listAccounts).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource-variable/geist";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -24,14 +23,9 @@
   --border: hsl(0 0% 89%);
   --input: hsl(0 0% 78%);
   --ring: hsl(0 0% 22%);
-  --chart-1: hsl(10.1887 69.4323% 55.098%);
-  --chart-2: hsl(0 0% 11.7647%);
-  --chart-3: hsl(60 1.1364% 34.5098%);
-  --chart-4: hsl(60 0.8772% 44.7059%);
-  --chart-5: hsl(60 1.2766% 53.9216%);
   --sidebar: hsl(0 0% 98%);
   --sidebar-foreground: hsl(0 0% 8.2%);
-  --sidebar-primary: hsl(0 0% 8.2%);
+  /* Read by the docs sidebar (fumadocs-ui/css/shadcn.css). */
   --sidebar-primary-foreground: hsl(0 0% 100%);
   --sidebar-accent: hsl(0 0% 91%);
   --sidebar-accent-foreground: hsl(0 0% 8.2%);
@@ -65,7 +59,6 @@
   --shadow-xl:
     0px 4px 10px 0px hsl(0 0% 0% / 0.08), 0px 8px 10px -1px hsl(0 0% 0% / 0.08);
   --shadow-2xl: 0px 4px 10px 0px hsl(0 0% 0% / 0.18);
-  --spacing: 0.25rem;
   --window-controls-width: 0px;
 }
 
@@ -96,14 +89,8 @@
   --border: hsl(0 0% 14%);
   --input: hsl(0 0% 24%);
   --ring: hsl(0 0% 82%);
-  --chart-1: hsl(11.1377 86.5285% 62.1569%);
-  --chart-2: hsl(33.913 23.2323% 80.5882%);
-  --chart-3: hsl(38.1818 4.6414% 53.5294%);
-  --chart-4: hsl(40 3.3708% 34.9020%);
-  --chart-5: hsl(0 0% 23.1373%);
   --sidebar: hsl(0 0% 6.3%);
   --sidebar-foreground: hsl(0 0% 97%);
-  --sidebar-primary: hsl(0 0% 97%);
   --sidebar-primary-foreground: hsl(0 0% 0%);
   --sidebar-accent: hsl(0 0% 16%);
   --sidebar-accent-foreground: hsl(0 0% 97%);
@@ -158,15 +145,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
@@ -198,6 +178,15 @@
   --tracking-widest: calc(var(--tracking-normal) + 0.1em);
 }
 
+/* Radix puts this on the body as a dialog or menu opens and takes it off as it
+   closes. Nothing we use reads it, but a property that's inherited makes the
+   browser style the whole page again each time. */
+/* biome-ignore lint/suspicious/useBaseline: a browser without it is only slower */
+@property --removed-body-scroll-bar-size {
+  syntax: "*";
+  inherits: false;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -206,6 +195,18 @@
   body {
     letter-spacing: var(--tracking-normal);
     @apply bg-background text-foreground font-sans;
+  }
+
+  /* A press shows before it's let go, as in the iPhone app. Not on the
+     calendar's blocks and hours, where it may be a drag. Mouse only: Safari
+     might show it each time a finger starts a scroll on a button. */
+  @media (hover: hover) and (pointer: fine) {
+    :is(button:enabled, a[data-slot="button"]):active:not(
+      .event-surface,
+      [data-day-column] :not([data-slot="checkbox"])
+    ) {
+      opacity: 0.6;
+    }
   }
 
   @supports (overscroll-behavior-y: none) {
@@ -233,6 +234,15 @@
     --block-fill: color-mix(in oklab, var(--event) 24%, var(--background));
     border-color: color-mix(in oklab, var(--event) 32%, var(--background));
     box-shadow: inset 3px 0 0 var(--event);
+  }
+}
+
+/* iPhone Safari zooms into a field whose text is under 16px, and the page
+   stays zoomed. Unlayered, so it wins over a field's own text size. */
+@media (pointer: coarse) and ((width < 48rem) or (height < 30rem)) {
+  input,
+  textarea {
+    font-size: 1rem;
   }
 }
 

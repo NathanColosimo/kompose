@@ -4,7 +4,6 @@ import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { AllDayLayout } from "@kompose/state/all-day-bars";
 import { MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
-import { subtaskFactsAtom } from "@kompose/state/atoms/tasks";
 import type {
   AllDayGoogleEvent,
   AllDayItem,
@@ -32,13 +31,13 @@ import {
   AllDayTaskBlock,
   CardMenu,
   MAX_CALENDAR_TEXT_SCALE,
-  minDrawnMinutes,
   useCalendarTextScale,
   useCardMenu,
 } from "./calendar-blocks";
 import type { Carry } from "./carry";
 import { carriedOverRowAtom, useCarryGesture } from "./carry";
 import {
+  blockHeight,
   createGutterPt,
   MoreEventRow,
   useGoogleEventColors,
@@ -120,8 +119,7 @@ function BarPlace({
   // Its size in the hours, as a block of its own day.
   const minutes = drag?.minutes ?? 0;
   const hours = {
-    height:
-      (Math.max(minutes, minDrawnMinutes(hourHeight)) / 60) * hourHeight - 1,
+    height: blockHeight(minutes, hourHeight),
     width: dayWidth - 1 - createGutterPt(count),
   };
   const menu = useCardMenu(drag?.menu);
@@ -156,11 +154,6 @@ function BarPlace({
       };
     },
   });
-  // The carry layer draws it while it is carried.
-  let opacity = behindHeld ? BEHIND_HELD_OPACITY : 1;
-  if (carried) {
-    opacity = 0;
-  }
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
@@ -169,14 +162,17 @@ function BarPlace({
           style,
           {
             position: "absolute",
-            opacity,
-            // Out at once when the layer takes it.
-            transitionDuration: carried ? 0 : 120,
+            opacity: behindHeld && !carried ? BEHIND_HELD_OPACITY : 1,
+            transitionDuration: 120,
             transitionProperty: "opacity",
           },
         ]}
       >
-        <CardMenu menu={menu}>{children}</CardMenu>
+        {/* The carry layer draws it while it is carried. In a view of its
+            own: it goes and comes back at once, and only the others fade. */}
+        <View style={{ opacity: carried ? 0 : 1 }}>
+          <CardMenu menu={menu}>{children}</CardMenu>
+        </View>
       </Animated.View>
     </GestureDetector>
   );
@@ -291,8 +287,7 @@ export function AllDayRow({
   pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
 }) {
   const scale = useCalendarTextScale();
-  const isOverRow = useAtomValue(carriedOverRowAtom);
-  const subtaskFacts = useAtomValue(subtaskFactsAtom);
+  const overRow = useAtomValue(carriedOverRowAtom);
   const { count, days, dayWidth } = pager;
   const inView = new Set(
     days.filter((day) => day.inView).map((day) => day.slot)
@@ -310,6 +305,9 @@ export function AllDayRow({
         const right = bar.continuesAfter ? 0 : inset.right;
         const width = bar.days * dayWidth - left - right;
         const { item } = bar;
+        // An event's own date is its first day, which can be a page back.
+        const firstDay =
+          days.find((day) => day.slot === bar.slot)?.date ?? item.date;
         const id = allDayKey(item);
         const what =
           "task" in item ? { task: item.task } : { source: item.source };
@@ -331,7 +329,7 @@ export function AllDayRow({
             return;
           }
           // As of the day the finger took it by, which a time is given on.
-          const date = item.date.add({ days: rowDay });
+          const date = firstDay.add({ days: rowDay });
           if ("task" in item) {
             onDragTask({ ...item, date }, change, putBack);
           } else {
@@ -340,7 +338,7 @@ export function AllDayRow({
         };
         return (
           <BarPlace
-            behindHeld={isOverRow}
+            behindHeld={overRow !== false && overRow !== id}
             count={count}
             days={bar.days}
             dayWidth={dayWidth}
@@ -348,7 +346,7 @@ export function AllDayRow({
               canMove
                 ? {
                     carry: {
-                      from: { day: item.date, length: minutes },
+                      from: { day: firstDay, length: minutes },
                       id,
                       what,
                     },
@@ -357,7 +355,7 @@ export function AllDayRow({
                     onEnd,
                     onHold: () =>
                       onBarHeld(
-                        item.date,
+                        firstDay,
                         id,
                         "source" in item ? item.source : undefined
                       ),
@@ -368,8 +366,9 @@ export function AllDayRow({
             hourHeight={hourHeight}
             inset={left}
             // A new place once its days are saved, so a dropped bar doesn't
-            // keep the drag's shift.
-            key={`${id}-${bar.slot}-${"task" in item ? item.task.startDate : item.source.event.start.date}`}
+            // keep the drag's shift. Not by slot: a jump changes that, and
+            // would take a held bar from under the finger.
+            key={`${id}-${firstDay}-${"task" in item ? item.task.startDate : item.source.event.start.date}`}
             style={{
               height: ALL_DAY_BAR_PT * scale,
               left: bar.slot * dayWidth + left,
@@ -383,7 +382,6 @@ export function AllDayRow({
                 done={item.task.status === "done"}
                 onPress={() => onOpenTask(item.task)}
                 onToggleDone={() => onToggleTask(item.task)}
-                subtasks={subtaskFacts.get(item.task.id)}
                 title={item.task.title}
                 width={width}
               />

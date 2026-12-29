@@ -2,6 +2,7 @@
 
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { planBlockWrite } from "@kompose/api/routers/task/blocks";
+import { completedAtChange } from "@kompose/api/routers/task/completion";
 import type {
   AddBlockInput,
   BlockSlot,
@@ -14,7 +15,6 @@ import type {
   UpdateBlockInput,
   UpdateTaskInput,
 } from "@kompose/api/routers/task/contract";
-import { completedAtChange } from "@kompose/api/routers/task/contract";
 import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,

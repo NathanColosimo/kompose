@@ -3,16 +3,16 @@ import { toText } from "rrule-temporal/totext";
 import { Temporal } from "temporal-polyfill";
 import type { EventRecurrencePattern } from "./google-event-recurrence";
 import {
+  GOOGLE_EVENT_WEEKDAYS,
   getPrimaryRecurrenceRule,
   lastWeekdayOf,
-  setPositionOf,
   weekdayCodeOf,
 } from "./google-event-recurrence";
 
 /** Resolve the days omitted by an RRULE from the series' start. */
 function addImplicitDays(
   options: ReturnType<RRuleTemporal["options"]>,
-  start: { month: number; day: number; dayOfWeek: number } | undefined
+  start: Temporal.PlainDate | undefined
 ): void {
   if (!start) {
     return;
@@ -41,7 +41,7 @@ export function describeEventRecurrence(params: {
   eventType?: string | null;
   recurringEventId?: string | null;
   rules: string[] | null | undefined;
-  start?: { year?: number; month: number; day: number; dayOfWeek: number };
+  start?: Temporal.PlainDate;
   timeZone?: string;
 }): string | null {
   const rule = getPrimaryRecurrenceRule(params.rules);
@@ -53,11 +53,7 @@ export function describeEventRecurrence(params: {
   }
   try {
     const start = params.start;
-    const date = Temporal.PlainDate.from({
-      year: start?.year ?? 2000,
-      month: start?.month ?? 1,
-      day: start?.day ?? 1,
-    });
+    const date = start ?? Temporal.PlainDate.from("2000-01-01");
     const parsed = new RRuleTemporal({
       rruleString: rule,
       dtstart: date.toZonedDateTime(params.timeZone ?? "UTC"),
@@ -85,27 +81,6 @@ export function describeEventRecurrence(params: {
   }
 }
 
-function ordinalDayLabel(code: string): string {
-  const weekday = code.slice(-2);
-  const day = {
-    MO: "Mon",
-    TU: "Tue",
-    WE: "Wed",
-    TH: "Thu",
-    FR: "Fri",
-    SA: "Sat",
-    SU: "Sun",
-  }[weekday];
-  const ordinal = {
-    "1": "1st",
-    "2": "2nd",
-    "3": "3rd",
-    "4": "4th",
-    "-1": "last",
-  }[code.slice(0, -2)];
-  return `${ordinal} ${day}`;
-}
-
 /** One monthly "On" choice: its label and the BYDAY / BYMONTHDAY it sets. */
 interface MonthlyDayOption {
   byDay: string[];
@@ -115,6 +90,7 @@ interface MonthlyDayOption {
 }
 
 const sameList = (a: string[], b: string[]) => a.join() === b.join();
+const BY_SET_POS = /(?:^|;)BYSETPOS=(?<position>-?\d)(?:;|$)/u;
 
 /**
  * The monthly "On" choices for a series starting on `start`: its day of
@@ -129,15 +105,17 @@ export function monthlyDayOptions(
   start: Temporal.PlainDate
 ): MonthlyDayOption[] {
   const code = weekdayCodeOf(start);
+  const day = GOOGLE_EVENT_WEEKDAYS.find(({ value }) => value === code)?.label;
   const nth = Math.ceil(start.day / 7);
+  const ordinal = ["1st", "2nd", "3rd", "4th"][nth - 1];
   const last = lastWeekdayOf(start);
   const choices = [
     { byDay: [], label: `Day ${start.day}`, monthDays: [] },
-    ...(nth <= 4
+    ...(ordinal
       ? [
           {
             byDay: [`${nth}${code}`],
-            label: `The ${ordinalDayLabel(`${nth}${code}`)}`,
+            label: `The ${ordinal} ${day}`,
             monthDays: [],
           },
         ]
@@ -146,7 +124,7 @@ export function monthlyDayOptions(
       ? [
           {
             byDay: [last],
-            label: `The ${ordinalDayLabel(last)}`,
+            label: `The last ${day}`,
             monthDays: [],
           },
         ]
@@ -155,7 +133,7 @@ export function monthlyDayOptions(
   // The rule's own way of saying a choice counts as it ("BYMONTHDAY=7" is
   // Day 7, "BYDAY=SA;BYSETPOS=1" the 1st Sat); picking it then keeps the
   // rule's parts, so it changes nothing.
-  const setPos = setPositionOf(rule);
+  const setPos = BY_SET_POS.exec(rule ?? "")?.[1];
   const sameAs = (choice: { byDay: string[]; monthDays: string[] }) => {
     if (choice.byDay.length === 0) {
       return (
@@ -167,7 +145,7 @@ export function monthlyDayOptions(
     return (
       pattern.monthDays.length === 0 &&
       (sameList(choice.byDay, pattern.byDay) ||
-        (typeof setPos === "string" &&
+        (setPos !== undefined &&
           sameList(
             choice.byDay,
             pattern.byDay.map((d) => `${setPos}${d}`)

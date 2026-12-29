@@ -1,4 +1,4 @@
-import type { tagIconNames } from "@kompose/api/routers/tag/contract";
+import type { tagIconNames } from "@kompose/api/routers/tag/colors";
 import type { LucideIcon } from "lucide-react";
 import {
   Bell,

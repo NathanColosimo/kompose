@@ -13,21 +13,23 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
+import { taskSteps } from "@kompose/state/checklist";
 import type {
   DayItem,
-  DaySegment,
   GoogleEventSource,
   ItemsByDay,
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
-import { blockDetail } from "@kompose/state/task-blocks";
-import { formatDayLabel } from "@kompose/state/temporal-utils";
+import { blockDetail, blockState } from "@kompose/state/task-blocks";
+import { formatDayLabel, formatDue } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
+import type { LucideIcon } from "lucide-react-native";
+import { ListChecks } from "lucide-react-native";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
+  cloneElement,
   createContext,
-  isValidElement,
   use,
   useCallback,
   useImperativeHandle,
@@ -35,7 +37,11 @@ import {
   useMemo,
   useState,
 } from "react";
-import type { FlatListProps, RefreshControlProps } from "react-native";
+import type {
+  FlatListProps,
+  LayoutChangeEvent,
+  RefreshControlProps,
+} from "react-native";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
@@ -46,6 +52,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { TabTitle } from "@/components/tab-title";
+import { WorkedButton } from "@/components/tasks/task-row";
 import { BottomFade } from "@/components/ui/bottom-fade";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
@@ -68,7 +75,6 @@ import {
 } from "./calendar-blocks";
 import {
   BLOCK_STATE_ICONS,
-  taskDetails,
   useGoogleEventColors,
   WORKOUT_COLOR,
   workoutDetails,
@@ -82,6 +88,17 @@ const MAX_TIME_TEXT_SCALE = 1.2;
 const MARK_WIDTH_PT = 26;
 const ROW_MARGIN_PT = 16;
 const ROW_GAP_PT = 10;
+
+/** A fact under a row's title. */
+interface RowDetail {
+  danger?: boolean;
+  icon?: LucideIcon;
+  label: string;
+  /** Makes "Worked 1h?" a button. */
+  onWorked?: () => void;
+  /** What VoiceOver says for it, where `label` is too terse ("2/5"). */
+  spoken?: string;
+}
 
 export function useAgendaDays(start: Temporal.PlainDate, timeZone: string) {
   const from = start.toString();
@@ -148,7 +165,7 @@ export function DayHeading({
       accessibilityRole="header"
       accessible
       // Stays at the top while its items scroll under it; the line marks its edge.
-      className="border-border bg-background flex-row items-baseline gap-1.5 px-4 pt-4 pb-1.5"
+      className="border-border bg-background flex-row flex-wrap items-baseline gap-1.5 px-4 pt-4 pb-1.5"
       style={{ borderBottomWidth: isEmpty ? 0 : StyleSheet.hairlineWidth }}
     >
       <Text
@@ -187,51 +204,41 @@ function ItemRow({
   mark,
   onPress,
   search = "",
+  start,
   struck = false,
-  times,
   title,
 }: {
   accessibilityLabel: string;
   /** The bar's colour; none for a row with a `mark`. */
   color?: string;
-  details: BlockDetail[];
+  details: RowDetail[];
   mark?: ReactNode;
   onPress: () => void;
   /** The search the row was found by, whose words are tinted in it. */
   search?: string;
+  start?: Temporal.ZonedDateTime;
   struck?: boolean;
-  /** The start and, under it, the end; "All day" or "No time"; or none, for no day. */
-  times: string[];
   title: string;
 }) {
   const surface = useEventSurface(color);
   const held = useHeldPress();
+  const onWorked = details.find((detail) => detail.onWorked)?.onWorked;
   return (
     <View className="bg-background">
       <Pressable
+        accessibilityActions={
+          onWorked && [{ label: "Mark worked", name: "worked" }]
+        }
         accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
         className={`flex-row py-2 ${held.isHeld ? "opacity-60" : "active:opacity-60"}`}
+        onAccessibilityAction={onWorked}
         onPress={() => {
           held.hold();
           onPress();
         }}
         style={{ gap: ROW_GAP_PT, paddingHorizontal: ROW_MARGIN_PT }}
       >
-        {times.length > 0 ? (
-          <View style={{ width: TIME_WIDTH_PT }}>
-            {times.map((time, index) => (
-              <Text
-                className={`text-[13px] ${index === 0 ? "font-sans-medium text-foreground leading-[22px]" : "text-muted-foreground"}`}
-                key={time}
-                maxFontSizeMultiplier={MAX_TIME_TEXT_SCALE}
-                numberOfLines={1}
-              >
-                {time}
-              </Text>
-            ))}
-          </View>
-        ) : null}
         <View className="items-center" style={{ width: MARK_WIDTH_PT }}>
           {mark ? null : (
             <View
@@ -240,7 +247,17 @@ function ItemRow({
             />
           )}
         </View>
-        <View className="min-w-0 flex-1 gap-0.5">
+        {start ? (
+          <Text
+            className="text-muted-foreground text-[13px] leading-[22px]"
+            maxFontSizeMultiplier={MAX_TIME_TEXT_SCALE}
+            numberOfLines={1}
+            style={{ width: TIME_WIDTH_PT }}
+          >
+            {formatPlainTime(start.toPlainTime())}
+          </Text>
+        ) : null}
+        <View className="min-w-0 flex-1">
           <Text
             className={`text-[17px] leading-[22px] ${struck ? "text-muted-foreground line-through" : ""}`}
             numberOfLines={2}
@@ -253,15 +270,22 @@ function ItemRow({
                 const tint = detail.danger
                   ? "text-destructive"
                   : "text-muted-foreground";
-                return (
+                return detail.onWorked ? (
+                  <WorkedButton
+                    key={detail.label}
+                    label={detail.label}
+                    onPress={detail.onWorked}
+                  />
+                ) : (
                   <View
                     className="max-w-full flex-row items-center gap-1"
-                    // "0/1" can be a checklist's and the subtasks'.
-                    key={detail.spoken ?? detail.label}
+                    key={detail.label}
                   >
-                    <Icon as={detail.icon} className={tint} size={13} />
+                    {detail.icon ? (
+                      <Icon as={detail.icon} className={tint} size={13} />
+                    ) : null}
                     <Text
-                      className={`shrink text-[13px] ${tint}`}
+                      className={`shrink text-[13px] leading-5 ${tint}`}
                       numberOfLines={1}
                     >
                       <MatchText search={search} text={detail.label} />
@@ -276,12 +300,6 @@ function ItemRow({
       {mark}
     </View>
   );
-}
-
-function segmentTimes({ segmentEnd, segmentStart }: DaySegment): string[] {
-  const start = formatPlainTime(segmentStart.toPlainTime());
-  const end = formatPlainTime(segmentEnd.toPlainTime());
-  return segmentEnd.equals(segmentStart) ? [start] : [start, end];
 }
 
 export function EventRow({
@@ -313,8 +331,8 @@ export function EventRow({
       details={details}
       onPress={() => onOpen(source)}
       search={search}
+      start={row.type === "event" ? row.item.segmentStart : undefined}
       struck={eventReply(source.event) === "declined"}
-      times={row.type === "event" ? segmentTimes(row.item) : ["All day"]}
       title={title}
     />
   );
@@ -327,30 +345,39 @@ export function TaskRow({
   times,
 }: {
   onOpenTask: (task: Task) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   task: Task;
   times: TaskSegment | null;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
   const now = useAtomValue(nowZonedDateTimeAtom);
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
-  const details: BlockDetail[] = [
-    ...blockDetail(times?.block ?? null, now, BLOCK_STATE_ICONS),
-    ...taskDetails(task, subtasks, today),
-  ];
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
-  let timeLines: string[] = [];
-  if (times) {
-    timeLines = segmentTimes(times);
-  } else if (task.startDate) {
-    timeLines = ["No time"];
+  const block = times?.block ?? null;
+  const details: RowDetail[] = blockDetail(block, now, BLOCK_STATE_ICONS);
+  if (block && blockState(block, now) === "unmarked") {
+    details[0].onWorked = () => onToggleTask(task, block);
+  }
+  if (task.dueDate) {
+    details.push({
+      danger: !isDone && Temporal.PlainDate.compare(task.dueDate, today) < 0,
+      label: formatDue(task.dueDate, today),
+    });
+  }
+  const steps = taskSteps(task, subtasks);
+  if (steps) {
+    details.push({
+      icon: ListChecks,
+      label: `${steps.done}/${steps.total}`,
+      spoken: `${steps.done} of ${steps.total} steps done`,
+    });
   }
   return (
     <ItemRow
       accessibilityLabel={
         times
-          ? describeBlock(task.title, times.start, times.end, details)
+          ? `${describeBlock(task.title, times.start, times.end, details)}${block && isDone ? ", done" : ""}`
           : [
               task.title,
               task.startDate ? "task, no time set" : null,
@@ -364,28 +391,28 @@ export function TaskRow({
       // each one thing to VoiceOver.
       mark={
         <Checkbox
-          accessibilityLabel={`Done: ${task.title}`}
+          accessibilityLabel={`${block ? "Worked" : "Done"}: ${task.title}`}
           // Finishing a parent with open subtasks asks first.
           asks={
-            !isDone && subtasks !== undefined && subtasks.done < subtasks.total
+            !(block || isDone) &&
+            subtasks !== undefined &&
+            subtasks.done < subtasks.total
           }
-          checked={isDone}
+          checked={block ? block.done : isDone}
           color={color}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
-          onCheckedChange={() => onToggleTask(task)}
+          onCheckedChange={() => onToggleTask(task, block)}
           style={{
-            left:
-              ROW_MARGIN_PT +
-              (timeLines.length > 0 ? TIME_WIDTH_PT + ROW_GAP_PT : 0),
+            left: ROW_MARGIN_PT,
             position: "absolute",
             top: 2,
           }}
         />
       }
       onPress={() => onOpenTask(task)}
+      start={times?.segmentStart}
       struck={isDone}
-      times={timeLines}
       title={task.title}
     />
   );
@@ -401,7 +428,7 @@ export function DayItemRow({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   row: DayItem;
 }) {
   const { isDarkColorScheme } = useColorScheme();
@@ -429,7 +456,7 @@ export function DayItemRow({
         color={isDarkColorScheme ? WORKOUT_COLOR.dark : WORKOUT_COLOR.light}
         details={details}
         onPress={() => onOpenWorkout(row.item)}
-        times={segmentTimes(row.item)}
+        start={row.item.segmentStart}
         title={title}
       />
     );
@@ -451,6 +478,16 @@ function StickyHeading({
 }: ComponentProps<
   NonNullable<FlatListProps<AgendaRow>["StickyHeaderComponent"]>
 >) {
+  // Typed as any node, but the list puts its own cell here, one per heading.
+  const cell = children as ReactElement<{
+    cellKey: string;
+    index: number;
+    onCellLayout?: (
+      event: LayoutChangeEvent,
+      cellKey: string,
+      index: number
+    ) => void;
+  }>;
   const scrollOffset = use(AgendaScrollContext);
   const top = useSharedValue(0);
   const height = useSharedValue(0);
@@ -474,14 +511,14 @@ function StickyHeading({
         top.set(event.nativeEvent.layout.y);
         height.set(event.nativeEvent.layout.height);
         onLayout(event);
-        // The list measures its cell, the one child, through this.
-        if (isValidElement<{ onLayout?: typeof onLayout }>(children)) {
-          children.props.onLayout?.(event);
-        }
+        // In place of the cell, which would report its place in this view: 0
+        // for every heading. The list was then too tall by thousands of points
+        // for a moment, and a fast flick past its real end froze the app.
+        cell.props.onCellLayout?.(event, cell.props.cellKey, cell.props.index);
       }}
       style={style}
     >
-      {children}
+      {cloneElement(cell, { onCellLayout: undefined })}
     </Animated.View>
   );
 }
@@ -489,6 +526,8 @@ function StickyHeading({
 interface AgendaProps {
   /** How many days before `start` are listed. */
   earlier: number;
+  /** Something couldn't load, so a day with nothing on it may not be free. */
+  hasFailed: boolean;
   items: ItemsByDay;
   /** How many days from `start` on are listed. */
   later: number;
@@ -498,7 +537,7 @@ interface AgendaProps {
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onShownDays: (first: Temporal.PlainDate, last: Temporal.PlainDate) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   refreshControl: ReactElement<RefreshControlProps>;
   start: Temporal.PlainDate;
   today: Temporal.PlainDate;
@@ -510,6 +549,7 @@ interface AgendaProps {
  */
 export function Agenda({
   earlier,
+  hasFailed,
   items,
   later,
   listRef,
@@ -567,10 +607,23 @@ export function Agenda({
 
   const renderRow = ({ item: row }: { item: AgendaRow }) => {
     if (row.type === "day") {
-      return <DayHeading day={row.day} isEmpty={row.isEmpty} today={today} />;
+      return (
+        <DayHeading
+          day={row.day}
+          isEmpty={row.isEmpty && !hasFailed}
+          today={today}
+        />
+      );
     }
     if (row.type === "gap") {
-      return <DayHeading day={row.day} isEmpty last={row.last} today={today} />;
+      return (
+        <DayHeading
+          day={row.day}
+          isEmpty={!hasFailed}
+          last={row.last}
+          today={today}
+        />
+      );
     }
     return (
       <DayItemRow
@@ -598,6 +651,7 @@ export function Agenda({
         contentContainerStyle={{ paddingBottom: 24 }}
         contentInsetAdjustmentBehavior="automatic"
         data={rows}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(row) => row.key}
         // The end is reached once for each height the list has, and days
         // with nothing on them add none: this lists the days after them.

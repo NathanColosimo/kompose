@@ -1,0 +1,8 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "type-check": {
+      "inputs": ["$TURBO_DEFAULT$", ".expo/types/router.d.ts"]
+    }
+  }
+}

@@ -1,5 +1,41 @@
 import type { TagColorName, TagSelect } from "./contract";
 
+export const tagIconNames = [
+  "Tag",
+  "Star",
+  "Heart",
+  "Briefcase",
+  "Home",
+  "Calendar",
+  "Bug",
+  "Book",
+  "Code",
+  "Rocket",
+  "Bell",
+  "Flag",
+  "Lightbulb",
+  "Flame",
+  "Coffee",
+  "ClipboardList",
+  "CheckSquare",
+  "ListTodo",
+  "Target",
+  "Zap",
+] as const;
+
+export const tagColorNames = [
+  "rose",
+  "coral",
+  "apricot",
+  "butter",
+  "sage",
+  "mint",
+  "sky",
+  "periwinkle",
+  "lavender",
+  "mauve",
+] as const;
+
 /**
  * Tag swatches: pastels at one OKLCH lightness and chroma (about 0.80 and
  * 0.075; butter and apricot a little lighter so they don't go muddy), so no

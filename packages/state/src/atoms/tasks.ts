@@ -29,7 +29,7 @@ export const tasksQueryAtom = atomWithQuery((get) =>
   tasksQueryOptions(getStateConfig(get).orpc)
 );
 
-/** What a task's row or block shows of subtasks. */
+/** What a task's row shows of subtasks. */
 export interface SubtaskFacts {
   /** Of its own subtasks, how many are done. */
   done: number;
@@ -38,8 +38,8 @@ export interface SubtaskFacts {
   total: number;
 }
 
-/** Every task's `SubtaskFacts` by ID, for what draws many tasks at once. */
-export const subtaskFactsAtom = atom((get) => {
+/** Every task's `SubtaskFacts` by ID. */
+const subtaskFactsAtom = atom((get) => {
   const tasks = get(tasksQueryAtom).data ?? [];
   const titles = new Map(tasks.map((task) => [task.id, task.title]));
   const facts = new Map<string, SubtaskFacts>();

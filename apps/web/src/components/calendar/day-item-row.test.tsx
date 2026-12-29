@@ -49,11 +49,8 @@ function renderTask(tags: Task["tags"]) {
   );
 }
 
-test("a task with a date but no time has a colored checkbox and no all-day label", () => {
-  const html = renderTask([]);
-  expect(html).not.toContain("All day");
-  expect(html).toContain("No time");
-  expect(html).toContain(tagColors.sky.swatch);
+test("a task's checkbox is blue without a tag color", () => {
+  expect(renderTask([])).toContain(tagColors.sky.swatch);
 });
 
 test("the checkbox uses the tag color when available", () => {

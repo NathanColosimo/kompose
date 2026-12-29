@@ -2,8 +2,9 @@ import { Context, Effect, Schema } from "effect";
 import { z } from "zod";
 import { GoogleCalendar as GoogleCalendarClient } from "./api-client";
 import {
+  recurrenceAfterSplit,
   sanitizeEventPayload,
-  truncateRecurrenceForFollowing,
+  splitRecurrence,
 } from "./recurrence-utils";
 import type {
   Calendar,
@@ -132,7 +133,6 @@ function getConferenceDataVersion(event: {
 
 function summarizeEventForDebug(event: CreateEvent) {
   return {
-    summary: event.summary,
     eventType: event.eventType ?? "default",
     hasFocusTimeProperties: Boolean(event.focusTimeProperties),
     hasOutOfOfficeProperties: Boolean(event.outOfOfficeProperties),
@@ -326,6 +326,12 @@ export class GoogleCalendarZodError extends Schema.TaggedError<GoogleCalendarZod
 
 // -- Implementation --
 
+const parseResponse = <T>(schema: z.ZodType<T>, response: unknown) =>
+  Effect.try({
+    try: () => schema.parse(response),
+    catch: (cause) => new GoogleCalendarZodError({ cause }),
+  });
+
 export function makeGoogleCalendarService(
   accessToken: string
 ): GoogleCalendarService {
@@ -350,14 +356,7 @@ export function makeGoogleCalendarService(
       pageToken = response.nextPageToken ?? undefined;
     } while (pageToken);
 
-    const parsed = z.array(CalendarSchema).safeParse(items);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(z.array(CalendarSchema), items);
   });
 
   const listCalendarIds = Effect.fn("GoogleCalendar.listCalendarIds")(
@@ -382,14 +381,7 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
 
-    const parsed = CalendarSchema.safeParse(response);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(CalendarSchema, response);
   });
 
   const createCalendar = Effect.fn("GoogleCalendar.createCalendar")(function* (
@@ -400,14 +392,7 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
 
-    const parsed = CalendarSchema.safeParse(response);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(CalendarSchema, response);
   });
 
   const updateCalendar = Effect.fn("GoogleCalendar.updateCalendar")(function* (
@@ -420,14 +405,7 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
 
-    const parsed = CalendarSchema.safeParse(response);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(CalendarSchema, response);
   });
 
   const deleteCalendar = Effect.fn("GoogleCalendar.deleteCalendar")(function* (
@@ -442,24 +420,19 @@ export function makeGoogleCalendarService(
 
   const parseWatchChannelResponse = (response: unknown) =>
     Effect.gen(function* () {
-      const parsed = z
-        .object({
+      const channel = yield* parseResponse(
+        z.object({
           expiration: z.string().optional(),
           id: z.string().min(1),
           resourceId: z.string().min(1),
-        })
-        .safeParse(response);
-
-      if (!parsed.success) {
-        return yield* Effect.fail(
-          new GoogleCalendarZodError({ cause: parsed.error })
-        );
-      }
+        }),
+        response
+      );
 
       return {
-        channelId: parsed.data.id,
-        expiration: parsed.data.expiration,
-        resourceId: parsed.data.resourceId,
+        channelId: channel.id,
+        expiration: channel.expiration,
+        resourceId: channel.resourceId,
       } satisfies GoogleWatchChannelResult;
     });
 
@@ -547,26 +520,8 @@ export function makeGoogleCalendarService(
       pageToken = response.nextPageToken ?? undefined;
     } while (pageToken);
 
-    const parsed = z.array(EventSchema).safeParse(items);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(z.array(EventSchema), items);
   });
-
-  const parseEventResponse = (response: unknown) =>
-    Effect.gen(function* () {
-      const parsed = EventSchema.safeParse(response);
-      if (!parsed.success) {
-        return yield* Effect.fail(
-          new GoogleCalendarZodError({ cause: parsed.error })
-        );
-      }
-      return parsed.data;
-    });
 
   const getEvent = Effect.fn("GoogleCalendar.getEvent")(function* (
     calendarId: string,
@@ -579,7 +534,7 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
 
-    return yield* parseEventResponse(response);
+    return yield* parseResponse(EventSchema, response);
   });
 
   const createEventRequest = (calendarId: string, event: CreateEvent) => {
@@ -612,7 +567,7 @@ export function makeGoogleCalendarService(
       event.eventType ?? "default"
     );
     const response = yield* createEventRequest(calendarId, event);
-    return yield* parseEventResponse(response);
+    return yield* parseResponse(EventSchema, response);
   });
 
   const writeEventUpdate = (params: {
@@ -645,7 +600,7 @@ export function makeGoogleCalendarService(
         },
       });
 
-      return yield* parseEventResponse(response);
+      return yield* parseResponse(EventSchema, response);
     });
 
   const updateEventAll = (
@@ -654,13 +609,12 @@ export function makeGoogleCalendarService(
     master: Event
   ) =>
     Effect.gen(function* () {
-      // Preserve the master date, but apply edited times and duration.
-      const { start: mergedStart, end: mergedEnd } = mergeStartEnd(
-        master.start,
-        master.end,
-        event.start,
-        event.end
-      );
+      // Preserve the master date, but apply edited times and duration. One that
+      // no longer repeats takes the edited date too.
+      const { start: mergedStart, end: mergedEnd } =
+        master.recurrence?.length === 0
+          ? event
+          : mergeStartEnd(master.start, master.end, event.start, event.end);
 
       const recurrence = event.recurrence?.length
         ? event.recurrence
@@ -714,25 +668,30 @@ export function makeGoogleCalendarService(
       const occurrenceStart = new Date(startIso);
       const masterStart = new Date(masterStartIso);
 
+      // With the repeat set to none, this one event goes on, as it is.
+      const next =
+        event.recurrence?.length === 0
+          ? { ...currentEvent, id: master.id, recurrence: [] }
+          : master;
       // First occurrence → "following" is the same as "all"
       if (occurrenceStart.getTime() <= masterStart.getTime()) {
-        return yield* updateEventAll(calendarId, event, master);
+        return yield* updateEventAll(calendarId, event, next);
       }
 
       const originalRecurrence = [...master.recurrence];
-      const recurrence = event.recurrence?.length
-        ? event.recurrence
-        : master.recurrence;
-
-      const truncatedRecurrence = truncateRecurrenceForFollowing(
-        master.recurrence,
-        occurrenceStart,
-        Boolean(master.start.date)
+      const { ended, rest } = splitRecurrence(
+        originalRecurrence,
+        master.start,
+        occurrenceStart
+      );
+      const recurrence = recurrenceAfterSplit(
+        event.recurrence ?? originalRecurrence,
+        rest
       );
 
       const truncatedPayload = sanitizeEventPayload({
         ...master,
-        recurrence: truncatedRecurrence,
+        recurrence: ended,
       });
       yield* writeEventUpdate({
         calendarId,
@@ -742,9 +701,9 @@ export function makeGoogleCalendarService(
       });
 
       const newSeriesPayload = sanitizeEventPayload({
-        ...master,
+        ...next,
         ...event,
-        ...settingsKeptInGoogle(master),
+        ...settingsKeptInGoogle(next),
         recurrence,
       });
       const createRequest = createEventRequest(calendarId, newSeriesPayload);
@@ -778,7 +737,37 @@ export function makeGoogleCalendarService(
         )
       );
 
-      return yield* parseEventResponse(createResponse);
+      return yield* parseResponse(EventSchema, createResponse);
+    });
+
+  /**
+   * The event that "this" writes to. An app shows a series it has just made as
+   * one event until it has read the days: there "this" is the first day.
+   */
+  const getOccurrence = (calendarId: string, event: Event) =>
+    Effect.gen(function* () {
+      if (!event.recurrence?.length) {
+        return event;
+      }
+      const { items } = yield* Effect.tryPromise({
+        try: () => client.calendars.events.instances(event.id, { calendarId }),
+        catch: (cause) => new GoogleApiError({ cause }),
+      });
+      // Not items[0]: once the first day is deleted, that's the second one.
+      const firstDay = items?.find(
+        ({ originalStartTime }) =>
+          Date.parse(
+            originalStartTime?.dateTime ?? originalStartTime?.date ?? ""
+          ) === Date.parse(event.start.dateTime ?? event.start.date ?? "")
+      );
+      if (!firstDay) {
+        return yield* Effect.fail(
+          new GoogleApiError({
+            cause: new Error("The series' first day is deleted"),
+          })
+        );
+      }
+      return yield* parseResponse(EventSchema, firstDay);
     });
 
   const updateEvent = Effect.fn("GoogleCalendar.updateEvent")(function* (
@@ -792,13 +781,24 @@ export function makeGoogleCalendarService(
     yield* Effect.annotateCurrentSpan("eventId", eventId);
     yield* Effect.annotateCurrentSpan("scope", scope);
     switch (scope) {
-      case "this":
+      case "this": {
+        // No app offers a new repeat for one day: this one still has a single
+        // event, as it never heard that its last save made it a series. A drag
+        // to all day or back isn't one: it only writes the end date anew.
+        const occurrence =
+          !event.start.date === !currentEvent.start.date &&
+          event.recurrence?.some(
+            (line) => !currentEvent.recurrence?.includes(line)
+          )
+            ? currentEvent
+            : yield* getOccurrence(calendarId, currentEvent);
         return yield* writeEventUpdate({
           calendarId,
-          eventId,
-          event: buildThisOccurrenceUpdatePayload(event, currentEvent),
+          eventId: occurrence.id,
+          event: buildThisOccurrenceUpdatePayload(event, occurrence),
           scope,
         });
+      }
       case "all": {
         const master = yield* getMasterRecurrence(calendarId, currentEvent);
         return yield* updateEventAll(calendarId, event, master);
@@ -853,10 +853,10 @@ export function makeGoogleCalendarService(
 
       const occurrenceStart = new Date(originalStartIso);
 
-      const truncatedRecurrence = truncateRecurrenceForFollowing(
+      const { ended } = splitRecurrence(
         master.recurrence,
-        occurrenceStart,
-        Boolean(master.start.date)
+        master.start,
+        occurrenceStart
       );
 
       yield* Effect.tryPromise({
@@ -864,7 +864,7 @@ export function makeGoogleCalendarService(
           client.calendars.events.update(master.id, {
             ...sanitizeEventPayload({
               ...master,
-              recurrence: truncatedRecurrence,
+              recurrence: ended,
             }),
             calendarId,
           }),
@@ -884,11 +884,11 @@ export function makeGoogleCalendarService(
     switch (scope) {
       case "this": {
         // Preserve the occurrence identity and time bounds when cancelling an exception.
-        const { start, end, originalStartTime, recurringEventId } =
-          currentEvent;
+        const { id, start, end, originalStartTime, recurringEventId } =
+          yield* getOccurrence(calendarId, currentEvent);
         return yield* Effect.tryPromise({
           try: () =>
-            client.calendars.events.update(eventId, {
+            client.calendars.events.update(id, {
               calendarId,
               status: "cancelled",
               start,
@@ -938,7 +938,7 @@ export function makeGoogleCalendarService(
         catch: (cause) => new GoogleApiError({ cause }),
       });
 
-      return yield* parseEventResponse(response);
+      return yield* parseResponse(EventSchema, response);
     }
   );
 
@@ -997,10 +997,10 @@ export function makeGoogleCalendarService(
 
       // 1) Cut off the original series up to the edited occurrence.
       const originalRecurrence = [...master.recurrence];
-      const truncatedRecurrence = truncateRecurrenceForFollowing(
+      const { ended, rest } = splitRecurrence(
         master.recurrence,
-        occurrenceStart,
-        Boolean(master.start.date)
+        master.start,
+        occurrenceStart
       );
 
       const truncatedMasterResponse = yield* Effect.tryPromise({
@@ -1008,20 +1008,20 @@ export function makeGoogleCalendarService(
           client.calendars.events.update(master.id, {
             ...sanitizeEventPayload({
               ...master,
-              recurrence: truncatedRecurrence,
+              recurrence: ended,
             }),
             calendarId,
           }),
         catch: (cause) => new GoogleApiError({ cause }),
       });
 
-      yield* parseEventResponse(truncatedMasterResponse);
+      yield* parseResponse(EventSchema, truncatedMasterResponse);
 
       // 2) Create a new series in the destination calendar starting at this occurrence.
       const newSeriesPayload = sanitizeEventPayload({
         ...master,
         ...currentEvent,
-        recurrence: master.recurrence,
+        recurrence: recurrenceAfterSplit(originalRecurrence, rest),
       });
 
       const restoreMasterRecurrence = Effect.tryPromise({
@@ -1053,7 +1053,7 @@ export function makeGoogleCalendarService(
         )
       );
 
-      return yield* parseEventResponse(createResponse);
+      return yield* parseResponse(EventSchema, createResponse);
     }
 
     return yield* Effect.fail(
@@ -1067,14 +1067,7 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
 
-    const parsed = ColorsSchema.safeParse(response);
-    if (!parsed.success) {
-      return yield* Effect.fail(
-        new GoogleCalendarZodError({ cause: parsed.error })
-      );
-    }
-
-    return parsed.data;
+    return yield* parseResponse(ColorsSchema, response);
   });
 
   const getMasterRecurrence = Effect.fn("GoogleCalendar.getMasterRecurrence")(

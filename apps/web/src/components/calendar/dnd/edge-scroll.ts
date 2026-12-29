@@ -14,7 +14,7 @@ const MAX_FRAME_MS = 100;
  */
 export function startEdgeScroll(
   startY: number,
-  canDropAllDay: boolean
+  canChangeDay: boolean
 ): () => void {
   // The hours grid's scroller (days-view.tsx); none in the agenda or month.
   const scroller = document.querySelector<HTMLElement>("[data-hours-scroller]");
@@ -39,7 +39,7 @@ export function startEdgeScroll(
     const rect = scroller.getBoundingClientRect();
     const speed =
       pointer &&
-      (!canDropAllDay || pointer.y >= rect.top) &&
+      (!canChangeDay || pointer.y >= rect.top) &&
       pointer.x >= rect.left &&
       pointer.x <= rect.right
         ? edgeScrollSpeed({ bottom: rect.bottom, top: rect.top, y: pointer.y })

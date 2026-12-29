@@ -9,6 +9,7 @@ import {
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { canWriteCalendar } from "@kompose/state/google-event-editability";
 import { useAtomValue } from "jotai";
+import type { TransitionStartFunction } from "react";
 import {
   createContext,
   use,
@@ -17,6 +18,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useTransition,
 } from "react";
 import { Temporal } from "temporal-polyfill";
 import { isSameDay } from "@/lib/temporal-utils";
@@ -40,12 +42,12 @@ interface EventCreationState {
 }
 
 interface EventCreationActions {
-  cancelCreation: () => void;
   closePopover: () => void;
   /**
    * Open the new-event popover for a 30-minute range at `start`. "waiting"
-   * while the calendars load. With no calendar to write to it still opens,
-   * for a task; its Event tab says why (eventUnavailableReason).
+   * while another one saves or the calendars load. With no calendar to write
+   * to it still opens, for a task; its Event tab says why
+   * (eventUnavailableReason).
    */
   createAt: (start: Temporal.ZonedDateTime) => CreateAtResult;
   onSlotDragMove: (dateTime: Temporal.ZonedDateTime) => void;
@@ -60,11 +62,14 @@ interface EventCreationContextValue {
   actions: EventCreationActions;
   /** Why the chooser can't make an event (no writable calendar shown). */
   eventUnavailableReason: string | null;
+  /** The form's event is being saved, and it stays open until that works. */
+  isSaving: boolean;
   /** Computed start/end for popover (with minimum duration applied) */
   popoverTimes: {
     start: Temporal.ZonedDateTime;
     end: Temporal.ZonedDateTime;
   } | null;
+  startSaving: TransitionStartFunction;
   state: EventCreationState;
 }
 
@@ -101,6 +106,7 @@ export function useEventCreationState(): EventCreationContextValue {
   const isLoadingCalendars = useAtomValue(googleCalendarsLoadingAtom);
 
   const [state, setState] = useState<EventCreationState>(initialState);
+  const [isSaving, startSaving] = useTransition();
 
   const defaultCalendar = useMemo(() => {
     // New events go to a calendar the user can write to: the primary one if
@@ -131,11 +137,13 @@ export function useEventCreationState(): EventCreationContextValue {
     return writable[0];
   }, [visibleCalendars, allCalendars]);
 
-  // While the calendars load, a press waits, so the grid doesn't invite one.
-  const waitingForCalendars = !defaultCalendar && isLoadingCalendars;
+  // A press then does nothing, so the grid doesn't invite one. A new event that
+  // saves keeps its form, which a failure still needs. While the calendars load,
+  // the one to create in isn't known yet.
+  const isWaiting = isSaving || (!defaultCalendar && isLoadingCalendars);
   const onSlotHover = useCallback(
     (dateTime: Temporal.ZonedDateTime) => {
-      if (waitingForCalendars) {
+      if (isWaiting) {
         return;
       }
       setState((prev) => {
@@ -147,7 +155,7 @@ export function useEventCreationState(): EventCreationContextValue {
         return { ...prev, hoverDateTime: dateTime };
       });
     },
-    [waitingForCalendars]
+    [isWaiting]
   );
 
   const onSlotLeave = useCallback(() => {
@@ -216,14 +224,16 @@ export function useEventCreationState(): EventCreationContextValue {
     });
   }, []);
 
+  const closePopover = useCallback(() => {
+    documentListenerCleanupRef.current?.();
+    setState(initialState);
+  }, []);
+
   // Start at the pressed slot. The move and up listeners go on the document
   // so the drag continues while the cursor crosses existing events.
   const onSlotMouseDown = useCallback(
     (dateTime: Temporal.ZonedDateTime) => {
-      // While the calendars load, a press waits (the calendar to create in
-      // isn't known yet). Without one to write to, the chooser still opens
-      // for a task; its Event tab says why there's no event.
-      if (!defaultCalendar && isLoadingCalendars) {
+      if (isWaiting) {
         return;
       }
       documentListenerCleanupRef.current?.();
@@ -294,21 +304,33 @@ export function useEventCreationState(): EventCreationContextValue {
         onSlotMouseUp();
       };
 
+      const handleDocumentKeyDown = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          // It ends only the drag, and not a selection in the sidebar or the
+          // browser's full screen too.
+          e.preventDefault();
+          e.stopPropagation();
+          closePopover();
+        }
+      };
+
+      document.addEventListener("keydown", handleDocumentKeyDown, true);
       document.addEventListener("mousemove", handleDocumentMouseMove);
       document.addEventListener("mouseup", handleDocumentMouseUp);
 
       documentListenerCleanupRef.current = () => {
+        document.removeEventListener("keydown", handleDocumentKeyDown, true);
         document.removeEventListener("mousemove", handleDocumentMouseMove);
         document.removeEventListener("mouseup", handleDocumentMouseUp);
         documentListenerCleanupRef.current = null;
       };
     },
-    [defaultCalendar, isLoadingCalendars, onSlotDragMove, onSlotMouseUp]
+    [closePopover, defaultCalendar, isWaiting, onSlotDragMove, onSlotMouseUp]
   );
 
   const createAt = useCallback(
     (start: Temporal.ZonedDateTime): CreateAtResult => {
-      if (!defaultCalendar && isLoadingCalendars) {
+      if (isWaiting) {
         return "waiting";
       }
       documentListenerCleanupRef.current?.();
@@ -325,18 +347,8 @@ export function useEventCreationState(): EventCreationContextValue {
       }));
       return "created";
     },
-    [defaultCalendar, isLoadingCalendars]
+    [defaultCalendar, isWaiting]
   );
-
-  const cancelCreation = useCallback(() => {
-    documentListenerCleanupRef.current?.();
-    setState(initialState);
-  }, []);
-
-  const closePopover = useCallback(() => {
-    documentListenerCleanupRef.current?.();
-    setState(initialState);
-  }, []);
 
   const setPreviewElement = useCallback((element: HTMLDivElement | null) => {
     setState((prev) => ({ ...prev, previewElement: element }));
@@ -344,7 +356,6 @@ export function useEventCreationState(): EventCreationContextValue {
 
   const actions: EventCreationActions = useMemo(
     () => ({
-      cancelCreation,
       closePopover,
       createAt,
       onSlotDragMove,
@@ -360,7 +371,6 @@ export function useEventCreationState(): EventCreationContextValue {
       onSlotMouseDown,
       onSlotDragMove,
       onSlotMouseUp,
-      cancelCreation,
       closePopover,
       createAt,
       setPreviewElement,
@@ -408,9 +418,11 @@ export function useEventCreationState(): EventCreationContextValue {
     () => ({
       actions,
       eventUnavailableReason,
+      isSaving,
       popoverTimes,
+      startSaving,
       state: resolvedState,
     }),
-    [resolvedState, actions, eventUnavailableReason, popoverTimes]
+    [resolvedState, actions, eventUnavailableReason, isSaving, popoverTimes]
   );
 }

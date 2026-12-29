@@ -13,9 +13,6 @@ import {
   shortCalories,
 } from "@kompose/state/atoms/day-data";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
-import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
-import { subtaskFactsAtom } from "@kompose/state/atoms/tasks";
-import { checklistProgress } from "@kompose/state/checklist";
 import { calculateCollisionLayout } from "@kompose/state/collision-utils";
 import type {
   DaySegment,
@@ -43,16 +40,12 @@ import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import {
   Activity,
-  CalendarDays,
   ChevronLeft,
   CircleCheck,
   CircleDashed,
-  CornerDownRight,
   Flame,
   Heart,
   HeartPulse,
-  ListChecks,
-  ListTree,
   Moon,
   Mountain,
   Route,
@@ -62,12 +55,11 @@ import type { ComponentProps } from "react";
 import { memo, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Temporal } from "temporal-polyfill";
-import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
-import { formatLongDay, formatShortDate } from "@/lib/time-format";
+import { formatLongDay } from "@/lib/time-format";
 import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import { allDayDates } from "./block-drag";
@@ -153,7 +145,7 @@ export function blockFrame(
   };
 }
 
-function blockHeight(minutes: number, hourHeight: number): number {
+export function blockHeight(minutes: number, hourHeight: number): number {
   const drawn = Math.max(minutes, minDrawnMinutes(hourHeight));
   return (drawn / 60) * hourHeight - EVENT_BLOCK_INSET_PX;
 }
@@ -359,16 +351,16 @@ export function MoreEventRow({
 function TaskSegmentBlock({
   block,
   ...rest
-}: ComponentProps<typeof TaskBlock> & { block: TaskSegment["block"] }) {
+}: Omit<ComponentProps<typeof TaskBlock>, "details" | "unmarked"> & {
+  block: TaskSegment["block"];
+}) {
   const now = useAtomValue(nowZonedDateTimeAtom);
   return (
     <TaskBlock
       {...rest}
-      details={[
-        ...blockDetail(block, now, BLOCK_STATE_ICONS),
-        ...(rest.details ?? []),
-      ]}
+      details={blockDetail(block, now, BLOCK_STATE_ICONS)}
       unmarked={block !== null && blockState(block, now) === "unmarked"}
+      worked={block?.done}
     />
   );
 }
@@ -471,64 +463,6 @@ export const BLOCK_STATE_ICONS = {
   unmarked: CircleDashed,
   worked: CircleCheck,
 };
-
-/**
- * A subtask's parent, the task's first tag, its due date, checklist and
- * subtasks. Given `today`, a due date before it on a task not done is
- * `danger`.
- */
-export function taskDetails(
-  task: Task,
-  subtasks: SubtaskFacts | undefined,
-  today?: Temporal.PlainDate
-): BlockDetail[] {
-  const details: BlockDetail[] = [];
-  if (subtasks?.parentTitle !== undefined) {
-    const parent = subtasks.parentTitle || "(No title)";
-    details.push({
-      icon: CornerDownRight,
-      label: parent,
-      spoken: `Subtask of ${parent}`,
-    });
-  }
-  const [first, ...rest] = task.tags;
-  if (first) {
-    details.push({
-      icon: tagIconMap[first.icon],
-      label: rest.length > 0 ? `${first.name} +${rest.length}` : first.name,
-    });
-  }
-  if (task.dueDate) {
-    details.push({
-      danger:
-        today !== undefined &&
-        task.status !== "done" &&
-        Temporal.PlainDate.compare(task.dueDate, today) < 0,
-      icon: CalendarDays,
-      label: `Due ${formatShortDate(task.dueDate)}`,
-      needsLabel: true,
-    });
-  }
-  const checklist = checklistProgress(task.checklist);
-  if (checklist) {
-    details.push({
-      icon: ListChecks,
-      label: `${checklist.done}/${checklist.total}`,
-      needsLabel: true,
-      spoken: `${checklist.done} of ${checklist.total} checklist items done`,
-    });
-  }
-  if (subtasks?.total) {
-    const { done, total } = subtasks;
-    details.push({
-      icon: ListTree,
-      label: `${done}/${total}`,
-      needsLabel: true,
-      spoken: `${done} of ${total} subtasks done`,
-    });
-  }
-  return details;
-}
 
 /** Each workout number's icon, matching the web's. */
 const WORKOUT_STAT_ICONS: Record<WorkoutStatKey, LucideIcon> = {
@@ -703,7 +637,6 @@ function WeekDayHeader({
   isToday: boolean;
   onOpenDay: (day: Temporal.PlainDate) => void;
 }) {
-  const textScale = useCalendarTextScale();
   return (
     <Pressable
       accessibilityHint="Opens this day"
@@ -717,7 +650,8 @@ function WeekDayHeader({
       <Text
         className={`text-[12px] ${isToday ? "font-sans-medium text-foreground" : "text-muted-foreground"}`}
         maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
-        style={{ lineHeight: DAY_HEADER_DATE_PT * textScale }}
+        // React Native scales it with the text, as the number's circle is.
+        style={{ lineHeight: DAY_HEADER_DATE_PT }}
       >
         {day.toLocaleString(undefined, { weekday: "narrow" })}
       </Text>
@@ -915,7 +849,7 @@ export const DayColumn = memo(function DayColumnInner({
   /** A finger came down on an event: its page is built (`prefetchPage`). */
   onPrepareEvent: (source: GoogleEventSource) => void;
   sleeps: SleepSegment[];
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   tasks: TaskSegment[];
   timeZone: string;
   visibleDays: number;
@@ -923,7 +857,6 @@ export const DayColumn = memo(function DayColumnInner({
 }) {
   const { isDarkColorScheme } = useColorScheme();
   const textScale = useCalendarTextScale();
-  const subtaskFacts = useAtomValue(subtaskFactsAtom);
   const workoutColor = isDarkColorScheme
     ? WORKOUT_COLOR.dark
     : WORKOUT_COLOR.light;
@@ -1238,19 +1171,18 @@ export const DayColumn = memo(function DayColumnInner({
               block={segment.block}
               color={taskTagSwatch(task.tags)}
               description={task.description}
-              details={taskDetails(task, subtaskFacts.get(task.id))}
               done={task.status === "done"}
               drag={dragOf(
                 block.id,
                 segment,
                 (change, putBack) => onDragTask(segment, change, putBack),
-                { isBlock: segment.block !== null, task }
+                { block: segment.block, task }
               )}
               key={`${block.id}-${start.epochMilliseconds}-${end.epochMilliseconds}`}
               onPress={() => onOpenTask(task)}
               onPressIn={() => prefetchPage(`/task/${task.id}`)}
               onPressOut={endPagePress}
-              onToggleDone={() => onToggleTask(task)}
+              onToggleDone={() => onToggleTask(task, segment.block)}
               title={task.title}
               {...placeOf(block.id, segment)}
             />

@@ -1,6 +1,9 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
-import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import {
+  byStartTime,
+  deriveTaskPresentation,
+} from "@kompose/api/routers/task/presentation";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -11,7 +14,7 @@ import {
 } from "../atoms/current-date";
 import { useTasksQuery } from "./use-tasks";
 
-interface TaskSections {
+export interface TaskSections {
   doneTasks: Task[];
   inboxTasks: Task[];
   overdueTasks: Task[];
@@ -43,6 +46,7 @@ export function getTaskSections(
   sections.inboxTasks.sort((a, b) =>
     Temporal.Instant.compare(b.updatedAt, a.updatedAt)
   );
+  sections.plannedTasks.sort(byStartTime);
   return sections;
 }
 
@@ -60,24 +64,16 @@ export function useTaskSections(options: UseTaskSectionsOptions = {}) {
   const targetDate = options.targetDate ?? today;
   const nowZdt = useAtomValue(nowZonedDateTimeAtom);
 
-  const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
-    useMemo(
-      () =>
-        getTaskSections(tasksQuery.data ?? [], {
-          now: nowZdt,
-          targetDate,
-          timeZone,
-          today,
-        }),
-      [tasksQuery.data, timeZone, targetDate, today, nowZdt]
-    );
+  const sections = useMemo(
+    () =>
+      getTaskSections(tasksQuery.data ?? [], {
+        now: nowZdt,
+        targetDate,
+        timeZone,
+        today,
+      }),
+    [tasksQuery.data, timeZone, targetDate, today, nowZdt]
+  );
 
-  return {
-    doneTasks,
-    inboxTasks,
-    overdueTasks,
-    plannedTasks,
-    tasksQuery,
-    unplannedTasks,
-  };
+  return { sections, tasksQuery };
 }
