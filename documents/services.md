@@ -229,14 +229,23 @@ The handlers' logic is `routers/google-cal/service.ts`.
    connection for dead, closes it and reconnects.
 4. After 11 minutes the server sends `reconnect` and closes the stream, so
    no connection goes stale.
-5. When the client disconnects, the request's abort signal closes the
-   iterator at once, which unsubscribes from Redis and ends the function.
+5. A client that leaves calls `sync.close` with the ID it opened the stream
+   with. That goes out on the user's Redis channel, and the stream with that ID
+   ends. Vercel doesn't tell a function that its client left, so without the
+   call a stream stays open until step 4. That still happens when the call
+   can't be sent (iOS suspended the app, the browser or desktop app quit, or
+   the network is gone), or gets there before the stream has subscribed.
 
 - **Clients close the stream 30 s after their window loses focus or is
   hidden**, or the phone app goes to the background
   (`use-realtime-sync.ts`), so a backgrounded app stops using function
   time. Returning reconnects. Closing a stream aborts its RPC request, so a
   pending read can't hold the connection open.
+- **Don't use Vercel's `supportsCancellation` for this.** It aborts the
+  request's signal when a client leaves, but then retires the function
+  instance if nothing else is running on it, so the next request starts cold.
+  In a test that was 8 of 8 streams. After 4 of 4 that ended by themselves, the
+  instance answered the next request.
 - **The first connection invalidates nothing.** It only tries again what
   failed to load. On the first event of each replacement stream the client
   refreshes task, calendar and day data queries, which covers changes missed
