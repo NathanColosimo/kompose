@@ -603,11 +603,6 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
   test("moving subtasks respects concurrent edits to their blocks", async () => {
     const api = await newUser();
     const { id } = await api.create(project);
-    const sibling = await api.create({
-      ...at("2026-12-16"),
-      parentTaskId: id,
-      title: "Review",
-    });
     const draft = await api.create({ parentTaskId: id, title: "Draft" });
     const { blocks } = await api.split({
       blocks: [
@@ -633,6 +628,11 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       ...at("2026-12-15"),
       parentTaskId: id,
       title: "Slides",
+    });
+    const sibling = await api.create({
+      ...at("2026-12-16"),
+      parentTaskId: id,
+      title: "Review",
     });
 
     // Hold the first subtask the parent moves until the other client saves.
