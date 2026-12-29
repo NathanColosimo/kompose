@@ -548,7 +548,9 @@ function WorkspaceContent({
 }: NavigatorContentProps<object, Record<string, never>, object, TabsProps>) {
   // Drawn afresh (the window widened from a phone's width), the sidebar's
   // list comes the drawing after the rest, so iOS's resize fades into the
-  // workspace, not the phone's layout held at the new size.
+  // workspace, not the phone's layout held at the new size. Settings, if it
+  // starts in front, comes then too: with a stack in it, the page that iOS is
+  // still putting in place now and then crashed the app.
   const listDrawn = useDeferredValue(true, false);
   const window = useWindowDimensions();
   const keyOf = (name: string) =>
@@ -579,20 +581,20 @@ function WorkspaceContent({
     [actions]
   );
   // A tab not yet opened is only a placeholder, which draws nothing. Both
-  // columns show from the start, so the calendar is opened at once.
+  // columns show from the start, so the calendar is opened at once, and
+  // Settings goes back in front if a link to it started the app.
   const calendarIsPlaceholder = calendarKey === "(calendar)";
-  useEffect(() => {
-    if (calendarIsPlaceholder) {
-      actions.navigate("(calendar)");
-    }
-  }, [actions, calendarIsPlaceholder]);
   // A phone's width shows the tab in front: Tasks while its list is in use.
   const tabInUse = useAtomValue(isTaskListInUseAtom) ? "(tasks)" : "(calendar)";
   useEffect(() => {
-    if (focused !== tabInUse && focused !== "(settings)") {
-      jumpTo(tabInUse);
+    if (calendarIsPlaceholder) {
+      jumpTo("(calendar)");
     }
-  }, [focused, jumpTo, tabInUse]);
+    const inFront = focused === "(settings)" ? focused : tabInUse;
+    if (calendarIsPlaceholder || focused !== inFront) {
+      jumpTo(inFront);
+    }
+  }, [calendarIsPlaceholder, focused, jumpTo, tabInUse]);
 
   const { isDarkColorScheme } = useColorScheme();
   const sideWidth = sidebarWidth(window.width);
@@ -722,7 +724,7 @@ function WorkspaceContent({
           <SidebarFooter onPress={() => actions.navigate("(settings)")} />
           <SidebarDropArea />
         </Animated.View>
-        {settingsKey && settingsDrawn ? (
+        {settingsKey && settingsDrawn && listDrawn ? (
           <SettingsCard
             height={cardHeight}
             onClose={closeCard}
