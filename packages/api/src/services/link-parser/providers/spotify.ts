@@ -24,14 +24,9 @@ const spotifyTokenResponse = z.object({
 });
 
 const spotifyResourceResponse = z.object({
-  /** Has a track's pictures. */
-  album: z
-    .object({ images: z.array(z.object({ url: z.string() })).optional() })
-    .optional(),
   artists: z.array(z.object({ name: z.string() })).optional(),
   description: z.string().optional(),
-  /** A show has none, only its episodes do. Clients read 0 as no length. */
-  duration_ms: z.number().default(0),
+  duration_ms: z.number(),
   images: z.array(z.object({ url: z.string() })).optional(),
   name: z.string(),
   publisher: z.string().optional(),
@@ -131,7 +126,7 @@ const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
     fetchedAt: new Date().toISOString(),
     provider: "spotify" as const,
     resourceType,
-    thumbnailUrl: (resource.images ?? resource.album?.images)?.[0]?.url,
+    thumbnailUrl: resource.images?.[0]?.url,
     title: resource.name,
     url,
   };

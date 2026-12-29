@@ -7,14 +7,15 @@ import { decodeHtmlEntities } from "../types";
 
 /** Accept property/name and content in either attribute order. */
 function extractMeta(html: string, attr: string): string | undefined {
-  const key = `(?:property|name)=["']${attr}["']`;
-  const content = `content=(?:"([^"]*)"|'([^']*)')`;
+  // Up to an attribute of the same tag. Past the tag's end, a search from
+  // every tag of a page that closes none took minutes.
+  const skip = `(?:"[^"]*"|'[^']*'|[^"'<>])*?`;
   const regex = new RegExp(
-    `<meta\\s+(?:[^>]*?${key}[^>]*?${content}|[^>]*?${content}[^>]*?${key})`,
+    `<meta\\s(?=${skip}(?:property|name)=["']${attr}["'])${skip}content=(?:"([^"]*)"|'([^']*)')`,
     "iu"
   );
-  const values = html.match(regex)?.slice(1);
-  return values?.find((value) => value !== undefined);
+  const match = html.match(regex);
+  return match?.[1] ?? match?.[2];
 }
 
 export const parseUnknownLink = Effect.fn("Unknown.parseLink")(function* (
