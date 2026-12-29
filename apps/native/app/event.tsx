@@ -1,35 +1,29 @@
-import { Redirect, useLocalSearchParams } from "expo-router";
+import { Redirect, useLocalSearchParams, useRoute } from "expo-router";
 import { useAtomValue } from "jotai";
-import { useState } from "react";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
 import {
   EventEditor,
   NewEventEditor,
 } from "@/components/calendar/event-editor";
-import { eventEditorDraftAtom } from "@/hooks/use-event-editor";
-import { useIsInInspector } from "@/lib/layout";
-
-function isSameEvent(a: EventDraft | null, b: EventDraft | null) {
-  return a?.mode === "edit" && b?.mode === "edit" && a.eventId === b.eventId;
-}
+import { eventEditorDraftAtom, useLatestDraft } from "@/hooks/use-event-editor";
+import { useKeptState } from "@/hooks/use-kept-state";
 
 export default function EventScreen() {
-  const latest = useAtomValue(eventEditorDraftAtom);
+  const pressed = useAtomValue(eventEditorDraftAtom);
   const params = useLocalSearchParams<{ title?: string; without?: string }>();
-  // In the inspector the page keeps its event: another event's draft is set
-  // before that page takes this one's place, which "Discard changes?" may
-  // stop. Its own event's changes (an invitation answered) still come.
-  const [draft, setDraft] = useState(latest);
-  const followsLatest = !useIsInInspector() || isSameEvent(latest, draft);
-  if (followsLatest && latest !== draft) {
-    setDraft(latest);
+  // Built ahead of its press, the page shows whichever event is pressed. Once
+  // open it keeps its event: another event's draft is set before that page
+  // takes this one's place, which "Discard changes?" may stop. Its own
+  // event's changes still come.
+  const [own, setOwn] = useKeptState<EventDraft | null>("event", null);
+  const draft = useLatestDraft(own ?? pressed);
+  if (!useRoute().isPreloaded && draft !== own) {
+    setOwn(draft);
   }
   if (!draft) {
     return <Redirect href="/calendar" />;
   }
-  // Only a new event's title is read, so only its page loads the model. A
-  // page built for one event and pushed for another (see `prefetchPage`)
-  // starts again from the other's draft.
+  // Only a new event's title is read, so only its page loads the model.
   return draft.mode === "create" ? (
     <NewEventEditor
       initialDraft={draft}
@@ -37,6 +31,6 @@ export default function EventScreen() {
       without={new Set(params.without?.split(","))}
     />
   ) : (
-    <EventEditor initialDraft={draft} key={draft.eventId} />
+    <EventEditor initialDraft={draft} />
   );
 }

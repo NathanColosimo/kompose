@@ -113,8 +113,8 @@ from its route params and clears them:
   change is gated on that width or on a workspace column
   (`useWorkspaceRole`), so nothing changes the phone's layout.
 - **Crossing 700 pt remounts the screens:** the tabs' layout swaps its
-  navigator. The list picked survives, in an atom; a search ends, since its
-  field is drawn afresh, empty.
+  navigator. The list picked, a search and what is typed in the add cards
+  survive, in atoms.
 - **Shared screens size to their column** (`usePaneSize`), not the window.
 - **The sidebar is beside the calendar while the calendar keeps 540 pt.**
   Narrower, it is drawn over the calendar and starts hidden, as iPadOS draws
@@ -137,12 +137,12 @@ from its route params and clears them:
     only: on a phone it would take over iOS's own Back, which slides back
     without waiting for JavaScript. A dev build runs its callback twice
     (React re-runs expo-router's reducer); a Release build asks once.
-  - An event's draft is a global atom set before the push, so an event page
-    in the inspector holds its own event. Otherwise another event's press
-    replaced it under "Discard changes?".
+  - An event's draft is a global atom set before the push, so an open event
+    page holds its own event. Otherwise another event's press replaced it
+    under "Discard changes?".
   - The root stack is a different navigator on each side of 700 pt, so an
-    open page is drawn afresh when the window crosses it, and its unsaved
-    changes are lost.
+    open page is built again when the window crosses it. Unsaved changes are
+    held in `useKeptState`; plain `useState` starts again.
   - A page built on press-in (`prefetchPage`) is built in the inspector only
     where it would stack; one that replaces is drawn in another place.
   - A form builds its pickers once the column has slid in: built during the

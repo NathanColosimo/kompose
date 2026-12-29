@@ -1,14 +1,17 @@
 import type { DeleteScope, Task } from "@kompose/api/routers/task/contract";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import type { GoogleEventSource } from "@kompose/state/day-items";
+import type { GoogleEventSource, TaskSegment } from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
+import { useStore } from "jotai";
 import { useCallback } from "react";
 import type { MenuAction } from "@/components/tasks/task-row";
 import { doneAction } from "@/components/tasks/task-row";
 import { DELETE_FAILED } from "@/hooks/use-event-editor";
 import { useWorkspaceRole } from "@/lib/layout";
 import { askDeleteEvent, useAskDeleteTask } from "@/lib/scope-alert";
+import type { Carry } from "./carry";
+import { blockDraggingAtom } from "./drag-session";
 
 /** A block's menu in the workspace (`BlockMenu`). */
 export interface BlockMenuSpec {
@@ -24,7 +27,7 @@ export interface BlockMenuSpec {
  * edge to drag), Resize lifts it there with its handles.
  */
 export type BlockMenuOf = (
-  what: { source: GoogleEventSource } | { task: Task },
+  what: Carry["what"],
   resize?: { day: string; id: string }
 ) => BlockMenuSpec;
 
@@ -44,17 +47,20 @@ const DELETE: Omit<MenuAction, "run"> = {
  * The workspace calendar's block menus, which the phone doesn't have: there
  * a block let go where it was is lifted. Open; Mark as done for a task, or
  * Duplicate for an event; Resize; and Delete, asked first as the pages ask.
+ * A split task's block has its own Mark worked and Delete too.
  */
 export function useBlockMenus({
   onOpenEvent,
   onOpenTask,
   onToggleTask,
+  removeBlock,
   removeTask,
   setLifted,
 }: {
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block?: TaskSegment["block"]) => void;
+  removeBlock: (variables: { blockId: string; taskId: string }) => void;
   removeTask: (variables: { id: string; scope: DeleteScope }) => void;
   /** The calendar's lifted block (`day` as YYYY-MM-DD), or none. */
   setLifted: (
@@ -66,9 +72,15 @@ export function useBlockMenus({
     deleteEvent: { mutate: removeEvent },
   } = useGoogleEventMutations();
   const askDeleteTask = useAskDeleteTask();
+  const store = useStore();
   const menuOf = useCallback<BlockMenuOf>(
     (what, resize) => {
-      const putDown = () => setLifted(null);
+      const putDown = () => {
+        // iOS says a menu has closed up to two seconds after the next hold.
+        if (!store.get(blockDraggingAtom)) {
+          setLifted(null);
+        }
+      };
       const resizes: MenuAction[] = resize
         ? [
             {
@@ -84,20 +96,46 @@ export function useBlockMenus({
           ]
         : [];
       if ("task" in what) {
-        const { task } = what;
+        const { block, task } = what;
+        const isDone = task.status === "done";
+        const open = { ...OPEN, run: () => onOpenTask(task) };
+        const done = doneAction(isDone, () => onToggleTask(task));
+        const deletes = {
+          ...DELETE,
+          run: () =>
+            askDeleteTask(task, (scope) => removeTask({ id: task.id, scope })),
+        };
         return {
-          items: [
-            { ...OPEN, run: () => onOpenTask(task) },
-            doneAction(task.status === "done", () => onToggleTask(task)),
-            ...resizes,
-            {
-              ...DELETE,
-              run: () =>
-                askDeleteTask(task, (scope) =>
-                  removeTask({ id: task.id, scope })
-                ),
-            },
-          ],
+          items: block
+            ? [
+                open,
+                {
+                  id: "worked",
+                  run: () => onToggleTask(task, block),
+                  ...(block.done
+                    ? { icon: "circle.dashed", title: "Mark not worked" }
+                    : { icon: "checkmark.circle", title: "Mark worked" }),
+                },
+                ...resizes,
+                {
+                  ...done,
+                  ...(isDone
+                    ? {
+                        icon: "arrow.uturn.backward",
+                        title: "Mark task as not done",
+                      }
+                    : { icon: "checkmark", title: "Mark task as done" }),
+                },
+                {
+                  ...DELETE,
+                  id: "delete-block",
+                  run: () =>
+                    removeBlock({ blockId: block.id, taskId: task.id }),
+                  title: "Delete block",
+                },
+                { ...deletes, title: "Delete task" },
+              ]
+            : [open, done, ...resizes, deletes],
           putDown,
           title: task.title,
         };
@@ -160,9 +198,11 @@ export function useBlockMenus({
       onOpenEvent,
       onOpenTask,
       onToggleTask,
+      removeBlock,
       removeEvent,
       removeTask,
       setLifted,
+      store,
     ]
   );
   return useWorkspaceRole() === "main" ? menuOf : undefined;

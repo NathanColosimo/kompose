@@ -46,20 +46,24 @@ import {
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
+/** How often a person has opened or closed part of a form. */
+let openings = 0;
+
 /**
  * Call before a state change that opens or closes part of a form. Nothing
  * fades: a closing picker stayed in sight under the rows sliding over it.
  */
 export function animateFormLayout() {
+  openings += 1;
   LayoutAnimation.configureNext({
     duration: 200,
     update: { type: "easeOut" },
   });
 }
 
-const RevealContext = React.createContext<(row: HostInstance) => void>(
-  () => undefined
-);
+const RevealContext = React.createContext<
+  (row: HostInstance, hasOpened: boolean) => void
+>(() => undefined);
 
 const ScrollContext = React.createContext<RowScroll | null>(null);
 
@@ -159,10 +163,12 @@ export function FormScroll({
     [headerHeight, insets.bottom, offset, scroll]
   );
   const titleRoom = useTitleRoom();
+  const openingsBefore = React.useRef(openings);
   const reveal = React.useCallback(
-    (row: HostInstance) => {
+    (row: HostInstance, hasOpened: boolean) => {
       const view = scroll.current;
-      if (!view) {
+      // A weekly event's page opens with its weekdays. Nobody opened those.
+      if (!view || (hasOpened && openings === openingsBefore.current)) {
         return;
       }
       const frame = view.getBoundingClientRect();
@@ -171,9 +177,11 @@ export function FormScroll({
       // A row taller than the screen shows from its top, under the bar.
       const by = Math.min(
         rect.top - frame.top - headerHeight,
-        rect.bottom + 16 - Math.min(frame.bottom, bottom)
+        Math.max(rect.bottom + 16 - Math.min(frame.bottom, bottom), 0)
       );
-      if (by > 0) {
+      // As a field loses focus, React Native scrolls to it, however far away.
+      // Scrolling from here, even by 0, ends that.
+      if (by > 0 || hasOpened) {
         view.scrollTo({ animated: true, y: view.scrollTop + by });
       }
     },
@@ -281,7 +289,7 @@ export function FormItem({
       typeof currentTarget !== "number" &&
       currentTarget.contains(field)
     ) {
-      reveal(currentTarget);
+      reveal(currentTarget, false);
     }
   }
   return (
@@ -484,6 +492,7 @@ export function FormRow({
 }) {
   const reveal = React.useContext(RevealContext);
   const row = React.useRef<HostInstance>(null);
+  const openHeight = React.useRef(0);
   const stacked =
     useWindowDimensions().fontScale >= STACKED_FORM_ROW_FONT_SCALE;
   return (
@@ -509,9 +518,11 @@ export function FormRow({
         {/* Laid out again when a picker opens or changes height. */}
         <View
           onLayout={(event) => {
-            if (event.nativeEvent.layout.height > 0 && row.current) {
-              reveal(row.current);
+            const { height } = event.nativeEvent.layout;
+            if (height > 0 && row.current) {
+              reveal(row.current, height !== openHeight.current);
             }
+            openHeight.current = height;
           }}
         >
           {children}
