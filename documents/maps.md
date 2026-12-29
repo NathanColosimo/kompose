@@ -12,7 +12,9 @@ a server route over Google's **Places API (New)** autocomplete
   name; `description` from `text.text`, or the main and secondary text.
 - `useLocationSearch(query)` (`packages/state/src/hooks/use-location-search.ts`)
   debounces by 250 ms, sends nothing under 2 characters, and keeps the
-  previous results while the next load.
+  previous results while the next load. Give it what the person typed, never
+  a saved or picked place: Google charges per request, and a failed one shows
+  an error.
 - Rate limit: 20 requests a minute per user, on top of the global limit
   ([services.md](./services.md#rate-limits)).
 - `getMapsSearchUrl(location)` (`packages/state/src/locations.ts`) is the
