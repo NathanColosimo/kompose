@@ -119,8 +119,6 @@ from its route params and clears them:
 - **The sidebar is beside the calendar while the calendar keeps 540 pt.**
   Narrower, it is drawn over the calendar and starts hidden, as iPadOS draws
   a sidebar in a narrow window. Each place keeps its own choice.
-- **Hidden beside the calendar, the sidebar's slide waits 120 ms:** the
-  calendar laying out wider under it took the slide's first 130 ms.
 - **Header buttons are drawn once the window's width has held still for
   50 ms.** Set during a resize, iOS folds them into one "•••" and keeps them
   folded.
@@ -145,8 +143,6 @@ from its route params and clears them:
     held in `useKeptState`; plain `useState` starts again.
   - A page built on press-in (`prefetchPage`) is built in the inspector only
     where it would stack; one that replaces is drawn in another place.
-  - A form builds its pickers once the column has slid in: built during the
-    slide, they held it.
 - **Block menus.** On a phone a block held and let go where it was is lifted
   with its handles. In the workspace that opens iOS's menu, so the menu has
   Resize to get there. It opens from code out of a 1 pt strip beside the

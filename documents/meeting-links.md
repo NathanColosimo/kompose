@@ -21,9 +21,3 @@ saved.
 When an event carries `conferenceData`, the Google Calendar client sets
 `conferenceDataVersion=1` on create and update. Without it Google ignores
 the request.
-
-## On the desktop
-
-The Electron window's navigation handlers (`apps/electron/src/main.ts`) open
-any link to another origin in the system browser (`shell.openExternal`), so a
-meeting link never loads inside the app window.

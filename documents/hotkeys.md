@@ -69,9 +69,3 @@ When an edit popover is open:
 | `Backspace` / `Delete` | Delete item (shows confirmation dialog) |
 
 > **Note:** Delete hotkey is disabled when focus is on text inputs to allow normal editing.
-
-## Notes
-
-- Global hotkeys use `enableOnFormTags: false`, except `⌘K`, which also works in inputs
-- Delete hotkeys skip `<input>` and `<textarea>`; the task editor also skips `<select>`
-- Mac's "delete" key maps to `backspace`, so both are registered for cross-platform support
