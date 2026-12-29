@@ -1,3 +1,4 @@
+import { settingsInitials } from "@kompose/state/initials";
 import type { Href } from "expo-router";
 import { router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
@@ -200,15 +201,6 @@ export function RowAction({
   );
 }
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-
 export function Avatar({
   icon,
   image,
@@ -240,7 +232,7 @@ export function Avatar({
           maxFontSizeMultiplier={1}
           style={{ fontSize: size * 0.36 }}
         >
-          {initials(name) || "?"}
+          {settingsInitials(name) || "?"}
         </Text>
       )}
     </View>
