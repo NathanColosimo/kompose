@@ -964,14 +964,16 @@ export function TaskCreateForm({
 }
 
 /** Under a new task's title, as on the phone. */
-function titleNote(typed: string, saved: string): string | null {
+function titleNote(typed: string, saved: string): ReactNode {
   if (!(typed || saved)) {
     return `Try “${TASK_TITLE_EXAMPLE}”`;
   }
   // A capital letter alone isn't worth a line.
-  return saved.toLowerCase() === typed.toLowerCase()
-    ? null
-    : `Saves as ${saved}`;
+  return saved.toLowerCase() === typed.toLowerCase() ? null : (
+    <>
+      Saves as <span className="text-foreground">“{saved}”</span>
+    </>
+  );
 }
 
 function TaskFields({
