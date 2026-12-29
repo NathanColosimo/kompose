@@ -560,7 +560,7 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
       },
       orderBy: { createdAt: "desc", id: "asc" },
       where: { parentTaskId: next.id, skipped: false, userId },
-      with: { blocks: taskRelations.blocks },
+      with: { blocks: { columns: { done: true, startDate: true } } },
     })
     .pipe(Effect.orDie);
   if (next.parentTaskId) {
