@@ -13,13 +13,13 @@ import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { blockSchedule, planBlockWrite } from "./blocks";
+import { completedAtChange } from "./completion";
 import type {
   BlockWrite,
   DeleteScope,
   TaskListParams,
   UpdateScope,
 } from "./contract";
-import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
 import type { SeriesChange, SeriesRow } from "./series";
 import {

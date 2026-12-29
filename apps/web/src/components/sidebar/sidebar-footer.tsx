@@ -194,11 +194,10 @@ function UserMenu({ user }: { user: User }) {
 
 function TagsMenu() {
   const { tagsQuery, createTag, updateTag, deleteTag } = useTags();
-  const [open, setOpen] = useState(false);
   const tags = tagsQuery.data ?? [];
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover>
       <PopoverTrigger asChild>
         <Button
           aria-label="Tags"
