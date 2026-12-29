@@ -95,7 +95,9 @@ export function SearchButton() {
         </Button>
       </TooltipTrigger>
       <TooltipContent>
-        Search or type a command <Kbd>⌘K</Kbd>
+        Search or type a command{" "}
+        {/* Which of the two "mod+k" is (calendar-hotkeys.tsx). */}
+        <Kbd>{navigator.userAgent.includes("Mac") ? "⌘K" : "Ctrl+K"}</Kbd>
       </TooltipContent>
     </Tooltip>
   );

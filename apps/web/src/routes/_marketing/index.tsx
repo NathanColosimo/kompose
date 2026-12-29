@@ -121,8 +121,9 @@ function HomePage() {
             <div>
               <h2>Search from the keyboard.</h2>
               <p>
-                Press ⌘K to find a task by title, note, checklist item or tag.
-                Open it right from the results.
+                Press ⌘K, or Ctrl+K on Windows and Linux, to find a task by
+                title, note, checklist item or tag. Open it right from the
+                results.
               </p>
             </div>
             <Screenshot
