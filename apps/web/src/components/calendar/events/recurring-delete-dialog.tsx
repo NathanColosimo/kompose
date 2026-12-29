@@ -1,5 +1,6 @@
 "use client";
 
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -69,7 +70,6 @@ function DeleteScopeDialog({
   const { deleteEvent } = useGoogleEventMutations();
   // Deletes offer all three scopes.
   const [scope, setScope] = useState(target.defaultScope);
-  const { description, title } = SCOPE_DIALOG_COPY.deleteEvent;
 
   // A failure rejects, so the dialog stays open.
   const confirm = async () => {
@@ -86,7 +86,8 @@ function DeleteScopeDialog({
   return (
     <RecurrenceScopeDialog
       confirmLabel="Delete"
-      description={description}
+      confirmVariant="destructive"
+      description={`“${eventTitle(event)}”`}
       onCloseAutoFocus={target.onCloseAutoFocus}
       onConfirm={confirm}
       onOpenChange={onOpenChange}
@@ -94,7 +95,7 @@ function DeleteScopeDialog({
       open={open}
       options={RECURRENCE_SCOPE_OPTIONS}
       pendingLabel="Deleting…"
-      title={title}
+      title={SCOPE_DIALOG_COPY.deleteEvent.title}
       value={scope}
     />
   );

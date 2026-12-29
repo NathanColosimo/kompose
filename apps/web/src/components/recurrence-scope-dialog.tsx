@@ -4,6 +4,7 @@ import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-options";
 import { useMutation } from "@tanstack/react-query";
 import { XIcon } from "lucide-react";
+import type { ComponentProps } from "react";
 import { useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +37,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   value,
   onValueChange,
   confirmLabel = "Save",
+  confirmVariant,
   pendingLabel = "Saving…",
   cancelLabel = "Cancel",
   onCancel,
@@ -53,6 +55,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   value: S;
   onValueChange: (value: S) => void;
   confirmLabel?: string;
+  confirmVariant?: ComponentProps<typeof Button>["variant"];
   /** The confirm button's words while it runs: "Deleting…". */
   pendingLabel?: string;
   cancelLabel?: string;
@@ -209,6 +212,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
               confirm();
             }}
             type="button"
+            variant={confirmVariant}
           >
             {pending ? pendingLabel : confirmLabel}
           </Button>

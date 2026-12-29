@@ -174,7 +174,6 @@ export function SlotTaskPicker({
         </CommandList>
       </Command>
       <RecurrenceScopeDialog
-        confirmLabel="Apply"
         description={SCOPE_DIALOG_COPY.saveTask.description}
         onConfirm={() => {
           if (repeating) {

@@ -1124,7 +1124,10 @@ export function EventEditPopover({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmSimpleDelete}>
+            <AlertDialogAction
+              onClick={confirmSimpleDelete}
+              variant="destructive"
+            >
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>
