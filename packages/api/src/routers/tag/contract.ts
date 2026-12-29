@@ -11,6 +11,17 @@ export const tagSelectSchemaWithIcon = tagSelectSchema.extend({
   icon: tagIconSchema,
 });
 
+export type TagSelect = z.infer<typeof tagSelectSchemaWithIcon>;
+
+export function byName(a: TagSelect, b: TagSelect) {
+  return a.name.localeCompare(b.name);
+}
+
+/** Tags in an answer, the list's and a task's. Postgres may sort capitals first. */
+export const tagsSchema = z
+  .array(tagSelectSchemaWithIcon)
+  .overwrite((tags) => tags.sort(byName));
+
 const tagInsertSchemaWithIcon = tagInsertSchema.extend({
   color: tagColorSchema.nullable().optional(),
   icon: tagIconSchema,
@@ -25,9 +36,7 @@ export const createTagInputSchema = tagInsertSchemaWithIcon.omit({
 
 const tagNotFound = { NOT_FOUND: { message: "Tag not found." } };
 
-export const listTags = oc
-  .input(z.object({}).optional())
-  .output(z.array(tagSelectSchemaWithIcon));
+export const listTags = oc.input(z.object({}).optional()).output(tagsSchema);
 
 export const createTag = oc
   .errors({ BAD_REQUEST: {}, CONFLICT: {} })
@@ -65,5 +74,4 @@ export const tagContract = {
 
 export type CreateTagInput = z.infer<typeof createTagInputSchema>;
 export type UpdateTagInput = z.infer<typeof updateTagInputSchema>;
-export type TagSelect = z.infer<typeof tagSelectSchemaWithIcon>;
 export type TagColorName = (typeof tagColorNames)[number];

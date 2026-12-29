@@ -14,7 +14,7 @@ import type { InferSchemaOutput, ProcedureContract } from "@orpc/contract";
 import { oc } from "@orpc/contract";
 import { uuidv7 } from "uuidv7";
 import z from "zod";
-import { tagSelectSchemaWithIcon } from "../tag/contract";
+import { tagsSchema } from "../tag/contract";
 
 // Re-export types for frontend use (native app lacks @kompose/db dependency)
 export type { LinkMeta } from "@kompose/db/schema/link";
@@ -26,7 +26,7 @@ export const taskSchema = taskSelectSchema.extend({
     .describe(
       "The task's scheduled blocks, earliest first. While it has any, startDate, startTime and durationMinutes copy its earliest open block, or its latest if all are done."
     ),
-  tags: z.array(tagSelectSchemaWithIcon),
+  tags: tagsSchema,
 });
 
 const taskListSchema = z.object({

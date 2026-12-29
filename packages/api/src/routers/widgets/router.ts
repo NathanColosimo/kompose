@@ -4,7 +4,7 @@ import { authed } from "../..";
 import { listLinkedAccountIds } from "../../lib/linked-account";
 import { listCalendars, listColors, listEvents } from "../google-cal/service";
 import { TagService } from "../tag/client";
-import { tagSelectSchemaWithIcon } from "../tag/contract";
+import { tagsSchema } from "../tag/contract";
 import { TaskService } from "../task/client";
 import { taskSchema } from "../task/contract";
 import {
@@ -122,7 +122,7 @@ export const widgetsRouter = {
     return buildWidgetSnapshot({
       calendars,
       now,
-      tags: tagSelectSchemaWithIcon.array().parse(tags),
+      tags: tagsSchema.parse(tags),
       tasks: taskSchema.array().parse(tasks),
     });
   }),

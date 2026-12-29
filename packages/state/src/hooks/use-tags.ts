@@ -3,15 +3,12 @@ import type {
   TagSelect,
   UpdateTagInput,
 } from "@kompose/api/routers/tag/contract";
+import { byName } from "@kompose/api/routers/tag/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TAG_WRITE_KEY, TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
 import { cachedTasks, changeTasks, TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import { refreshAfterLastWrite } from "./use-tasks";
-
-function byName(a: TagSelect, b: TagSelect) {
-  return a.name.localeCompare(b.name);
-}
 
 export function useTags() {
   const queryClient = useQueryClient();

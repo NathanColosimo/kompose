@@ -70,10 +70,7 @@ const taskRelations = {
     columns: { taskId: false },
     orderBy: { startDate: "asc", startTime: "asc", id: "asc" },
   },
-  tags: {
-    // As the tag list has them.
-    orderBy: (tag: typeof tagTable) => sql`${tag.name} collate "und-x-icu"`,
-  },
+  tags: true,
 } as const;
 
 /** A condition on the stored tasks, in Drizzle's `where` form. */
