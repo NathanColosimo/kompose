@@ -2,6 +2,8 @@ import type { AppRouterClient } from "@kompose/api/routers/index";
 import { atom, useAtomValue } from "jotai";
 
 export interface StateConfig {
+  /** Says what was done, with a way to take it back if it has one. */
+  notify?: (message: string, takeBack?: () => void) => void;
   notifyError?: (error: Error) => void;
   orpc: AppRouterClient;
 }

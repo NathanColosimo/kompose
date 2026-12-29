@@ -1,5 +1,6 @@
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { DismissableLayer } from "radix-ui/internal";
 import { AppProviders } from "@/components/app-providers";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -33,7 +34,10 @@ function AppLayout() {
     <AppProviders>
       <Outlet />
       <ReactQueryDevtools />
-      <Toaster />
+      {/* A press on a notice doesn't close an editor or take its caret. */}
+      <DismissableLayer.Branch onMouseDown={(e) => e.preventDefault()}>
+        <Toaster />
+      </DismissableLayer.Branch>
     </AppProviders>
   );
 }
