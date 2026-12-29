@@ -23,6 +23,23 @@ export interface TaskFormValues {
   title: string;
 }
 
+export const NEW_TASK_MINUTES = 30;
+
+export function newTaskValues(): TaskFormValues {
+  return {
+    checklist: [],
+    description: "",
+    dueDate: null,
+    durationMinutes: NEW_TASK_MINUTES,
+    links: [],
+    recurrence: null,
+    startDate: null,
+    startTime: null,
+    tagIds: [],
+    title: "",
+  };
+}
+
 /** As typed when the reading left no title and there's no link to name it. */
 export function resolvedTitle(
   draft: TaskFormValues,

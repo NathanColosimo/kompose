@@ -360,12 +360,7 @@ export function moveEventStart(
   };
 }
 
-/** "Today", "Tomorrow", "Yesterday", or "Wed, Dec 3" (with the year when it isn't this one). */
-export function formatDayLabel(
-  date: Temporal.PlainDate,
-  today: Temporal.PlainDate
-): string {
-  const { days } = today.until(date);
+export function relativeDayLabel(days: number) {
   if (days === 0) {
     return "Today";
   }
@@ -374,6 +369,18 @@ export function formatDayLabel(
   }
   if (days === -1) {
     return "Yesterday";
+  }
+}
+
+/** "Today", "Tomorrow", "Yesterday", or "Wed, Dec 3" (with the year when it isn't this one). */
+export function formatDayLabel(
+  date: Temporal.PlainDate,
+  today: Temporal.PlainDate
+): string {
+  const { days } = today.until(date);
+  const label = relativeDayLabel(days);
+  if (label) {
+    return label;
   }
   return date.toLocaleString(undefined, {
     day: "numeric",

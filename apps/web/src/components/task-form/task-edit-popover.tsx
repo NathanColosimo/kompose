@@ -31,6 +31,8 @@ import {
 import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import {
+  NEW_TASK_MINUTES,
+  newTaskValues,
   resolvedLinkFields,
   resolvedTitle,
   TASK_TITLE_EXAMPLE,
@@ -107,6 +109,7 @@ import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
 } from "../calendar/event-creation/create-form-shared";
+import { taskStartFromSharedFields } from "../calendar/event-creation/create-form-shared";
 import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
@@ -127,30 +130,17 @@ interface TaskEditPopoverProps {
   triggerRef: RefObject<HTMLButtonElement | null>;
 }
 
-export const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
-  checklist: [],
-  description: "",
-  dueDate: null,
-  durationMinutes: 30,
-  links: [],
-  recurrence: null,
-  startDate: null,
-  startTime: null,
-  tagIds: [],
-  title: "",
-};
-
 function buildTaskCreateValues(
   initialValues: Partial<TaskFormValues>
 ): TaskFormValues {
   const initialDuration = initialValues.durationMinutes;
   return {
-    ...EMPTY_TASK_FORM_VALUES,
+    ...newTaskValues(),
     ...initialValues,
     durationMinutes:
       typeof initialDuration === "number" && initialDuration > 0
         ? Math.round(initialDuration)
-        : EMPTY_TASK_FORM_VALUES.durationMinutes,
+        : NEW_TASK_MINUTES,
   };
 }
 
@@ -177,13 +167,9 @@ function getSharedFieldsFromTaskValues(
     durationMinutes:
       Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
         ? Math.round(values.durationMinutes)
-        : 30,
+        : NEW_TASK_MINUTES,
     startDate: values.startDate ? temporalToPickerDate(values.startDate) : null,
-    startTime: values.startTime
-      ? `${String(values.startTime.hour).padStart(2, "0")}:${String(
-          values.startTime.minute
-        ).padStart(2, "0")}`
-      : "",
+    startTime: values.startTime?.toString({ smallestUnit: "minute" }) ?? "",
     title: values.title,
   };
 }
@@ -239,7 +225,7 @@ export function TaskEditPopover({
       // the title: there Backspace would edit it instead of deleting the task.
       event.preventDefault();
       contentRef.current?.focus();
-      if (!(matchesOpenRequest && openRequest)) {
+      if (!matchesOpenRequest) {
         return;
       }
       // Opened from search, the task can be scrolled out of its list or
@@ -483,13 +469,7 @@ function TaskEditForm({
     "backspace, delete",
     (e) => {
       const target = e.target as HTMLElement;
-      const tagName = target.tagName.toLowerCase();
-      if (
-        tagName === "input" ||
-        tagName === "textarea" ||
-        tagName === "select" ||
-        target.closest("[data-checklist]")
-      ) {
+      if (target.closest("[data-checklist]")) {
         return;
       }
       e.preventDefault();
@@ -811,7 +791,7 @@ function TaskEditForm({
           }
           setShowTagScopeDialog(nextOpen);
         }}
-        onValueChange={(value) => setTagScope(value as UpdateScope)}
+        onValueChange={setTagScope}
         open={showTagScopeDialog}
         options={TASK_UPDATE_SCOPE_OPTIONS}
         title={SCOPE_DIALOG_COPY.saveTask.title}
@@ -925,12 +905,7 @@ export function TaskCreateForm({
           checklist: values.checklist,
           title: fields.title,
           description: fields.description,
-          startDate: fields.startDate
-            ? pickerDateToTemporal(fields.startDate)
-            : null,
-          startTime: fields.startTime
-            ? Temporal.PlainTime.from(fields.startTime)
-            : null,
+          ...taskStartFromSharedFields(fields),
           durationMinutes: fields.durationMinutes,
         })
       );
@@ -986,7 +961,7 @@ function titleNote(typed: string, saved: string): ReactNode {
 }
 
 function TaskFields({
-  canRepeat = true,
+  canRepeat,
   datesError,
   hasBlocks = false,
   onArrangeChecklist,
@@ -1000,9 +975,9 @@ function TaskFields({
   timeSection,
 }: {
   /** False for a subtask, and a task with subtasks or blocks: none may repeat. */
-  canRepeat?: boolean;
+  canRepeat: boolean;
   /** Why the dates can't be saved, under them. */
-  datesError?: string | null;
+  datesError: string | null;
   /** The task is scheduled by its blocks: no start or length of its own. */
   hasBlocks?: boolean;
   values: TaskFormValues;
@@ -1138,7 +1113,7 @@ function TaskFields({
 
         <TimePicker
           onChange={(time) =>
-            setField("startTime", time ? Temporal.PlainTime.from(time) : null)
+            setField("startTime", Temporal.PlainTime.from(time))
           }
           value={startTime?.toString({ smallestUnit: "minute" }) ?? ""}
         />
@@ -1276,7 +1251,7 @@ function LinkMetaPreview({
   onRemove,
 }: {
   meta: LinkMeta;
-  onRemove?: () => void;
+  onRemove: () => void;
 }) {
   const title = getLinkTitle(meta);
   const label = getProviderLabel(meta.provider);
@@ -1309,16 +1284,14 @@ function LinkMetaPreview({
           )}
         </div>
       </button>
-      {onRemove && (
-        <button
-          aria-label={`Remove ${title}`}
-          className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-          onClick={onRemove}
-          type="button"
-        >
-          <XCircle className="size-4" />
-        </button>
-      )}
+      <button
+        aria-label={`Remove ${title}`}
+        className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+        onClick={onRemove}
+        type="button"
+      >
+        <XCircle className="size-4" />
+      </button>
     </div>
   );
 }

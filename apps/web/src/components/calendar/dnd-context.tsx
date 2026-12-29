@@ -35,12 +35,11 @@ import {
 import { formatEventWhen } from "@kompose/state/temporal-utils";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { SIDEBAR_TASK_LIST_DROPPABLE_ID } from "@/components/sidebar/sidebar-left";
 import { minutesFromMidnight } from "@/lib/temporal-utils";
-import type { SidebarLeftBaseViewId } from "@/state/sidebar";
 import { PIXELS_PER_HOUR } from "./constants";
 import type { DropSlot } from "./dnd/day-column-slots";
 import {
@@ -121,12 +120,6 @@ interface PendingGoogleUpdate {
   moved: boolean;
   occurrence: GoogleEvent;
   update: UpdateGoogleEventInput;
-}
-
-interface SidebarDropData {
-  activeTab?: string;
-  sidebarTargetDate?: Temporal.PlainDate;
-  sidebarView?: SidebarLeftBaseViewId;
 }
 
 interface DragState {
@@ -299,25 +292,6 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     [updateBlock, updateTaskOrAsk, timeZone]
   );
 
-  /** Today keeps a date without a time; other sidebar drops return the task to Inbox. */
-  const handleTaskUnschedule = useCallback(
-    (task: Task, sidebarData?: SidebarDropData) => {
-      const shouldMoveToDateSidebar =
-        sidebarData?.sidebarView === "today" ||
-        sidebarData?.activeTab === "Today";
-
-      const startDate = shouldMoveToDateSidebar
-        ? (sidebarData?.sidebarTargetDate ??
-          Temporal.Now.plainDateISO(timeZone))
-        : null;
-      const update = buildTaskUnscheduleUpdate(task, startDate);
-      if (update) {
-        updateTaskOrAsk(update);
-      }
-    },
-    [updateTaskOrAsk, timeZone]
-  );
-
   const saveGoogleDrop = useCallback(
     (data: ActiveGoogleEventData, update: UpdateGoogleEventInput | null) => {
       if (!update) {
@@ -374,18 +348,6 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       }
     },
     [setMovingItemKey]
-  );
-
-  const handleSidebarDrop = useCallback(
-    (data: DragData, sidebarData?: SidebarDropData) => {
-      // A block keeps a day and a time; it is deleted in the task's editor.
-      if (data.type !== "task" || data.blockId) {
-        return;
-      }
-
-      handleTaskUnschedule(data.task, sidebarData);
-    },
-    [handleTaskUnschedule]
   );
 
   const handleSlotDrop = useCallback(
@@ -475,8 +437,10 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       }
 
       if (overId === SIDEBAR_TASK_LIST_DROPPABLE_ID) {
-        const sidebarData = over.data?.current as SidebarDropData | undefined;
-        handleSidebarDrop(data, sidebarData);
+        const update = buildTaskUnscheduleUpdate(data, target);
+        if (update) {
+          updateTaskOrAsk(update);
+        }
         return;
       }
 
@@ -484,7 +448,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         handleSlotDrop(data, slotDateTime(slot));
       }
     },
-    [handleSidebarDrop, handleSlotDrop, resetDragState, saveGoogleDrop]
+    [handleSlotDrop, resetDragState, saveGoogleDrop, updateTaskOrAsk]
   );
 
   const handleDragCancel = useCallback(() => {

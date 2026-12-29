@@ -12,7 +12,11 @@ import {
 } from "@kompose/state/hooks/use-tasks";
 import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { resolvedTitle, withReading } from "@kompose/state/task-reading";
+import {
+  newTaskValues,
+  resolvedTitle,
+  withReading,
+} from "@kompose/state/task-reading";
 import {
   getTaskUpdateScopeDecision,
   haveTaskCoreFieldsChanged,
@@ -27,21 +31,14 @@ import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 export interface TaskDraft extends TaskFormValues {
   status: Task["status"];
 }
-/** The length a new task starts with. */
-export const NEW_TASK_MINUTES = 30;
 
 export function newTaskDraft(
   given: Pick<TaskDraft, "dueDate" | "startDate" | "startTime" | "tagIds">
 ): TaskDraft {
   return {
+    ...newTaskValues(),
     ...given,
-    checklist: [],
-    description: "",
-    durationMinutes: NEW_TASK_MINUTES,
-    links: [],
-    recurrence: null,
     status: "todo",
-    title: "",
   };
 }
 

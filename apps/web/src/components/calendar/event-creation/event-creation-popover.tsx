@@ -4,7 +4,6 @@ import type { TaskFormValues } from "@kompose/state/task-reading";
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
-import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -12,15 +11,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  pickerDateToTemporal,
-  zonedDateTimeToDate,
-} from "@/lib/temporal-utils";
+import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { isNarrowViewportAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CloseSaveRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
+import { taskStartFromSharedFields } from "./create-form-shared";
 import { SlotTaskPicker } from "./slot-task-picker";
 import { useEventCreation } from "./use-event-creation";
 
@@ -115,12 +112,7 @@ function CreationChooser({
       durationMinutes: initialSharedFields.durationMinutes,
       links: [],
       recurrence: null,
-      startDate: initialSharedFields.startDate
-        ? pickerDateToTemporal(initialSharedFields.startDate)
-        : null,
-      startTime: initialSharedFields.startTime
-        ? Temporal.PlainTime.from(initialSharedFields.startTime)
-        : null,
+      ...taskStartFromSharedFields(initialSharedFields),
       tagIds: [],
       title: initialSharedFields.title,
     }),

@@ -1,6 +1,9 @@
 import type { DeleteScope } from "@kompose/api/routers/task/contract";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
-import { SCOPE_DIALOG_COPY } from "@kompose/state/recurrence-scope-options";
+import {
+  SCOPE_DIALOG_COPY,
+  TASK_DELETE_SCOPE_OPTIONS,
+} from "@kompose/state/recurrence-scope-options";
 import { useAtomValue } from "jotai";
 import type { ComponentProps } from "react";
 import {
@@ -50,20 +53,15 @@ export function TaskDeleteQuestion({
       >
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         {isRecurring ? (
-          <>
+          TASK_DELETE_SCOPE_OPTIONS.map(({ label, value }) => (
             <AlertDialogAction
-              onClick={() => onDelete("this")}
+              key={value}
+              onClick={() => onDelete(value)}
               variant="destructive"
             >
-              Only this occurrence
+              {label}
             </AlertDialogAction>
-            <AlertDialogAction
-              onClick={() => onDelete("following")}
-              variant="destructive"
-            >
-              This and following
-            </AlertDialogAction>
-          </>
+          ))
         ) : (
           <AlertDialogAction
             onClick={() => onDelete("this")}

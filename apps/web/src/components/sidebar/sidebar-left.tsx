@@ -12,6 +12,7 @@ import {
   useCalendarTasks,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { relativeDayLabel } from "@kompose/state/temporal-utils";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { Link } from "@tanstack/react-router";
 import type { User } from "better-auth";
@@ -57,13 +58,11 @@ import { TaskItem } from "./task-item";
 
 export const SIDEBAR_TASK_LIST_DROPPABLE_ID = "sidebar-task-list";
 
-interface SidebarNavItem {
+type SidebarNavItem = SidebarLeftViewSelection & {
   icon: ReactNode;
   id: string;
-  tagId?: string;
   title: string;
-  type: "base" | "tag";
-}
+};
 
 const navMain: SidebarNavItem[] = [
   {
@@ -96,12 +95,14 @@ function getBaseSidebarNavItem(
   );
 }
 
-function getSidebarSelectionFromNavItem(item: SidebarNavItem) {
-  if (item.type === "tag" && item.tagId) {
-    return { tagId: item.tagId, type: "tag" as const };
+function getSidebarSelectionFromNavItem(
+  item: SidebarNavItem
+): SidebarLeftViewSelection {
+  if (item.type === "tag") {
+    return { tagId: item.tagId, type: "tag" };
   }
 
-  return { id: item.id as SidebarLeftBaseViewId, type: "base" as const };
+  return { id: item.id, type: "base" };
 }
 
 function formatDateSidebarTitle(
@@ -109,15 +110,9 @@ function formatDateSidebarTitle(
   today: Temporal.PlainDate
 ) {
   const dayOffset = today.until(date, { largestUnit: "day" }).days;
-
-  if (dayOffset === 0) {
-    return "Today";
-  }
-  if (dayOffset === 1) {
-    return "Tomorrow";
-  }
-  if (dayOffset === -1) {
-    return "Yesterday";
+  const label = relativeDayLabel(dayOffset);
+  if (label) {
+    return label;
   }
   if (Math.abs(dayOffset) <= 6) {
     return formatPlainDate(date, { weekday: "long" });
@@ -413,7 +408,7 @@ function getSidebarContent({
         />
       );
     default:
-      return null;
+      return activeItem satisfies never;
   }
 }
 
@@ -514,15 +509,10 @@ export function SidebarLeft({ user }: { user: User }) {
 
   const { setNodeRef, isOver } = useDroppable({
     data: {
-      activeTab: activeItem?.title ?? "Inbox",
       sidebarTargetDate:
         activeViewSelection.type === "base" &&
         activeViewSelection.id === "today"
           ? currentDate
-          : undefined,
-      sidebarView:
-        activeViewSelection.type === "base"
-          ? activeViewSelection.id
           : undefined,
     },
     // Folded, the list still lies unseen under the first days.

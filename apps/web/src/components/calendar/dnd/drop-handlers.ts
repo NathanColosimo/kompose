@@ -56,9 +56,15 @@ export function buildTaskMoveUpdate(
  * move it to the top of the Inbox.
  */
 export function buildTaskUnscheduleUpdate(
-  task: Task,
-  startDate: Temporal.PlainDate | null
+  data: DragData,
+  target?: { sidebarTargetDate?: Temporal.PlainDate }
 ) {
+  // A block keeps a day and a time; it is deleted in the task's editor.
+  if (data.type !== "task" || data.blockId) {
+    return null;
+  }
+  const { task } = data;
+  const startDate = target?.sidebarTargetDate ?? null;
   const sameDay =
     startDate === null
       ? task.startDate === null

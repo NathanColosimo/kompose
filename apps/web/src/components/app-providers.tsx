@@ -16,14 +16,13 @@ const webSubscribeToResume: SubscribeToResume = (refresh) => {
       refresh();
     }
   };
-  const onFocus = () => refresh();
 
   document.addEventListener("visibilitychange", onVisibility);
-  window.addEventListener("focus", onFocus);
+  window.addEventListener("focus", refresh);
 
   return () => {
     document.removeEventListener("visibilitychange", onVisibility);
-    window.removeEventListener("focus", onFocus);
+    window.removeEventListener("focus", refresh);
   };
 };
 
