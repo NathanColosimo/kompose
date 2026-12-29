@@ -67,6 +67,7 @@ import {
   clipToDay,
   durationInMinutes,
   edgeDay,
+  ignoreRelease,
   MINUTES_STEP,
   resizedRange,
 } from "./dnd/helpers";
@@ -489,6 +490,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const handleDragCancel = useCallback(() => {
     resetDragState();
+    ignoreRelease();
   }, [resetDragState]);
 
   const buildPreviewRect = useCallback(
