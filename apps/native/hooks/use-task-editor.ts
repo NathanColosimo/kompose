@@ -11,6 +11,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
+import { webAddress } from "@kompose/state/link-meta-utils";
 import { outsideParent } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import {
@@ -59,6 +60,19 @@ export function changedFields<Draft extends object>(
   ) as Partial<Draft>;
 }
 
+/** `typed` is the text in "Add a link". */
+export function withTypedLink(draft: TaskDraft, typed: string): TaskDraft {
+  const url = webAddress(typed);
+  if (!url || draft.links.some((link) => link.url === url)) {
+    return draft;
+  }
+  const fetchedAt = new Date().toISOString();
+  return {
+    ...draft,
+    links: [...draft.links, { fetchedAt, provider: "unknown", url }],
+  };
+}
+
 export interface TitleReading {
   /** Titles and durations of the links read so far, by address. */
   linkMeta: Record<string, LinkMeta>;
@@ -74,6 +88,7 @@ export function useTaskEditor({
   parentTaskId = null,
   reading,
   task,
+  typedLink = "",
 }: {
   editsState: [TaskEdits, Dispatch<SetStateAction<TaskEdits>>];
   initialDraft: TaskDraft;
@@ -87,6 +102,8 @@ export function useTaskEditor({
   parentTaskId?: string | null;
   reading: TitleReading | null;
   task: Task | null;
+  /** The text in "Add a link", saved or asked about if it's an address. */
+  typedLink?: string;
 }) {
   const tasksQuery = useTasksQuery();
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
@@ -96,6 +113,7 @@ export function useTaskEditor({
   const linkMeta = reading?.linkMeta ?? {};
   const untouched = withReading(initialDraft, read, linkMeta);
   const draft = { ...untouched, ...edits };
+  const written = withTypedLink(draft, typedLink);
 
   const tasks = tasksQuery.data ?? [];
   const parent = tasks.find((other) => other.id === parentTaskId);
@@ -147,9 +165,10 @@ export function useTaskEditor({
       !scheduleError
   );
   const hasChanges = task
-    ? Object.keys(editedFields(task, draft)).length > 0
-    : JSON.stringify({ ...initialDraft, ...edits }) !==
-      JSON.stringify(initialDraft);
+    ? Object.keys(editedFields(task, written)).length > 0
+    : JSON.stringify(
+        withTypedLink({ ...initialDraft, ...edits }, typedLink)
+      ) !== JSON.stringify(initialDraft);
 
   function saveOver(target: Task, nextDraft: TaskDraft) {
     const changes = editedFields(target, nextDraft);
@@ -168,10 +187,10 @@ export function useTaskEditor({
   }
 
   function create(finalRead: ParsedTask | null) {
-    const final = {
-      ...withReading(initialDraft, finalRead, linkMeta),
-      ...edits,
-    };
+    const final = withTypedLink(
+      { ...withReading(initialDraft, finalRead, linkMeta), ...edits },
+      typedLink
+    );
     const created = createTask.mutateAsync({
       ...final,
       description: final.description.trim() || null,
@@ -189,7 +208,7 @@ export function useTaskEditor({
       return;
     }
     if (task) {
-      saveOver(task, draft);
+      saveOver(task, written);
       return;
     }
     onClose();
@@ -212,7 +231,7 @@ export function useTaskEditor({
       return;
     }
     if (canSave) {
-      saveOver(task, { ...draft, status });
+      saveOver(task, { ...written, status });
     }
   }
 
@@ -250,7 +269,7 @@ export function useTaskEditor({
 
   return {
     asksForScope:
-      task !== null && scopeToAsk(task, editedFields(task, draft)) !== null,
+      task !== null && scopeToAsk(task, editedFields(task, written)) !== null,
     canNest,
     canRepeat,
     canSave,

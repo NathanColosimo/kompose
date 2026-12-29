@@ -389,6 +389,7 @@ function TaskForm({
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
 
+  const [typedLink, setTypedLink] = useKeptState("link", "");
   const {
     asksForScope,
     canNest,
@@ -412,6 +413,7 @@ function TaskForm({
     parentTaskId,
     reading,
     task,
+    typedLink,
   });
   const leave = useLeaveGuard(hasChanges);
 
@@ -562,7 +564,12 @@ function TaskForm({
           </FormSection>
         ) : null}
 
-        <TaskLinkRows links={draft.links} updateDraft={updateDraft} />
+        <TaskLinkRows
+          links={draft.links}
+          onType={setTypedLink}
+          typed={typedLink}
+          updateDraft={updateDraft}
+        />
 
         {/* Last: it takes the height the page has left. */}
         <FormNotes
