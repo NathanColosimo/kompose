@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { customType } from "drizzle-orm/pg-core";
 import { Temporal } from "temporal-polyfill";
 import z from "zod";
@@ -38,6 +39,17 @@ export const instant = customType<{
   fromDriver: (text) => Temporal.Instant.from(`${text.replace(" ", "T")}Z`),
   toDriver: String,
 });
+
+export function createdAtColumn() {
+  return instant("created_at").notNull().default(sql`now()`);
+}
+
+export function updatedAtColumn() {
+  return instant("updated_at")
+    .notNull()
+    .default(sql`now()`)
+    .$onUpdate(() => Temporal.Now.instant());
+}
 
 /**
  * A `timestamptz` column, read and written as a `Temporal.Instant`. The driver

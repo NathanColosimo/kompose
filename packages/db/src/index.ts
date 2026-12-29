@@ -18,8 +18,7 @@ const PgClientLive = pgClientLayer({
   // detect a dead peer while the connection sits idle.
   keepAlive: Duration.seconds(60),
   // Production connects through Supabase's transaction-mode pooler, which
-  // can't keep named prepared statements across transactions. The previous
-  // pg-based client never named its statements either.
+  // can't keep named prepared statements across transactions.
   prepare: false,
   ssl: databaseSsl,
   url: Redacted.make(env.DATABASE_URL),

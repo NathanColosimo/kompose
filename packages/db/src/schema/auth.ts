@@ -65,7 +65,7 @@ export const account = pgTable(
   },
   (table) => [
     // As Better Auth generates it. A user has a few accounts, so this also
-    // serves the user + provider lookups on every Google and WHOOP call.
+    // serves lookups by user and provider.
     index("account_userId_idx").on(table.userId),
     // Sign-in finds the account by these two columns. Unique, so two links
     // that finish together can't give one provider account to two rows.
