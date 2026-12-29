@@ -1,10 +1,11 @@
 import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
+import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import {
   useTaskBlocks,
   useTaskMutations,
-  useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { formatDuration } from "@kompose/state/temporal-utils";
+import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import type { Temporal } from "temporal-polyfill";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
@@ -14,9 +15,9 @@ import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
 const COMPLETE_BEAT_MS = 100;
 
 export function useTaskTicks() {
-  // A query and a mutation are new objects on every render; what's in them is
-  // not, and the rows of a list are drawn again when what they call changes.
-  const { data: allTasks } = useTasksQuery();
+  const queryClient = useQueryClient();
+  // A mutation is a new object on every render; its functions are not, and
+  // the rows of a list are drawn again when what they call changes.
   const { updateTask, updateTaskOrAsk } = useTaskMutations();
   const { mutate: update, mutateAsync: updateAndWait } = updateTask;
   const { mutate: updateBlock, mutateAsync: updateBlockAndWait } =
@@ -106,9 +107,13 @@ export function useTaskTicks() {
     } else if (task.status === "done") {
       markTodo(task.id);
     } else if (
-      allTasks?.some(
-        (other) => other.parentTaskId === task.id && other.status !== "done"
-      )
+      // Not from `useTasksQuery`: this function would be new after every
+      // change to a task, and so every row of every list drawn again.
+      queryClient
+        .getQueryData<Task[]>(TASKS_QUERY_KEY)
+        ?.some(
+          (other) => other.parentTaskId === task.id && other.status !== "done"
+        )
     ) {
       // Asks whether to finish its open subtasks too (`TaskQuestionAlerts`);
       // the answer is the confirmation, so there's no beat or Undo.

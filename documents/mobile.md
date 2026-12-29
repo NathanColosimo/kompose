@@ -181,8 +181,8 @@ rows are built ahead and a chip only changes which list shows (`TaskList`
 in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
 
 - **No row renders when a chip is tapped.** `TaskRow` is memoized, and its
-  handlers use a mutation's functions and a query's `data`, not the mutation
-  and query objects, which are new on every render.
+  handlers use a mutation's functions, not the mutation object, which is new
+  on every render.
 - **One scroll view for every list, and the screen's first child.** A
   scroll view per list was tried, and the tab bar stopped shrinking.
 - **A hidden list is out of the window, not only out of sight**
