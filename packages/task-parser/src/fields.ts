@@ -6,10 +6,11 @@ import {
   parsePhrase,
 } from "./datetime/grammar";
 import { OFFSET_TAIL } from "./datetime/lexicon";
-import { crossesMidnight } from "./datetime/resolve";
+import { crossesMidnight, isDueNext } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
+  finishName,
   inheritMeridiem,
   OFFSET_LEAD,
   OFFSET_SUFFIX,
@@ -76,6 +77,9 @@ const DOTTED_CUE_PATTERN = new RegExp(
 const RANGE_CUE_PATTERN = /(?:^|\s)(?<cue>from|between)\s+$/iu;
 const RANGE_JOINER_PATTERN = /^\s*(?:to|until|till|through|[-–—])\s*$/iu;
 const HOUR_DASH_RANGE = /^\d{2}[-–—]\d{2}$/u;
+/** "10 to 4", but not "ten to four until six", which has its end. */
+const HOUR_TO_RANGE =
+  /^\w+ to \w+\b(?!.*\s(?:until|'?till?|through|thru|[-–—])\s)/iu;
 const START_DATE_HEADING = /^\s*[-–—]\s+\S/u;
 const BETWEEN_PATTERN = /(?:^| )between /iu;
 const BETWEEN_CUE_PATTERN = /(?:^|\s)between\s+$/iu;
@@ -101,7 +105,10 @@ function withScheduleContext(span: Span, text: string) {
     return `at ${phrase}`;
   }
   const dotted = DOTTED_PAIR_PATTERN.test(phrase);
-  if (!(dotted || HOUR_DASH_RANGE.test(phrase))) {
+  // Without its cue, "from [10 to 4]" is ten minutes to four.
+  const minutesTo =
+    HOUR_TO_RANGE.test(phrase) && readWhen(phrase).phrase.time?.minuteOffset;
+  if (!(dotted || minutesTo || HOUR_DASH_RANGE.test(phrase))) {
     return phrase;
   }
   const cue = (dotted ? DOTTED_CUE_PATTERN : RANGE_CUE_PATTERN).exec(prefix)
@@ -466,7 +473,9 @@ function onceNotRepeat(spans: Span[]) {
   // "fri 7am through dec 18" still repeats until the 18th.
   const stretch = lastDay
     ? lastDay.type === day.type
-    : crossesMidnight(phrase) && !hasWeekdayList(tokens);
+    : // "mond", still being typed.
+      tokens.length === 1 ||
+      (crossesMidnight(phrase) && !hasWeekdayList(tokens));
   return stretch
     ? spans.map(
         (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
@@ -601,8 +610,14 @@ export function prepareSpans(original: Span[], text: string) {
   )
     ? [...original].sort((a, b) => a.start - b.start)
     : original;
+  const typed = ordered.map(
+    (span): Span =>
+      span.end === text.length && "SUR".includes(span.label)
+        ? { ...span, text: finishName(span.text) }
+        : span
+  );
   // Replace spans in flatMap's new array to leave the model output intact.
-  const spans = joinRanges(onceNotRepeat(ordered), text)
+  const spans = joinRanges(onceNotRepeat(typed), text)
     .flatMap(splitTail)
     .flatMap((span, index, all) =>
       splitMeal(
@@ -955,8 +970,10 @@ function collectFields(
         prose[label] += prosePart(span, spans, index, !prose[label], text);
         break;
       case "M":
+        prose.M += ` ${span.text}`;
+        break;
       case "R":
-        prose[label] += (prose[label] && " ") + span.text;
+        prose.R += ` ${withScheduleContext(span, text)}`;
         break;
       case "F":
         if (CORRECTION_PATTERN.test(span.text)) {
@@ -1119,7 +1136,14 @@ export function resolveFields({
       timeZone: now.timeZoneId,
     });
   }
-  const due = resolvePieces(duePieces, dueFrom);
+  let due = resolvePieces(duePieces, dueFrom);
+  if (
+    due &&
+    anchor &&
+    isDueNext(duePieces.phrase.day, due.date, anchor.date, now.toPlainDate())
+  ) {
+    due = resolvePieces(duePieces, anchor.date.toZonedDateTime(now.timeZoneId));
+  }
 
   return {
     allDay: takesWholeDays(anchor),

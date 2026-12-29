@@ -20,6 +20,7 @@ import {
   WEEKDAYS,
   ZONES,
 } from "./lexicon";
+import { crossesMidnight } from "./resolve";
 import type { Token } from "./tokens";
 
 export type DaySpec =
@@ -95,6 +96,8 @@ export interface Phrase {
   allDay?: boolean;
   businessShift: number;
   day?: DaySpec;
+  /** The hours of each day: "9-5 jan 11-15", not "9am jan 11 to 5pm jan 15". */
+  eachDay?: boolean;
   end?: TimeSpec;
   /** The last of a range of days: the 21st of "dec 19-21". */
   lastDay?: DaySpec;
@@ -1752,7 +1755,9 @@ function readDayClause(
 /**
  * "mon-fri" is a weekly repeat's days (weekdayList). "fri 6pm - sun 6pm" or
  * "9am mon to 5pm wed", with a clock at both ends, "fri 4pm to mon", "next
- * mon to fri" and "mon until fri" are one stretch. `i` is the second day.
+ * mon to fri", "9-5 this mon to fri" and "mon until fri" are one stretch. The
+ * hours of "9-5 mon-fri" are each day's, but "10pm-6am fri to sat" is one
+ * night. `i` is the second day.
  */
 function closesDayRange(
   tokens: Token[],
@@ -1775,12 +1780,15 @@ function closesDayRange(
   if (value.type !== "weekday" || phrase.day?.type !== "weekday") {
     return true;
   }
+  const after = readTime(tokens, i + length, true);
   return Boolean(
     phrase.day.next ||
       value.next ||
-      phrase.end ||
-      (phrase.time &&
-        (readTime(tokens, i + length, true) || literalClock(tokens[i - 2]))) ||
+      (is(tokens[gap - 2], "this") &&
+        (phrase.end ||
+          (after && endsRange(tokens[i + length + after.length])))) ||
+      (phrase.end && !phrase.eachDay) ||
+      (phrase.time && (after || literalClock(tokens[i - 2]))) ||
       is(tokens[gap], "until")
   );
 }
@@ -1992,6 +2000,10 @@ function readAfterTime(tokens: Token[], phrase: Phrase, i: number) {
     return null;
   }
   phrase.end = end.value;
+  phrase.eachDay = !(
+    (phrase.day && !phrase.lastDay) ||
+    crossesMidnight(phrase)
+  );
   return 1 + end.length;
 }
 

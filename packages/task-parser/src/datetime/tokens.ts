@@ -362,6 +362,17 @@ function correct(word: string) {
   return word;
 }
 
+const NAMES = [...WEEKDAYS, ...MONTHS, "tomorrow"];
+/** Not "satu", which is also a name. */
+const LAST_WORD = /(?<!\S)(?!satu$)[a-z]{4,}$/u;
+
+/** With the name still being typed at its end: "by frid" is "by friday". */
+export function finishName(text: string) {
+  const word = LAST_WORD.exec(text.toLowerCase())?.[0] ?? "?";
+  const name = NAMES.find((candidate) => candidate.startsWith(word)) ?? word;
+  return text + name.slice(word.length);
+}
+
 /** At most two edits matter. At the first mismatch try an insertion,
  * deletion, substitution or adjacent transposition. */
 function withinEdits(a: string, b: string, edits: number): boolean {
