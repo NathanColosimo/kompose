@@ -2859,7 +2859,7 @@ export function EventEditForm({
             value={startTimeValue}
           />
           <TimePicker
-            focusSelection
+            after={startTimeValue}
             id="event-end-time"
             onChange={(v) => handleTimeChange("endTime", v)}
             placeholder="End time"
