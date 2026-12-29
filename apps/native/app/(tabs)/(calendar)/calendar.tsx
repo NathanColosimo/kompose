@@ -19,6 +19,7 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
+import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import type {
   AllDayItem,
   AllDayTask,
@@ -908,7 +909,12 @@ export default function CalendarTab() {
         return;
       }
       // As for a parent whose move would leave subtasks outside its dates.
-      const question = questionBeforeUpdate(tasksQuery.data ?? [], update);
+      // From the cache: `tasksQuery.data` would give every day a new function
+      // whenever a task changes.
+      const question = questionBeforeUpdate(
+        queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [],
+        update
+      );
       if (question) {
         putBack();
         askTaskQuestion(question);
@@ -916,7 +922,7 @@ export default function CalendarTab() {
       }
       mutateTask(update, { onError: putBack });
     },
-    [askTaskQuestion, mutateBlock, mutateTask, tasksQuery.data, timeZone]
+    [askTaskQuestion, mutateBlock, mutateTask, queryClient, timeZone]
   );
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
