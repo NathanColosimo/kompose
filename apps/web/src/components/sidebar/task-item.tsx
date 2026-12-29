@@ -64,8 +64,10 @@ export const TaskItem = memo(function TaskItemInner({
   }
 
   const isDone = task.status === "done";
-  const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
   const factsId = useId();
+  // Keep below the hooks: React Compiler can't cache this array across one, and
+  // a new array redraws the whole row and its closed menus during a drag.
+  const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
 
   // The row drags (pointer only). Its checkbox, the button that opens the
   // editor and "Worked today?" sit side by side, so no control holds another.
