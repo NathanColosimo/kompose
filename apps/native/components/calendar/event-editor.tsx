@@ -43,6 +43,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { EventTitleReading } from "@/hooks/use-event-editor";
 import { calendarKey, useEventEditor } from "@/hooks/use-event-editor";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { cn } from "@/lib/utils";
 
@@ -215,7 +216,7 @@ export function EventEditor({
 }) {
   return (
     <EventForm
-      editsState={React.useState<EventEdits>({})}
+      editsState={useKeptState<EventEdits>("edits", {})}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}
@@ -232,7 +233,8 @@ export function NewEventEditor({
   title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<EventEdits>(
+  const editsState = useKeptState<EventEdits>(
+    "edits",
     title ? { summary: title } : {}
   );
   const reading = useEventTitleReading({
