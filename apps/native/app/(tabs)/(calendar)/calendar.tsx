@@ -704,6 +704,8 @@ export default function CalendarTab() {
       workoutSegments,
     ]
   );
+  // The pages beside the one in view: they are four fifths of the blocks.
+  const laterItems = useDeferredValue(itemsByDay);
 
   const router = useRouter();
 
@@ -1409,11 +1411,14 @@ export default function CalendarTab() {
 
               <DragSessionContext value={dragSession}>
                 <DayStripRow pager={pager} raisedDay={lifted?.day}>
-                  {({ key }) => (
+                  {({ inView, key }) => (
                     <DayColumn
                       dayKey={key}
                       dayWidth={pager.dayWidth}
-                      events={timedEventsByDay.get(key) ?? NO_ITEMS}
+                      events={
+                        (inView ? itemsByDay : laterItems).timed.get(key) ??
+                        NO_ITEMS
+                      }
                       hourHeight={hourHeight}
                       isToday={key === todayKey}
                       liftedId={lifted?.day === key ? lifted.id : null}
@@ -1429,10 +1434,16 @@ export default function CalendarTab() {
                       onPrepareEvent={prepareEvent}
                       onToggleTask={toggleTaskDone}
                       sleeps={sleepSegments.get(key) ?? NO_ITEMS}
-                      tasks={taskSegments.get(key) ?? NO_ITEMS}
+                      tasks={
+                        (inView ? itemsByDay : laterItems).tasks.get(key) ??
+                        NO_ITEMS
+                      }
                       timeZone={timeZone}
                       visibleDays={pager.count}
-                      workouts={workoutSegments.get(key) ?? NO_ITEMS}
+                      workouts={
+                        (inView ? itemsByDay : laterItems).workouts.get(key) ??
+                        NO_ITEMS
+                      }
                     />
                   )}
                 </DayStripRow>
