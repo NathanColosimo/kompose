@@ -40,7 +40,9 @@ separate `Kompose Dev` profile, so they never share a session with a release.
 
 ## Popup and event delivery
 
-The desktop and web apps are updated together; bridge methods are required.
+The current preload must implement every bridge method. The hosted dashboard
+can load before a desktop update installs, so it checks for newer methods
+before calling them.
 
 Shortcut presses toggle the popup's requested visibility, even before its first
 paint. Dismissal clears that request.
