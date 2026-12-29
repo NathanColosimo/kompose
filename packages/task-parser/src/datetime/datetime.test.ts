@@ -338,6 +338,17 @@ describe("repeats", () => {
       "2026-10-27",
       { ...daily(), until: "2026-11-01" },
     ],
+    [
+      "every morning next week",
+      "2026-11-02",
+      { ...daily(), until: "2026-11-08" },
+    ],
+    [
+      "every fri this week",
+      "2026-10-30",
+      { ...weekly(["FR"]), until: "2026-11-01" },
+    ],
+    ["every fri next week", "2026-11-06", weekly(["FR"])],
     ["q2 weeks", "2026-10-27", weekly(["TU"], 2)],
     // "for" counts occurrences, not days.
     [
