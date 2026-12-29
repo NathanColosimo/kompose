@@ -286,11 +286,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
             })}
           </div>
 
-          <AllDayRow
-            byDay={items.allDay}
-            days={visibleDays}
-            timeZone={timeZone}
-          />
+          <AllDayRow days={visibleDays} items={items} timeZone={timeZone} />
         </div>
       </div>
 
