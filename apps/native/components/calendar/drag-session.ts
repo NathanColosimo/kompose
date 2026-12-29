@@ -669,6 +669,12 @@ export function useDragSession({
     reshaped.get();
     return block ? session.above(block, change.get()) : 0;
   });
+  const tagRoom = useDerivedValue(() => {
+    const block = taken.get();
+    reshaped.get();
+    const { left } = block ? session.frameOf(block, change.get()) : NO_FRAME;
+    return count * dayWidth - left;
+  });
 
   return useMemo(
     () => ({
@@ -712,10 +718,12 @@ export function useDragSession({
       },
       release: session.release,
       style,
+      /** From the block's start to the end of the last day in view. */
+      tagRoom,
       tagTop: session.tagTop,
       undo: session.undo,
     }),
-    [carriedAbove, carriedStyle, finger, held, reach, session, style]
+    [carriedAbove, carriedStyle, finger, held, reach, session, style, tagRoom]
   );
 }
 
