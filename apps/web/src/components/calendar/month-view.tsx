@@ -3,7 +3,7 @@
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import { dayRowKey, itemKey } from "@kompose/state/agenda-rows";
+import { itemKey } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
   monthWindows,
@@ -34,7 +34,7 @@ import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { openDayFromMonthAtom } from "@/state/calendar-navigation";
-import { DayItemRow } from "./day-item-row";
+import { DayRows, useOpenRows } from "./day-rows";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
 import { useDayItems } from "./use-day-items";
@@ -515,22 +515,14 @@ function DayList({
   timeZone: string;
   today: Temporal.PlainDate;
 }) {
-  const rows = dayItemsInOrder(day.toString(), items);
+  const { keepRow, left, shown } = useOpenRows(items);
+  const rows = dayItemsInOrder(day.toString(), shown);
   const planned =
     rows.length === 0
-      ? nextPlannedDays(day, items, NEXT_DAYS).filter(
+      ? nextPlannedDays(day, shown, NEXT_DAYS).filter(
           (next) => Temporal.PlainDate.compare(next.day, lastLoaded) <= 0
         )
       : [];
-  const itemList = (dayRows: DayItem[]) => (
-    <ul className="py-1">
-      {dayRows.map((row) => (
-        <li key={dayRowKey(row, dayRows)}>
-          <DayItemRow row={row} timeZone={timeZone} />
-        </li>
-      ))}
-    </ul>
-  );
   return (
     <section
       aria-label={longDay(day)}
@@ -569,7 +561,13 @@ function DayList({
         key={day.toString()}
       >
         {rows.length > 0 ? (
-          itemList(rows)
+          <DayRows
+            day={day}
+            keepRow={keepRow}
+            left={left}
+            rows={rows}
+            timeZone={timeZone}
+          />
         ) : (
           <>
             <p className="text-muted-foreground px-3 py-2 text-sm">
@@ -589,7 +587,13 @@ function DayList({
                   <h3 className="text-muted-foreground border-b px-3 pt-3 pb-1 text-xs font-medium">
                     {formatDayLabel(next.day, today)}
                   </h3>
-                  {itemList(next.rows)}
+                  <DayRows
+                    day={next.day}
+                    keepRow={keepRow}
+                    left={left}
+                    rows={next.rows}
+                    timeZone={timeZone}
+                  />
                 </div>
               ))
             )}
