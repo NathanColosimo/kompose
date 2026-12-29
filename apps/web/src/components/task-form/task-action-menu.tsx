@@ -9,6 +9,7 @@ import {
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { useAtomValue } from "jotai";
 import {
+  CalendarDays,
   Check,
   Inbox,
   SquareArrowOutUpRight,
@@ -20,6 +21,7 @@ import {
 import type { ReactElement, RefObject } from "react";
 import { useState } from "react";
 import { AlertDialog } from "@/components/ui/alert-dialog";
+import { Calendar } from "@/components/ui/calendar";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -28,6 +30,15 @@ import {
   ContextMenuTrigger,
   useContextMenuActions,
 } from "@/components/ui/context-menu";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@/components/ui/popover";
+import {
+  pickerDateToTemporal,
+  temporalToPickerDate,
+} from "@/lib/temporal-utils";
 import { TaskDeleteQuestion } from "./task-delete-question";
 
 /**
@@ -67,6 +78,7 @@ export function TaskActionMenu({
   const timeZone = useAtomValue(timezoneAtom);
   const { deleteTask, updateTaskOrAsk } = useTaskMutations();
   const [isAskingDelete, setIsAskingDelete] = useState(false);
+  const [isPickingDate, setIsPickingDate] = useState(false);
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const isDone = task.status === "done";
@@ -75,6 +87,9 @@ export function TaskActionMenu({
     surface === "sidebar" &&
     !(isDone || task.seriesMasterId !== null || task.blocks.length > 0);
   const tomorrow = today.add({ days: 1 });
+  const startDate = task.startDate
+    ? temporalToPickerDate(task.startDate)
+    : undefined;
   const update = (fields: TaskChanges) =>
     updateTaskOrAsk({ id: task.id, scope: "this", task: fields });
 
@@ -109,6 +124,14 @@ export function TaskActionMenu({
               Do tomorrow
             </ContextMenuItem>
           ) : null}
+          {canMove ? (
+            <ContextMenuItem
+              onSelect={afterClose(() => setIsPickingDate(true))}
+            >
+              <CalendarDays />
+              Pick a date…
+            </ContextMenuItem>
+          ) : null}
           {canMove && task.startDate !== null ? (
             <ContextMenuItem
               onSelect={() => update({ startDate: null, startTime: null })}
@@ -127,6 +150,36 @@ export function TaskActionMenu({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+      <Popover onOpenChange={setIsPickingDate} open={isPickingDate}>
+        <PopoverAnchor virtualRef={editorButtonRef} />
+        <PopoverContent
+          align="start"
+          aria-label="Pick a date"
+          className="w-auto p-0"
+          // Back to the task, unless a press outside put the focus elsewhere.
+          onCloseAutoFocus={() => {
+            if (document.activeElement === document.body) {
+              editorButtonRef.current?.focus({ preventScroll: true });
+            }
+          }}
+        >
+          <Calendar
+            autoFocus
+            defaultMonth={startDate}
+            mode="single"
+            onSelect={(date) => {
+              setIsPickingDate(false);
+              const day = pickerDateToTemporal(date);
+              // Any save moves a task up in its tag's list.
+              if (!task.startDate?.equals(day)) {
+                update(changesForDay(task, day, timeZone));
+              }
+            }}
+            required
+            selected={startDate}
+          />
+        </PopoverContent>
+      </Popover>
       <AlertDialog onOpenChange={setIsAskingDelete} open={isAskingDelete}>
         <TaskDeleteQuestion
           isRecurring={task.seriesMasterId !== null}
