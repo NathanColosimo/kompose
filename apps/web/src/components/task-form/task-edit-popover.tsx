@@ -55,7 +55,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Image from "next/image";
-import type { ReactElement, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import {
   useCallback,
   useEffect,
@@ -117,15 +117,15 @@ import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
 import { TaskTimeSection } from "./task-time-section";
 
 interface TaskEditPopoverProps {
-  align?: "start" | "center" | "end";
-  children: ReactElement;
-  side?: "top" | "right" | "bottom" | "left";
+  /** Holds the `PopoverTrigger`. */
+  children: ReactNode;
   /**
    * Where a search result opens this editor. Null for a block that isn't
    * the one search opens: a task has an editor on each of its blocks.
    */
   surface: "calendar" | "sidebar" | null;
   task: Task;
+  triggerRef: RefObject<HTMLButtonElement | null>;
 }
 
 export const EMPTY_TASK_FORM_VALUES: TaskFormValues = {
@@ -194,8 +194,7 @@ export function TaskEditPopover({
   task,
   children,
   surface,
-  side = "right",
-  align = "start",
+  triggerRef,
 }: TaskEditPopoverProps) {
   const [open, setOpen] = useState(false);
   const isNarrow = useAtomValue(isNarrowViewportAtom);
@@ -222,11 +221,6 @@ export function TaskEditPopover({
     setIsAddingSubtask(false);
   }, []);
   const contentRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
-  // Radix types the trigger as a button; the child here can be any element.
-  const setTrigger = useCallback((element: HTMLElement | null) => {
-    triggerRef.current = element;
-  }, []);
   const handleOpenAutoFocus = useCallback(
     (event: Event) => {
       // Focus moves into the editor, so Tab reaches its fields, but not to
@@ -247,7 +241,7 @@ export function TaskEditPopover({
           : currentRequest
       );
     },
-    [matchesOpenRequest, openRequest, setOpenRequest]
+    [matchesOpenRequest, openRequest, setOpenRequest, triggerRef]
   );
 
   return (
@@ -259,11 +253,9 @@ export function TaskEditPopover({
       }}
       open={open || matchesOpenRequest}
     >
-      <PopoverTrigger asChild ref={setTrigger}>
-        {children}
-      </PopoverTrigger>
+      {children}
       <PopoverContent
-        align={align}
+        align="start"
         className={cn(
           "max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] gap-0 p-0",
           isAddingSubtask && "gap-3 overflow-y-auto p-4"
@@ -271,9 +263,6 @@ export function TaskEditPopover({
         collisionPadding={8}
         data-editor=""
         onCloseAutoFocus={(e) => returnFocus(e, triggerRef.current)}
-        // React would bubble it to the task's own menu (`TaskActionMenu`),
-        // the editor's parent in React's tree; the browser's menu stays.
-        onContextMenu={(e) => e.stopPropagation()}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
           // Back to the form underneath, if any.
@@ -293,7 +282,7 @@ export function TaskEditPopover({
         ref={contentRef}
         // A phone has no room beside the task, and Radix only slides a side
         // placement up or down, so the editor opens below it instead.
-        side={isNarrow ? "bottom" : side}
+        side={isNarrow ? "bottom" : "right"}
       >
         <TaskEditForm
           editorRef={contentRef}
