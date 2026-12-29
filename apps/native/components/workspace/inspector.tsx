@@ -21,6 +21,10 @@ import type { ComponentProps } from "react";
 import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { Keyframe } from "react-native-reanimated";
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_IN_OUT, EASE_IN_OUT_CSS } from "@/lib/easing";
 import {
@@ -52,6 +56,8 @@ const NativeStack = createStandardNativeStackNavigator.NavigatorContent;
 
 /** How far the column's shadow reaches past its left edge. */
 const SHADOW_PT = 30;
+/** Where iOS starts a page's bar that isn't under the status bar. */
+const BAR_TOP_PT = 10;
 
 function InspectorContent(
   props: NavigatorContentProps<
@@ -63,6 +69,7 @@ function InspectorContent(
 ) {
   const { actions, state } = props;
   const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const barHeight = useAtomValue(calendarBarHeightAtom);
   const { isDarkColorScheme } = useColorScheme();
   const { base, inspected } = splitRoutes(state);
@@ -76,15 +83,17 @@ function InspectorContent(
   // calendar's move and the slides: the calendar showed a sidebar's width
   // too far right, then jumped.
   const offScreen = over ? width + SHADOW_PT : width;
-  const slideIn = useMemo(() => shiftFrom(offScreen), [offScreen]);
-  const [isLaidOut, setIsLaidOut] = useState(false);
-  if (!page && isLaidOut) {
-    setIsLaidOut(false);
+  // The slide is the one it came in with: a new one, made as the window is
+  // resized, would play again. A page already open as the window becomes
+  // this wide is in its place from the start.
+  const [slideIn, setSlideIn] = useState(page ? shiftFrom(0) : null);
+  if (!page && slideIn) {
+    setSlideIn(null);
   }
   useShortcuts(page ? { close: () => actions.back() } : {});
   return (
     <>
-      <InspectorOpenContext value={isLaidOut}>
+      <InspectorOpenContext value={slideIn !== null}>
         <NativeStack {...props} state={base} />
       </InspectorOpenContext>
       {page ? (
@@ -92,7 +101,7 @@ function InspectorContent(
           className="border-border bg-background"
           // Closed before it slid in, it was never seen.
           exiting={
-            isLaidOut
+            slideIn
               ? new Keyframe({
                   0: { transform: [{ translateX: 0 }] },
                   100: {
@@ -102,12 +111,14 @@ function InspectorContent(
                 }).duration(SLIDE_MS)
               : undefined
           }
-          onLayout={isLaidOut ? undefined : () => setIsLaidOut(true)}
+          onLayout={
+            slideIn ? undefined : () => setSlideIn(shiftFrom(offScreen))
+          }
           style={[
             {
               animationDuration: SLIDE_MS,
               animationFillMode: "both",
-              animationName: isLaidOut ? slideIn : undefined,
+              animationName: slideIn ?? undefined,
               animationTimingFunction: EASE_IN_OUT_CSS,
               borderLeftWidth: StyleSheet.hairlineWidth,
               bottom: 0,
@@ -126,7 +137,11 @@ function InspectorContent(
               pushed: pushed, its first frames showed the calendar. */}
           <InspectorFirstPageContext key={page.key} value={page.key}>
             <PaneSizeContext value={{ height: window.height - top, width }}>
-              <NativeStack {...props} state={inspected} />
+              <SafeAreaInsetsContext
+                value={over ? { ...insets, top: BAR_TOP_PT } : insets}
+              >
+                <NativeStack {...props} state={inspected} />
+              </SafeAreaInsetsContext>
             </PaneSizeContext>
           </InspectorFirstPageContext>
         </Animated.View>

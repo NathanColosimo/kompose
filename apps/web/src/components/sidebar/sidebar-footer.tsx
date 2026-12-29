@@ -55,7 +55,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Tooltip,
   TooltipContent,
@@ -195,11 +194,10 @@ function UserMenu({ user }: { user: User }) {
 
 function TagsMenu() {
   const { tagsQuery, createTag, updateTag, deleteTag } = useTags();
-  const [open, setOpen] = useState(false);
   const tags = tagsQuery.data ?? [];
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <Popover>
       <PopoverTrigger asChild>
         <Button
           aria-label="Tags"
@@ -213,7 +211,7 @@ function TagsMenu() {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-72 gap-0 p-0"
+        className="max-h-(--radix-popover-content-available-height) w-72 gap-0 p-0"
         // Radix reads Escape before the name fields do. In a field, the first
         // Escape ends the edit; the next one closes the popover.
         onEscapeKeyDown={(event) => {
@@ -234,18 +232,16 @@ function TagsMenu() {
             sidebar.
           </p>
         ) : (
-          <ScrollArea className="max-h-[240px]">
-            <div className="px-1.5 py-0.5">
-              {tags.map((tag) => (
-                <TagRow
-                  key={tag.id}
-                  onDelete={(id) => deleteTag.mutateAsync(id)}
-                  onUpdate={(input) => updateTag.mutate(input)}
-                  tag={tag}
-                />
-              ))}
-            </div>
-          </ScrollArea>
+          <div className="max-h-60 overflow-y-auto px-1.5 py-0.5">
+            {tags.map((tag) => (
+              <TagRow
+                key={tag.id}
+                onDelete={(id) => deleteTag.mutateAsync(id)}
+                onUpdate={(input) => updateTag.mutate(input)}
+                tag={tag}
+              />
+            ))}
+          </div>
         )}
 
         <div className="border-t px-1.5 py-1">
@@ -270,7 +266,8 @@ function TagRow({
 }) {
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState(tag.name);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // False only after "No" (or a failed delete), which focuses the bin again.
+  const [confirmDelete, setConfirmDelete] = useState<boolean>();
   const [isDeletePending, setIsDeletePending] = useState(false);
 
   const inputCallbackRef = useCallback((el: HTMLInputElement | null) => {
@@ -318,14 +315,6 @@ function TagRow({
           Delete &ldquo;{tag.name}&rdquo;?
         </span>
         <Button
-          onClick={() => setConfirmDelete(false)}
-          size="xs"
-          type="button"
-          variant="ghost"
-        >
-          No
-        </Button>
-        <Button
           disabled={isDeletePending}
           onClick={handleDelete}
           size="xs"
@@ -333,6 +322,16 @@ function TagRow({
           variant="destructive"
         >
           {isDeletePending ? "…" : "Yes"}
+        </Button>
+        {/* Last, where the bin was: a double tap on it deletes nothing. */}
+        <Button
+          autoFocus
+          onClick={() => setConfirmDelete(false)}
+          size="xs"
+          type="button"
+          variant="ghost"
+        >
+          No
         </Button>
       </div>
     );
@@ -345,6 +344,7 @@ function TagRow({
         value={tag}
       >
         <Button
+          aria-label={`Pick icon and color for tag ${tag.name}`}
           className="text-muted-foreground"
           size="icon-sm"
           type="button"
@@ -356,6 +356,7 @@ function TagRow({
 
       {editingName ? (
         <Input
+          aria-label="Tag name"
           className="h-6 flex-1 bg-transparent"
           onBlur={saveName}
           onChange={(e) => setName(e.target.value)}
@@ -377,7 +378,12 @@ function TagRow({
       )}
 
       <Button
-        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100"
+        aria-label={`Delete tag ${tag.name}`}
+        autoFocus={confirmDelete === false}
+        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive opacity-0 transition-[color,background-color,opacity] duration-100 group-hover:opacity-100 focus-visible:opacity-100"
+        // Without a key React keeps this element as "No": the focus wouldn't
+        // move, and a screen reader might not say where it is.
+        key="delete"
         onClick={() => setConfirmDelete(true)}
         size="icon-sm"
         type="button"
@@ -459,6 +465,7 @@ function CreateTagRow({
         value={style}
       >
         <Button
+          aria-label="Pick icon and color for the new tag"
           className="text-muted-foreground"
           size="icon-sm"
           type="button"

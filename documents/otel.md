@@ -26,9 +26,9 @@ local endpoint such as Jaeger.
   the provider is registered before Next.js creates its root request spans.
   Without it those spans go to a no-op provider and every trace has a
   missing parent.
-- **`NEXT_OTEL_FETCH_DISABLED=1`** (`apps/web/.env`). Next.js otherwise
-  makes a span per `fetch()` with the full URL, query included, which is
-  high cardinality. The `Effect.fn` spans cover outside calls.
+- **`NEXT_OTEL_FETCH_DISABLED=1`** (set in `instrumentation.ts`). Next.js
+  otherwise makes a span per `fetch()` with the full URL, query included,
+  which is high cardinality. The `Effect.fn` spans cover outside calls.
 
 ### Why not NodeSDK
 

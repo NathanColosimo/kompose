@@ -35,7 +35,7 @@ import type { BlockMenuHandle } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
 import { ALL_DAY_BAR_PT } from "./all-day-bars";
 import type { BlockChange, BlockEdge } from "./block-drag";
-import { changedTimes } from "./block-drag";
+import { changedTimes, unmoved } from "./block-drag";
 import {
   breakAtSoftHyphen,
   cutTitle,
@@ -1072,8 +1072,8 @@ export interface BlockDrag {
 }
 
 /**
- * What a handle has changed (`resized`) is kept after a drop until the save
- * redraws the block.
+ * What a handle has changed (`resized`) is kept from the touch until it is
+ * put back or the save redraws the block.
  */
 function useBlockDrag(
   drag: BlockDrag | undefined,
@@ -1139,6 +1139,7 @@ function useBlockDrag(
         setResized(next);
       },
     });
+    setResized(unmoved(taken));
     drag?.onHold();
   };
   const lifted = drag?.lifted ?? false;
@@ -1184,14 +1185,12 @@ function useBlockDrag(
     pan: carried.pan,
     placement: { ...placement, height },
     style: [
-      // The session's place for it while a handle is dragged, and from the
-      // drop until its save draws it there.
       drag && (lifted || resized)
-        ? [
-            { opacity: lifted ? LIFTED_OPACITY : 1, zIndex: LIFTED_Z_INDEX },
-            session.style,
-          ]
+        ? { opacity: lifted ? LIFTED_OPACITY : 1, zIndex: LIFTED_Z_INDEX }
         : null,
+      // Not while it is only lifted: the session follows the block held
+      // next, and this one would take that one's height.
+      resized ? session.style : null,
       // The carry layer draws it meanwhile.
       carried.carried ? { opacity: 0 } : null,
     ],
@@ -1435,6 +1434,8 @@ interface TaskCardProps extends CardProps, Pick<BlockTextProps, "description"> {
   onToggleDone: () => void;
   /** A split task's block that ended without being marked worked: drawn as a draft of the work. */
   unmarked?: boolean;
+  /** For a split task's block, what its checkbox says in place of `done`. */
+  worked?: boolean;
 }
 
 export function TaskCard({
@@ -1454,6 +1455,7 @@ export function TaskCard({
   top,
   unmarked,
   width,
+  worked,
   ...fit
 }: TaskCardProps) {
   const { drawn, text: textMinutes } = shownMinutes(minutes, fit);
@@ -1489,10 +1491,10 @@ export function TaskCard({
           {narrow ? null : (
             <TaskCheckbox
               compact={compact}
-              done={done}
+              done={worked ?? done}
               onToggle={onToggleDone}
               tight={tight}
-              title={title}
+              title={worked === undefined ? title : `Worked: ${title}`}
             />
           )}
           {/* VoiceOver's button for the task. A touch, and VoiceOver's
@@ -1704,9 +1706,10 @@ interface ResizeHandleProps {
 function ResizeHandle({ blockHeight, edge, onGrab }: ResizeHandleProps) {
   const session = useGridDrag();
   const pan = usePanGesture({
+    // As the finger lands: before the grid's scroll takes the touch, and
+    // before a finger that rests here first picks the block up.
+    activateAfterLongPress: 1,
     maxPointers: 1,
-    // It takes the touch before the grid's scroll does.
-    minDistance: 0,
     onActivate: (event) => {
       "worklet";
       onGrab({ x: event.absoluteX, y: event.absoluteY });

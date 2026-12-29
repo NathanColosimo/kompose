@@ -14,3 +14,10 @@ export const pickedListAtom = atom("inbox");
  * a list picked there is shown, not the results.
  */
 export const taskSearchAtom = atom<string | null>(null);
+
+export const isTaskCardOpenAtom = atom(false);
+
+/** A new task is being typed, or the tasks are being searched. */
+export const isTaskListInUseAtom = atom(
+  (get) => get(isTaskCardOpenAtom) || get(taskSearchAtom) !== null
+);

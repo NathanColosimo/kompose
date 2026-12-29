@@ -141,10 +141,6 @@ The model returns the input's URLs as `links: string[]`. On task creation, `task
   had it before, without showing the main Kompose window.
 - The popup sizes itself to the dialog's content with a `ResizeObserver`,
   up to 520px tall.
-- Shortcut presets in Settings: `CommandOrControl+Shift+K` (default),
-  `Control+Space` and `Alt+Space`. Electron's `globalShortcut` registers
-  them and `conf` saves the choice. A failed registration keeps the old
-  shortcut.
 - On the web, the command bar's content ships with the dashboard (about
   6 KB gzipped). Loaded on first open instead, it left the first ⌘K a
   dimmed page without controls for about 300 ms.

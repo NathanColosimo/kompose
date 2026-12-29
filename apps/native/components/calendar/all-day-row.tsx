@@ -155,11 +155,6 @@ function BarPlace({
       };
     },
   });
-  // The carry layer draws it while it is carried.
-  let opacity = behindHeld ? BEHIND_HELD_OPACITY : 1;
-  if (carried) {
-    opacity = 0;
-  }
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
@@ -168,14 +163,17 @@ function BarPlace({
           style,
           {
             position: "absolute",
-            opacity,
-            // Out at once when the layer takes it.
-            transitionDuration: carried ? 0 : 120,
+            opacity: behindHeld && !carried ? BEHIND_HELD_OPACITY : 1,
+            transitionDuration: 120,
             transitionProperty: "opacity",
           },
         ]}
       >
-        <CardMenu menu={menu}>{children}</CardMenu>
+        {/* The carry layer draws it while it is carried. In a view of its
+            own: it goes and comes back at once, and only the others fade. */}
+        <View style={{ opacity: carried ? 0 : 1 }}>
+          <CardMenu menu={menu}>{children}</CardMenu>
+        </View>
       </Animated.View>
     </GestureDetector>
   );
@@ -290,7 +288,7 @@ export function AllDayRow({
   pager: Pick<DayPager, "count" | "days" | "dayWidth" | "stripStyle">;
 }) {
   const scale = useCalendarTextScale();
-  const isOverRow = useAtomValue(carriedOverRowAtom);
+  const overRow = useAtomValue(carriedOverRowAtom);
   const { count, days, dayWidth } = pager;
   const inView = new Set(
     days.filter((day) => day.inView).map((day) => day.slot)
@@ -341,7 +339,7 @@ export function AllDayRow({
         };
         return (
           <BarPlace
-            behindHeld={isOverRow}
+            behindHeld={overRow !== false && overRow !== id}
             count={count}
             days={bar.days}
             dayWidth={dayWidth}

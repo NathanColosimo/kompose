@@ -1,5 +1,6 @@
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import {
   useTaskMutations,
   useTasksQuery,
@@ -20,6 +21,7 @@ import { LeaveButton } from "@/components/form/form";
 import { TaskDetail, tagDetails } from "@/components/tasks/task-row";
 import { TaskSectionHeading } from "@/components/tasks/task-section-heading";
 import { Icon } from "@/components/ui/icon";
+import { LoadFailed } from "@/components/ui/load-failed";
 import { NoResults } from "@/components/ui/no-results";
 import { ScrolledBar } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
@@ -29,6 +31,7 @@ import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
 import { spokenDuration } from "@/lib/time-format";
 
+/** At least. At a large text size the line wraps. */
 const SLOT_LINE_PT = 32;
 
 type Row =
@@ -84,9 +87,11 @@ function ScheduleTask({
 }) {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
-  const { data: tasks = [], isPending } = useTasksQuery();
+  const tasksQuery = useTasksQuery();
+  const { data: tasks = [], isPending } = tasksQuery;
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
+  const [slotHeight, setSlotHeight] = useState(SLOT_LINE_PT);
   const list = useAnimatedRef<FlatList>();
   const headerHeight = useHeaderHeight();
   const query = text.trim();
@@ -136,11 +141,13 @@ function ScheduleTask({
       </Text>
     </View>
   );
-  if (query) {
+  if (hasFailedToLoad(tasksQuery)) {
+    empty = <LoadFailed tasks />;
+  } else if (query) {
     empty = (
       <NoResults
         message={`No unscheduled tasks match “${query}”`}
-        pinned={SLOT_LINE_PT}
+        pinned={slotHeight}
       />
     );
   } else if (isPending) {
@@ -157,7 +164,7 @@ function ScheduleTask({
         placeholder="Search tasks"
       />
       <FlatList
-        contentContainerStyle={{ paddingBottom: 24, paddingTop: SLOT_LINE_PT }}
+        contentContainerStyle={{ paddingBottom: 24, paddingTop: slotHeight }}
         contentInsetAdjustmentBehavior="automatic"
         data={rows}
         keyboardDismissMode="on-drag"
@@ -177,15 +184,16 @@ function ScheduleTask({
           )
         }
       />
-      <ScrolledBar pinned={SLOT_LINE_PT} scrollRef={list} />
+      <ScrolledBar pinned={slotHeight} scrollRef={list} />
       <LeaveButton />
       <View
         className="absolute inset-x-0 flex-row items-center gap-1.5 px-4"
+        onLayout={(event) => setSlotHeight(event.nativeEvent.layout.height)}
         pointerEvents="none"
-        style={{ height: SLOT_LINE_PT, top: headerHeight }}
+        style={{ minHeight: SLOT_LINE_PT, top: headerHeight }}
       >
         <Icon as={CalendarClock} className="text-muted-foreground" size={15} />
-        <Text className="shrink text-[15px]" numberOfLines={1}>
+        <Text className="shrink text-[15px]">
           {day.toPlainDateTime(time).toLocaleString(undefined, {
             day: "numeric",
             hour: "numeric",

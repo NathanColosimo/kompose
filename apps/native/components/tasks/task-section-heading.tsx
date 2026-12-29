@@ -31,7 +31,7 @@ export function TaskSectionHeading({
     >
       <Text
         className={cn(
-          "font-sans-medium text-[15px]",
+          "font-sans-medium shrink text-[15px]",
           tone === "overdue" ? "text-destructive" : "text-muted-foreground"
         )}
       >

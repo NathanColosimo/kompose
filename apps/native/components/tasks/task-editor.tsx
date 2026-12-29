@@ -36,6 +36,7 @@ import {
   FormTimePicker,
   FormTitleReading,
   FormWheel,
+  MAX_TITLE_TEXT_SCALE,
   titleExampleHint,
   VALUE_FILL,
 } from "@/components/form/form";
@@ -53,6 +54,7 @@ import { TaskTimeRows } from "@/components/tasks/task-time-rows";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useTitleReading } from "@/hooks/use-magic-task";
 import type {
   TaskDraft,
@@ -107,14 +109,19 @@ function TagToggle({
       accessibilityRole="checkbox"
       accessibilityState={{ checked: selected }}
       className={cn(
-        "h-9 flex-row items-center gap-1.5 rounded-full border px-3 active:opacity-60",
+        "min-h-9 max-w-full flex-row items-center gap-1.5 rounded-[18px] border px-3 py-1 active:opacity-60",
         selected ? cn("border-foreground", VALUE_FILL) : "border-border"
       )}
       hitSlop={4}
       onPress={onPress}
     >
       <TagGlyph className="text-muted-foreground" size={14} tag={tag} />
-      <Text className={cn("text-[15px]", !selected && "text-muted-foreground")}>
+      <Text
+        className={cn(
+          "shrink text-[15px]",
+          !selected && "text-muted-foreground"
+        )}
+      >
         {tag.name}
       </Text>
       {selected ? <Icon as={Check} size={14} /> : null}
@@ -343,7 +350,7 @@ export function TaskEditor({
 }) {
   return (
     <TaskForm
-      editsState={React.useState<TaskEdits>({})}
+      editsState={useKeptState<TaskEdits>("edits", {})}
       initialDraft={initialDraft}
       opensTyping={false}
       parentTaskId={task.parentTaskId}
@@ -368,7 +375,7 @@ export function NewTaskEditor({
   title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<TaskEdits>(title ? { title } : {});
+  const editsState = useKeptState<TaskEdits>("edits", title ? { title } : {});
   const reading = useTitleReading({
     // A subtask's "at 9am" is on its preset day, inside the parent.
     day: (parentTaskId && initialDraft.startDate) || undefined,
@@ -501,6 +508,7 @@ function TaskForm({
                 accessibilityLabel="Title"
                 className="font-sans-medium text-[26px]"
                 focusOnOpen={opensTyping}
+                maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
                 onBlur={() => setTitleFocus(false)}
                 onChangeText={(title) =>
                   updateDraft((current) => ({ ...current, title }))
