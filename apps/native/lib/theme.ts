@@ -6,24 +6,31 @@ import { DarkTheme, DefaultTheme } from "expo-router";
  */
 export const THEME = {
   dark: {
+    accent: "hsl(0, 0%, 16%)",
     background: "hsl(0, 0%, 0%)",
     border: "hsl(0, 0%, 14%)",
     card: "hsl(0, 0%, 6.3%)",
     destructive: "hsl(0, 84%, 60%)",
     foreground: "hsl(0, 0%, 97%)",
+    input: "hsl(0, 0%, 24%)",
     mutedForeground: "hsl(0, 0%, 68.6%)",
     primary: "hsl(0, 0%, 97%)",
     primaryForeground: "hsl(0, 0%, 0%)",
+    secondary: "hsl(0, 0%, 11%)",
   },
   light: {
+    accent: "hsl(0, 0%, 92%)",
     background: "hsl(0, 0%, 99.2%)",
     border: "hsl(0, 0%, 89%)",
     card: "hsl(0, 0%, 100%)",
     destructive: "hsl(356, 62%, 42%)",
     foreground: "hsl(0, 0%, 8.2%)",
+    input: "hsl(0, 0%, 78%)",
     mutedForeground: "hsl(0, 0%, 35%)",
+    popover: "hsl(0, 0%, 100%)",
     primary: "hsl(0, 0%, 8.2%)",
     primaryForeground: "hsl(0, 0%, 100%)",
+    secondary: "hsl(0, 0%, 95%)",
   },
 };
 
