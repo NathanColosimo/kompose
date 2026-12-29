@@ -169,6 +169,18 @@ function addSegments<
   }
 }
 
+function addAll<T>(byDay: ByDay<T>, placed: ByDay<T>) {
+  for (const [day, items] of placed) {
+    // A copy: the placed lists are kept for the next grouping.
+    const dayItems = byDay.get(day);
+    if (dayItems) {
+      dayItems.push(...items);
+    } else {
+      byDay.set(day, [...items]);
+    }
+  }
+}
+
 function eventSource(
   event: GoogleEventWithSource,
   calendar: CalendarWithSource["calendar"] | undefined
@@ -252,17 +264,6 @@ export function googleEventsByDay(
   );
   const allDay: ByDay<AllDayGoogleEvent> = new Map();
   const timed: ByDay<PositionedGoogleEvent> = new Map();
-  const addAll = <T>(byDay: ByDay<T>, placed: ByDay<T>) => {
-    for (const [day, items] of placed) {
-      // A copy: the placed lists are kept for the next grouping.
-      const dayItems = byDay.get(day);
-      if (dayItems) {
-        dayItems.push(...items);
-      } else {
-        byDay.set(day, [...items]);
-      }
-    }
-  };
   for (const event of events) {
     const placed = placeEvent(
       event,
@@ -294,6 +295,12 @@ export function taskSlots({
     : [];
 }
 
+/** As `placedEvents`: a change to one task leaves the others' items. */
+const placedTasks = new WeakMap<
+  Task,
+  { timed: ByDay<TaskSegment>; timeZone: string }
+>();
+
 /** The open ones first. */
 export function tasksByDay(
   tasks: Task[],
@@ -308,6 +315,12 @@ export function tasksByDay(
     if (!task.startDate) {
       continue;
     }
+    const placed = placedTasks.get(task);
+    if (placed?.timeZone === timeZone) {
+      addAll(byDay, placed.timed);
+      continue;
+    }
+    const timed: ByDay<TaskSegment> = new Map();
     if (!task.startTime) {
       addToDay(allDay, task.startDate, { date: task.startDate, task });
       continue;
@@ -320,8 +333,10 @@ export function tasksByDay(
       // Both grids apply a minimum height. Overflow needs the actual end
       // to avoid resuming an expired task or spilling it into tomorrow.
       const end = start.add({ minutes: slot.durationMinutes });
-      addSegments(byDay, { block, end, start, task }, timeZone);
+      addSegments(timed, { block, end, start, task }, timeZone);
     }
+    placedTasks.set(task, { timed, timeZone });
+    addAll(byDay, timed);
   }
   return { allDay, timed: byDay };
 }
