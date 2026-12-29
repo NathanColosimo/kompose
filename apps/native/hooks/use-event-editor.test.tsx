@@ -1,13 +1,18 @@
 import { expect, mock, test } from "bun:test";
+import { setTimeout } from "node:timers/promises";
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import { monthWindows, timezoneAtom } from "@kompose/state/atoms/current-date";
 import { stateConfigAtom } from "@kompose/state/config";
-import { getGoogleEventMastersByCalendarQueryKey } from "@kompose/state/google-calendar-query-keys";
+import {
+  getGoogleEventMastersByCalendarQueryKey,
+  getGoogleEventsQueryKey,
+} from "@kompose/state/google-calendar-query-keys";
 import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { act, useState } from "react";
 import type { Alert } from "react-native";
 import type { EventEdits } from "@/components/calendar/calendar-editor-types";
 
@@ -17,7 +22,9 @@ const render: (tree: ReactElement) => string =
 
 const alert = mock<typeof Alert.alert>();
 mock.module("react-native", () => ({ Alert: { alert } }));
-const { draftFromEvent, useEventEditor } = await import("./use-event-editor");
+const { draftFromEvent, useEventEditor, useLatestDraft } = await import(
+  "./use-event-editor"
+);
 
 const source = { accountId: "account", calendarId: "source" };
 const calendar = { ...source, calendarId: "target" };
@@ -109,4 +116,86 @@ test("a move after an edit uses the saved ID and reports partial success", async
   expect(message).toBe(
     "Saved your changes, but couldn't move the event to the other calendar."
   );
+});
+
+let editor: ReturnType<typeof useEventEditor>;
+/** An open event's page, as `app/event.tsx` keeps its draft. */
+function OpenPage() {
+  const [own, setOwn] = useState(initialDraft);
+  const draft = useLatestDraft(own) ?? own;
+  if (draft !== own) {
+    setOwn(draft as typeof own);
+  }
+  editor = useEventEditor({
+    editsState: useState<EventEdits>({}),
+    initialDraft: draft,
+    onClose: () => undefined,
+    reading: null,
+  });
+  return null;
+}
+
+/** The page of `event`, and what the calendar it's in reads next. */
+async function openPage() {
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  Reflect.set(globalThis, "window", { HTMLIFrameElement: class {} });
+  const client = new QueryClient();
+  const [month] = monthWindows(
+    initialDraft.startDate,
+    initialDraft.endDate,
+    "UTC"
+  );
+  const store = createStore();
+  store.set(timezoneAtom, "UTC");
+  store.set(stateConfigAtom, {
+    orpc: createORPCClient<AppRouterClient>({
+      call: () => Promise.withResolvers().promise,
+    }),
+  });
+  const root = require("react-dom/client").createRoot({
+    nodeType: 9,
+    addEventListener: mock(),
+  });
+  await act(() =>
+    root.render(
+      <Provider store={store}>
+        <QueryClientProvider client={client}>
+          <OpenPage />
+        </QueryClientProvider>
+      </Provider>
+    )
+  );
+  return {
+    client,
+    async close() {
+      await act(() => root.unmount());
+      Reflect.deleteProperty(globalThis, "window");
+      Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+    },
+    edit: (edits: EventEdits) =>
+      act(() => editor.updateDraft((draft) => ({ ...draft, ...edits }))),
+    show: (...events: GoogleEvent[]) =>
+      act(async () => {
+        client.setQueryData(getGoogleEventsQueryKey(source, month), events);
+        await setTimeout(1);
+      }),
+  };
+}
+
+test("an open event takes what changes elsewhere, and keeps what was edited", async () => {
+  const page = await openPage();
+  await page.edit({ location: "Room 3", summary: "Standup with" });
+  await page.edit({ summary: "Standup" });
+  await page.show({
+    ...event,
+    start: { dateTime: "2026-11-09T10:00:00Z" },
+    summary: "Daily",
+  });
+  expect(JSON.parse(JSON.stringify(editor.draft))).toMatchObject({
+    location: "Room 3",
+    startTime: "10:00:00",
+    // Edited, then put back.
+    summary: "Daily",
+  });
+  await page.close();
 });
