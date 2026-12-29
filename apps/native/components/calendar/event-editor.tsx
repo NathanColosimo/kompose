@@ -1,6 +1,6 @@
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
-import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { getMapsSearchUrl } from "@kompose/state/locations";
@@ -9,7 +9,6 @@ import { useAtomValue } from "jotai";
 import { ArrowUpRight, MapPin } from "lucide-react-native";
 import React from "react";
 import { Keyboard, Linking, Pressable, View } from "react-native";
-import { Temporal } from "temporal-polyfill";
 import type {
   CreateEventDraft,
   EditEventDraft,
@@ -36,6 +35,7 @@ import {
   FormSection,
   FormTextArea,
   FormTitleReading,
+  MAX_TITLE_TEXT_SCALE,
   titleExampleHint,
 } from "@/components/form/form";
 import { useLeaveGuard } from "@/components/form/leave-guard";
@@ -43,6 +43,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import type { EventTitleReading } from "@/hooks/use-event-editor";
 import { calendarKey, useEventEditor } from "@/hooks/use-event-editor";
+import { useKeptState } from "@/hooks/use-kept-state";
 import { useEventTitleReading } from "@/hooks/use-magic-task";
 import { cn } from "@/lib/utils";
 
@@ -56,8 +57,10 @@ function EventLocationRows({
   onChange: (location: string) => void;
 }) {
   const [isFocused, setIsFocused] = React.useState(false);
-  const places = useLocationSearch(location).data ?? [];
-  const shownPlaces = isFocused && location.trim().length >= 2 ? places : [];
+  // Not a saved or picked place: opening an event asks for no search.
+  const [typed, setTyped] = React.useState("");
+  const places = useLocationSearch(typed).data ?? [];
+  const shownPlaces = isFocused && typed.trim().length >= 2 ? places : [];
 
   return (
     <>
@@ -73,6 +76,7 @@ function EventLocationRows({
               if (shownPlaces.length === 0) {
                 animateFormLayout();
               }
+              setTyped(next);
               onChange(next);
             }}
             onFocus={() => setIsFocused(true)}
@@ -210,9 +214,25 @@ export function EventEditor({
 }: {
   initialDraft: EditEventDraft;
 }) {
+  const [edits, setEdits] = useKeptState<EventEdits>("edits", {});
+  const time = [
+    initialDraft.allDay,
+    initialDraft.startDate,
+    initialDraft.startTime,
+    initialDraft.endDate,
+    initialDraft.endTime,
+  ].join();
+  const [lastTime, setLastTime] = useKeptState("time", time);
+  if (time !== lastTime) {
+    // The event was moved, which is newer than a time typed before it.
+    setLastTime(time);
+    setEdits(
+      ({ allDay, endDate, endTime, startDate, startTime, ...others }) => others
+    );
+  }
   return (
     <EventForm
-      editsState={React.useState<EventEdits>({})}
+      editsState={[edits, setEdits]}
       initialDraft={initialDraft}
       opensTyping={false}
       reading={null}
@@ -229,7 +249,8 @@ export function NewEventEditor({
   title?: string;
   without: ReadonlySet<string>;
 }) {
-  const editsState = React.useState<EventEdits>(
+  const editsState = useKeptState<EventEdits>(
+    "edits",
     title ? { summary: title } : {}
   );
   const reading = useEventTitleReading({
@@ -259,7 +280,7 @@ function EventForm({
   opensTyping: boolean;
   reading: EventTitleReading | null;
 }) {
-  const today = Temporal.Now.plainDateISO(useAtomValue(timezoneAtom));
+  const today = useAtomValue(todayPlainDateAtom);
 
   const {
     calendarMenu,
@@ -333,6 +354,7 @@ function EventForm({
               accessibilityLabel="Title"
               className="font-sans-medium text-[26px]"
               focusOnOpen={opensTyping}
+              maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
               onChangeText={(summary) =>
                 updateDraft((current) => ({ ...current, summary }))
               }

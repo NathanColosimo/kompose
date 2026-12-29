@@ -1,5 +1,6 @@
 import { oneOffRepeat, prepareSpans } from "@kompose/task-parser/fields";
 import type { Label, Span } from "@kompose/task-parser/spans";
+import { without } from "@kompose/task-parser/spans";
 import { isClockOnly, readWhen } from "@kompose/task-parser/when";
 
 /**
@@ -204,9 +205,6 @@ function splitUntil(
 
 /** "24/7", and "3.12" in "Python 3.12 workshop", which a time reads as 3:12. */
 const LITERAL_NUMBER_PATTERN = /^(?:24\/7|\d+\.\d+)$/u;
-/** "Lunch" in "[S:Lunch on Friday at 2pm]", where "lunch" alone is noon. */
-const MEAL_LEAD_PATTERN =
-  /^(?<meal>breakfast|brunch|lunch|dinner|supper)\b\s*(?<rest>\S.*)$/iu;
 
 const RELATIVE_TO_EVENT = /^(?:before|after)\s/iu;
 const EXAM_SUBJECT =
@@ -256,14 +254,7 @@ function withTitleWords(spans: Span[], text: string): Span[] {
         ? [title]
         : [title, part(span, end + 1, span.end)];
     }
-    const { meal, rest } = MEAL_LEAD_PATTERN.exec(span.text)?.groups ?? {};
-    if (!(meal && rest && readWhen(rest).phrase.time)) {
-      return [span];
-    }
-    return [
-      part(span, span.start, span.start + meal.length, "T"),
-      part(span, span.end - rest.length, span.end),
-    ];
+    return [span];
   });
 }
 
@@ -322,28 +313,6 @@ function withUntil(
     return { spans: spans.filter((span) => span !== due), until: due };
   }
   return { spans: relabel(spans, "U", "S"), until };
-}
-
-/** `span` without the text from `start` to `end`, as the pieces either side. */
-function without(span: Span, start: number, end: number): Span[] {
-  if (end <= span.start || start >= span.end) {
-    return [span];
-  }
-  const piece = (from: number, to: number): Span[] => {
-    const raw = span.text.slice(from - span.start, to - span.start);
-    const text = raw.trim();
-    if (!text) {
-      return [];
-    }
-    const lead = raw.length - raw.trimStart().length;
-    return [
-      { ...span, end: from + lead + text.length, start: from + lead, text },
-    ];
-  };
-  return [
-    ...piece(span.start, Math.max(span.start, start)),
-    ...piece(Math.min(span.end, end), span.end),
-  ];
 }
 
 function relabel(spans: Span[], from: Label, to: Label): Span[] {

@@ -33,6 +33,7 @@ import {
   tasksByDay,
   workoutSegmentsByDay,
 } from "@kompose/state/day-items";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   getGoogleEventsByCalendarQueryKey,
@@ -80,7 +81,7 @@ import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from "react-native";
-import { ActionSheetIOS, RefreshControl, View } from "react-native";
+import { ActionSheetIOS, Keyboard, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
@@ -101,6 +102,7 @@ import {
   useCalendarTextScale,
 } from "@/components/calendar/calendar-blocks";
 import type { EventDraft } from "@/components/calendar/calendar-editor-types";
+import { CalendarLoadFailed } from "@/components/calendar/calendar-load-failed";
 import { useCalendarsMenu } from "@/components/calendar/calendars-menu";
 import { CarryLayer } from "@/components/calendar/carry-layer";
 import {
@@ -156,6 +158,8 @@ import {
   eventEditorDraftAtom,
   useNewEventCalendar,
 } from "@/hooks/use-event-editor";
+import type { CalendarView } from "@/hooks/use-failed-days";
+import { useFailedDays } from "@/hooks/use-failed-days";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import {
@@ -350,8 +354,6 @@ type TabsNavigation = NavigationProp<
   object,
   { tabPress: { data: unknown } }
 >;
-
-type CalendarView = "days" | "agenda" | "month";
 
 /**
  * The view shown, by name ("Week", "3 days"), and what ‹ and › turn it by
@@ -642,6 +644,7 @@ export default function CalendarTab() {
     updateTaskOrAsk,
   } = useTaskMutations();
   const {
+    deleteBlock: { mutate: removeBlock },
     updateBlock: { mutate: mutateBlock },
   } = useTaskBlocks();
 
@@ -650,7 +653,7 @@ export default function CalendarTab() {
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   // Deferred: switched with the view, the new months brought a second render
   // straight after the first.
-  const { events: googleEvents } = useGoogleEvents({
+  const { events: googleEvents, failedMonths } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
     windows: useDeferredValue(
       {
@@ -704,6 +707,8 @@ export default function CalendarTab() {
       workoutSegments,
     ]
   );
+  // The pages beside the one in view: they are four fifths of the blocks.
+  const laterItems = useDeferredValue(itemsByDay);
 
   const router = useRouter();
 
@@ -773,14 +778,18 @@ export default function CalendarTab() {
   );
 
   const openCreateTaskAt = useCallback(
-    (day: Temporal.PlainDate, minutes: number) =>
-      router.push(slotPage("/task/new", day, minutes)),
+    (day: Temporal.PlainDate, minutes: number) => {
+      setChosenSlot(null);
+      router.push(slotPage("/task/new", day, minutes));
+    },
     [router]
   );
 
   const openScheduleTaskAt = useCallback(
-    (day: Temporal.PlainDate, minutes: number) =>
-      router.push(slotPage("/schedule-task", day, minutes)),
+    (day: Temporal.PlainDate, minutes: number) => {
+      setChosenSlot(null);
+      router.push(slotPage("/schedule-task", day, minutes));
+    },
     [router]
   );
 
@@ -818,15 +827,22 @@ export default function CalendarTab() {
     ]
   );
 
+  // A split task's block is ticked as worked: its others may be still ahead.
   // Finishing a parent with open subtasks asks first (`TaskQuestionAlerts`).
   const toggleTaskDone = useCallback(
-    (task: Task) =>
-      updateTaskOrAsk({
-        id: task.id,
-        scope: "this",
-        task: { status: task.status === "done" ? "todo" : "done" },
-      }),
-    [updateTaskOrAsk]
+    (task: Task, block?: TaskSegment["block"]) =>
+      block
+        ? mutateBlock({
+            block: { done: !block.done },
+            blockId: block.id,
+            taskId: task.id,
+          })
+        : updateTaskOrAsk({
+            id: task.id,
+            scope: "this",
+            task: { status: task.status === "done" ? "todo" : "done" },
+          }),
+    [mutateBlock, updateTaskOrAsk]
   );
 
   // `lifted` outlasts `dragging`: a block held and let go where it was stays
@@ -850,6 +866,15 @@ export default function CalendarTab() {
   const isMonth = view === "month";
   const firstShown = isMonth ? currentDate : pager.date;
   const shownCount = isMonth ? 1 : pager.count;
+  const tasksFailed = hasFailedToLoad(tasksQuery);
+  const { eventsFailed, hasDayFailed, hasFailed } = useFailedDays({
+    count: pager.count,
+    failedMonths,
+    first: pager.date,
+    picked: currentDate,
+    tasksFailed,
+    view,
+  });
   const dragEvent = useEventDrag(lifted?.event ?? null);
   const askTaskQuestion = useSetAtom(taskQuestionAtom);
   const dragTask = useCallback(
@@ -938,11 +963,14 @@ export default function CalendarTab() {
   const isGridShown = view === "days";
   useEffect(() => {
     if (isWorkspaceMain) {
-      store.set(sidebarTrayAtom, {
-        enabled: isGridShown,
-        grid: trayGrid,
-        session: dragSession,
-      });
+      // Every row of the sidebar takes it, so the calendar is drawn first.
+      startTransition(() =>
+        store.set(sidebarTrayAtom, {
+          enabled: isGridShown,
+          grid: trayGrid,
+          session: dragSession,
+        })
+      );
     }
   }, [dragSession, isGridShown, isWorkspaceMain, store, trayGrid]);
   useEffect(() => () => store.set(sidebarTrayAtom, null), [store]);
@@ -992,6 +1020,8 @@ export default function CalendarTab() {
         return;
       }
       impactHaptic("Light");
+      // The slot's menu can open where the keyboard is.
+      Keyboard.dismiss();
       setChosenSlot({
         day,
         // The slot under the finger, so the ghost block is drawn around it.
@@ -1041,6 +1071,7 @@ export default function CalendarTab() {
     onOpenEvent: openEvent,
     onOpenTask: openTask,
     onToggleTask: toggleTaskDone,
+    removeBlock,
     removeTask,
     setLifted,
   });
@@ -1282,6 +1313,7 @@ export default function CalendarTab() {
       {isAgenda ? (
         <Agenda
           earlier={agendaDays.earlier}
+          hasFailed={hasFailed}
           items={itemsByDay}
           later={agendaDays.later}
           listRef={agendaRef}
@@ -1336,7 +1368,7 @@ export default function CalendarTab() {
           {/* Shown once the first tasks are in: the all-day row grows to
               fit theirs, and drawn before, it moved every hour down. */}
           <View
-            className={tasksQuery.isPending ? "flex-1 opacity-0" : "flex-1"}
+            className={tasksQuery.isFetched ? "flex-1" : "flex-1 opacity-0"}
           >
             {/* Over the grid, for the fade under it. */}
             <Animated.View
@@ -1406,11 +1438,14 @@ export default function CalendarTab() {
 
               <DragSessionContext value={dragSession}>
                 <DayStripRow pager={pager} raisedDay={lifted?.day}>
-                  {({ key }) => (
+                  {({ inView, key }) => (
                     <DayColumn
                       dayKey={key}
                       dayWidth={pager.dayWidth}
-                      events={timedEventsByDay.get(key) ?? NO_ITEMS}
+                      events={
+                        (inView ? itemsByDay : laterItems).timed.get(key) ??
+                        NO_ITEMS
+                      }
                       hourHeight={hourHeight}
                       isToday={key === todayKey}
                       liftedId={lifted?.day === key ? lifted.id : null}
@@ -1426,10 +1461,16 @@ export default function CalendarTab() {
                       onPrepareEvent={prepareEvent}
                       onToggleTask={toggleTaskDone}
                       sleeps={sleepSegments.get(key) ?? NO_ITEMS}
-                      tasks={taskSegments.get(key) ?? NO_ITEMS}
+                      tasks={
+                        (inView ? itemsByDay : laterItems).tasks.get(key) ??
+                        NO_ITEMS
+                      }
                       timeZone={timeZone}
                       visibleDays={pager.count}
-                      workouts={workoutSegments.get(key) ?? NO_ITEMS}
+                      workouts={
+                        (inView ? itemsByDay : laterItems).workouts.get(key) ??
+                        NO_ITEMS
+                      }
                     />
                   )}
                 </DayStripRow>
@@ -1496,6 +1537,8 @@ export default function CalendarTab() {
       </GestureDetector>
       {isMonth ? (
         <MonthView
+          hasDayFailed={hasDayFailed}
+          hasFailed={hasFailed}
           items={itemsByDay}
           // Today at the next half hour, other days at 9 AM.
           onCreate={(day) =>
@@ -1522,10 +1565,16 @@ export default function CalendarTab() {
         // the bar has Today.
         way={lifted || chosenSlot || bar.hasToday ? null : todayWay}
       />
+      <CalendarLoadFailed
+        events={eventsFailed}
+        tasks={tasksFailed}
+        trayHeight={trayHeight}
+      />
       <DragSessionContext value={dragSession}>
         <TaskTray
           dragging={dragging}
           grid={trayGrid}
+          hasFailed={tasksFailed}
           height={trayHeight}
           // Not in the workspace, whose sidebar is its tray.
           isShown={isGridShown && !isWorkspaceMain}

@@ -1,5 +1,6 @@
 "use client";
 
+import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -22,6 +23,8 @@ export interface RecurringDelete {
   defaultScope: RecurrenceScope;
   event: GoogleEvent;
   onCloseAutoFocus: (event: Event) => void;
+  /** As the delete starts. */
+  onDelete: () => void;
 }
 
 /**
@@ -36,10 +39,10 @@ export const recurringDeleteAtom = atom<{
 } | null>(null);
 
 /**
- * The scope dialog for deleting a recurring event, mounted once with the
- * calendar rather than in the event's block: a delete takes the event off
- * the calendar as it starts, which would take a dialog inside it along,
- * so a failure couldn't be said.
+ * The scope dialog for deleting a recurring event, mounted once beside the
+ * command bar, which opens events on every page, rather than in the event's
+ * block: a delete takes the event off the calendar as it starts, which would
+ * take a dialog inside it along, so a failure couldn't be said.
  */
 export function RecurringDeleteDialog() {
   const [ask, setAsk] = useAtom(recurringDeleteAtom);
@@ -69,10 +72,10 @@ function DeleteScopeDialog({
   const { deleteEvent } = useGoogleEventMutations();
   // Deletes offer all three scopes.
   const [scope, setScope] = useState(target.defaultScope);
-  const { description, title } = SCOPE_DIALOG_COPY.deleteEvent;
 
   // A failure rejects, so the dialog stays open.
   const confirm = async () => {
+    target.onDelete();
     await deleteEvent.mutateAsync({
       accountId,
       calendarId,
@@ -86,7 +89,9 @@ function DeleteScopeDialog({
   return (
     <RecurrenceScopeDialog
       confirmLabel="Delete"
-      description={description}
+      confirmVariant="destructive"
+      description={`“${eventTitle(event)}”`}
+      needsPlainEnter
       onCloseAutoFocus={target.onCloseAutoFocus}
       onConfirm={confirm}
       onOpenChange={onOpenChange}
@@ -94,7 +99,7 @@ function DeleteScopeDialog({
       open={open}
       options={RECURRENCE_SCOPE_OPTIONS}
       pendingLabel="Deleting…"
-      title={title}
+      title={SCOPE_DIALOG_COPY.deleteEvent.title}
       value={scope}
     />
   );
