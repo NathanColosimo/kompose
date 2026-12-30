@@ -175,7 +175,7 @@ interface EventEditPopoverProps {
 
 export type CloseSaveRequest =
   | { type: "none" }
-  /** The form can't be saved as is (it ends before it starts): stay open. */
+  /** The form can't be saved as is. Stay open and show why. */
   | { type: "invalid" }
   | {
       type: "save";
@@ -1150,6 +1150,20 @@ export function EventEditPopover({
       </AlertDialog>
     </>
   );
+}
+
+function repeatEndsBeforeStart(
+  rule: string | undefined,
+  start: Temporal.PlainDate | null,
+  timeZone: string
+) {
+  if (!(rule && start)) {
+    return false;
+  }
+  const { end } = parseGoogleEventRecurrenceRule(rule);
+  const lastDay =
+    end.type === "until" ? recurrenceEndDay(end.date, timeZone) : null;
+  return lastDay !== null && Temporal.PlainDate.compare(lastDay, start) < 0;
 }
 
 function buildCreatePayload(
@@ -2570,12 +2584,23 @@ export function EventEditForm({
       const resolvedConference =
         pendingConferenceRef.current ?? pendingConference;
       if (isCreateMode) {
-        return buildCreatePayload(
+        const request = buildCreatePayload(
           { ...values, summary: savedTitle(values.summary) },
           clampToStartIfNeeded,
           resolvedConference,
           calendar?.calendar.timeZone
         );
+        if (
+          request.type === "create" &&
+          repeatEndsBeforeStart(
+            getPrimaryRecurrenceRule(request.payload.event.recurrence),
+            eventStartDay(request.payload.event.start, seriesTimeZone),
+            seriesTimeZone
+          )
+        ) {
+          return { type: "invalid" };
+        }
+        return request;
       }
       return buildEditPayload(values, {
         accountId,
@@ -2601,6 +2626,7 @@ export function EventEditForm({
       masterQuery.data,
       pendingConference,
       savedTitle,
+      seriesTimeZone,
     ]
   );
 
@@ -2773,6 +2799,12 @@ export function EventEditForm({
         seriesStart={formStartDay}
         seriesTimeZone={seriesTimeZone}
       />
+      {isCreateMode &&
+        repeatEndsBeforeStart(recurrenceRule, formStartDay, seriesTimeZone) && (
+          <p className="text-destructive text-xs" role="alert">
+            Choose a repeat end date on or after the start date.
+          </p>
+        )}
       <div className="grid grid-cols-2 gap-2">
         <Controller
           control={control}
