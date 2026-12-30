@@ -100,6 +100,32 @@ test("a mixed-case YouTube host resolves the video before Substack and keeps the
   expect(request?.searchParams.get("id")).toBe("aBcdEf-12_3");
 });
 
+test.each([
+  ["a day or more", "P1DT2H3M4S", 93_600],
+  ["a week or more", "P1W2DT6H21M32S", 800_100],
+  ["no length yet, as when live", "P0D", 0],
+  ["a length no video has", "P99999D", 0],
+])("a YouTube video with %s", async (_, duration, durationSeconds) => {
+  fetchSpy.mockResolvedValue(
+    Response.json({
+      items: [
+        {
+          contentDetails: { duration },
+          snippet: {
+            channelTitle: "Rain",
+            description: "",
+            thumbnails: {},
+            title: "Rain sounds",
+          },
+        },
+      ],
+    })
+  );
+  expect(
+    await Effect.runPromise(parseLink("https://youtu.be/aBcdEf-12_3"))
+  ).toMatchObject({ durationSeconds, title: "Rain sounds" });
+});
+
 test("a mixed-case Spotify host resolves the album before Substack and keeps the pasted URL", async () => {
   const url = "https://Open.Spotify.com/album/AbC123?post_id=42";
   fetchSpy

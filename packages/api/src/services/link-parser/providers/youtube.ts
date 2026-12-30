@@ -37,18 +37,23 @@ const youtubeVideosResponse = z.object({
 });
 
 const ISO_DURATION_PATTERN =
-  /PT(?:(?<hours>\d+)H)?(?:(?<minutes>\d+)M)?(?:(?<seconds>\d+)S)?/u;
+  /^P(?:(?<weeks>\d+)W)?(?:(?<days>\d+)D)?(?:T(?:(?<hours>\d+)H)?(?:(?<minutes>\d+)M)?(?:(?<seconds>\d+)S)?|$)/u;
 
-/** Parse YouTube's hours/minutes/seconds duration form, e.g. PT1H2M10S. */
+const YEAR_SECS = 365 * 86_400;
+
+/** Parse YouTube's duration form, e.g. PT1H2M10S, or P1W2DT6H for a long video. */
 function parseIsoDuration(iso: string): number {
-  const match = iso.match(ISO_DURATION_PATTERN);
-  if (!match) {
-    return 0;
-  }
-  const hours = Number.parseInt(match[1] || "0", 10);
-  const minutes = Number.parseInt(match[2] || "0", 10);
-  const seconds = Number.parseInt(match[3] || "0", 10);
-  return hours * 3600 + minutes * 60 + seconds;
+  const groups = iso.match(ISO_DURATION_PATTERN)?.groups;
+  const amount = (unit: string) => Number(groups?.[unit] ?? 0);
+  const days = amount("weeks") * 7 + amount("days");
+  const total =
+    days * 86_400 +
+    amount("hours") * 3600 +
+    amount("minutes") * 60 +
+    amount("seconds");
+  // A year is far past any real video. A bad answer beyond it could freeze the
+  // calendar, which places a task on every day it spans.
+  return total <= YEAR_SECS ? total : 0;
 }
 
 /** Fetch metadata for a YouTube video via Data API v3 */
