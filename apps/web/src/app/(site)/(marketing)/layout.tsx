@@ -3,6 +3,7 @@
 import { ArrowUpRight, Menu, Moon, Sun, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { repositoryUrl } from "./download/platform";
@@ -26,10 +27,19 @@ function Brand() {
 }
 
 function Navigation() {
-  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const open = openPath === pathname;
+
   function close() {
-    setOpen(false);
+    setOpenPath(null);
   }
+
+  // Forget the old path so Back cannot reopen the menu.
+  if (openPath !== null && !open) {
+    close();
+  }
+
   return (
     <>
       <button
@@ -37,7 +47,7 @@ function Navigation() {
         aria-expanded={open}
         aria-label="Navigation menu"
         className="menu"
-        onClick={() => setOpen(!open)}
+        onClick={open ? close : () => setOpenPath(pathname)}
         type="button"
       >
         {open ? <X size={20} /> : <Menu size={20} />}
