@@ -137,7 +137,8 @@ function BarCard({ onClose }: { onClose: () => void }) {
   } else {
     // A repeating task is on the calendar, as on the web.
     const open = tasks.filter(
-      (task) => task.status !== "done" && task.seriesMasterId === null
+      (task) =>
+        task.status !== "done" && !(task.seriesMasterId && task.startDate)
     );
     rows = (query ? searchTasks(open, query).todo : open).map((task) => ({
       icon: Circle,

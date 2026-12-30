@@ -309,20 +309,18 @@ for (const row of matrix) {
 
 describe("recurring tasks", () => {
   for (const id of ["master", "occurrence"]) {
-    test(`${id}: Inbox and tag views exclude the series; Today scopes untouched instances`, () => {
+    test(`${id}: Inbox and tag views exclude the days of a series; Today scopes untouched ones`, () => {
       const recurring = { id, seriesMasterId: "master" };
       const cases = [
-        { dueDate: null, expected: null, startDate: null },
         { dueDate: null, expected: null, startDate: past },
         { dueDate: today, expected: "unplanned", startDate: past },
         { dueDate: today, expected: "unplanned", startDate: today },
         { dueDate: null, expected: null, startDate: future },
         { dueDate: past, expected: "overdue", startDate: past },
-        { dueDate: past, expected: "overdue", startDate: null },
       ] satisfies {
         dueDate: Temporal.PlainDate | null;
         expected: Section;
-        startDate: Temporal.PlainDate | null;
+        startDate: Temporal.PlainDate;
       }[];
       for (const { dueDate, expected, startDate } of cases) {
         const task = makeTask({ ...recurring, dueDate, startDate });
@@ -338,6 +336,24 @@ describe("recurring tasks", () => {
       }
     });
   }
+
+  test("one taken off its day waits in the Inbox, and only one that was moved carries forward", () => {
+    const waiting = makeTask({ seriesMasterId: "master" });
+    expect(getTaskSections([waiting], context).inboxTasks).toEqual([waiting]);
+    expect(getTagTaskSections([waiting], tag.id, context).todoTasks).toEqual([
+      waiting,
+    ]);
+    const ticked = {
+      ...waiting,
+      isException: true,
+      originalDate: past,
+      startDate: past,
+    };
+    const moved = { ...ticked, originalDate: past.subtract({ days: 1 }) };
+    expect(getTaskSections([ticked, moved], context).unplannedTasks).toEqual([
+      moved,
+    ]);
+  });
 });
 
 describe("time boundaries", () => {
@@ -359,14 +375,14 @@ describe("time boundaries", () => {
     ).toBe(todayCalendar);
   });
 
-  test("moving a task to today drops a time that's over, unless it repeats", () => {
+  test("moving a task to today drops a time that's over, unless it repeats on it", () => {
     const moved = (
       time: string,
       day: Temporal.PlainDate,
-      seriesMasterId: string | null = null
+      repeat: Partial<Task> = {}
     ) => {
       const task = makeTask({
-        seriesMasterId,
+        ...repeat,
         startDate: past,
         startTime: Temporal.PlainTime.from(time),
       });
@@ -374,11 +390,17 @@ describe("time boundaries", () => {
     };
     const section = (task: Task) =>
       deriveTaskPresentation(task, context).section;
+    const seriesMasterId = "master";
     setSystemTime(now.epochMilliseconds);
     try {
       expect(section(moved("10:00", today))).toBe("unplanned");
       expect(section(moved("16:00", today))).toBe("planned");
-      expect(section(moved("10:00", today, "master"))).toBe("overdue");
+      expect(
+        section(moved("10:00", today, { originalDate: past, seriesMasterId }))
+      ).toBe("unplanned");
+      expect(
+        section(moved("10:00", today, { originalDate: today, seriesMasterId }))
+      ).toBe("overdue");
       expect(String(moved("10:00", future).startTime)).toBe("10:00:00");
     } finally {
       setSystemTime();
@@ -549,8 +571,7 @@ describe("section grouping and ordering", () => {
     const excluded = [
       makeTask({ id: "untagged", tags: [] }),
       makeTask({ id: "other-tag", tags: [{ ...tag, id: "other" }] }),
-      makeTask({ id: "master", seriesMasterId: "master" }),
-      makeTask({ id: "occurrence", seriesMasterId: "master" }),
+      makeTask({ id: "day", seriesMasterId: "series", startDate: today }),
     ];
     const input = Object.freeze([
       todayTimed,

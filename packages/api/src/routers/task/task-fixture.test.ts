@@ -15,6 +15,7 @@ export function taskFixture(
     durationMinutes: 30,
     isException: false,
     links: [],
+    originalDate: null,
     parentTaskId: null,
     recurrence: null,
     seriesMasterId: null,

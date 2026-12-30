@@ -240,6 +240,7 @@ export function useTaskMutations() {
         id: task.id,
         isException: false,
         links: task.links ?? [],
+        originalDate: task.recurrence ? startDate : null,
         parentTaskId: task.parentTaskId ?? null,
         recurrence: task.recurrence ?? null,
         seriesMasterId: task.recurrence ? task.id : null,

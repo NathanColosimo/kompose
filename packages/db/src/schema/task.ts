@@ -161,6 +161,7 @@ const temporalColumns = {
   completedAt: () => instantSchema,
   createdAt: () => instantSchema,
   dueDate: () => plainDateSchema,
+  originalDate: () => plainDateSchema,
   startDate: () => plainDateSchema,
   startTime: () => plainTimeSchema,
   updatedAt: () => instantSchema,
@@ -172,8 +173,7 @@ export const taskSelectSchema = createSelectSchema(taskTable, temporalColumns)
     links: z.array(linkMetaSchema),
     recurrence: taskRecurrenceSchema.nullable(),
   })
-  // How a series is stored is the task service's own business.
-  .omit({ originalDate: true, skipped: true });
+  .omit({ skipped: true });
 
 const taskWriteJson = {
   checklist: checklistSchema.optional(),

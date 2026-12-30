@@ -161,7 +161,7 @@ export function useTaskEditor({
   const canSave = Boolean(
     savedTitle &&
       draft.durationMinutes > 0 &&
-      (!draft.recurrence || draft.startDate) &&
+      (draft.startDate || !(task ? edits : draft).recurrence) &&
       !scheduleError
   );
   const hasChanges = task

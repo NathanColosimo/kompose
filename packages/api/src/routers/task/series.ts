@@ -380,12 +380,13 @@ function onNewPattern(
   }
   const rule = newRule(edited, recurrence);
   const { seriesMasterId } = rule;
-  // The new pattern leaves out the days its kept ones are on now.
+  // The new pattern leaves out the days its kept ones are on now, and the ones
+  // that wait in the Inbox were on.
   return [
     rule,
     ...kept.map((row) => ({
       ...row,
-      originalDate: row.startDate,
+      originalDate: row.startDate ?? row.originalDate,
       seriesMasterId,
     })),
   ];
