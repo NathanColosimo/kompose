@@ -927,7 +927,7 @@ export function TaskCreateForm({
           startTime: fields.startTime
             ? Temporal.PlainTime.from(fields.startTime)
             : null,
-          durationMinutes: Math.max(5, Math.round(fields.durationMinutes)),
+          durationMinutes: fields.durationMinutes,
         })
       );
       setEdits({});
