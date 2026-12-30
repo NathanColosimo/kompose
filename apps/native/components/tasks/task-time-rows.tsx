@@ -40,13 +40,24 @@ import { durationOptionsFor, formatPlainTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 /** Each change acts on the task as saved. See documents/task-blocks.md. */
-export function TaskTimeRows({ parent, task }: { parent?: Task; task: Task }) {
+export function TaskTimeRows({
+  draftRepeats,
+  parent,
+  task,
+}: {
+  draftRepeats: boolean;
+  parent?: Task;
+  task: Task;
+}) {
   const now = useAtomValue(nowZonedDateTimeAtom);
   const adding = useAddTime(task, parent);
   const { splitTask } = useTaskBlocks();
   const { durationMinutes, startDate, startTime } = task;
   // The server refuses blocks on a repeating task.
   if (!(startDate && startTime) || task.recurrence || task.seriesMasterId) {
+    return null;
+  }
+  if (draftRepeats && task.blocks.length === 0) {
     return null;
   }
   const slot = { durationMinutes, startDate, startTime };

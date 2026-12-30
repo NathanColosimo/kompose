@@ -452,8 +452,8 @@ function TaskEditForm({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   const adding = useAddTime(task, parent);
-  const shortcutsEnabled =
-    open && !showTagScopeDialog && !showDeleteConfirm && !adding.block;
+  const editorActive = open && !showTagScopeDialog && !showDeleteConfirm;
+  const shortcutsEnabled = editorActive && !adding.block;
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
   const pendingUpdateRef = useRef<TaskFormValues | null>(null);
   /** Mark done waiting on the scope dialog for the edits saved with it. */
@@ -522,6 +522,10 @@ function TaskEditForm({
   const startDate = useWatch({ control, name: "startDate" });
   const dueDate = useWatch({ control, name: "dueDate" });
   const recurrence = useWatch({ control, name: "recurrence" });
+  const showTimeSection = task.blocks.length > 0 || !recurrence;
+  // Another editor can remove the last block while Add time is open. Keep
+  // its entry, but let Cmd+Enter save while Repeat hides it.
+  const saveKeyEnabled = showTimeSection ? shortcutsEnabled : editorActive;
   const datesError = parent
     ? outsideParent({ blocks: task.blocks, dueDate, startDate }, parent)
     : null;
@@ -676,10 +680,10 @@ function TaskEditForm({
     // Not behind a dialog over the editor, where it would re-ask and drop
     // the choice made in it.
     {
-      enabled: shortcutsEnabled,
+      enabled: saveKeyEnabled,
       enableOnFormTags: true,
     },
-    [handleSaveClick, shortcutsEnabled]
+    [handleSaveClick, saveKeyEnabled]
   );
 
   return (
@@ -729,7 +733,9 @@ function TaskEditForm({
             ) : null
           }
           timeSection={
-            <TaskTimeSection adding={adding} parent={parent} task={task} />
+            showTimeSection && (
+              <TaskTimeSection adding={adding} parent={parent} task={task} />
+            )
           }
           values={form.watch()}
         />
