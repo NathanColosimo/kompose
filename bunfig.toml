@@ -1,2 +1,10 @@
 [install]
 linker = "isolated"
+# With `globalStore = true` in ~/.bunfig.toml, worktrees link packages from Bun's
+# shared store instead of copying them. Two settings in package.json support that:
+# - packageExtensions declares peers and dependencies these packages leave out.
+#   Bun copies a package, and everything that depends on it, when it has a peer
+#   whose @types package is installed but undeclared. And a shared package can't
+#   find a dependency it doesn't declare.
+# - trustedDependencies is empty on purpose. Trusted packages, and everything
+#   they depend on, are copied. Without the key, Bun trusts its built-in list.
