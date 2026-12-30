@@ -205,8 +205,9 @@ export function useTaskEditor({
       (!draft.recurrence || draft.startDate) &&
       !scheduleError
   );
-  const hasChanges = task
-    ? scopeDecisionFor(draft, task).hasChanges
+  const update = task ? scopeDecisionFor(draft, task) : null;
+  const hasChanges = update
+    ? update.hasChanges
     : JSON.stringify({ ...initialDraft, ...edits }) !==
       JSON.stringify(initialDraft);
 
@@ -241,9 +242,8 @@ export function useTaskEditor({
   }
 
   function saveOver(target: Task, nextDraft: TaskDraft) {
-    const { decision } = scopeDecisionFor(nextDraft, target);
-    if (decision.action !== "prompt") {
-      commitUpdate(target, nextDraft, decision.scope);
+    if (update?.decision.action === "apply") {
+      commitUpdate(target, nextDraft, update.decision.scope);
       return;
     }
     askTaskSaveScope((scope) => commitUpdate(target, nextDraft, scope));
@@ -315,6 +315,7 @@ export function useTaskEditor({
   }
 
   return {
+    asksForScope: update?.decision.action === "prompt",
     canNest,
     canRepeat,
     canSave,

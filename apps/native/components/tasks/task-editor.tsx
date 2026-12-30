@@ -417,6 +417,7 @@ function TaskForm({
   const tags = tagsQuery.data ?? [];
 
   const {
+    asksForScope,
     canNest,
     canRepeat,
     canSave,
@@ -493,6 +494,7 @@ function TaskForm({
             {task ? (
               <Checkbox
                 accessibilityLabel="Done"
+                asks={asksForScope}
                 checked={draft.status === "done"}
                 disabled={!canSave}
                 // 26pt circle, level with the title's first line; the
