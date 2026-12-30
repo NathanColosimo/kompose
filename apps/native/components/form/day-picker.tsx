@@ -269,13 +269,14 @@ export function DayPicker({
   }
 
   // The value was set from outside the grid: the grid goes to its month.
-  const valueMonthKey = value?.toPlainYearMonth().toString() ?? null;
+  const valueKey = value?.toString() ?? null;
   const showValueMonth = React.useEffectEvent((key: string | null) => {
-    if (key && key !== month.toString()) {
-      showMonth(Temporal.PlainYearMonth.from(key), false);
+    const next = key ? Temporal.PlainYearMonth.from(key) : null;
+    if (next && !next.equals(month)) {
+      showMonth(next, false);
     }
   });
-  React.useEffect(() => showValueMonth(valueMonthKey), [valueMonthKey]);
+  React.useEffect(() => showValueMonth(valueKey), [valueKey]);
 
   function pickDay(day: Temporal.PlainDate) {
     selectionHaptic();
@@ -471,7 +472,7 @@ export function DayPicker({
                       monthKey={page.toString()}
                       onPick={onPick}
                       todayKey={todayKey}
-                      valueKey={value?.toString() ?? null}
+                      valueKey={valueKey}
                     />
                   </View>
                 );
