@@ -2,6 +2,8 @@ import * as Order from "effect/Order";
 import { Temporal } from "temporal-polyfill";
 import type { BlockWrite, Task, TaskBlock } from "./contract";
 
+const MAX_BLOCK_MINUTES = 24 * 60;
+
 /**
  * The block a task's own startDate, startTime and durationMinutes copy: its
  * earliest open block, or its latest once every block is done.
@@ -42,7 +44,7 @@ export function planBlockWrite(task: Omit<Task, "tags">, input: BlockWrite) {
   } else if ("block" in input) {
     given = [input.block];
   }
-  if (given.some(({ durationMinutes = 0 }) => durationMinutes > 24 * 60)) {
+  if (given.some((block) => (block.durationMinutes ?? 0) > MAX_BLOCK_MINUTES)) {
     return "Enter no more than 24 hours (1,440 minutes).";
   }
 
@@ -74,6 +76,9 @@ export function planBlockWrite(task: Omit<Task, "tags">, input: BlockWrite) {
     task.startDate &&
     task.startTime
   ) {
+    if (task.durationMinutes < 1 || task.durationMinutes > MAX_BLOCK_MINUTES) {
+      return "Add time keeps the original slot. Save the task with a duration of 1 to 1,440 minutes first.";
+    }
     insert.unshift({
       done: false,
       durationMinutes: task.durationMinutes,
