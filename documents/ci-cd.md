@@ -60,7 +60,8 @@ push to main
   it, whatever order the jobs ran in.
 - Desktop also rechecks the fingerprint in `shipped/desktop` once its turn
   comes, so an earlier run that already shipped the same shell doesn't produce
-  a duplicate release.
+  a duplicate release. Mobile rechecks what changed since `shipped/mobile` for
+  the same reason.
 - The mobile job pulls the task parser's weights from Git LFS, through the
   same `actions/cache` as CI: the app bundles them as an asset
   ([mobile.md](./mobile.md#task-parser)), in an OTA update and in a binary.
@@ -106,9 +107,10 @@ last *successful* release, not the previous commit.
   scripts (`apps/native/fingerprint.config.js`). If it matches the
   latest submitted binary (`shipped/ios-binary`), an OTA update reaches it;
   otherwise a new binary is built, including when a revert returns to an older
-  fingerprint, since OTA updates only reach binaries with the same runtime. Server-only changes can also mark `native` as affected
-  (it imports `@kompose/api` for types); that just publishes an identical OTA
-  update.
+  fingerprint, since OTA updates only reach binaries with the same runtime.
+  Server-only changes also mark `native` as affected, which publishes an
+  identical OTA update. Don't leave `packages/api` out of the check: the app
+  bundles some of its code (`routers/task/subtasks.ts`, `rpc-serializer.ts`).
 - **Uploading**: the runner sends the binary to App Store Connect itself
   (`xcrun altool --upload-package --wait`) and waits for Apple to process it,
   usually 5 to 15 minutes. `shipped/ios-binary` moves only after that. A

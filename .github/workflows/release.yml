@@ -211,6 +211,18 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
         if: steps.turn.outputs.ship == 'true'
+      # Same check as the changes job's, against the tag as it is now: when
+      # several PRs merge together, the run before this one has often shipped
+      # their native changes already. The steps below are then skipped, and the
+      # tag still moves.
+      - id: affected
+        if: steps.turn.outputs.ship == 'true'
+        run: |
+          if bunx turbo query affected --packages native --base shipped/mobile --head HEAD --exit-code >/dev/null 2>&1; then
+            echo "::notice::Nothing in the app changed since shipped/mobile."
+          else
+            echo "mobile=true" >> "$GITHUB_OUTPUT"
+          fi
       # Same value as the app's runtimeVersion (policy: fingerprint). An OTA
       # update only reaches binaries with the same runtime, so it must match
       # the latest submitted binary (shipped/ios-binary), not any older one.
@@ -218,7 +230,7 @@ jobs:
       # this job waited its turn. The steps after it need its `build` output,
       # so they are skipped with it.
       - id: fingerprint
-        if: steps.turn.outputs.ship == 'true'
+        if: steps.affected.outputs.mobile == 'true'
         working-directory: apps/native
         run: |
           fingerprint=$(bunx expo-updates runtimeversion:resolve --platform ios | jq -r .runtimeVersion)
