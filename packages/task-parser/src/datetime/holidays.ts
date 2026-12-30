@@ -48,6 +48,7 @@ const fixed = (month: number, day: number) => (year: number) =>
 
 const thanksgiving = (year: number) => nthWeekday(year, 11, 4, 4);
 const mlkDay = (year: number) => nthWeekday(year, 1, 1, 3);
+const newYearsEve = fixed(12, 31);
 
 // Hong Kong Observatory Gregorian–lunar conversion tables, 1901–2100.
 // Each entry is the Gregorian day of the year when the first lunar month begins.
@@ -133,7 +134,8 @@ export const HOLIDAYS: Record<string, DateRule> = {
   mlk: mlkDay,
   "mother day": (year) => nthWeekday(year, 5, 7, 2),
   "new year": fixed(1, 1),
-  nye: fixed(12, 31),
+  "new year eve": newYearsEve,
+  nye: newYearsEve,
   "patrick day": fixed(3, 17),
   "president day": (year) => nthWeekday(year, 2, 1, 3),
   spring: fixed(3, 20),
