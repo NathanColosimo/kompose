@@ -48,7 +48,16 @@ export async function receiveWebhook(source: string, request: Request) {
         attributes: { source },
         kind: "consumer",
         root: true,
-      })
+      }),
+      // `Effect.catch` skips defects, such as a failed query. Catching one
+      // outside the span leaves the span failed, with the error on it. The log
+      // leaves the error out, because it can hold SQL.
+      Effect.catchDefect(() =>
+        Effect.logWarning("WEBHOOK_WORK_FAILED", {
+          error: "Defect, see the Webhook.work span",
+          source,
+        })
+      )
     ),
   };
 }
