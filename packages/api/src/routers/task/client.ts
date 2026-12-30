@@ -191,13 +191,21 @@ const listTasks = Effect.fn("TaskService.listTasks")(function* (
     { concurrency: "unbounded" }
   );
   const today = Temporal.Now.plainDateISO("UTC");
-  return rows
-    .flatMap((row) => listedTasks(row, params, taken, today))
-    .slice(0, params.limit ?? undefined)
-    .map((task) => ({
-      ...task,
-      recurrence: repeats.get(task.seriesMasterId) ?? null,
-    }));
+  // The two reads can straddle an edit. A full list must reserve every
+  // stored day it shows, even if readRepeats missed it in this series.
+  if (Object.values(params).every((param) => param == null)) {
+    for (const { originalDate, recurrence, seriesMasterId } of rows) {
+      if (!recurrence && seriesMasterId && originalDate) {
+        taken.add(dayId(seriesMasterId, originalDate));
+      }
+    }
+  }
+  const tasks = rows.flatMap((row) => listedTasks(row, params, taken, today));
+  const limited = params.limit == null ? tasks : tasks.slice(0, params.limit);
+  return limited.map((task) => ({
+    ...task,
+    recurrence: repeats.get(task.seriesMasterId) ?? null,
+  }));
 });
 
 /** The tasks with these IDs that have a row. */
