@@ -1679,12 +1679,14 @@ function readClause(
   if (dates) {
     return read("range", dates);
   }
-  if (readLastMonthDay(tokens, phrase, i)) {
-    return read("range", 1);
-  }
   const afterTime = phrase.time && readAfterTime(tokens, phrase, i);
   if (afterTime) {
     return read(null, afterTime);
+  }
+  // "jan 11 to 15", before "to 15" is read as 3 PM.
+  const to = is(tokens[i], "to") ? 1 : 0;
+  if (readLastMonthDay(tokens, phrase, i + to)) {
+    return read("range", 1 + to);
   }
   // "after 2 days" is an offset. "after 2" is a clock.
   const offset = is(tokens[i], "after") && readOffset(tokens, i);

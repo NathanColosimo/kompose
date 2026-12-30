@@ -275,7 +275,7 @@ describe("whole days and ranges", () => {
     ["[T:visit] [S:dec 19 through 21]", "2026-12-19", "2026-12-21"],
     ["[F:OOO] [S:dec 22 - jan 2]", "2026-12-22", "2027-01-02"],
     ["[T:conference] [S:march 3 to march 6]", "2027-03-03", "2027-03-06"],
-    ["[T:trip] [S:jun 3-5]", "2027-06-03", "2027-06-05"],
+    ["[T:trip] [S:jun 3 to 5]", "2027-06-03", "2027-06-05"],
     ["[T:vacation] [S:next monday to friday]", "2026-10-26", "2026-10-30"],
     ["[T:vacation] from [S:monday until friday]", "2026-10-26", "2026-10-30"],
   ])("%s runs from its first day to its last", (marked, start, last) => {
