@@ -81,7 +81,7 @@ export const TaskItem = memo(function TaskItemInner({
     >
       <div
         className={cn(
-          "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
+          "group/task relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           // Hide original when dragging - DragOverlay shows the preview
           isDragging ? "opacity-0" : ""
@@ -92,7 +92,7 @@ export const TaskItem = memo(function TaskItemInner({
         <Checkbox
           aria-label={`Done: ${task.title}`}
           checked={isDone}
-          className="border-muted-foreground group-hover:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
+          className="border-muted-foreground group-hover/task:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
           id={`sidebar-task-${task.id}`}
           onClick={handleStatusToggle}
         />
