@@ -35,14 +35,13 @@ import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import {
   LiftedCard,
-  minDrawnMinutes,
   taskCardStyle,
   useCalendarTextScale,
   useEventSurface,
 } from "./calendar-blocks";
 import type { Carry } from "./carry";
 import { carriedAtom, useCarryGesture } from "./carry";
-import { createGutterPt } from "./day-column";
+import { blockHeight, createGutterPt } from "./day-column";
 import { useBesideTabBar } from "./today-button";
 
 /** A chip's width: two lines of a title of three or four short words. */
@@ -55,7 +54,7 @@ const FIRST_CHIPS = 12;
 const MORE_CHIPS = 30;
 /** The tray's gap to the tab bar under it, and to the screen's sides. */
 const TRAY_MARGIN_PT = 8;
-const MAX_TRAY_TEXT_SCALE = 1.3;
+export const MAX_TRAY_TEXT_SCALE = 1.3;
 /** While a chip's task is over the hours, the chip is its faint place. */
 const CARRIED_AWAY_OPACITY = 0.35;
 /** The tray while an event is carried, which it doesn't take. */
@@ -88,7 +87,7 @@ export const trayDropAtom = atom((get) => {
   if (!carried || carried.dropped || carried.fromTray) {
     return null;
   }
-  if ("source" in carried.what || carried.what.isBlock) {
+  if ("source" in carried.what || carried.what.block) {
     return "event";
   }
   return carried.change.tray ? "over" : "task";
@@ -185,8 +184,7 @@ export function TrayCarry({
   const gutter = createGutterPt(count);
   // Its block over the hours, as a block of a day is drawn.
   const hours = {
-    height:
-      (Math.max(minutes, minDrawnMinutes(hourHeight)) / 60) * hourHeight - 1,
+    height: blockHeight(minutes, hourHeight),
     width: dayWidth - 1 - gutter,
   };
   // Its bar in the all-day row's first lane, with the row's bars' edges.
@@ -326,6 +324,7 @@ function TrayChip({
 function TrayCard({
   dragging,
   grid,
+  hasFailed,
   height,
   onOpen,
   tasks,
@@ -334,6 +333,8 @@ function TrayCard({
   /** Something is being dragged, so the row holds still. */
   dragging: boolean;
   grid: TrayGrid;
+  /** The tasks couldn't load, so having none says nothing. */
+  hasFailed: boolean;
   height: SharedValue<number>;
   onOpen: (task: Task) => void;
   tasks: Task[];
@@ -416,7 +417,9 @@ function TrayCard({
           className="text-muted-foreground px-3 pb-3 text-[13px]"
           maxFontSizeMultiplier={MAX_TRAY_TEXT_SCALE}
         >
-          Every task still to do has a time.
+          {hasFailed
+            ? "Couldn't load your tasks."
+            : "Every task still to do has a time."}
         </Text>
       )}
       {/* A task over it: a drop here takes its day and time away. */}

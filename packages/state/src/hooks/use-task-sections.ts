@@ -1,6 +1,9 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
-import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
+import {
+  byStartTime,
+  deriveTaskPresentation,
+} from "@kompose/api/routers/task/presentation";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { Temporal } from "temporal-polyfill";
@@ -43,6 +46,7 @@ export function getTaskSections(
   sections.inboxTasks.sort((a, b) =>
     Temporal.Instant.compare(b.updatedAt, a.updatedAt)
   );
+  sections.plannedTasks.sort(byStartTime);
   return sections;
 }
 

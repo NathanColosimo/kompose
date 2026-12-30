@@ -30,7 +30,6 @@ const config: KnipConfig = {
     "apps/native": {
       entry: ["fingerprint.config.js", "targets/*/expo-target.config.js"],
       ignoreDependencies: ["@expo/fingerprint"],
-      ignore: ["components/ui/**"],
     },
     "apps/web": {
       ignore: ["src/components/ui/**"],

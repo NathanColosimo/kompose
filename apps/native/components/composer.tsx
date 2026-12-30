@@ -1,3 +1,5 @@
+import type { PrimitiveAtom } from "jotai";
+import { useAtom } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import { Maximize2, X } from "lucide-react-native";
 import React from "react";
@@ -15,10 +17,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { VALUE_FILL } from "@/components/form/form";
+import { MAX_TIGHT_TEXT_SCALE, VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
+import { useInspectorOver } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
@@ -54,19 +57,23 @@ export function pageSlid() {
   handedOff?.();
 }
 
-export function useComposer() {
+/**
+ * What a card holds is in atoms, `isOpenAtom` too: a window crossing 700 pt
+ * builds the card again, and it is then in its place from the first drawing.
+ */
+export function useComposer(isOpenAtom: PrimitiveAtom<boolean>) {
   const field = React.useRef<TextInputInstance>(null);
-  const [isOpen, setIsOpen] = React.useState(false);
+  const [isOpen, setIsOpen] = useAtom(isOpenAtom);
   const [isHandedOff, setIsHandedOff] = React.useState(false);
   // From ⤢ until the page has slid over the card (`handOff`).
   const isHandingOff = React.useRef(false);
 
   // 1 while the composer is open, and on its way there and back.
-  const shown = useSharedValue(0);
+  const shown = useSharedValue(isOpen ? 1 : 0);
   // How far a drag has pulled the card down.
   const drag = useSharedValue(0);
   // How far up the card sits: where the last keyboard stopped.
-  const lift = useSharedValue(0);
+  const lift = useSharedValue(isOpen ? lastKeyboardHeight : 0);
   // The first open of a launch has no height to go ahead to: the card rides
   // the keyboard up, its height read on the UI thread each frame.
   const rides = useSharedValue(false);
@@ -123,7 +130,8 @@ export function useComposer() {
     setIsHandedOff(false);
     drag.set(0);
     lift.set(lastKeyboardHeight);
-    rides.set(lastKeyboardHeight === 0);
+    // Pressed again while open, + gets no focus to end the ride.
+    rides.set(lastKeyboardHeight === 0 && !field.current?.isFocused());
     shown.set(withTiming(1, { duration: 200, easing: EASE_OUT }));
     isFocusDue.set(true);
     setIsOpen(true);
@@ -134,6 +142,12 @@ export function useComposer() {
     field.current?.blur();
   }
   function focused() {
+    // iOS gives the keyboard back to a field that had it when its column was
+    // hidden. Kept while closed, the next open got no focus and stayed hidden.
+    if (!isOpen) {
+      close();
+      return;
+    }
     setTimeout(() => {
       if (keyboard.height.get() === 0) {
         rides.set(false);
@@ -216,6 +230,7 @@ export function Composer({
   value: string;
 }) {
   const insets = useSafeAreaInsets();
+  const inspectorOver = useInspectorOver();
   const { isDarkColorScheme } = useColorScheme();
   const textColor = useColor("text");
   const placeholderColor = useColor("textMuted");
@@ -310,7 +325,7 @@ export function Composer({
       <GestureDetector gesture={pan}>
         <Animated.View
           className="absolute bottom-0"
-          style={[{ left: MARGIN, right: MARGIN }, riding]}
+          style={[{ left: MARGIN, right: inspectorOver + MARGIN }, riding]}
         >
           <View
             accessibilityElementsHidden={!isOpen}
@@ -328,12 +343,15 @@ export function Composer({
                 <Text
                   accessibilityElementsHidden
                   className={cn(TITLE_FONT, "opacity-0")}
+                  maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
                   numberOfLines={3}
                 >
                   {`${value}​`}
                 </Text>
                 <TextInput
                   accessibilityLabel={fieldLabel}
+                  // Only a card built open: read as the field is first drawn.
+                  autoFocus={isOpen}
                   className={cn(
                     // iOS sets the letters low in a taller line, so the last
                     // line's tails need room under it.
@@ -341,6 +359,7 @@ export function Composer({
                     TITLE_FONT,
                     !value && "font-sans"
                   )}
+                  maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
                   multiline
                   onBlur={() => {
                     composer.closed();
@@ -385,7 +404,10 @@ export function Composer({
                 hitSlop={4}
                 onPress={onAdd}
               >
-                <Text className="font-sans-medium text-background text-[15px]">
+                <Text
+                  className="font-sans-medium text-background text-[15px]"
+                  maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
+                >
                   Add
                 </Text>
               </Pressable>
@@ -416,7 +438,11 @@ export function ComposerChipFace({
   return (
     <>
       {leading}
-      <Text className="shrink text-[14px]" numberOfLines={1}>
+      <Text
+        className="shrink text-[14px]"
+        maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
+        numberOfLines={1}
+      >
         {label}
       </Text>
       {trailing ? (

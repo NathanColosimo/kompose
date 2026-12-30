@@ -2,6 +2,7 @@ import type { Temporal } from "temporal-polyfill";
 import {
   hasWeekdayList,
   isElapsedOffset,
+  isWholeWeek,
   parsePhrase,
 } from "./datetime/grammar";
 import { crossesMidnight } from "./datetime/resolve";
@@ -16,6 +17,7 @@ import {
 import { parseDuration } from "./duration";
 import type { TaskRecurrence } from "./recurrence";
 import type { Label, Span } from "./spans";
+import { without } from "./spans";
 import { isClockOnly, readWhen, resolveWhen } from "./when";
 
 export interface TaskFields {
@@ -195,10 +197,6 @@ function resolvePieces(
   return later?.time ? { ...date, end: later.end, time: later.time } : date;
 }
 
-function sentence(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 /** The address of a link's words. Null if it can't be one ("https://["). */
 export function toLink(text: string) {
   const trimmed = text.replace(TRAILING_PUNCTUATION_PATTERN, "");
@@ -270,6 +268,47 @@ function isTitleNumber(spans: Span[], index: number, text: string) {
     (!previous || previous.label === "T") &&
     ONLY_SPACE.test(text.slice(previous?.end ?? 0, span?.start)) &&
     !saysWhen(spans[index + 1])
+  );
+}
+
+const NOUN_GOES_ON = "about|for|from|of|that|which|with|without";
+/**
+ * "A task", "Task for", and nothing more. "Reminder for me to" and "reminder
+ * that" only ask, as "remind me" does.
+ */
+const TASK_NOUN_PATTERN = new RegExp(
+  `^(?!.*reminder\\s+that$)(?:(?:an?|another|new|the)\\s+)*(?:item|reminder|task|to-?do)(?<goesOn>\\s+(?:${NOUN_GOES_ON}))?$`,
+  "iu"
+);
+const NAME_GOES_ON_PATTERN = new RegExp(`^(?:${NOUN_GOES_ON})\\b`, "iu");
+/** Not "that's" and "that one", which start a remark of their own. */
+const CLAUSE_PATTERN = /^(?:that|which|who|whose)\b(?!['’]|\s+one\b)/iu;
+const SAME_LINE_PATTERN = /^[^\S\n]*$/u;
+
+/**
+ * Words the title makes no sense without: the noun in "[F:A task] for Sam to
+ * look at", and a note that only finishes the title's sentence ("the door
+ * [D:that sticks]") or stands in the middle of it.
+ */
+function completesTitle(spans: Span[], index: number, text: string) {
+  const span = spans[index];
+  const previous = spans[index - 1];
+  const next = spans[index + 1];
+  const beforeTitle =
+    span &&
+    next?.label === "T" &&
+    SAME_LINE_PATTERN.test(text.slice(span.end, next.start));
+  if (span?.label === "F") {
+    const noun = beforeTitle && TASK_NOUN_PATTERN.exec(span.text);
+    return (
+      noun && (noun.groups?.goesOn || NAME_GOES_ON_PATTERN.test(next.text))
+    );
+  }
+  return (
+    span?.label === "D" &&
+    previous?.label === "T" &&
+    SAME_LINE_PATTERN.test(text.slice(previous.end, span.start)) &&
+    (beforeTitle || CLAUSE_PATTERN.test(span.text))
   );
 }
 
@@ -356,10 +395,83 @@ function joinRanges(spans: Span[], text: string) {
   return joined;
 }
 
+const MEAL_PATTERN = /\b(?:breakfast|brunch|lunch|dinner|supper)\b/iu;
+const MEAL_CUE_PATTERN = new RegExp(
+  `(?:^|\\s)(?:${CLOCK_CUE}|b4|with|over|during|until|'?till?)\\s*$`,
+  "iu"
+);
+const MEAL_TIME_PATTERN = /^[\s-]+(?:time|break|hour)\b/iu;
+const ORDINAL_PATTERN = /\b(?:first|second|third)\s*$/iu;
+const ENDING_PATTERN = /(?:^|\s)(?:until|'?till?|to)\s.*$/iu;
+
 /**
- * The model's spans as the fields read them: ranges joined, a number that
+ * "Lunch friday" in one start: the meal is the title, or the end of the one
+ * right before it ("Team lunch friday"). Lunch says noon too, unless the rest
+ * says when it starts. Only a time: "at lunch", "lunch break" after a title,
+ * and a lunch apart from the title ("Call Bob friday lunch").
+ */
+function splitMeal(
+  span: Span,
+  titleBefore: Span | undefined,
+  next: Span | undefined,
+  text: string
+): Span[] {
+  const meal = MEAL_PATTERN.exec(span.text);
+  if (
+    !(meal && (span.label === "S" || span.label === "R")) ||
+    MEAL_CUE_PATTERN.test(text.slice(0, span.start + meal.index))
+  ) {
+    return [span];
+  }
+  const before = span.text.slice(0, meal.index);
+  const after = span.text.slice(meal.index + meal[0].length);
+  const lead = readWhen(before).phrase;
+  // "First lunch friday" isn't on the 1st.
+  const day = ORDINAL_PATTERN.test(before) ? undefined : lead.day;
+  const twoDays = day && readWhen(after).phrase.day;
+  // "[S:Business lunch]": what says no time before it is the title's too.
+  const start =
+    titleBefore || day || lead.repeat || isClockOnly(lead)
+      ? span.start + meal.index
+      : span.start;
+  const end = span.start + meal.index + meal[0].length;
+  const title: Span = { end, label: "T", start, text: text.slice(start, end) };
+  const rest = without(span, start, end).map((each, i) => {
+    // A day on each side is one: "Tuesday lunch jan 5", "Next week lunch friday".
+    if (twoDays) {
+      return { ...each, text: i === 0 ? before + after : "" };
+    }
+    // The 1 in "friday lunch 1" would be the title's without its cue.
+    return BARE_NUMBER.test(each.text) &&
+      readWhen(`at ${each.text}`).phrase.time
+      ? { ...each, text: `at ${each.text}` }
+      : each;
+  });
+  // The rest can be a start of its own: "[S:lunch] at [S:1:30 friday]".
+  const upToNext = next?.label === "S" ? text.slice(end, next.end) : "";
+  const saysStart = [...rest.map((each) => each.text), upToNext].some(
+    (each) => readWhen(each.replace(ENDING_PATTERN, "")).phrase.time
+  );
+  if (readWhen(meal[0]).phrase.time && !saysStart) {
+    const endsTitle =
+      titleBefore &&
+      ONLY_SPACE.test(text.slice(titleBefore.end, start)) &&
+      !MEAL_TIME_PATTERN.test(text.slice(end));
+    if (!endsTitle && (titleBefore || meal[0] === span.text)) {
+      return [span];
+    }
+    // Right before the words it's read with: "noon until 2", "noon friday",
+    // also when those are a start of their own.
+    const at = end === span.end && rest.length ? span.start : end;
+    rest.unshift({ end: at, label: "S", start: at, text: "noon" });
+  }
+  return [title, ...rest].sort((a, b) => a.start - b.start);
+}
+
+/**
+ * The model's spans as the fields read them: ranges joined, whatever
  * is the title's put back in it, a stretch the model read as a repeat made
- * a start.
+ * a start, a meal in a start made the title.
  */
 export function prepareSpans(original: Span[], text: string) {
   // Both the model and the markup reader already return spans in text order.
@@ -369,11 +481,39 @@ export function prepareSpans(original: Span[], text: string) {
     ? [...original].sort((a, b) => a.start - b.start)
     : original;
   // joinRanges owns the array. Replacing a span here leaves the model output intact.
-  const spans = joinRanges(onceNotRepeat(ordered), text);
+  const spans = joinRanges(onceNotRepeat(ordered), text).flatMap(
+    (span, index, all) =>
+      splitMeal(
+        span,
+        all.slice(0, index).findLast(({ label }) => label === "T"),
+        all[index + 1],
+        text
+      )
+  );
   for (let i = 0; i < spans.length; i += 1) {
     const span = spans[i];
-    if (span && isTitleNumber(spans, i, text)) {
+    if (
+      span &&
+      (isTitleNumber(spans, i, text) || completesTitle(spans, i, text))
+    ) {
       spans[i] = { ...span, label: "T" };
+      continue;
+    }
+    // "Run for half a mile": a length that says no time is the title's.
+    if (
+      span?.label === "M" &&
+      spans[i - 1]?.label !== "M" &&
+      spans[i + 1]?.label !== "M" &&
+      parseDuration(cleanField(span.text)) === null
+    ) {
+      const start = spans[i - 1]?.end ?? span.start;
+      const words = text.slice(start, span.end).trimStart();
+      spans[i] = {
+        end: span.end,
+        label: "T",
+        start: span.end - words.length,
+        text: words,
+      };
       continue;
     }
     if (!span || spans[i - 1]?.label !== "T") {
@@ -420,7 +560,12 @@ function collectOffset(
   hasStartSpan: boolean
 ) {
   const first = spans[index];
-  if (!first || (first.label !== "S" && first.label !== "M")) {
+  if (
+    !first ||
+    (first.label !== "S" && first.label !== "M") ||
+    // The noon that "lunch" says has no words of its own.
+    first.start === first.end
+  ) {
     return null;
   }
   const lead = ELAPSED_LEAD_PATTERN.exec(text.slice(0, first.start))?.[0] ?? "";
@@ -569,12 +714,55 @@ function prosePart(
   return (first ? "" : joiner) + heading + span.text + context;
 }
 
+const LUNCH_PATTERN = /\blunch\b/iu;
+/** "Postpone lunch until 2": it starts at 2. */
+const PUT_OFF_PATTERN =
+  /^(?:please )?(?:move|push|postpone|delay|reschedule|shift|bump|defer|put off)\b/iu;
+const LUNCH_END_PATTERN = /(?<=^|\s)(?:until|'?till?)\s+(?<end>.*)$/iu;
+
+/** "Team lunch friday until 2" only says when lunch ends: it starts at noon. */
+function lunchUntil(spans: Span[], now: Temporal.ZonedDateTime, text: string) {
+  // `splitMeal`'s noon has no words. The model can leave "until" out of a span.
+  const words = spans.map((span) =>
+    "SUR".includes(span.label) && span.start < span.end
+      ? (UNTIL_GAP_PATTERN.exec(text.slice(0, span.start))?.[0] ?? "") +
+        span.text
+      : ""
+  );
+  const at = words.findIndex((each) => LUNCH_END_PATTERN.test(each));
+  const until = words[at] ?? "";
+  const end = LUNCH_END_PATTERN.exec(until)?.groups?.end ?? "";
+  const range = until.replace(LUNCH_END_PATTERN, "noon to $<end>");
+  const title = spans
+    .flatMap((span) => (span.label === "T" ? [span.text] : []))
+    .join(" ");
+  if (
+    // Not "until friday at 1", nor "fridays until march at 1".
+    !readWhen(range).phrase.end ||
+    parsePhrase(readWhen(until).tokens, true).repeat?.until ||
+    (resolveWhen(end, { now })?.time?.toString() ?? "") <= "12:00:00" ||
+    words.some(
+      (each) => readWhen(each.replace(LUNCH_END_PATTERN, "")).phrase.time
+    ) ||
+    !LUNCH_PATTERN.test(title) ||
+    PUT_OFF_PATTERN.test(title)
+  ) {
+    return spans;
+  }
+  return spans.flatMap((span, index): Span[] => {
+    if (index === at) {
+      return [{ ...span, label: span.label === "R" ? "R" : "S", text: range }];
+    }
+    return span.start < span.end ? [span] : [];
+  });
+}
+
 function collectFields(
   original: Span[],
   now: Temporal.ZonedDateTime,
   text: string
 ) {
-  const spans = prepareSpans(original, text);
+  const spans = lunchUntil(prepareSpans(original, text), now, text);
   const hasStart = spans.some(({ label }) => label === "S");
   const elapsed =
     (hasStart || spans.some(({ label }) => label === "M")) &&
@@ -689,10 +877,10 @@ function titleAndNote(
   spans: Span[],
   text: string
 ) {
-  const description = sentence(cleanField(prose.D)) || null;
+  const description = cleanField(prose.D) || null;
   const title = cleanField(prose.T).replace(LEADING_TO_PATTERN, "");
   if (title || links.length > 0) {
-    return { description, title: sentence(title) };
+    return { description, title };
   }
   const tags = spans.filter(({ label }) => label === "G");
   const named = tags.find((tag) => !HASH_PATTERN.test(tag.text));
@@ -717,7 +905,7 @@ function titleAndNote(
   }
   return {
     description: null,
-    title: WORD_PATTERN.test(words) ? sentence(words) : "",
+    title: WORD_PATTERN.test(words) ? words : "",
   };
 }
 
@@ -742,7 +930,7 @@ export function resolveFields({
   const repeat = repeatText
     ? resolveRepeat(
         repeatText,
-        startPieces.text,
+        repeatStart(startPieces, text),
         duePieces,
         repeatEndCue(dueSpan, text),
         now
@@ -842,6 +1030,20 @@ function rangeMinutes(when: ReturnType<typeof resolveWhen>) {
   return minutes > 0 ? minutes : null;
 }
 
+const FROM_WEEK_PATTERN =
+  /\b(?:start(?:ing|s)?|begin(?:ning|s)?|commencing|kicking off|effective|from|as of|first(?: \w+)?)(?: (?:of|on|with))?\s+(?:this|next|following|coming)\s+week\b|\bweek (?:and )?onwards?\b/iu;
+
+/** Where a repeat starts. "next week" alone is its only week, not its first. */
+function repeatStart({ phrase, text: start }: SchedulePiece, text: string) {
+  if (!start) {
+    return "";
+  }
+  // The comma keeps "until friday" and "next week" apart.
+  return isWholeWeek(phrase.day) && !FROM_WEEK_PATTERN.test(text)
+    ? `, ${start}`
+    : ` starting ${start}`;
+}
+
 /**
  * A repeat with its anchor: "every monday" starting "next week", or "every
  * month" by "the 1st". Falls back to the repeat phrase alone.
@@ -861,9 +1063,12 @@ function resolveRepeat(
   const resolve = (text: string) =>
     resolveWhen(text, { now, repeating: true, repeatCutoff });
   return (
-    (startText ? resolve(`${base} starting ${startText}`) : null) ??
+    (startText ? resolve(base + startText) : null) ??
     (!endCue && due.text && !clockDeadline
-      ? resolve(`${base} on ${due.text}`)
+      ? resolve(
+          // "By next week" doesn't start there.
+          `${base} ${isWholeWeek(due.phrase.day) ? "until end of" : "on"} ${due.text}`
+        )
       : null) ??
     resolve(base)
   );

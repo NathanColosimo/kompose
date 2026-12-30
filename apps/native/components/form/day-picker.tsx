@@ -15,6 +15,7 @@ import { VALUE_FILL } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { selectionHaptic } from "@/lib/haptics";
+import { formatLongDay } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 const CELL_PT = 44;
@@ -101,12 +102,14 @@ const MonthPage = React.memo(function MonthPageInner({
               <Pressable
                 accessibilityLabel={[
                   isToday ? "Today" : null,
-                  day.toLocaleString(undefined, {
-                    day: "numeric",
-                    month: "long",
-                    weekday: "long",
-                    year: day.year === thisYear ? undefined : "numeric",
-                  }),
+                  day.year === thisYear
+                    ? formatLongDay(day)
+                    : day.toLocaleString(undefined, {
+                        day: "numeric",
+                        month: "long",
+                        weekday: "long",
+                        year: "numeric",
+                      }),
                 ]
                   .filter(Boolean)
                   .join(", ")}

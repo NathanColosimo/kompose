@@ -1,5 +1,5 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import type { GoogleEventSource } from "@kompose/state/day-items";
+import type { GoogleEventSource, TaskSegment } from "@kompose/state/day-items";
 import { atom, useStore } from "jotai";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePanGesture } from "react-native-gesture-handler";
@@ -22,8 +22,10 @@ export interface Carry {
   hours: { height: number; minHeight?: number; width: number };
   /** A task's id or an event's key. */
   id: string;
-  /** `isBlock`: one of a task's blocks, which keeps a day and a time. */
-  what: { source: GoogleEventSource } | { isBlock?: boolean; task: Task };
+  /** One of a task's blocks (`block`) keeps a day and a time. */
+  what:
+    | { source: GoogleEventSource }
+    | { block?: TaskSegment["block"]; task: Task };
 }
 
 export interface Carried extends Carry {
@@ -34,9 +36,17 @@ export interface Carried extends Carry {
 
 export const carriedAtom = atom<Carried | null>(null);
 
+/**
+ * Whether something carried is over the all-day row. After a drop, its id,
+ * until its save draws it: the row's bars are over the layer, and would
+ * cover it.
+ */
 export const carriedOverRowAtom = atom((get) => {
   const carried = get(carriedAtom);
-  return carried !== null && !carried.dropped && carried.change.allDay;
+  if (!carried?.change.allDay) {
+    return false;
+  }
+  return carried.dropped ? carried.id : true;
 });
 
 /**
@@ -146,7 +156,7 @@ export function useCarryGesture({
   };
   // The tray takes a task back; an event or a block keeps a time or a day.
   const canCarry = carry !== undefined;
-  const toTray = canCarry && "task" in carry.what && !carry.what.isBlock;
+  const toTray = canCarry && "task" in carry.what && !carry.what.block;
   const pan = usePanGesture({
     activateAfterLongPress: DRAG_HOLD_MS,
     enabled: canCarry || onMenu !== undefined,

@@ -4,6 +4,7 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
+import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { fold } from "@kompose/state/match-parts";
 import { searchTasks } from "@kompose/state/task-search";
@@ -41,8 +42,8 @@ import { lifted } from "./workspace";
 
 const CARD_WIDTH = 600;
 const LIST_MAX_PT = 440;
-/** A row (h-11). */
-const ROW_PT = 44;
+/** The field's row is h-14: any larger, and its text is cut. */
+const MAX_FIELD_TEXT_SCALE = 2;
 const FADE_MS = 120;
 
 interface Item {
@@ -86,11 +87,14 @@ function BarCard({ onClose }: { onClose: () => void }) {
   const placeholderColor = useColor("textMuted");
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
-  const tasks = useTasksQuery().data ?? [];
+  const tasksQuery = useTasksQuery();
+  const tasks = tasksQuery.data ?? [];
   const [view, setView] = useState<"root" | "search-tasks">("root");
   const [text, setText] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   const list = useRef<ScrollViewInstance>(null);
+  /** Where each row starts, by its key: they grow with the text size. */
+  const rowTops = useRef(new Map<string, number>());
   const listHeight = Math.min(LIST_MAX_PT, window.height * 0.4);
   const query = text.trim();
   const type = (next: string) => {
@@ -145,6 +149,9 @@ function BarCard({ onClose }: { onClose: () => void }) {
       trailing: taskPlace(task, timeZone, today),
     }));
     none = query ? "No tasks found." : "No tasks yet.";
+    if (hasFailedToLoad(tasksQuery)) {
+      none = "Couldn't load your tasks.";
+    }
   }
 
   const at = Math.min(highlighted, rows.length - 1);
@@ -156,7 +163,7 @@ function BarCard({ onClose }: { onClose: () => void }) {
     setHighlighted(next);
     list.current?.scrollTo({
       animated: false,
-      y: next * ROW_PT - listHeight / 2,
+      y: (rowTops.current.get(rows[next]?.key ?? "") ?? 0) - listHeight / 2,
     });
   };
   useShortcuts(
@@ -203,6 +210,7 @@ function BarCard({ onClose }: { onClose: () => void }) {
               autoCorrect={false}
               autoFocus
               className="h-full flex-1 font-sans text-[17px]"
+              maxFontSizeMultiplier={MAX_FIELD_TEXT_SCALE}
               onChangeText={type}
               onSubmitEditing={() => rows[at]?.run()}
               placeholder={placeholder}
@@ -223,10 +231,13 @@ function BarCard({ onClose }: { onClose: () => void }) {
                 <Pressable
                   accessibilityRole="button"
                   className={cn(
-                    "mx-1.5 h-11 flex-row items-center gap-3 rounded-lg px-2.5 active:opacity-60",
+                    "mx-1.5 min-h-11 flex-row items-center gap-3 rounded-lg px-2.5 active:opacity-60",
                     index === at && "bg-foreground/10"
                   )}
                   key={item.key}
+                  onLayout={(event) => {
+                    rowTops.current.set(item.key, event.nativeEvent.layout.y);
+                  }}
                   onPress={item.run}
                   style={HOVER}
                 >

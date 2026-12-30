@@ -1,6 +1,6 @@
 import { Temporal } from "temporal-polyfill";
 import { blockSchedule } from "./blocks";
-import type { Task } from "./contract";
+import type { Task, TaskBlock } from "./contract";
 
 /**
  * The date rule for subtasks, which the server enforces and the apps check
@@ -16,7 +16,7 @@ import type { Task } from "./contract";
 export type TaskDates = Pick<Task, "blocks" | "dueDate" | "startDate">;
 
 /** The dates a task's subtasks must fall within. */
-function subtaskBounds({ blocks, dueDate, startDate }: TaskDates) {
+export function subtaskBounds({ blocks, dueDate, startDate }: TaskDates) {
   return { dueDate, startDate: blocks.length > 0 ? null : startDate };
 }
 
@@ -79,7 +79,13 @@ export function moveSubtaskInsideParent(
 }
 
 export function isSubtaskInsideParent(
-  { blocks, dueDate, startDate }: TaskDates,
+  {
+    blocks,
+    dueDate,
+    startDate,
+  }: Pick<Task, "dueDate" | "startDate"> & {
+    blocks: readonly Pick<TaskBlock, "done" | "startDate">[];
+  },
   parent: TaskDates
 ): boolean {
   const starts =

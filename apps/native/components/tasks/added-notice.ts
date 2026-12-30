@@ -7,7 +7,7 @@ const LIST_NAMES = { inbox: "Inbox", today: "Today", upcoming: "Upcoming" };
 
 /** Null when the task is in the list on screen, where its row says the same. */
 export function addedNotice(
-  task: Pick<Task, "startDate" | "startTime"> & {
+  task: Pick<Task, "recurrence" | "startDate" | "startTime"> & {
     tagIds: readonly string[];
   },
   list: string,
@@ -20,7 +20,8 @@ export function addedNotice(
         ? "upcoming"
         : "today";
   }
-  if (list === home || task.tagIds.includes(list)) {
+  // A tag's list leaves out tasks that repeat.
+  if (list === home || (task.tagIds.includes(list) && !task.recurrence)) {
     return null;
   }
   const when = [

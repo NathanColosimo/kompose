@@ -249,7 +249,7 @@ The reader is `apps/native/lib/apple-health.ts`, over a small Swift module (`app
 Some services have no API a user can grant access to. Kompose then signs in as the user, with the email and password they type into Settings. Such a plugin has `link: "password"` in the list. Cronometer is the one today, and its code is ordinary code of its own (`packages/api/src/routers/cronometer/`); see [`cronometer.md`](./cronometer.md).
 
 - **No Better Auth account, webhooks or unlink cleanup.** One connection per user, with a null `account_id`, like a plugin the phone feeds. `plugins.disconnect` deletes it, and the rows it wrote go with it.
-- **The plugin's own `connect` route signs in first,** so a wrong password connects nothing. Connecting again updates the same connection, which is how Settings reconnects one.
+- **The plugin's own `connect` route signs in first,** under `signInRateLimit`, so a wrong password connects nothing. Connecting again updates the same connection, which is how Settings reconnects one.
 - **`connection.credential` holds what it signs in with,** encrypted. No route returns it: the connection contract picks its fields.
 - **The key is Better Auth's.** `symmetricEncrypt` and `symmetricDecrypt` from `better-auth/crypto`, with `auth.$context`'s `secretConfig`, are what Better Auth encrypts OAuth tokens with. The ciphertext names the version of the key that wrote it (`$ba$2$…`), so rotating `secrets` in `packages/auth/src/index.ts` covers this column too: a new first entry encrypts new writes, and older entries still decrypt.
 - **Retiring an old key:** a credential is rewritten, under the current key, each time the plugin signs in again. One still under a retired key can't be read; its connection becomes `needs-reauth`, and reconnecting stores it again.
@@ -265,8 +265,10 @@ For a plugin that links an account:
 4. If the service should be told when a user unlinks, add its cleanup to `unlinkCleanups`.
 5. If it has work to do when a user's client connects, set `onClientConnect`.
 6. If it brings a kind of data that has [tables](#data-tables), write rows into them and set `dayData` in its list entry; the calendar then shows them with no screen changes. If it fetches that data, set `syncMissingDays`. Otherwise write its router, state, and components like any other feature.
+7. Add the provider's name to `PROVIDER_NAMES` in `packages/api/src/lib/linked-account.ts`.
+8. Add its row to the iPhone app's `pluginSettings` (see [mobile.md](./mobile.md#settings)).
 
-Settings, connections, encryption, token refresh, the webhook route, the unlink hook, and the realtime route need no changes.
+Web Settings, connections, encryption, token refresh, the webhook route, the unlink hook, and the realtime route need no changes.
 
 ## Data tables
 
@@ -287,7 +289,7 @@ The schemas are `packages/db/src/schema/day-metric.ts` and `activity.ts`.
 
 - **Neither table names a plugin.** A row says what happened. Its connection says who measured it.
 - **Rows belong to a connection** and are deleted with it, so unlinking removes the data.
-- **`metric` and `kind` are text columns typed from a list** in the schema file (`dayMetrics`, `activityKinds`), like plugin IDs. A new one needs no migration, and a misspelt one does not compile.
+- **`metric` and `kind` are text columns.** Their types come from `readingNames` in `packages/plugins/src/metrics.ts` and `activityKinds` in `activity.ts`, respectively. Adding a value requires no migration. A misspelt value fails to compile.
 - **A metric has one unit,** fixed by its name, so two plugins' rows for it compare directly. There is no unit column.
 - **`date` is the day the provider counts the row toward.** For an activity the times alone don't give it: a sleep counts toward the day the user woke up. A sync replaces a connection's rows a whole day at a time.
 - **`externalId` is the provider's ID** for the activity. A sync updates the row it already stored, so the Kompose `id` stays the same.

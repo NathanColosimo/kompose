@@ -77,28 +77,9 @@ function toProviderError(operation: string) {
     });
 }
 
-/** Stop a watch channel. Best effort: a failure is ignored (it still shows on the span). */
-const stopWatch = (params: {
-  id: string;
-  operation: string;
-  resourceId: string;
-}) =>
-  Effect.gen(function* () {
-    const client = yield* GoogleCalendar;
-    yield* client.stopWatch({
-      channelId: params.id,
-      resourceId: params.resourceId,
-    });
-  }).pipe(
-    Effect.withSpan("GoogleCalendarWebhookService.stopWatch", {
-      attributes: {
-        operation: params.operation,
-        resourceId: params.resourceId,
-        subscriptionId: params.id,
-      },
-    }),
-    Effect.ignore
-  );
+/** Stop a watch channel. Best effort: a failure is ignored (it still shows on the client's span). */
+const stopWatch = (channel: { channelId: string; resourceId: string }) =>
+  GoogleCalendar.use((client) => client.stopWatch(channel)).pipe(Effect.ignore);
 
 export const listCalendarIds = Effect.fn(
   "GoogleCalendarWebhookService.listCalendarIds"
@@ -125,11 +106,7 @@ export const deactivateEventsWatch = Effect.fn(
   calendarId: string;
 }) {
   yield* Effect.annotateCurrentSpan({ subscriptionId: id, calendarId });
-  yield* stopWatch({
-    id,
-    resourceId,
-    operation: "google-calendar-events-stop-watch",
-  });
+  yield* stopWatch({ channelId: id, resourceId });
   const db = yield* Database;
   yield* db
     .update(subscriptions)
@@ -144,7 +121,6 @@ export function renewWatch(
   existing?: Watch
 ) {
   const list = target.type === "google-calendar-list";
-  const operation = `${target.type}-stop-watch`;
   return Effect.gen(function* () {
     if (isFresh(existing)) {
       return;
@@ -211,7 +187,7 @@ export function renewWatch(
           .insert(subscriptions)
           .values(values)
           .returning({ id: subscriptions.id });
-    const stopNew = stopWatch({ id: subId, operation, resourceId });
+    const stopNew = stopWatch({ channelId: subId, resourceId });
     const saved = yield* save.pipe(Effect.onError(() => stopNew));
     // Another renewal or unlink may already have replaced/deleted this row.
     if (saved.length === 0) {
@@ -220,8 +196,7 @@ export function renewWatch(
     }
     if (existing?.active) {
       yield* stopWatch({
-        id: existing.id,
-        operation,
+        channelId: existing.id,
         resourceId: existing.config.resourceId,
       });
     }

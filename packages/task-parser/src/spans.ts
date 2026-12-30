@@ -11,6 +11,28 @@ export interface Span {
   text: string;
 }
 
+/** `span` without the text from `start` to `end`, as the pieces either side. */
+export function without(span: Span, start: number, end: number): Span[] {
+  if (end <= span.start || start >= span.end) {
+    return [span];
+  }
+  const piece = (from: number, to: number): Span[] => {
+    const raw = span.text.slice(from - span.start, to - span.start);
+    const text = raw.trim();
+    if (!text) {
+      return [];
+    }
+    const lead = raw.length - raw.trimStart().length;
+    return [
+      { ...span, end: from + lead + text.length, start: from + lead, text },
+    ];
+  };
+  return [
+    ...piece(span.start, Math.max(span.start, start)),
+    ...piece(Math.min(span.end, end), span.end),
+  ];
+}
+
 export class MarkupError extends Error {}
 
 const LABEL_SET = new Set<string>(LABELS);

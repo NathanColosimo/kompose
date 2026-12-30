@@ -85,14 +85,12 @@ file's own comments.
 `atoms/day-data.ts` reads what the user's plugins recorded about the
 visible days (`days.list`, [plugins.md](./plugins.md#data-tables)).
 
-- One month-anchored query with ±7 days of padding, only while the user has
-  a connection to a plugin with `dayData` (`hasDayDataAtom`). The previous
-  month stays on screen while the next loads.
 - Linking or unlinking refetches it (`refreshDayData`), since a
   connection's days are stored and deleted with it.
-- On the web the day headers keep their stats row while `hasDayDataAtom` is
-  true, so the grid doesn't move when paging to days without data. The
-  iPhone app sizes the row to the days in view (`useStripRowHeight`).
+- On the web the day headers keep their stats row while the user has a
+  connection to a plugin with `dayData` (`hasDayDataAtom`), so the grid
+  doesn't move when paging to days without data. The iPhone app sizes the
+  row to the days in view (`useStripRowHeight`).
 
 ## Overlapping blocks
 
@@ -122,9 +120,11 @@ change at midnight or as time passes (overdue, the now line).
 
 ## Realtime
 
-`use-realtime-sync.ts` is the shared SSE hook. The first connection needs no
-catch-up. On the first event of each replacement stream the client refreshes
-tasks, calendars and day data to cover missed changes. See
+`use-realtime-sync.ts` is the shared SSE hook. On the first event of any
+stream the client tries again whatever failed to load, as an app opened
+offline has nothing. The first stream needs no other catch-up; on each
+replacement the client also refreshes tasks, calendars and day data to cover
+missed changes. See
 [the connection lifecycle](./services.md#sse-realtime-sync).
 
 ## Subtasks
@@ -224,7 +224,8 @@ all read it.
   considered. Remaining unfinished dated untimed tasks open their own date.
   Completed untimed tasks open their local completion date, the same date
   used by Done.
-- **Order:** Inbox sorts by newest update. Date sections keep query order.
+- **Order:** Inbox sorts by newest update, Planned by start time. The other date
+  sections keep query order (newest created first).
   Tags sort Overdue by the earliest due-date midnight or scheduled start,
   Todo by due date then start date (nulls last) then newest update, and
   Done by newest completion.

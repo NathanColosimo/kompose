@@ -11,6 +11,18 @@ export function getProviderLabel(provider: string): string {
   return PROVIDER_LABELS[provider] ?? "Link";
 }
 
+/** Its page's title, or its address ("nytimes.com/recipes") without one. */
+export function getLinkTitle(meta: LinkMeta): string {
+  return (
+    meta.title ||
+    // As text: a saved link can be one the URL parser refuses.
+    meta.url.replace(
+      /^https?:[\\/]*(?:[^\\/?#]*@)?(?:www\.)?|\/?(?:[?#].*)?$/giu,
+      ""
+    )
+  );
+}
+
 export function getLinkDurationMinutes(meta: LinkMeta): number | null {
   return "durationSeconds" in meta && meta.durationSeconds > 0
     ? Math.ceil(meta.durationSeconds / 60)
@@ -30,4 +42,27 @@ export function dedupeLinks(links: LinkMeta[]): LinkMeta[] {
   return [...map.values()];
 }
 
-export const URL_REGEX = /^https?:\/\/\S+$/u;
+const WEB_ADDRESS = /^https?:\/\/\S+$/u;
+
+/** A phone's keyboard starts a line with "Https://". */
+const SCHEME = /^https?:/iu;
+
+/** "example.com/menu": most people leave out the "https://". */
+const WITHOUT_SCHEME =
+  /^(?:[\p{L}\p{M}\p{N}_-]+\.)+\p{L}[\p{L}\p{M}\p{N}-]+(?::\d+)?(?:[/?#]\S*)?$/u;
+
+/** The web address in what was typed, or null when it isn't one. */
+export function webAddress(typed: string): string | null {
+  const text = typed.trim();
+  const address = WITHOUT_SCHEME.test(text)
+    ? `https://${text}`
+    : text.replace(SCHEME, (scheme) => scheme.toLowerCase());
+  try {
+    return WEB_ADDRESS.test(address) && new URL(address).hostname
+      ? address
+      : null;
+  } catch {
+    // "https://host:abc"
+    return null;
+  }
+}

@@ -1,6 +1,6 @@
 # Kompose
 
-Kompose is a calendar and task manager with web, iOS, and macOS clients.
+Kompose is a calendar and task manager with web, iOS, and desktop (macOS, Windows, and Linux) clients.
 
 ## Stack
 
@@ -62,21 +62,28 @@ This project uses PostgreSQL with Drizzle ORM.
 bun run db:push
 ```
 
-Start everything:
+## Running locally
 
-```bash
-bun run dev
-```
+The web app checks its [required settings](./packages/env/src/index.ts) at
+startup. In `apps/web/.env.local`, set
+`NEXT_PUBLIC_WEB_URL=https://local.kompose.dev` and fill in any missing values.
 
-For Google OAuth, set `NEXT_PUBLIC_WEB_URL=https://local.kompose.dev` in `apps/web/.env.local`, then add these entries in Google Cloud:
+For Google OAuth, register these URLs in Google Cloud.
 
 - Authorized JavaScript origin: `https://local.kompose.dev`
 - Authorized redirect URI: `https://local.kompose.dev/api/auth/callback/google`
 
-Open [https://local.kompose.dev](https://local.kompose.dev) in your browser to see your fullstack application.
-The native app uses an Expo development client rather than Expo Go. Build and
-install it with `bun run --cwd apps/native ios`, then start Metro with
-`bun run dev:native`.
+If you plan to run Metro, first set `EXPO_PUBLIC_SERVER_URL` for your
+simulator or device as shown in the [iOS setup guide](./documents/mobile.md#running-locally).
+
+- **Web** — Run `bun run dev:web` to start the web app, API, and Drizzle Studio.
+- **All apps** — Run `bun run dev` instead to include Electron and Metro.
+
+Open [https://local.kompose.dev](https://local.kompose.dev) in your browser.
+
+For iOS, use separate terminals for the remaining steps in the guide.
+Reuse the running proxy and web server. If Metro is already running with
+the correct native URL, go straight to building the Expo development client.
 
 ## Project Structure
 

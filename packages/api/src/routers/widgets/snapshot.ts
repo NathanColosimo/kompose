@@ -14,8 +14,10 @@ import type {
 import { Temporal } from "temporal-polyfill";
 import { tagSwatch, taskTagSwatch } from "../tag/colors";
 import type { TagSelect } from "../tag/contract";
+import type { TaskFilter } from "../task/client";
 import type { Task } from "../task/contract";
 import {
+  byStartTime,
   deriveTaskPresentation,
   TODAY_SECTION_ORDER,
 } from "../task/presentation";
@@ -46,6 +48,27 @@ export function snapshotWindow(now: Temporal.ZonedDateTime): {
   return {
     timeMax: startOf(today.add({ days: SNAPSHOT_DAYS })),
     timeMin: startOf(today),
+  };
+}
+
+/**
+ * The tasks to read for a snapshot: every open one, and the done ones it can
+ * show. Those were finished today, or have a block that ends today or later. A
+ * block of up to 24 hours can start two dates back: at 11:59 PM before a day
+ * when the clocks go forward. A longer one can start on any date.
+ */
+export function snapshotTaskFilter(now: Temporal.ZonedDateTime): TaskFilter {
+  return {
+    OR: [
+      { status: { ne: "done" } },
+      { completedAt: { gte: now.startOfDay().toInstant() } },
+      { startDate: { gte: now.toPlainDate().subtract({ days: 2 }) } },
+      { durationMinutes: { gt: 24 * 60 } },
+      // Every stored day of a repeat, shown or not, in the same read as its
+      // rule. The rule makes a day again, as open, unless that day is known to
+      // be stored, and an edit can land between two reads.
+      { seriesMasterId: { isNotNull: true } },
+    ],
   };
 }
 
@@ -180,21 +203,23 @@ export function buildWidgetSnapshot({
       id,
       name,
     })),
-    tasks: TODAY_SECTION_ORDER.flatMap((section) =>
-      tasks
-        .filter((_, index) => sections[index] === section)
-        .map((task) => {
-          const start = taskStart(task, timeZone);
-          return {
-            color: taskTagSwatch(task.tags) ?? null,
-            durationMinutes: task.durationMinutes,
-            id: task.id,
-            section,
-            start: start ? instantString(start) : null,
-            title: task.title,
-          };
-        })
-    ),
+    tasks: TODAY_SECTION_ORDER.flatMap((section) => {
+      const listed = tasks.filter((_, index) => sections[index] === section);
+      if (section === "planned") {
+        listed.sort(byStartTime);
+      }
+      return listed.map((task) => {
+        const start = taskStart(task, timeZone);
+        return {
+          color: taskTagSwatch(task.tags) ?? null,
+          durationMinutes: task.durationMinutes,
+          id: task.id,
+          section,
+          start: start ? instantString(start) : null,
+          title: task.title,
+        };
+      });
+    }),
     timeZone,
   };
 }

@@ -92,7 +92,6 @@ function placesError(cause: unknown) {
 const fetchAutocomplete = Effect.fn("GooglePlaces.autocomplete")(function* (
   query: string
 ) {
-  yield* Effect.annotateCurrentSpan("query", query);
   const res = yield* Effect.tryPromise({
     catch: placesError,
     try: () =>

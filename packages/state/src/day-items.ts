@@ -99,7 +99,11 @@ export interface ItemsByDay {
   workouts: ByDay<PositionedWorkout>;
 }
 
-export function eventKey({ accountId, calendarId, event }: GoogleEventSource) {
+export function eventKey({
+  accountId,
+  calendarId,
+  event,
+}: GoogleEventWithSource) {
   return `${accountId}-${calendarId}-${event.id}`;
 }
 
@@ -162,6 +166,23 @@ function addSegments<
       return;
     }
     addToDay(byDay, day, { ...item, ...segment });
+    // Check the date too. A day whose midnight the clocks skip runs into the
+    // next day, so an item that ends in the overlap is on both.
+    if (segment.segmentEnd === item.end && day.equals(item.end.toPlainDate())) {
+      return;
+    }
+  }
+}
+
+function addAll<T>(byDay: ByDay<T>, placed: ByDay<T>) {
+  for (const [day, items] of placed) {
+    // A copy: the placed lists are kept for the next grouping.
+    const dayItems = byDay.get(day);
+    if (dayItems) {
+      dayItems.push(...items);
+    } else {
+      byDay.set(day, [...items]);
+    }
   }
 }
 
@@ -232,10 +253,14 @@ function placeEvent(
 }
 
 export function googleEventsByDay(
-  events: GoogleEventWithSource[],
+  listed: GoogleEventWithSource[],
   calendars: CalendarWithSource[],
   timeZone: string
 ): { allDay: ByDay<AllDayGoogleEvent>; timed: ByDay<PositionedGoogleEvent> } {
+  // By key: a save can change the order Google lists them in.
+  const events = [...listed].sort((a, b) =>
+    eventKey(a) < eventKey(b) ? -1 : 1
+  );
   const calendarByKey = new Map(
     calendars.map(({ accountId, calendar }) => [
       `${accountId}:${calendar.id}`,
@@ -244,17 +269,6 @@ export function googleEventsByDay(
   );
   const allDay: ByDay<AllDayGoogleEvent> = new Map();
   const timed: ByDay<PositionedGoogleEvent> = new Map();
-  const addAll = <T>(byDay: ByDay<T>, placed: ByDay<T>) => {
-    for (const [day, items] of placed) {
-      // A copy: the placed lists are kept for the next grouping.
-      const dayItems = byDay.get(day);
-      if (dayItems) {
-        dayItems.push(...items);
-      } else {
-        byDay.set(day, [...items]);
-      }
-    }
-  };
   for (const event of events) {
     const placed = placeEvent(
       event,
@@ -286,6 +300,12 @@ export function taskSlots({
     : [];
 }
 
+/** As `placedEvents`: a change to one task leaves the others' items. */
+const placedTasks = new WeakMap<
+  Task,
+  { timed: ByDay<TaskSegment>; timeZone: string }
+>();
+
 /** The open ones first. */
 export function tasksByDay(
   tasks: Task[],
@@ -304,6 +324,12 @@ export function tasksByDay(
       addToDay(allDay, task.startDate, { date: task.startDate, task });
       continue;
     }
+    const placed = placedTasks.get(task);
+    if (placed?.timeZone === timeZone) {
+      addAll(byDay, placed.timed);
+      continue;
+    }
+    const timed: ByDay<TaskSegment> = new Map();
     for (const { block, ...slot } of taskSlots(task)) {
       const start = slot.startDate.toZonedDateTime({
         plainTime: slot.startTime,
@@ -312,8 +338,10 @@ export function tasksByDay(
       // Both grids apply a minimum height. Overflow needs the actual end
       // to avoid resuming an expired task or spilling it into tomorrow.
       const end = start.add({ minutes: slot.durationMinutes });
-      addSegments(byDay, { block, end, start, task }, timeZone);
+      addSegments(timed, { block, end, start, task }, timeZone);
     }
+    placedTasks.set(task, { timed, timeZone });
+    addAll(byDay, timed);
   }
   return { allDay, timed: byDay };
 }

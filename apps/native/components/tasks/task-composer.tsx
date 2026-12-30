@@ -7,7 +7,8 @@ import { TASK_TITLE_EXAMPLE } from "@kompose/state/task-reading";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import { formatDayLabel, formatDuration } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
-import { useAtomValue } from "jotai";
+import { Stack } from "expo-router/stack";
+import { atom, useAtom, useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import {
   CalendarClock,
@@ -34,6 +35,7 @@ import { TagGlyph } from "@/components/tags/tag-glyph";
 import { addedNotice } from "@/components/tasks/added-notice";
 import type { NewTaskGiven } from "@/components/tasks/new-task-link";
 import { newTaskForList } from "@/components/tasks/new-task-link";
+import { isTaskCardOpenAtom } from "@/components/tasks/picked-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useTitleReading } from "@/hooks/use-magic-task";
@@ -41,6 +43,7 @@ import type { TaskDraft, TaskEdits } from "@/hooks/use-task-editor";
 import { newTaskDraft, useTaskEditor } from "@/hooks/use-task-editor";
 import { impactHaptic } from "@/lib/haptics";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
+import { TAB_SCROLL_EDGE_EFFECTS } from "@/lib/stack-options";
 import { formatPlainTime, spokenDuration } from "@/lib/time-format";
 
 const NOTICE_MS = 5000;
@@ -129,6 +132,12 @@ function chipsFor({
   return chips;
 }
 
+const linkedGivenAtom = atom<NewTaskGiven | null>(null);
+/** What is typed stays for the next open, until it is added. */
+const editsAtom = atom<TaskEdits>({});
+/** The chips tapped off: parts of the reading, and tags by ID. */
+const withoutAtom = atom<ReadonlySet<string>>(new Set<string>());
+
 export function TaskComposer({
   list,
   onShowList,
@@ -142,18 +151,14 @@ export function TaskComposer({
   const today = useAtomValue(todayPlainDateAtom);
   const { tagsQuery } = useTags();
   const { deleteTask } = useTaskMutations();
-  const composer = useComposer();
+  const composer = useComposer(isTaskCardOpenAtom);
 
-  const [linkedGiven, setLinkedGiven] = React.useState<NewTaskGiven | null>(
-    null
-  );
+  const [linkedGiven, setLinkedGiven] = useAtom(linkedGivenAtom);
   const given = linkedGiven ?? newTaskForList(list, today);
 
-  // What is typed stays for the next open, until it is added.
-  const editsState = React.useState<TaskEdits>({});
+  const editsState = useAtom(editsAtom);
   const [{ title = "" }, setEdits] = editsState;
-  /** The chips tapped off: parts of the reading, and tags by ID. */
-  const [without, setWithout] = React.useState<ReadonlySet<string>>(new Set());
+  const [without, setWithout] = useAtom(withoutAtom);
   /** The task just added, when it went to a list that isn't on screen. */
   const [added, setAdded] = React.useState<{
     created: Promise<{ id: string; seriesMasterId: string | null }[]>;
@@ -319,6 +324,16 @@ export function TaskComposer({
       placeholder={TASK_TITLE_EXAMPLE}
       value={title}
     >
+      {/* A row added while the keyboard is up left the tab bar's soft edge
+          across the middle of the list until the next scroll. */}
+      <Stack.Screen
+        options={{
+          scrollEdgeEffects: {
+            ...TAB_SCROLL_EDGE_EFFECTS,
+            bottom: composer.isOpen ? "hidden" : TAB_SCROLL_EDGE_EFFECTS.bottom,
+          },
+        }}
+      />
       <FormTitleReading saved={savedTitle} typed={title}>
         {chips.length > 0 ? (
           <ComposerChips>
@@ -328,11 +343,7 @@ export function TaskComposer({
                 label={chip.label}
                 leading={
                   chip.tag ? (
-                    <TagGlyph
-                      className="text-muted-foreground"
-                      size={13}
-                      tag={chip.tag}
-                    />
+                    <TagGlyph size={13} tag={chip.tag} />
                   ) : (
                     chip.icon && <ComposerChipIcon as={chip.icon} />
                   )

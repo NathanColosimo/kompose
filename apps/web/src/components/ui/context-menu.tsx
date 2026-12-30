@@ -16,14 +16,7 @@ function ContextMenu({
 function openFromKeyboard(event: React.KeyboardEvent<HTMLElement>) {
   const isMenuKey =
     event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
-  // A key in the editor reaches here through React's tree, from its portal.
-  if (
-    !(
-      isMenuKey &&
-      event.target instanceof Element &&
-      event.currentTarget.contains(event.target)
-    )
-  ) {
+  if (!(isMenuKey && event.target instanceof Element)) {
     return;
   }
   event.preventDefault();

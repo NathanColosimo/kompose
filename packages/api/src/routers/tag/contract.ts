@@ -1,46 +1,9 @@
 import { tagInsertSchema, tagSelectSchema } from "@kompose/db/schema/tag";
 import { oc } from "@orpc/contract";
 import z from "zod";
-
-export const tagIconNames = [
-  "Tag",
-  "Star",
-  "Heart",
-  "Briefcase",
-  "Home",
-  "Calendar",
-  "Bug",
-  "Book",
-  "Code",
-  "Rocket",
-  "Bell",
-  "Flag",
-  "Lightbulb",
-  "Flame",
-  "Coffee",
-  "ClipboardList",
-  "CheckSquare",
-  "ListTodo",
-  "Target",
-  "Zap",
-] as const;
+import { tagColorNames, tagIconNames } from "./colors";
 
 export const tagIconSchema = z.enum(tagIconNames);
-
-/** The tag palette. Each name's swatch is in colors.ts. */
-export const tagColorNames = [
-  "rose",
-  "coral",
-  "apricot",
-  "butter",
-  "sage",
-  "mint",
-  "sky",
-  "periwinkle",
-  "lavender",
-  "mauve",
-] as const;
-
 const tagColorSchema = z.enum(tagColorNames);
 
 export const tagSelectSchemaWithIcon = tagSelectSchema.extend({

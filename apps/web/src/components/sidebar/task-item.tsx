@@ -3,7 +3,10 @@
 import { useDraggable } from "@dnd-kit/core";
 import { mirroredBlock } from "@kompose/api/routers/task/blocks";
 import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
-import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
+import {
+  nowZonedDateTimeAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import {
   useTaskBlocks,
@@ -21,13 +24,11 @@ import { formatPlainDate, formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
-import {
-  EMPTY_TASK_FORM_VALUES,
-  TaskEditPopover,
-} from "../task-form/task-edit-popover";
+import { EMPTY_TASK_FORM_VALUES } from "../task-form/task-edit-popover";
 import { DueFact, FactsLine, StepsFact } from "../task-form/task-facts";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { PopoverTrigger } from "../ui/popover";
 
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
@@ -63,8 +64,10 @@ export const TaskItem = memo(function TaskItemInner({
   }
 
   const isDone = task.status === "done";
-  const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
   const factsId = useId();
+  // Keep below the hooks: React Compiler can't cache this array across one, and
+  // a new array redraws the whole row and its closed menus during a drag.
+  const tags = task.tags.filter((tag) => tag.id !== hiddenTagId);
 
   // The row drags (pointer only). Its checkbox, the button that opens the
   // editor and "Worked today?" sit side by side, so no control holds another.
@@ -78,7 +81,7 @@ export const TaskItem = memo(function TaskItemInner({
     >
       <div
         className={cn(
-          "group relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
+          "group/task relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
           // Hide original when dragging - DragOverlay shows the preview
           isDragging ? "opacity-0" : ""
@@ -89,13 +92,13 @@ export const TaskItem = memo(function TaskItemInner({
         <Checkbox
           aria-label={`Done: ${task.title}`}
           checked={isDone}
-          className="border-muted-foreground group-hover:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
+          className="border-muted-foreground group-hover/task:border-foreground z-10 mt-0.5 size-4 shrink-0 cursor-pointer rounded-full transition-colors"
           id={`sidebar-task-${task.id}`}
           onClick={handleStatusToggle}
         />
 
         <div className="min-w-0 flex-1">
-          <TaskEditPopover surface="sidebar" task={task}>
+          <PopoverTrigger asChild>
             <button
               // With dnd-kit's drag instructions (set on DndContext).
               aria-describedby={`${factsId} ${canDrag ? attributes["aria-describedby"] : ""}`}
@@ -111,7 +114,7 @@ export const TaskItem = memo(function TaskItemInner({
             >
               {task.title}
             </button>
-          </TaskEditPopover>
+          </PopoverTrigger>
           <div
             className="text-muted-foreground flex items-center gap-2 pr-1"
             id={factsId}
@@ -140,7 +143,8 @@ function TaskFacts({
 }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
   const subtaskFacts = useAtomValue(subtaskFactsAtomFamily(task.id));
-  const today = now.toPlainDate();
+  // Not now.toPlainDate(): a new object each minute would format every label again.
+  const today = useAtomValue(todayPlainDateAtom);
   const { startDate, startTime } = task;
   const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
   const isAsking = block && blockState(block, now) === "unmarked";

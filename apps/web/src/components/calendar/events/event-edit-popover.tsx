@@ -61,7 +61,7 @@ import {
   SCOPE_DIALOG_COPY,
 } from "@kompose/state/recurrence-scope-options";
 import { savedSeriesRecurrence } from "@kompose/state/series-edit";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import {
   CalendarIcon,
   Check,
@@ -723,7 +723,7 @@ export function EventEditPopover({
   );
 
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
-  const setRecurringDelete = useSetAtom(recurringDeleteAtom);
+  const [recurringDelete, setRecurringDelete] = useAtom(recurringDeleteAtom);
   const moveEvent = useMoveGoogleEventMutation();
   const [dialogState, dispatchDialog] = useReducer(
     eventEditDialogReducer,
@@ -861,7 +861,13 @@ export function EventEditPopover({
     (e: Event) => returnFocus(e, trigger.current),
     []
   );
+  /** To the editor, unless the block's menu asked. */
+  const focusAfterDeleteQuestion = useCallback(
+    (e: Event) => returnFocus(e, contentRef.current ?? trigger.current),
+    []
+  );
 
+  // Asks over the editor, which Cancel goes back to with the edits.
   const handleDelete = useCallback(() => {
     if (savingRef.current) {
       return;
@@ -869,7 +875,6 @@ export function EventEditPopover({
     if (!event) {
       return;
     }
-    setOpen(false);
     if (event.recurringEventId || event.recurrence?.length) {
       const defaultScope = event.recurringEventId ? "this" : "all";
       // Asked outside this block, which a delete takes off the calendar.
@@ -881,7 +886,8 @@ export function EventEditPopover({
           calendarId,
           defaultScope,
           event,
-          onCloseAutoFocus: restoreTriggerFocus,
+          onCloseAutoFocus: focusAfterDeleteQuestion,
+          onDelete: () => setOpen(false),
         },
       }));
     } else {
@@ -891,7 +897,7 @@ export function EventEditPopover({
     accountId,
     calendarId,
     event,
-    restoreTriggerFocus,
+    focusAfterDeleteQuestion,
     setOpen,
     setRecurringDelete,
   ]);
@@ -900,6 +906,7 @@ export function EventEditPopover({
     if (!event) {
       return;
     }
+    setOpen(false);
     deleteEvent.mutate({
       accountId,
       calendarId,
@@ -907,7 +914,7 @@ export function EventEditPopover({
       scope: "this",
     });
     dispatchDialog({ type: "set-simple-delete-open", value: false });
-  }, [accountId, calendarId, deleteEvent, event]);
+  }, [accountId, calendarId, deleteEvent, event, setOpen]);
 
   const handleCancel = useCallback(() => {
     if (!savingRef.current) {
@@ -962,7 +969,10 @@ export function EventEditPopover({
     }
   }, [createEvent, holdForSave, saveEdits, setOpen]);
 
-  const dialogOver = scopeDialogOpen || simpleDeleteConfirmOpen;
+  const dialogOver =
+    scopeDialogOpen ||
+    simpleDeleteConfirmOpen ||
+    recurringDelete?.open === true;
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -1034,10 +1044,10 @@ export function EventEditPopover({
             e.preventDefault();
             handleCancel();
           }}
-          // Clicks in the scope dialog over the editor land outside it.
+          // Clicks in a dialog over the editor land outside it.
           onInteractOutside={(e) => {
             e.preventDefault();
-            if (!scopeDialogOpen) {
+            if (!dialogOver) {
               handleCancel();
             }
           }}
@@ -1117,7 +1127,10 @@ export function EventEditPopover({
         }
         open={simpleDeleteConfirmOpen}
       >
-        <AlertDialogContent enterAgrees onCloseAutoFocus={restoreTriggerFocus}>
+        <AlertDialogContent
+          enterAgrees
+          onCloseAutoFocus={focusAfterDeleteQuestion}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>Delete event?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1371,6 +1384,7 @@ function EventColorAndTitleRow({
               return (
                 <button
                   aria-label={`Color ${colorKey}`}
+                  aria-pressed={isSelected}
                   className={cn(
                     "size-7 rounded-full border-2 transition",
                     isSelected ? "ring-primary ring-2 ring-offset-2" : ""
@@ -1389,6 +1403,8 @@ function EventColorAndTitleRow({
               );
             })}
             <Button
+              aria-label="The calendar's color"
+              aria-pressed={!selectedColorId}
               className="size-7 p-0 text-[10px]"
               onClick={() => onSelectColor(undefined)}
               type="button"
@@ -1731,7 +1747,10 @@ function EventAllDayAndRecurrenceRow({
       </Button>
       {repeats ? null : repeat}
       <Select onValueChange={onCalendarChange} value={calendarValue}>
-        <SelectTrigger className="ml-auto h-8 w-auto max-w-44 min-w-28 shrink-0 gap-1.5 px-2 text-xs">
+        <SelectTrigger
+          aria-label="Calendar"
+          className="ml-auto h-8 w-auto max-w-44 min-w-28 shrink-0 gap-1.5 px-2 text-xs"
+        >
           <SelectValue placeholder="Calendar" />
         </SelectTrigger>
         <SelectContent>
@@ -1806,6 +1825,7 @@ function EventLocationCombobox({
             <ComboboxInput
               className="w-full"
               id={locationId}
+              label="location"
               onFocus={onFocusInput}
               placeholder="Where?"
               showClear={Boolean(location)}

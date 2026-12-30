@@ -125,6 +125,10 @@ function minutesOf(state: ReturnType<typeof readDuration>, unit = 0) {
   if (pending === null) {
     return lastUnit ? minutes : null;
   }
+  // "Half a mile" is part of something else, not of a minute.
+  if (!(unit || lastUnit || Number.isInteger(pending))) {
+    return null;
+  }
   // A trailing bare integer adds minutes in "1h 30".
   if (unit || !lastUnit || lastUnit === HOUR || !Number.isInteger(pending)) {
     return minutes + pending * (unit || implicitUnit(state));

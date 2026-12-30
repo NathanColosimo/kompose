@@ -96,18 +96,22 @@ export async function syncAppleHealth(
   // doesn't say which. So an empty read never deletes what is stored: nothing
   // is sent when every quantity is empty, and `days.write` leaves a metric
   // alone when it gets no number for it.
-  const firstDate = metrics
-    .map(({ date }) => date)
-    .sort(Temporal.PlainDate.compare)[0];
-  if (firstDate === undefined) {
+  if (metrics.length === 0) {
     return NOTHING_TO_READ;
   }
+  const startDate =
+    readFrom ??
+    metrics.reduce((earliest, metric) =>
+      Temporal.PlainDate.compare(metric.date, earliest.date) < 0
+        ? metric
+        : earliest
+    ).date;
   // One write, so a history is stored in full or not at all.
   await orpc.days.write({
     endDate: today,
     metrics,
     pluginId: "apple-health",
-    startDate: readFrom ?? firstDate,
+    startDate,
   });
   return null;
 }

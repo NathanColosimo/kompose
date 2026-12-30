@@ -21,19 +21,10 @@ Resolvers use the same normalized URL for detection and ID extraction. Metadata 
 |----------|----------------|
 | `spotify` | `open.spotify.com/(track\|episode\|show\|album)/<id>` |
 | `youtube` | `youtube.com/watch?v=<id>`, `youtu.be/<id>`, `youtube.com/shorts/<id>` (11-character ID) |
-| `substack` | `*.substack.com`; `substack.com/inbox/post/` or `/home/post/p-`; a hostname in `SUBSTACK_CUSTOM_DOMAINS`; any URL with a `post_id` param |
+| `substack` | `*.substack.com`, `substack.com/inbox/post/`, `substack.com/home/post/p-`, any URL with a `post_id` parameter, or a hostname in `SUBSTACK_CUSTOM_DOMAINS` for links without `post_id` |
 | (none) | Open Graph fallback, `provider: "unknown"` |
 
-A YouTube URL without a valid video ID falls through to Open Graph rather than failing.
-
 These are not plugins (see [`plugins.md`](./plugins.md)): a user links nothing, and they use Kompose's own keys.
-
-### Substack custom domains
-
-Substack publications can use custom domains (e.g. `blog.ai-futures.org`). Two strategies handle this:
-
-1. **Query param auto-detection** — Substack email/share links always include `post_id` in the query string. Any URL with a `post_id` param is treated as Substack with zero config.
-2. **Known domains list** — `SUBSTACK_CUSTOM_DOMAINS` in `providers/substack.ts` for direct visits without query params. Add new hostnames as needed.
 
 ## Providers
 
@@ -60,7 +51,7 @@ Fetches the page and reads its Open Graph tags (`og:title`, `og:description`, `o
 
 Links are deduplicated by URL at multiple layers:
 
-- **Frontend prevention**: the add-link input in web popover, native editor, and command bar all reject a URL that already exists in the current links array.
+- **Add-link inputs** in web task forms and the native editor reject URLs already linked to the task.
 - **Frontend build**: `dedupeLinks()` from `@kompose/state/link-meta-utils` is applied when assembling the `links` array before save/create. Later entries win when URLs collide.
 - **Backend enforcement**: the task router applies `dedupeLinks` on both create and update before persisting.
 
