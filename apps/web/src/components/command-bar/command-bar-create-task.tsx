@@ -321,7 +321,7 @@ export function CommandBarCreateTask({
                   </PreviewBadge>
                 )}
 
-                {parsed.links.map((url) => {
+                {[...new Set(parsed.links)].map((url) => {
                   const meta = linkMetaMap[url];
                   return (
                     <PreviewBadge key={url}>
