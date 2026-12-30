@@ -977,7 +977,14 @@ export default function TasksScreen() {
         </View>
       )}
 
-      <TaskComposer list={list} onShowList={setPicked} ref={composer} />
+      <TaskComposer
+        list={list}
+        onShowList={(next) => {
+          setPicked(next);
+          setSearchText(null);
+        }}
+        ref={composer}
+      />
 
       {undoNotice}
 
