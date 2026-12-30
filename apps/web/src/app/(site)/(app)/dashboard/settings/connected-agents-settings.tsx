@@ -21,8 +21,13 @@ export function ConnectedAgentsSettings() {
   const agents = agentsQuery.data ?? [];
 
   const copyUrl = async () => {
-    await navigator.clipboard.writeText(MCP_URL);
-    toast.success("MCP URL copied.");
+    try {
+      await navigator.clipboard.writeText(MCP_URL);
+      toast.success("MCP URL copied.");
+    } catch {
+      // The browser can refuse, and there is no clipboard at all without HTTPS.
+      toast.error("Couldn't copy the URL. Select it and copy it yourself.");
+    }
   };
 
   const revoke = (clientId: string, name: string) =>
