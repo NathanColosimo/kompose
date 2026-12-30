@@ -19,13 +19,13 @@ interface CheckboxProps
    */
   asks?: boolean;
   checked: boolean;
+  className?: string;
   color?: string;
   disabled?: boolean;
-  className?: string;
   hitSlop?: Insets;
-  style?: ViewStyle;
   onCheckedChange: (checked: boolean) => void;
   size?: number;
+  style?: ViewStyle;
 }
 
 /**
@@ -89,7 +89,7 @@ export function Checkbox({
   }));
   const circleStyle = useAnimatedStyle(() => ({
     backgroundColor: shown.get() ? primary : "transparent",
-    borderColor: shown.get() ? primary : color ?? borderColor,
+    borderColor: shown.get() ? primary : (color ?? borderColor),
   }));
   const checkStyle = useAnimatedStyle(() => ({
     opacity: shown.get() ? 1 : 0,

@@ -22,7 +22,7 @@
       "!**/.svelte-kit",
       "!**/wrangler.jsonc",
       "!packages/google-cal/src/api-client",
-      "!**/components/ui",
+      "!apps/web/src/components/ui",
       "!**/components/ai-elements",
       "!**/uniwind-types.d.ts",
       "!packages/db/src/migrations"
@@ -101,6 +101,9 @@
                 "paths": {
                   "lucide-react-native": {
                     "allowImportNames": ["LucideIcon", "LucideProps"],
+                    "message": "The index makes Metro bundle every icon, used or not. Use `import Check from \"lucide-react-native/icons/check\"`."
+                  },
+                  "lucide-react-native/icons": {
                     "message": "The index makes Metro bundle every icon, used or not. Use `import Check from \"lucide-react-native/icons/check\"`."
                   }
                 }

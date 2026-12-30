@@ -1,11 +1,12 @@
-import { cva, type VariantProps } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
+import { cva } from "class-variance-authority";
 import type * as React from "react";
 import { Platform, Text as RNText } from "react-native";
 import { cn } from "@/lib/utils";
 
 const textVariants = cva(
   cn(
-    "font-sans text-base text-foreground",
+    "text-foreground font-sans text-base",
     Platform.select({
       web: "select-text",
     })

@@ -3,9 +3,9 @@ import Search from "lucide-react-native/icons/search";
 import { useWindowDimensions } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useKeyboardHeight } from "@/components/ui/undo-notice";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useKeyboardHeight } from "@/components/ui/undo-notice";
 
 // A measurement inside the list still includes the last results' scroll offset.
 export function NoResults({
@@ -26,8 +26,7 @@ export function NoResults({
       pointerEvents="none"
       style={{
         // At the largest text sizes the message is taller than this room.
-        minHeight:
-          windowHeight - top - Math.max(insets.bottom, keyboardHeight),
+        minHeight: windowHeight - top - Math.max(insets.bottom, keyboardHeight),
         transitionDuration: 250,
         transitionProperty: "minHeight",
       }}

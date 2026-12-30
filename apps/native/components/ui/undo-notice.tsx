@@ -182,20 +182,13 @@ function NoticeCard({
           {message}
         </Text>
         {detail ? (
-          <Text
-            className="text-muted-foreground text-[13px]"
-            numberOfLines={1}
-          >
+          <Text className="text-muted-foreground text-[13px]" numberOfLines={1}>
             {detail}
           </Text>
         ) : null}
       </View>
       {onOpen ? (
-        <Icon
-          as={ChevronRight}
-          className="text-muted-foreground"
-          size={15}
-        />
+        <Icon as={ChevronRight} className="text-muted-foreground" size={15} />
       ) : null}
     </>
   );
