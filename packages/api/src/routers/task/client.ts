@@ -1,4 +1,5 @@
 import { Database, DatabaseLive } from "@kompose/db";
+import type { relations } from "@kompose/db/schema/relations";
 import type { TaskTagInsert } from "@kompose/db/schema/tag";
 import { tagTable, taskTagTable } from "@kompose/db/schema/tag";
 import type {
@@ -8,18 +9,19 @@ import type {
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
 import { taskBlockTable } from "@kompose/db/schema/task-block";
+import type { RelationsFilter } from "drizzle-orm";
 import { and, EmptyFilter, eq, inArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { blockSchedule, planBlockWrite } from "./blocks";
+import { completedAtChange } from "./completion";
 import type {
   BlockWrite,
   DeleteScope,
   TaskListParams,
   UpdateScope,
 } from "./contract";
-import { completedAtChange } from "./contract";
 import { InvalidTaskError, TaskNotFoundError } from "./errors";
 import type { SeriesChange, SeriesRow } from "./series";
 import {
@@ -37,6 +39,7 @@ import {
   clampSubtaskDate,
   isSubtaskInsideParent,
   parentRangeMessage,
+  subtaskBounds,
 } from "./subtasks";
 
 type TaskInsertRow = typeof taskTable.$inferInsert;
@@ -69,15 +72,26 @@ const taskRelations = {
   tags: true,
 } as const;
 
+/** A condition on the stored tasks, in Drizzle's `where` form. */
+export type TaskFilter = RelationsFilter<
+  (typeof relations)["taskTable"],
+  typeof relations
+>;
+
 /** Escape LIKE wildcards so a search for "50%" matches literally. */
 const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
 
 /**
  * The user's stored tasks and rules with their tags, newest first. Params left
  * unset don't filter (Drizzle needs `EmptyFilter` there; `undefined` throws).
- * What a rule's days can differ in is left to `listedTasks`.
+ * What a rule's days can differ in is left to `listedTasks`. `filter` never
+ * leaves out a rule.
  */
-const dbSelect = (userId: string, params: TaskListParams) =>
+const dbSelect = (
+  userId: string,
+  params: TaskListParams,
+  filter?: TaskFilter
+) =>
   Effect.gen(function* () {
     const db = yield* Database;
     const text = params.query ? `%${escapeLike(params.query)}%` : null;
@@ -90,6 +104,7 @@ const dbSelect = (userId: string, params: TaskListParams) =>
               OR: [
                 { recurrence: { isNotNull: true } },
                 {
+                  AND: [filter ?? EmptyFilter],
                   completedAt: {
                     gte: params.completedAtMin ?? EmptyFilter,
                     lte: params.completedAtMax ?? EmptyFilter,
@@ -165,11 +180,14 @@ type StoredTask = Effect.Success<ReturnType<typeof dbSelect>>[number];
 
 const listTasks = Effect.fn("TaskService.listTasks")(function* (
   userId: string,
-  params: TaskListParams
+  params: TaskListParams,
+  filter?: TaskFilter
 ) {
   yield* Effect.annotateCurrentSpan("userId", userId);
+  // `filter` isn't for `readRepeats`: a done day it left out would come back
+  // as open.
   const [rows, { repeats, taken }] = yield* Effect.all(
-    [dbSelect(userId, params), readRepeats(userId)],
+    [dbSelect(userId, params, filter), readRepeats(userId)],
     { concurrency: "unbounded" }
   );
   const today = Temporal.Now.plainDateISO("UTC");
@@ -548,7 +566,32 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
     now: Temporal.Instant;
   }
 ) {
-  const subtasks = yield* dbSelect(userId, { parentTaskId: next.id });
+  const { dueDate, startDate } = subtaskBounds(next);
+  if (
+    next.parentTaskId === null &&
+    !repeats &&
+    !options?.completeOpenSubtasks &&
+    startDate === null &&
+    dueDate === null
+  ) {
+    return [];
+  }
+
+  const { query } = yield* Database;
+  const subtasks = yield* query.taskTable
+    .findMany({
+      columns: {
+        dueDate: true,
+        id: true,
+        startDate: true,
+        status: true,
+        title: true,
+      },
+      orderBy: { createdAt: "desc", id: "asc" },
+      where: { parentTaskId: next.id, skipped: false, userId },
+      with: { blocks: { columns: { done: true, startDate: true } } },
+    })
+    .pipe(Effect.orDie);
   if (next.parentTaskId) {
     yield* checkSubtask(userId, next.parentTaskId, {
       ...next,
@@ -777,26 +820,46 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
       yield* Effect.annotateCurrentSpan("taskId", parentTaskId);
-      const db = yield* Database;
-      for (const [index, subtaskId] of subtaskIds.entries()) {
-        yield* db
-          .update(taskTable)
-          .set({
-            // Below zero, so a subtask added later, at 0, comes after these.
-            subtaskPosition: index - subtaskIds.length,
-            // Kept, or the reorder would move undated subtasks to the top of
-            // the Inbox, which lists the latest updated first.
-            updatedAt: sql`${taskTable.updatedAt}`,
-          })
-          .where(
-            and(
-              eq(taskTable.id, subtaskId),
-              eq(taskTable.parentTaskId, parentTaskId),
-              eq(taskTable.userId, userId)
-            )
-          )
-          .pipe(Effect.orDie);
+      if (subtaskIds.length === 0) {
+        return;
       }
+
+      const db = yield* Database;
+      const scope = and(
+        eq(taskTable.parentTaskId, parentTaskId),
+        eq(taskTable.userId, userId)
+      );
+      // Use each UUID's last slot in the full input. New subtasks at 0 follow.
+      const requested = sql`(
+        select id, max(ordinality) - 1 - ${subtaskIds.length} as position
+        from unnest(${sql.param(subtaskIds)}::uuid[]) with ordinality as ids(id)
+        group by id
+      ) as requested`;
+      // A delete locks the parent first, then cascades in any child order.
+      // Lock the parent key before siblings so the cascade can't interleave.
+      // Drags lock every submitted sibling in ID order, even positions that
+      // look unchanged before we wait for another reorder to commit.
+      const siblings = sql`(
+        select id, requested.position
+        from ${taskTable} join ${requested} using (id)
+        where ${scope} and exists (
+          select 1 from ${taskTable}
+          where ${taskTable.id} = ${parentTaskId} and ${taskTable.userId} = ${userId}
+          for key share
+        )
+        order by id
+        for no key update of ${taskTable}
+      ) as siblings`;
+      yield* db
+        .update(taskTable)
+        .set({
+          subtaskPosition: sql`siblings.position`,
+          // Reordering isn't an edit.
+          updatedAt: sql`${taskTable.updatedAt}`,
+        })
+        .from(siblings)
+        .where(and(scope, eq(taskTable.id, sql`siblings.id`)))
+        .pipe(Effect.orDie);
     });
 
     const writeBlocks = Effect.fn("TaskService.writeBlocks")(function* (

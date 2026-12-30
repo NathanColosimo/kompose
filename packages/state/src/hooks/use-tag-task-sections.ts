@@ -86,10 +86,11 @@ export function getTagTaskSections(
     if (task.seriesMasterId !== null || !isTagged(task, tagId)) {
       continue;
     }
-    const { section } = deriveTaskPresentation(task, todayContext);
     if (task.status === "done") {
       doneTasks.push(task);
-    } else if (section === "overdue") {
+    } else if (
+      deriveTaskPresentation(task, todayContext).section === "overdue"
+    ) {
       overdue.push({ at: getOverdueAt(task, context.timeZone), task });
     } else {
       todoTasks.push(task);

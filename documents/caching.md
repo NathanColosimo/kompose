@@ -64,8 +64,6 @@ publishes use too.
   succeeded or not** (`invalidateGoogleCalendarEvents` in `refresh.ts`, via
   `Effect.ensuring`), since a series write can change Google and still fail
   part way.
-- Prefix deletes use Redis `SCAN`, not `KEYS`, which would block Redis
-  (`remove` in `lib/redis-cache.ts`).
 
 ## Cache failures never fail a request
 

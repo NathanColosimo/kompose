@@ -18,13 +18,13 @@ import type { KeyboardEvent } from "react";
 import { useId, useRef } from "react";
 import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
-import { TaskEditPopover } from "@/components/task-form/task-edit-popover";
 import {
   DueFact,
   FactsLine,
   StepsFact,
 } from "@/components/task-form/task-facts";
 import { Checkbox } from "@/components/ui/checkbox";
+import { PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
@@ -170,7 +170,7 @@ function TaskItem({
   return (
     <TaskActionMenu
       editorButtonRef={editorButtonRef}
-      surface="calendar"
+      surface={opensFromSearch({ block, task }) ? "calendar" : null}
       task={task}
     >
       <div
@@ -203,12 +203,7 @@ function TaskItem({
           struck={isDone}
           times={segment}
           title={
-            <TaskEditPopover
-              align="start"
-              side="right"
-              surface={opensFromSearch({ block, task }) ? "calendar" : null}
-              task={task}
-            >
+            <PopoverTrigger asChild>
               <button
                 aria-describedby={detailsId}
                 aria-keyshortcuts={block ? undefined : "Space"}
@@ -226,7 +221,7 @@ function TaskItem({
               >
                 {task.title}
               </button>
-            </TaskEditPopover>
+            </PopoverTrigger>
           }
         />
         {/* The row takes Space, so the checkbox is one more Tab stop for nothing. */}

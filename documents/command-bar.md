@@ -115,7 +115,7 @@ quick-add above, instead of a second one inside the bar.
 
 ### URL detection
 
-The model returns the input's URLs as `links: string[]`. On task creation, `tasks.parseLink` is called for each URL to build the `links: LinkMeta[]` array. Auto-fill (title, duration) uses the first link's metadata only. Each link is displayed as a separate badge showing its provider name.
+The model returns the input's URLs as `links: string[]`. The command bar looks up metadata once the list of URLs stops changing, even if you keep typing. You can create the task before the lookup finishes. Links still waiting for metadata are saved with `provider: "unknown"`. Only the first link can supply the title and duration.
 
 ## Keyboard Navigation
 
@@ -134,8 +134,8 @@ The model returns the input's URLs as `links: string[]`. On task creation, `task
   the same typed open request as the in-page bar and focuses the dashboard
   window, which routes to the calendar or the sidebar and opens the
   matching popover.
-- Electron creates the popup hidden at startup and keeps it loaded. A global
-  shortcut toggles it, and a click outside hides it.
+- Electron creates the popup hidden once the main window has loaded, and keeps
+  it loaded. A global shortcut toggles it, and a click outside hides it.
 - Esc from Search or Create returns to the root list; Esc from the root
   dismisses the popup. On macOS, dismissal gives focus back to the app that
   had it before, without showing the main Kompose window.

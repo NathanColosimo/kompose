@@ -54,7 +54,7 @@ test("provider priority beats source order and the first link wins ties", () => 
 });
 
 test("invalid hosts and non-HTTP entry points leave the first web link as fallback", () => {
-  const url = "https://example.org/O'Brien?q='a,b'";
+  const url = "https://example.org/O'Brien?q='a,b'&page=2";
   expect(
     extractMeetingLink({
       conferenceData: {

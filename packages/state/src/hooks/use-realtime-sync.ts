@@ -8,6 +8,7 @@ import React from "react";
 import { refreshDayData } from "../atoms/day-data";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import { retryFailedQueries } from "../failed-queries";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
   GOOGLE_EVENT_MASTER_QUERY_KEY,
@@ -205,12 +206,15 @@ export function useRealtimeSync({
         // The server sends its first keepalive only after Redis subscribes.
         const catchUp = firstEvent && hasConnected;
         hasConnected = true;
-        firstEvent = false;
         resetInactivityTimer();
         refreshSyncQueries(
           queryClient,
           catchUp ? { type: "catch-up" } : next.value
         );
+        if (firstEvent) {
+          retryFailedQueries(queryClient);
+        }
+        firstEvent = false;
 
         if (next.value.type === "reconnect") {
           return true;

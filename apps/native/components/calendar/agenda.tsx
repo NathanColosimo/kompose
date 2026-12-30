@@ -21,7 +21,6 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
-import { useTaskBlocks } from "@kompose/state/hooks/use-tasks";
 import { blockDetail, blockState } from "@kompose/state/task-blocks";
 import { formatDayLabel, formatDue } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
@@ -29,8 +28,8 @@ import type { LucideIcon } from "lucide-react-native";
 import { ListChecks } from "lucide-react-native";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
+  cloneElement,
   createContext,
-  isValidElement,
   use,
   useCallback,
   useImperativeHandle,
@@ -38,7 +37,11 @@ import {
   useMemo,
   useState,
 } from "react";
-import type { FlatListProps, RefreshControlProps } from "react-native";
+import type {
+  FlatListProps,
+  LayoutChangeEvent,
+  RefreshControlProps,
+} from "react-native";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
@@ -162,7 +165,7 @@ export function DayHeading({
       accessibilityRole="header"
       accessible
       // Stays at the top while its items scroll under it; the line marks its edge.
-      className="border-border bg-background flex-row items-baseline gap-1.5 px-4 pt-4 pb-1.5"
+      className="border-border bg-background flex-row flex-wrap items-baseline gap-1.5 px-4 pt-4 pb-1.5"
       style={{ borderBottomWidth: isEmpty ? 0 : StyleSheet.hairlineWidth }}
     >
       <Text
@@ -342,7 +345,7 @@ export function TaskRow({
   times,
 }: {
   onOpenTask: (task: Task) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   task: Task;
   times: TaskSegment | null;
 }) {
@@ -351,16 +354,10 @@ export function TaskRow({
   const subtasks = useAtomValue(subtaskFactsAtomFamily(task.id));
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
-  const { updateBlock } = useTaskBlocks();
   const block = times?.block ?? null;
   const details: RowDetail[] = blockDetail(block, now, BLOCK_STATE_ICONS);
   if (block && blockState(block, now) === "unmarked") {
-    details[0].onWorked = () =>
-      updateBlock.mutate({
-        block: { done: true },
-        blockId: block.id,
-        taskId: task.id,
-      });
+    details[0].onWorked = () => onToggleTask(task, block);
   }
   if (task.dueDate) {
     details.push({
@@ -380,7 +377,7 @@ export function TaskRow({
     <ItemRow
       accessibilityLabel={
         times
-          ? describeBlock(task.title, times.start, times.end, details)
+          ? `${describeBlock(task.title, times.start, times.end, details)}${block && isDone ? ", done" : ""}`
           : [
               task.title,
               task.startDate ? "task, no time set" : null,
@@ -394,16 +391,18 @@ export function TaskRow({
       // each one thing to VoiceOver.
       mark={
         <Checkbox
-          accessibilityLabel={`Done: ${task.title}`}
+          accessibilityLabel={`${block ? "Worked" : "Done"}: ${task.title}`}
           // Finishing a parent with open subtasks asks first.
           asks={
-            !isDone && subtasks !== undefined && subtasks.done < subtasks.total
+            !(block || isDone) &&
+            subtasks !== undefined &&
+            subtasks.done < subtasks.total
           }
-          checked={isDone}
+          checked={block ? block.done : isDone}
           color={color}
           // 26 by 34pt. The slop makes the target 44pt.
           hitSlop={{ bottom: 5, left: 9, right: 9, top: 5 }}
-          onCheckedChange={() => onToggleTask(task)}
+          onCheckedChange={() => onToggleTask(task, block)}
           style={{
             left: ROW_MARGIN_PT,
             position: "absolute",
@@ -429,7 +428,7 @@ export function DayItemRow({
   onOpenEvent: (source: GoogleEventSource) => void;
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   row: DayItem;
 }) {
   const { isDarkColorScheme } = useColorScheme();
@@ -479,6 +478,16 @@ function StickyHeading({
 }: ComponentProps<
   NonNullable<FlatListProps<AgendaRow>["StickyHeaderComponent"]>
 >) {
+  // Typed as any node, but the list puts its own cell here, one per heading.
+  const cell = children as ReactElement<{
+    cellKey: string;
+    index: number;
+    onCellLayout?: (
+      event: LayoutChangeEvent,
+      cellKey: string,
+      index: number
+    ) => void;
+  }>;
   const scrollOffset = use(AgendaScrollContext);
   const top = useSharedValue(0);
   const height = useSharedValue(0);
@@ -502,14 +511,14 @@ function StickyHeading({
         top.set(event.nativeEvent.layout.y);
         height.set(event.nativeEvent.layout.height);
         onLayout(event);
-        // The list measures its cell, the one child, through this.
-        if (isValidElement<{ onLayout?: typeof onLayout }>(children)) {
-          children.props.onLayout?.(event);
-        }
+        // In place of the cell, which would report its place in this view: 0
+        // for every heading. The list was then too tall by thousands of points
+        // for a moment, and a fast flick past its real end froze the app.
+        cell.props.onCellLayout?.(event, cell.props.cellKey, cell.props.index);
       }}
       style={style}
     >
-      {children}
+      {cloneElement(cell, { onCellLayout: undefined })}
     </Animated.View>
   );
 }
@@ -517,6 +526,8 @@ function StickyHeading({
 interface AgendaProps {
   /** How many days before `start` are listed. */
   earlier: number;
+  /** Something couldn't load, so a day with nothing on it may not be free. */
+  hasFailed: boolean;
   items: ItemsByDay;
   /** How many days from `start` on are listed. */
   later: number;
@@ -526,7 +537,7 @@ interface AgendaProps {
   onOpenTask: (task: Task) => void;
   onOpenWorkout: (workout: PositionedWorkout) => void;
   onShownDays: (first: Temporal.PlainDate, last: Temporal.PlainDate) => void;
-  onToggleTask: (task: Task) => void;
+  onToggleTask: (task: Task, block: TaskSegment["block"]) => void;
   refreshControl: ReactElement<RefreshControlProps>;
   start: Temporal.PlainDate;
   today: Temporal.PlainDate;
@@ -538,6 +549,7 @@ interface AgendaProps {
  */
 export function Agenda({
   earlier,
+  hasFailed,
   items,
   later,
   listRef,
@@ -595,10 +607,23 @@ export function Agenda({
 
   const renderRow = ({ item: row }: { item: AgendaRow }) => {
     if (row.type === "day") {
-      return <DayHeading day={row.day} isEmpty={row.isEmpty} today={today} />;
+      return (
+        <DayHeading
+          day={row.day}
+          isEmpty={row.isEmpty && !hasFailed}
+          today={today}
+        />
+      );
     }
     if (row.type === "gap") {
-      return <DayHeading day={row.day} isEmpty last={row.last} today={today} />;
+      return (
+        <DayHeading
+          day={row.day}
+          isEmpty={!hasFailed}
+          last={row.last}
+          today={today}
+        />
+      );
     }
     return (
       <DayItemRow
@@ -626,6 +651,7 @@ export function Agenda({
         contentContainerStyle={{ paddingBottom: 24 }}
         contentInsetAdjustmentBehavior="automatic"
         data={rows}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(row) => row.key}
         // The end is reached once for each height the list has, and days
         // with nothing on them add none: this lists the days after them.

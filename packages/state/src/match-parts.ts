@@ -22,9 +22,11 @@ export function matchParts(text: string, search: string): TextPart[] {
   const from: number[] = [];
   let index = 0;
   for (const character of text) {
-    const each = fold(character);
-    folded += each;
-    from.push(...new Array<number>(each.length).fill(index));
+    // Folding ASCII only changes its case, so skip `normalize`, which is slow.
+    folded += character < "\x80" ? character.toLowerCase() : fold(character);
+    while (from.length < folded.length) {
+      from.push(index);
+    }
     index += character.length;
   }
   from.push(text.length);
