@@ -5,7 +5,8 @@ import { useSourcePriorities } from "@kompose/state/hooks/use-source-priorities"
 import { sourceHelp } from "@kompose/state/source-priorities";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
-import { Bot, SunMoon } from "lucide-react-native";
+import Bot from "lucide-react-native/icons/bot";
+import SunMoon from "lucide-react-native/icons/sun-moon";
 import { Alert, Pressable } from "react-native";
 import { FormItem, FormSection } from "@/components/form/form";
 import {

@@ -1,6 +1,7 @@
 import { tagColorNames, tagColors } from "@kompose/api/routers/tag/colors";
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
-import { Check, X } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import X from "lucide-react-native/icons/x";
 import { View } from "react-native";
 import { FormChoice, FormChoiceGrid } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";

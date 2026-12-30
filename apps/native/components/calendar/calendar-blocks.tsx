@@ -9,7 +9,9 @@ import {
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { LucideIcon } from "lucide-react-native";
-import { Check, MapPin, Video } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import MapPin from "lucide-react-native/icons/map-pin";
+import Video from "lucide-react-native/icons/video";
 import type { ReactElement, ReactNode } from "react";
 import { createContext, use, useEffect, useRef, useState } from "react";
 import type { GestureResponderEvent } from "react-native";

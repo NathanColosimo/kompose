@@ -1,5 +1,7 @@
 import { MONTH_WEEKS, monthGridWeeks } from "@kompose/state/month-grid";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react-native";
+import ChevronDown from "lucide-react-native/icons/chevron-down";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import React from "react";
 import type { ScrollViewInstance } from "react-native";
 import { Pressable, ScrollView, View } from "react-native";

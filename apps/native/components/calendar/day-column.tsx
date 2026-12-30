@@ -38,19 +38,17 @@ import type { WorkoutStatKey } from "@kompose/state/workout-stats";
 import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import {
-  Activity,
-  ChevronLeft,
-  CircleCheck,
-  CircleDashed,
-  Flame,
-  Heart,
-  HeartPulse,
-  Moon,
-  Mountain,
-  Route,
-  Utensils,
-} from "lucide-react-native";
+import Activity from "lucide-react-native/icons/activity";
+import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import CircleCheck from "lucide-react-native/icons/circle-check";
+import CircleDashed from "lucide-react-native/icons/circle-dashed";
+import Flame from "lucide-react-native/icons/flame";
+import Heart from "lucide-react-native/icons/heart";
+import HeartPulse from "lucide-react-native/icons/heart-pulse";
+import Moon from "lucide-react-native/icons/moon";
+import Mountain from "lucide-react-native/icons/mountain";
+import Route from "lucide-react-native/icons/route";
+import Utensils from "lucide-react-native/icons/utensils";
 import type { ComponentProps } from "react";
 import { memo, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";

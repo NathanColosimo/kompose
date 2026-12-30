@@ -1,4 +1,4 @@
-import { Check } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
 import React from "react";
 import type { Insets, ViewProps, ViewStyle } from "react-native";
 import { GestureDetector, useTapGesture } from "react-native-gesture-handler";

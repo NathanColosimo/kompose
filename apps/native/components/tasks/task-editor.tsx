@@ -7,7 +7,7 @@ import {
   formatDuration,
   getSystemTimeZone,
 } from "@kompose/state/temporal-utils";
-import { Check } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
 import React from "react";
 import {
   Keyboard,

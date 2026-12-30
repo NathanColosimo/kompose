@@ -4,7 +4,9 @@ import {
   segmentEndMinutes,
 } from "@kompose/state/day-items";
 import type { LucideIcon } from "lucide-react-native";
-import { CalendarPlus, CircleCheck, Inbox } from "lucide-react-native";
+import CalendarPlus from "lucide-react-native/icons/calendar-plus";
+import CircleCheck from "lucide-react-native/icons/circle-check";
+import Inbox from "lucide-react-native/icons/inbox";
 import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut, Keyframe } from "react-native-reanimated";

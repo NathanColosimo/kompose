@@ -1,13 +1,11 @@
 import type { ChecklistItem } from "@kompose/api/routers/task/contract";
 import { oneLine, sameItems, writtenItems } from "@kompose/state/checklist";
-import {
-  Check,
-  ListTree,
-  Menu,
-  Plus,
-  Trash2,
-  Undo2,
-} from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import ListTree from "lucide-react-native/icons/list-tree";
+import Menu from "lucide-react-native/icons/menu";
+import Plus from "lucide-react-native/icons/plus";
+import Trash2 from "lucide-react-native/icons/trash";
+import Undo2 from "lucide-react-native/icons/undo-2";
 import React from "react";
 import { Keyboard, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";

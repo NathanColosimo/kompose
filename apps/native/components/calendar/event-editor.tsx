@@ -6,7 +6,8 @@ import { useLocationSearch } from "@kompose/state/hooks/use-location-search";
 import { getMapsSearchUrl } from "@kompose/state/locations";
 import { buildGoogleMeetConferenceData } from "@kompose/state/meeting";
 import { useAtomValue } from "jotai";
-import { ArrowUpRight, MapPin } from "lucide-react-native";
+import ArrowUpRight from "lucide-react-native/icons/arrow-up-right";
+import MapPin from "lucide-react-native/icons/map-pin";
 import React from "react";
 import { Keyboard, Linking, Pressable, View } from "react-native";
 import type {

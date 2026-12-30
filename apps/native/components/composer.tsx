@@ -1,7 +1,8 @@
 import type { PrimitiveAtom } from "jotai";
 import { useAtom } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import { Maximize2, X } from "lucide-react-native";
+import Maximize2 from "lucide-react-native/icons/maximize-2";
+import X from "lucide-react-native/icons/x";
 import React from "react";
 import type { TextInputInstance } from "react-native";
 import { Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";

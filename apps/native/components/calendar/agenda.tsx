@@ -25,7 +25,7 @@ import { blockDetail, blockState } from "@kompose/state/task-blocks";
 import { formatDayLabel, formatDue } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import { ListChecks } from "lucide-react-native";
+import ListChecks from "lucide-react-native/icons/list-checks";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
   cloneElement,

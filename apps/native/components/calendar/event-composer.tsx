@@ -8,7 +8,9 @@ import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-m
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
-import { CalendarClock, ChevronsUpDown, Repeat } from "lucide-react-native";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import ChevronsUpDown from "lucide-react-native/icons/chevrons-up-down";
+import Repeat from "lucide-react-native/icons/repeat";
 import React from "react";
 import { View } from "react-native";
 import type { Temporal } from "temporal-polyfill";
