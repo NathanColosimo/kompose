@@ -24,7 +24,7 @@ const RIGHT: Record<string, number> = {
   relative: 199,
   repeats: 183,
   typos: 194,
-  zones: 149,
+  zones: 185,
 };
 
 interface Row {
