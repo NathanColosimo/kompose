@@ -134,8 +134,8 @@ The model returns the input's URLs as `links: string[]`. The command bar looks u
   the same typed open request as the in-page bar and focuses the dashboard
   window, which routes to the calendar or the sidebar and opens the
   matching popover.
-- Electron creates the popup hidden at startup and keeps it loaded. A global
-  shortcut toggles it, and a click outside hides it.
+- Electron creates the popup hidden once the main window has loaded, and keeps
+  it loaded. A global shortcut toggles it, and a click outside hides it.
 - Esc from Search or Create returns to the root list; Esc from the root
   dismisses the popup. On macOS, dismissal gives focus back to the app that
   had it before, without showing the main Kompose window.
