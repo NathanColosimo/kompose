@@ -981,7 +981,7 @@ export default function TasksScreen() {
         list={list}
         onShowList={(next) => {
           setPicked(next);
-          closeSearch();
+          setSearchText(null);
         }}
         ref={composer}
       />
