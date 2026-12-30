@@ -1128,11 +1128,20 @@ function useBlockDrag(
   const holdHandle = () => {
     session.listen({
       onDrop: (next, canceled) => {
-        const dropped = canceled || next.lengthen === 0 ? null : next;
+        const putBack = () => session.undo(() => setResized(null));
+        const { end, start } = changedTimes(times.start, times.end, next);
+        // A handle moves by elapsed minutes. Across a clock change it can
+        // take away the whole block or move its start onto another day.
+        const isInvalid =
+          end.epochMilliseconds <= start.epochMilliseconds ||
+          !start.toPlainDate().equals(times.start.toPlainDate());
+        const dropped =
+          canceled || next.lengthen === 0 || isInvalid ? null : next;
         setResized(dropped);
-        latestDrag.current?.onEnd(dropped, () =>
-          session.undo(() => setResized(null))
-        );
+        if (isInvalid) {
+          putBack();
+        }
+        latestDrag.current?.onEnd(dropped, putBack);
       },
       onStep: (next) => {
         selectionHaptic();
