@@ -198,9 +198,8 @@ export function toggleTaskRecurrenceDay(
   day: TaskRecurrenceDayCode
 ): TaskRecurrenceDayCode[] {
   if (current.includes(day)) {
-    return current.length === 1
-      ? current
-      : current.filter((value) => value !== day);
+    const remaining = current.filter((value) => value !== day);
+    return remaining.length > 0 ? remaining : current;
   }
   return [...current, day];
 }
