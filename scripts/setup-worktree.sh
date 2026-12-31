@@ -23,10 +23,10 @@ fi
 
 cd "$here"
 # On Linux, Bun hardlinks every file from its cache. On btrfs those links get
-# slow and write-heavy once many worktrees hold them: about 22 s and 1.5 GB for
-# one install on a hard disk. Copy mode makes btrfs share the file data instead,
-# as macOS does by default: 3 to 5 s and 145 MB on the same disk. Bun ignores
-# `backend` in bunfig.toml, so it has to be the flag.
+# write-heavy once many worktrees hold them: over 1 GB written for one install
+# on a hard disk, which stalls it for everyone else. Copy mode makes btrfs share
+# the file data instead, as macOS does by default: about 150 MB on the same
+# disk. Bun ignores `backend` in bunfig.toml, so it has to be the flag.
 if [ "$(uname)" = Linux ] && [ "$(stat -f -c %T .)" = btrfs ]; then
     bun install --backend=copyfile
 else
