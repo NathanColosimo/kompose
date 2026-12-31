@@ -433,7 +433,7 @@ test("a list read with no observer cannot mark a pre-save answer fresh", async (
       block: { done: true },
     });
   });
-  const read = client.prefetchQuery({
+  const read = client.query({
     queryKey: TASKS_QUERY_KEY,
     queryFn: () => list.promise,
   });

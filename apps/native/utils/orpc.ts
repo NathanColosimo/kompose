@@ -19,8 +19,6 @@ export function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        refetchOnMount: true,
-        refetchOnWindowFocus: true,
         retry: (failureCount, error) =>
           !isUnauthorized(error) && failureCount < 1,
         staleTime: 1000 * 60,

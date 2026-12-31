@@ -48,7 +48,7 @@ function parseQuery(parserQuery: ParserQuery, text: string, tags: TagOption[]) {
   return queryOptions({
     gcTime: 60_000,
     queryFn: async ({ client }) => {
-      const parser = await client.fetchQuery(parserQuery);
+      const parser = await client.query(parserQuery);
       return parser.parse({ now: Temporal.Now.zonedDateTimeISO(), tags, text });
     },
     queryKey: [PARSER_QUERY_SCOPE, "parse", minute, tags, text],
@@ -84,7 +84,7 @@ export function useMagicParse(
       return null;
     }
     try {
-      return await queryClient.fetchQuery(parseQuery(parserQuery, text, tags));
+      return await queryClient.query(parseQuery(parserQuery, text, tags));
     } catch {
       return null;
     }
