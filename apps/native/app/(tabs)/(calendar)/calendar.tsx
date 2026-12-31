@@ -85,7 +85,14 @@ import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
 } from "react-native";
-import { ActionSheetIOS, Keyboard, RefreshControl, View } from "react-native";
+import {
+  ActionSheetIOS,
+  Alert,
+  Keyboard,
+  Platform,
+  RefreshControl,
+  View,
+} from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
@@ -803,6 +810,23 @@ export default function CalendarTab() {
 
   const openCreateChooserAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
+      if (Platform.OS === "android") {
+        const choices = [
+          { onPress: () => openCreateEventAt(day, minutes), text: "New event" },
+          { onPress: () => openCreateTaskAt(day, minutes), text: "New task" },
+          {
+            onPress: () => openScheduleTaskAt(day, minutes),
+            text: "Pick a task",
+          },
+        ];
+        Alert.alert(
+          formatSlot(day, minutes, timeZone),
+          eventBlockedReason ?? undefined,
+          eventBlockedReason ? choices.slice(1) : choices,
+          { cancelable: true }
+        );
+        return;
+      }
       ActionSheetIOS.showActionSheetWithOptions(
         {
           cancelButtonIndex: 3,

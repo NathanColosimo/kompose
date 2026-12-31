@@ -14,7 +14,8 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { ReactNode } from "react";
-import { Platform, View } from "react-native";
+import { createContext, use, useState } from "react";
+import { Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { MORE_BADGE_PT } from "./block-fit";
 import { MAX_CALENDAR_TEXT_SCALE, useTaskMarkColor } from "./calendar-blocks";
@@ -40,6 +41,9 @@ export function MoreTaskRow({
   );
 }
 
+/** Closes Android's menu, a card of ours. */
+const CloseMenuContext = createContext<() => void>(() => undefined);
+
 export function MoreRow({
   color,
   systemImage = "circle.fill",
@@ -53,6 +57,28 @@ export function MoreRow({
   time: string;
   title: string;
 }) {
+  const closeMenu = use(CloseMenuContext);
+  if (Platform.OS === "android") {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        className="min-h-12 flex-row items-center gap-3 px-5 py-2 active:opacity-60"
+        onPress={() => {
+          closeMenu();
+          onPress();
+        }}
+      >
+        <View
+          className="bg-muted-foreground size-3 rounded-full"
+          style={color ? { backgroundColor: color } : undefined}
+        />
+        <View className="shrink">
+          <Text numberOfLines={1}>{title}</Text>
+          <Text className="text-muted-foreground text-[13px]">{time}</Text>
+        </View>
+      </Pressable>
+    );
+  }
   return (
     <Button modifiers={color ? [tint(color)] : undefined} onPress={onPress}>
       <Label systemImage={systemImage} title={title} />
@@ -84,9 +110,45 @@ export function MoreMenu({
     zIndex?: number;
   };
 }) {
-  // The menu is SwiftUI's.
+  const [isOpen, setIsOpen] = useState(false);
   if (Platform.OS === "android") {
-    return <View style={{ ...style, position: "absolute" }}>{badge}</View>;
+    const close = () => setIsOpen(false);
+    return (
+      <>
+        <Pressable
+          accessibilityHint={hint}
+          accessibilityLabel={label}
+          accessibilityRole="button"
+          onPress={() => setIsOpen(true)}
+          style={{ ...style, position: "absolute" }}
+        >
+          {badge}
+        </Pressable>
+        <Modal
+          animationType="fade"
+          navigationBarTranslucent
+          onRequestClose={close}
+          statusBarTranslucent
+          transparent
+          visible={isOpen}
+        >
+          <Pressable
+            accessible={false}
+            className="flex-1 justify-center bg-black/40 px-10 py-20"
+            onPress={close}
+          >
+            <View className="bg-card shrink rounded-3xl py-3">
+              <Text className="text-muted-foreground px-5 py-2 text-[13px]">
+                {heading}
+              </Text>
+              <ScrollView className="grow-0">
+                <CloseMenuContext value={close}>{children}</CloseMenuContext>
+              </ScrollView>
+            </View>
+          </Pressable>
+        </Modal>
+      </>
+    );
   }
   return (
     <View

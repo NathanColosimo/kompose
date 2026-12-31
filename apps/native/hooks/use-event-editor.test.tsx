@@ -21,7 +21,10 @@ import type { EventEdits } from "@/components/calendar/calendar-editor-types";
 import { createTestRoot, render } from "@/test/render";
 
 const alert = mock<typeof Alert.alert>();
-mock.module("react-native", () => ({ Alert: { alert } }));
+mock.module("react-native", () => ({
+  Alert: { alert },
+  Platform: { OS: "ios" },
+}));
 mock.module("expo-router", () => ({ router: {} }));
 const {
   draftFromEvent,
