@@ -21,15 +21,15 @@ const TAB_BAR_HEIGHT_PT = 62;
 const TAB_BAR_WIDTH_PT = 274;
 const SIZE_PT = 48;
 const MARGIN_PT = 6;
-/** In the workspace, the button's room from its column's corner. */
+/** With no tab bar beside it, the button's room from its column's corner. */
 const CORNER_PT = 16;
 
 export function useBesideTabBar() {
   // The tab bar is over the screen's bottom inset, at its top.
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, right } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  // The workspace has no tab bar: the button is in its column's corner.
-  if (useWorkspaceRole()) {
+  // The workspace has no tab bar, and a closed Duo's is down its right edge.
+  if (useWorkspaceRole() || right > 0) {
     return { bottom: bottom + CORNER_PT, side: CORNER_PT, size: SIZE_PT };
   }
   // The room beside the tab bar, which is centred.

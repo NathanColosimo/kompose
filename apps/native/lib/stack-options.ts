@@ -53,8 +53,17 @@ function useStackTheme() {
 }
 
 export function useTabStackOptions(): NativeStackNavigationOptions {
+  const theme = useStackTheme();
+  const { right } = useSafeAreaInsets();
   return {
-    ...useStackTheme(),
+    ...theme,
+    // A border, not padding, which holds back what a page draws over its
+    // content too.
+    contentStyle: {
+      ...theme.contentStyle,
+      borderColor: "transparent",
+      borderRightWidth: right,
+    },
     headerBackButtonDisplayMode: "minimal",
     headerTransparent: true,
     scrollEdgeEffects: TAB_SCROLL_EDGE_EFFECTS,

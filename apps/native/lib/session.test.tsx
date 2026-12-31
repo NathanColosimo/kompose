@@ -73,6 +73,9 @@ mock.module("react-native", () => ({
   View: childrenOnly,
   useWindowDimensions: () => ({ height: 800, width: 400 }),
 }));
+mock.module("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ right: 0 }),
+}));
 mock.module("react-native-gesture-handler", () => ({
   GestureHandlerRootView: childrenOnly,
 }));
