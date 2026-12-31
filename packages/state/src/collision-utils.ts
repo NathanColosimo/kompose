@@ -1,15 +1,9 @@
 /**
  * Horizontal layout for overlapping calendar items (web + native).
  *
- * Items are grouped in start order. An item joins the latest group when it
- * overlaps one of its members and starts within 30 minutes of the group's
- * first item; otherwise it starts a new group. Members of a group sit side
- * by side, splitting the group's width.
- *
- * Stacking leaves room for a line of title on the block underneath.
- * When an item starts within 15 minutes of a member it overlaps, it joins
- * that member's group. If the member joined late enough, the two and any
- * later members form a new group stacked on the earlier ones.
+ * Items are grouped in start order by one rule: an item sits beside what it
+ * overlaps when it starts within 15 minutes of it, and otherwise on top. So
+ * a line of every item's title shows. Members of a group split its width.
  *
  * Each group is indented one level deeper than the deepest earlier group
  * still running when it starts, and runs to the right edge. So a long block
@@ -21,9 +15,6 @@
  * its last lane until a lane frees. A long item can take a rail beside
  * the lanes if that leaves fewer items hidden.
  */
-
-/** Items starting closer together than this sit side by side. */
-const SIDE_BY_SIDE_THRESHOLD_MINUTES = 30;
 
 /** Minimum time before a deeper group can cover a title (20px on web). */
 const MIN_SHOWN_MINUTES = 15;
@@ -103,99 +94,25 @@ function depthAt(groups: Group[], minutes: number): number {
   return depth;
 }
 
-/** The first member `item` overlaps that started under 15 minutes before it. */
-function crowdedMember(item: DrawnItem, group: Group): DrawnItem | undefined {
-  return group.members.find(
-    (member) =>
-      itemsOverlap(member, item) &&
-      item.startMinutes - member.startMinutes < MIN_SHOWN_MINUTES
-  );
-}
-
-/**
- * Where to split `group` so that `item` and the members from that point on
- * form a new group stacked on the rest, with every member that stays still
- * showing 15 minutes. Null when no such point exists (the item then joins).
- */
-function splitPoint(
-  group: Group,
-  item: DrawnItem,
-  crowded: DrawnItem
-): number | null {
-  let start = crowded.startMinutes;
-  while (true) {
-    if (start <= group.start) {
-      return null;
-    }
-    const split = start;
-    const moved = [
-      ...group.members.filter((member) => member.startMinutes >= split),
-      item,
-    ];
-    // A staying member that started under 15 minutes before the split, and
-    // would be covered by the moved ones, has to move too.
-    const tooClose = group.members.find(
-      (member) =>
-        member.startMinutes < split &&
-        split - member.startMinutes < MIN_SHOWN_MINUTES &&
-        moved.some((other) => itemsOverlap(member, other))
-    );
-    if (!tooClose) {
-      return split;
-    }
-    start = tooClose.startMinutes;
-  }
-}
-
-/**
- * Split items into side-by-side groups and give each its indent level; with
- * `stacks` false, into groups of every item that overlaps another, at one
- * level.
- */
+/** With `stacks` false, a group is every item that overlaps another. */
 function groupItems(sorted: DrawnItem[], stacks: boolean): Group[] {
   const groups: Group[] = [];
   for (const item of sorted) {
     const latest = groups.at(-1);
-    if (!stacks) {
-      if (latest?.members.some((member) => itemsOverlap(member, item))) {
-        latest.members.push(item);
-      } else {
-        groups.push({ depth: 0, members: [item], start: item.startMinutes });
-      }
-      continue;
-    }
-    const crowded = latest && crowdedMember(item, latest);
-    const split = latest && crowded ? splitPoint(latest, item, crowded) : null;
-    if (latest && split !== null) {
-      // Move the members from the split on into a new group with the item,
-      // stacked on the members that stay.
-      const moved = latest.members.filter(
-        (member) => member.startMinutes >= split
-      );
-      latest.members = latest.members.filter(
-        (member) => member.startMinutes < split
-      );
-      groups.push({
-        depth: depthAt(groups, split),
-        members: [...moved, item],
-        start: split,
-      });
-      continue;
-    }
-    if (
-      latest &&
-      (crowded ||
-        (item.startMinutes - latest.start < SIDE_BY_SIDE_THRESHOLD_MINUTES &&
-          latest.members.some((member) => itemsOverlap(member, item))))
-    ) {
+    const isBeside = latest?.members.some(
+      (member) =>
+        itemsOverlap(member, item) &&
+        (!stacks || item.startMinutes - member.startMinutes < MIN_SHOWN_MINUTES)
+    );
+    if (latest && isBeside) {
       latest.members.push(item);
-      continue;
+    } else {
+      groups.push({
+        depth: depthAt(groups, item.startMinutes),
+        members: [item],
+        start: item.startMinutes,
+      });
     }
-    groups.push({
-      depth: depthAt(groups, item.startMinutes),
-      members: [item],
-      start: item.startMinutes,
-    });
   }
   return groups;
 }

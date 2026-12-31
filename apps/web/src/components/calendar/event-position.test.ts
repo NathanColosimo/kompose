@@ -74,13 +74,13 @@ test("a covered meeting stays in overflow and appears when its lane frees up", (
 
 test("touching overflow targets share a button that fits above midnight", () => {
   const rows = eventRows([
-    event("busy", "23:30", "23:59"),
-    event("late", "23:30", "23:59"),
+    event("busy", "23:45", "23:59"),
+    event("late", "23:45", "23:59"),
     event("later", "23:55", "23:59"),
   ]);
   const { overflow } = layoutBlocks(rows, 1);
   expect(overflow.map((group) => [group.start, group.rows.length])).toEqual([
-    [1410, 2],
+    [1425, 2],
   ]);
   expect(layoutBlocks([rows[0], rows[2]], 1).overflow[0].start).toBe(1425);
 });
