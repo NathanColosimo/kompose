@@ -1,6 +1,6 @@
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import { itemKey } from "@kompose/state/agenda-rows";
+import { dayRowKey, itemKey } from "@kompose/state/agenda-rows";
 import {
   currentDateAtom,
   monthWindows,
@@ -23,18 +23,27 @@ import {
 } from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { ChevronRight, X } from "lucide-react";
-import type { CSSProperties, KeyboardEvent } from "react";
+import type {
+  CSSProperties,
+  KeyboardEvent,
+  MouseEvent,
+  ReactNode,
+  Ref,
+} from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Temporal } from "temporal-polyfill";
-import { tagInk } from "@/components/tags/tag-glyph";
 import { Button } from "@/components/ui/button";
+import { formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { openDayFromMonthAtom, WEEK_DAYS } from "@/state/calendar-navigation";
+import { DayItemRow } from "./day-item-row";
 import { DayRows, useOpenRows } from "./day-rows";
 import { barEnds } from "./event-position";
 import { eventColor } from "./events/block-content";
-import { taskMarkSwatch } from "./events/task-event";
+import { taskInk, taskSurface } from "./events/task-event";
 import { useEventBackground } from "./events/use-event-background";
+import { GridEditContext } from "./time-grid/grid-edit";
 import { useDayItems } from "./use-day-items";
 
 /** In rem, to grow with the text: the day number's row, then its bars. */
@@ -56,12 +65,21 @@ function daysWide(days: number) {
   return `${(days * 100) / 7}%`;
 }
 
+const lineTop = (line: number) => `${NUMBER_ROW + line * (BAR + BAR_GAP)}rem`;
+
+/** A bar's place in its week's row. */
+const barPlace = ({ column, days, line }: WeekBar) => ({
+  left: daysWide(column),
+  top: lineTop(line),
+  width: daysWide(days),
+});
+
 /**
  * The selected date's month, in place of the hours grid: six weeks from
- * Sunday, each day's items as bars with "+N" for the rest. A click (or
- * Enter) on a day lists its items beside it (under the grid, where that is
- * narrow); on the day listed, it opens that day. Arrow keys move the day,
- * Escape closes the list.
+ * Sunday, each day's items as bars with "+N" for the rest. A click on a bar
+ * opens the item. A click (or Enter) on a day lists its items beside it
+ * (under the grid, where that is narrow); on the day listed, it opens that
+ * day. Arrow keys move the day, Escape closes the list.
  */
 export function MonthView() {
   const [selected, setSelected] = useAtom(currentDateAtom);
@@ -130,7 +148,7 @@ export function MonthView() {
 
   // The calendar's own arrow keys (calendar-hotkeys.tsx) skip a key
   // handled here.
-  const moveSelection = (event: KeyboardEvent) => {
+  const moveSelection = (event: KeyboardEvent, from: Temporal.PlainDate) => {
     const step = DAY_STEPS[event.key];
     if (
       step === undefined ||
@@ -143,7 +161,7 @@ export function MonthView() {
     }
     event.preventDefault();
     focusOnDraw.current = true;
-    setSelected(selected.add({ days: step }));
+    setSelected(from.add({ days: step }));
   };
 
   const closeList = () => {
@@ -199,6 +217,7 @@ export function MonthView() {
               onMove={moveSelection}
               onPick={pick}
               selected={selected}
+              timeZone={timeZone}
               today={today}
               trackSelected={trackSelected}
               week={week}
@@ -229,6 +248,7 @@ function WeekRow({
   onMove,
   onPick,
   selected,
+  timeZone,
   today,
   trackSelected,
   week,
@@ -237,37 +257,81 @@ function WeekRow({
   /** How many bars a day has room for; none draws dots. */
   lines: number;
   month: Temporal.PlainYearMonth;
-  onMove: (event: KeyboardEvent) => void;
+  onMove: (event: KeyboardEvent, from: Temporal.PlainDate) => void;
   onPick: (day: Temporal.PlainDate) => void;
   selected: Temporal.PlainDate;
+  timeZone: string;
   today: Temporal.PlainDate;
   trackSelected: (button: HTMLButtonElement | null) => void;
   week: Temporal.PlainDate[];
 }) {
   const { bars, days } = weekBars(week, items, lines, month);
-  const lineTop = (line: number) => `${NUMBER_ROW + line * (BAR + BAR_GAP)}rem`;
+  /** The newest first. */
+  const [pressed, setPressed] = useState<Pressed[]>([]);
+  const pressedRow = useRef<HTMLDivElement>(null);
+  /** Hands a click, or a right click, to the bar's row. */
+  const press = (event: MouseEvent<HTMLButtonElement>, bar: WeekBar) => {
+    event.preventDefault();
+    // The day's own button: the bars are hidden from screen readers.
+    const button = event.currentTarget
+      .closest("tr")
+      ?.querySelectorAll<HTMLButtonElement>("td > button")[bar.column];
+    // A closed menu gives the focus back to what had it.
+    button?.focus({ preventScroll: true });
+    const day = week[bar.column]?.toString() ?? "";
+    const rows = dayItemsInOrder(day, items);
+    const row = rows.find((other) => itemKey(other) === itemKey(bar.bar));
+    const openKey = dayRowKey(row ?? bar.bar, rows);
+    flushSync(() =>
+      setPressed((others) => [
+        { bar, button, day, openKey },
+        ...others.filter(
+          (other) => other.day !== day || other.openKey !== openKey
+        ),
+      ])
+    );
+    pressedRow.current
+      ?.querySelector("button")
+      ?.dispatchEvent(new window.MouseEvent(event.type, event.nativeEvent));
+  };
   // Over the whole row (the row is its positioned parent), in its first
   // cell, as a row holds only cells. The days' labels count what is on
   // them: screen readers skip the bars.
   const decor = (
-    <div aria-hidden className="pointer-events-none absolute inset-0">
+    // Over the days' buttons, where a dimmed one would cover it.
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-1">
+      {pressed.map((row, index) => (
+        <PressedRow
+          {...row}
+          items={items}
+          key={`${row.day}-${row.openKey}`}
+          ref={index === 0 ? pressedRow : undefined}
+          timeZone={timeZone}
+        />
+      ))}
       {lines > 0
         ? bars.map((bar) => (
-            <div
-              className={cn("absolute", bar.isOutside && "opacity-40")}
+            <button
+              // Too low for a finger: a tap lists the day.
+              className={cn(
+                "absolute pointer-fine:pointer-events-auto",
+                bar.isOutside && "opacity-40"
+              )}
               key={bar.key}
+              onClick={(event) => press(event, bar)}
+              onContextMenu={(event) => press(event, bar)}
               style={{
+                ...barPlace(bar),
                 height: `${BAR}rem`,
-                left: daysWide(bar.column),
                 // A bar that runs on meets its next part.
                 paddingLeft: bar.continuesBefore ? 0 : 2,
                 paddingRight: bar.continuesAfter ? 0 : 2,
-                top: lineTop(bar.line),
-                width: daysWide(bar.days),
               }}
+              tabIndex={-1}
+              type="button"
             >
               <MonthBar bar={bar} />
-            </div>
+            </button>
           ))
         : days.map(({ dots }, column) => (
             <div
@@ -332,7 +396,7 @@ function WeekRow({
                 day.month !== month.month && "opacity-40"
               )}
               onClick={() => onPick(day)}
-              onKeyDown={onMove}
+              onKeyDown={(event) => onMove(event, day)}
               ref={isSelected ? trackSelected : undefined}
               tabIndex={isSelected ? 0 : -1}
               type="button"
@@ -354,60 +418,131 @@ function WeekRow({
   );
 }
 
-const BAR_CLASS =
-  "block h-full truncate rounded-[4px] pr-1 text-[0.6875rem] leading-4 font-medium";
-
-function MonthBar({ bar }: { bar: WeekBar }) {
-  const ends = barEnds(bar);
-  if ("task" in bar.bar.item) {
-    const { task } = bar.bar.item;
-    const swatch = taskMarkSwatch(task);
-    const ink = tagInk(swatch);
-    const isDone = task.status === "done";
-    return (
-      <span
-        className={cn(
-          BAR_CLASS,
-          "event-surface pl-1",
-          ends.className,
-          isDone && "line-through opacity-60"
-        )}
-        style={{ ...eventColor(swatch), ...ends.style, boxShadow: "none" }}
-      >
-        <span
-          aria-hidden
-          className="mr-1 inline-block size-2 rounded-[2px] border"
-          style={{
-            backgroundColor: isDone ? ink : undefined,
-            borderColor: ink,
-          }}
-        />
-        {task.title}
-      </span>
-    );
-  }
-  return <EventBar ends={ends} source={bar.bar.item.source} />;
+interface Pressed {
+  bar: WeekBar;
+  button?: HTMLButtonElement;
+  day: string;
+  openKey: string;
 }
 
-function EventBar({
-  ends,
-  source,
-}: {
-  ends: ReturnType<typeof barEnds>;
-  source: GoogleEventSource;
+/**
+ * A pressed bar, as its row of the day's list: unseen, but with the item's
+ * editor and menu, which in every bar would slow turning the page. It stays
+ * when its bar moves or goes, and when another is pressed: its editor may
+ * still be saving, and needed if that fails.
+ */
+function PressedRow({
+  bar,
+  button,
+  day,
+  items,
+  openKey,
+  ref,
+  timeZone,
+}: Pressed & {
+  items: ItemsByDay;
+  ref?: Ref<HTMLDivElement>;
+  timeZone: string;
 }) {
-  const background = useEventBackground(source);
+  const { keepRow, shown } = useOpenRows(items);
+  const rows = dayItemsInOrder(day, shown);
+  const row = rows.find((other) => dayRowKey(other, rows) === openKey);
+  return row ? (
+    <div className="invisible absolute" ref={ref} style={barPlace(bar)}>
+      <GridEditContext
+        value={() => {
+          const letGo = keepRow(day, openKey, row);
+          return () => {
+            letGo();
+            // The editor would give the focus to its row, which is unseen.
+            if (document.activeElement === document.body) {
+              button?.focus({ preventScroll: true });
+            }
+          };
+        }}
+      >
+        <DayItemRow row={row} timeZone={timeZone} />
+      </GridEditContext>
+    </div>
+  ) : null;
+}
+
+const BAR_CLASS =
+  "@container flex size-full items-center gap-1 rounded-[4px] pr-1 text-left text-[0.6875rem] leading-4 font-medium";
+
+function MonthBar({ bar }: { bar: WeekBar }) {
+  const { item } = bar.bar;
+  const time =
+    "start" in item && !bar.continuesBefore ? (
+      <span
+        className={cn(
+          "text-foreground/80 dark:text-foreground/70 shrink-0 font-normal tabular-nums @max-[6.5rem]:hidden",
+          // At the end of two days, it would seem the second day's.
+          bar.days === 1 && "ml-auto"
+        )}
+      >
+        {formatTime(item.start)}
+      </span>
+    ) : null;
+  if ("source" in item) {
+    return (
+      <EventBar bar={bar} source={item.source}>
+        {time}
+      </EventBar>
+    );
+  }
+  const { task } = item;
+  const isDone = task.status === "done";
+  const surface = taskSurface(task);
+  const ends = barEnds(bar);
   return (
     <span
       className={cn(
         BAR_CLASS,
-        "event-surface pl-2",
+        surface.className,
         ends.className,
-        eventReply(source.event) === "declined" && "line-through"
+        isDone && "line-through opacity-60"
       )}
+      style={{ ...surface.style, ...ends.style }}
+    >
+      <span
+        className={cn(
+          "border-foreground/60 size-2 shrink-0 rounded-[2px] border",
+          isDone && "bg-foreground/60"
+        )}
+      />
+      <span className="truncate">{task.title}</span>
+      {time}
+    </span>
+  );
+}
+
+function EventBar({
+  bar,
+  children,
+  source,
+}: {
+  bar: WeekBar;
+  /** Its time. */
+  children: ReactNode;
+  source: GoogleEventSource;
+}) {
+  const background = useEventBackground(source);
+  const ends = barEnds(bar);
+  return (
+    <span
+      className={cn(BAR_CLASS, "event-surface pl-2", ends.className)}
       style={{ ...eventColor(background), ...ends.style }}
     >
-      {eventTitle(source.event)}
+      <span
+        className={cn(
+          "truncate",
+          eventReply(source.event) === "declined" && "line-through"
+        )}
+      >
+        {eventTitle(source.event)}
+      </span>
+      {children}
     </span>
   );
 }
@@ -418,7 +553,7 @@ function Dot({ item }: { item: WeekBar["bar"] }) {
     return (
       <span
         className="size-[5px] rounded-[1px]"
-        style={{ backgroundColor: tagInk(taskMarkSwatch(item.item.task)) }}
+        style={{ backgroundColor: taskInk(item.item.task) }}
       />
     );
   }
