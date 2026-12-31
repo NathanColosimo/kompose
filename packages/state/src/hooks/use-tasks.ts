@@ -544,8 +544,12 @@ function useBlockWrite<Input extends BlockWrite>(
 /** The block "Add time" is choosing, or null, and why it can't be saved. */
 export function useAddTime(task: Task, parent?: Task) {
   const { orpc } = useStateConfig();
-  const addBlock = useBlockWrite<AddBlockInput>(orpc.tasks.addBlock);
-  const [input, setInput] = useState<AddBlockInput | null>(null);
+  const addTime = useBlockWrite((write: AddBlockInput | SplitTaskInput) =>
+    "blocks" in write ? orpc.tasks.split(write) : orpc.tasks.addBlock(write)
+  );
+  const [input, setInput] = useState<AddBlockInput | SplitTaskInput | null>(
+    null
+  );
   const plan = input && planBlockWrite(task, input);
   let error: string | null = null;
   if (typeof plan === "string") {
@@ -554,22 +558,38 @@ export function useAddTime(task: Task, parent?: Task) {
     error = outsideParent({ ...task, ...plan.schedule }, parent);
   }
   return {
-    block: input?.block ?? null,
+    block:
+      (input && "blocks" in input ? input.blocks.at(-1) : input?.block) ?? null,
     error,
-    setBlock: (block: BlockSlot | null) =>
+    setBlock(block: BlockSlot | null) {
+      if (!block) {
+        setInput(null);
+        return;
+      }
+      const added = { ...block, id: uuidv7() };
+      const { durationMinutes, startDate, startTime } = task;
       setInput(
-        block && {
-          taskId: task.id,
-          block: { ...block, id: uuidv7() },
-          firstBlockId: uuidv7(),
-        }
-      ),
+        task.blocks.length > 0
+          ? { block: added, firstBlockId: uuidv7(), taskId: task.id }
+          : {
+              // The time shown, saved or not, is the first block.
+              blocks:
+                startDate && startTime
+                  ? [
+                      { durationMinutes, id: uuidv7(), startDate, startTime },
+                      added,
+                    ]
+                  : [added],
+              taskId: task.id,
+            }
+      );
+    },
     /** Closes the form. A save the server refuses opens it again with the
      * same entry, unless a new one has started. */
     submit() {
       if (input) {
         setInput(null);
-        addBlock
+        addTime
           .mutateAsync(input)
           .catch(() => setInput((current) => current ?? input));
       }

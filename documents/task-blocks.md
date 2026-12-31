@@ -40,3 +40,5 @@ work done stays on the calendar when more time is added later. Rows live in
 
 `tasks.addBlock` leaves existing blocks unchanged. A timed task with no
 blocks keeps its original slot as an open block alongside the new one.
+The apps send both in one `tasks.split`: the first is the time shown in the
+editor, saved or not.

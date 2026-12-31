@@ -50,9 +50,9 @@ afterEach(async () => {
 let mutations: ReturnType<typeof useTaskMutations>;
 let writes: ReturnType<typeof useTaskBlocks>;
 let adding: ReturnType<typeof useAddTime>;
-function Row() {
+function Row({ shown = task }) {
   writes = useTaskBlocks();
-  adding = useAddTime(task as unknown as Task);
+  adding = useAddTime(shown as unknown as Task);
   mutations = useTaskMutations();
   return null;
 }
@@ -300,15 +300,20 @@ test("a block outside its parent's dates leaves the cache and server alone", asy
   expect(call).not.toHaveBeenCalled();
 });
 
-test("a failed Add time returns the draft, and marking the block worked, which fails behind it, brings nothing back", async () => {
+test("Add time saves a typed time with the block, or neither, and marking the block worked, which fails behind it, brings nothing back", async () => {
   const request = Promise.withResolvers<void>();
   const call = mock((path: string[], _input: unknown) =>
-    path.at(-1) === "addBlock"
+    path.at(-1) === "split"
       ? request.promise
       : Promise.reject(new ORPCError("NOT_FOUND", { message: "No such block" }))
   );
   const notify = mock();
-  const client = await setup(call, notify);
+  const typed = { ...slot, durationMinutes: 90 };
+  const client = await setup(
+    call,
+    notify,
+    <Row shown={{ ...task, ...typed }} />
+  );
   client.setQueryData(TASKS_QUERY_KEY, listOf([task]));
   const draft = {
     ...slot,
@@ -323,11 +328,16 @@ test("a failed Add time returns the draft, and marking the block worked, which f
   const next = cachedTasks(client)?.[0];
   expect(adding.block).toBeNull();
   expect(next?.blocks.map((b) => b.done)).toEqual([false, false]);
-  expect(next?.durationMinutes).toBe(120);
-  expect(call.mock.calls[0]?.[1]).toMatchObject({
-    firstBlockId: next?.blocks[0]?.id,
-    block: { id: next?.blocks[1]?.id },
-  });
+  expect(next?.durationMinutes).toBe(90);
+  expect(call.mock.calls.map(([, input]) => input)).toEqual([
+    {
+      blocks: [
+        { ...typed, id: next?.blocks[0]?.id },
+        { ...draft, id: next?.blocks[1]?.id },
+      ],
+      taskId,
+    },
+  ]);
   const original = next?.blocks[0] ?? expect.unreachable();
   await act(() => {
     writes.updateBlock.mutate({

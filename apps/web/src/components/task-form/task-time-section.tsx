@@ -62,7 +62,10 @@ import { useBlockFeedback } from "./use-block-feedback";
 const LABEL = "text-muted-foreground text-xs font-medium";
 const DAY = { day: "numeric", month: "short", weekday: "short" } as const;
 
-/** Each change acts on the task as saved. See documents/task-blocks.md. */
+/**
+ * Each change to a block acts on the task as saved. The first ones take the
+ * time shown, saved or not. See documents/task-blocks.md.
+ */
 export function TaskTimeSection({
   task,
   parent,
