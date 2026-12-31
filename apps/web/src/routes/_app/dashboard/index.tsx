@@ -41,11 +41,14 @@ function CalendarPage() {
   const { date } = Route.useSearch();
   const navigate = Route.useNavigate();
   const openLinkedDay = useSetAtom(openLinkedDayAtom);
+  // The hours open at now, unless a link has already taken them to another day.
+  const [showsGrid, setShowsGrid] = useState(date === undefined);
   useLayoutEffect(() => {
     if (date === undefined) {
       return;
     }
     openLinkedDay([date]);
+    setShowsGrid(true);
   }, [date, openLinkedDay]);
   // Not before the sign-in is known: signed out, the day goes along to /login.
   const isSignedIn = Boolean(authClient.useSession().data);
@@ -60,7 +63,7 @@ function CalendarPage() {
       <DashboardCalendarToolbar />
 
       <main className="min-h-0 flex-1">
-        <DashboardCalendarGrid />
+        {showsGrid ? <DashboardCalendarGrid /> : null}
       </main>
     </div>
   );
