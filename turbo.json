@@ -5,17 +5,22 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*", "!test/**"],
       "outputs": ["dist/**"]
     },
     "transit": {
-      "dependsOn": ["^transit"]
+      "dependsOn": ["^transit"],
+      "inputs": ["$TURBO_DEFAULT$", "!test/**"]
     },
     "lint": {
       "dependsOn": ["transit"]
     },
     "type-check": {
       "dependsOn": ["transit"]
+    },
+    "test": {
+      "dependsOn": ["transit"],
+      "outputLogs": "new-only"
     },
     "doctor": {},
     "dev": {
