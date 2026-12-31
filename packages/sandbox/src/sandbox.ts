@@ -99,9 +99,8 @@ export const DAEMON_PORT = 4747;
 export const hasPortless = (await portless("--version")) !== undefined;
 
 /**
- * The address people and tests use for a sandbox. The build has it compiled
- * in, so it is known before anything runs: Portless's proxy serves HTTPS on
- * port 443.
+ * The address people and tests use for a sandbox: Portless's proxy serves
+ * HTTPS on port 443.
  */
 export const address = (sandbox: string) =>
   hasPortless
@@ -173,9 +172,6 @@ const settings = {
   GOOGLE_CLIENT_SECRET: "sandbox-google-secret",
   GOOGLE_MAPS_API_KEY: "sandbox-maps-key",
   GOOGLE_WEBHOOK_TOKEN: "sandbox-webhook-token",
-  // The build that ships, so no development-only UI.
-  NEXT_PUBLIC_DEPLOYMENT_ENV: "production",
-  NEXT_PUBLIC_WEB_URL: url,
   NODE_OPTIONS: `--import=${pathToFileURL(path.join(import.meta.dirname, "guard.ts")).href}`,
   SPOTIFY_CLIENT_ID: "sandbox-spotify-client",
   SPOTIFY_CLIENT_SECRET: "sandbox-spotify-secret",
@@ -185,13 +181,14 @@ const settings = {
 };
 
 /**
- * A build tries to connect to the database and Redis but uses neither, so it
- * gets addresses that never change. Turbo then reuses a build for as long as
- * the code stays the same.
+ * A build checks that these are set and uses none of them, so it gets values
+ * that never change. Turbo then reuses a build for as long as the code stays
+ * the same, in every checkout.
  */
 export const buildEnv = {
   ...settings,
   DATABASE_URL: "postgres://not-used-by-a-build",
+  NEXT_PUBLIC_WEB_URL: "https://not-used-by-a-build",
   REDIS_URL: "redis://not-used-by-a-build",
   // CI and some shells set this for type-checks. A sandbox's build checks
   // its variables like the one that ships.
@@ -206,6 +203,7 @@ export const serverEnv = (at: {
 }) => ({
   ...settings,
   DATABASE_URL: `postgres://postgres:sandbox@127.0.0.1:${at.database}/postgres`,
+  NEXT_PUBLIC_WEB_URL: url,
   REDIS_URL: `redis://127.0.0.1:${at.redis}`,
   SANDBOX_EMULATORS: JSON.stringify(at.emulators),
 });

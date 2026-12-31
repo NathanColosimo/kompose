@@ -79,9 +79,13 @@ its state is a file in `.sandbox/`, kept as long as the database.
   and nothing from the checkout's `.env`, so they behave the same on every
   machine and can't pick up a real key. A new required variable in
   `packages/env` needs a value there, or the build fails.
-- **The build is the one that ships:** `next build`, with
-  `NEXT_PUBLIC_DEPLOYMENT_ENV=production`. There is no hot reload. For that,
-  use `bun dev`, which shares one database and uses real credentials.
+- **The build is the one that ships:** `vite build`, run on Node. There is no
+  hot reload. For that, use `bun dev`, which shares one database and uses real
+  credentials.
+- **The build knows nothing about its sandbox.** The address, the database and
+  Redis are read when the server starts, so checkouts with the same code and
+  the same `.env` files share one entry in Turbo's cache. (`.env` files count
+  because Vercel's build reads them, though a sandbox's doesn't.)
 
 ## Addresses and Portless
 
