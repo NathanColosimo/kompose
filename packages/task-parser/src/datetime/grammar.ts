@@ -379,6 +379,34 @@ export function isElapsedOffset(tokens: Token[]): boolean {
   return offset !== null && tokens.length === offset.length;
 }
 
+/** The unit an offset counts in, "business days" included. */
+function offsetUnitAt(
+  tokens: Token[],
+  i: number
+): Read<Unit | "fortnight" | "businessDay"> {
+  if (businessDaysAt(tokens, i)) {
+    return read("businessDay", 2);
+  }
+  const unit = unitAt(tokens, i);
+  return unit && read(unit);
+}
+
+/** The end of a range of hours or minutes: "to 3 hours" in "in 2 to 3 hours". */
+function offsetRangeEnd(
+  tokens: Token[],
+  i: number
+): Read<{ unit: "hour" | "minute"; upper: number }> {
+  const upper = is(tokens[i], "to", "-", "–") ? amountAt(tokens, i + 1) : null;
+  if (!upper) {
+    return null;
+  }
+  const at = i + 1 + upper.length;
+  const unit = unitAt(tokens, at);
+  return unit === "hour" || unit === "minute"
+    ? read({ unit, upper: upper.value }, at + 1 - i)
+    : null;
+}
+
 /** "in 2 weeks", "3 days from now", "in an hour and a half", "a fortnight". */
 function readOffset(tokens: Token[], i: number): Read<Offset> {
   const lead = isExpected(tokens[i], OFFSET_LEADS) ? 1 : 0;
@@ -387,27 +415,19 @@ function readOffset(tokens: Token[], i: number): Read<Offset> {
     return null;
   }
   let at = i + lead + (amount?.length ?? 0);
-  const upper =
-    lead &&
-    amount &&
-    is(tokens[at], "to", "-", "–") &&
-    amountAt(tokens, at + 1);
-  if (upper) {
-    at += 1 + upper.length;
+  const range = lead && amount && offsetRangeEnd(tokens, at);
+  if (range) {
+    const { unit, upper } = range.value;
+    return read(
+      { type: "offset", unit, amount: amount.value, upper },
+      at - i + range.length
+    );
   }
-  const unit = businessDaysAt(tokens, at) ? "businessDay" : unitAt(tokens, at);
+  const unit = offsetUnitAt(tokens, at);
   if (!unit) {
     return null;
   }
-  at += unit === "businessDay" ? 2 : 1;
-  if (upper) {
-    return unit === "hour" || unit === "minute"
-      ? read(
-          { type: "offset", unit, amount: amount.value, upper: upper.value },
-          at - i
-        )
-      : null;
-  }
+  at += unit.length;
   let value = amount?.value ?? 1;
   // "an hour and a half"
   const tail = is(tokens[at], "and") ? fractionAt(tokens, at + 1) : null;
@@ -419,7 +439,7 @@ function readOffset(tokens: Token[], i: number): Read<Offset> {
   if (!(lead || tailCue)) {
     return null;
   }
-  const spec = toOffset(value, unit);
+  const spec = toOffset(value, unit.value);
   return spec && read(spec, at - i + (tailCue?.length ?? 0));
 }
 
@@ -709,55 +729,58 @@ const fixedDayAt = phraseTable(fixedDays);
 /** "early next week", "end of the month", "this weekend". */
 function readPeriod(tokens: Token[], i: number): Read<DaySpec> {
   let at = skipOptional(tokens, i, "the");
-  const prefix = partAt(tokens, at);
-  at += prefix?.length ?? 0;
-  const part = prefix?.value ?? "whole";
+  const { length: prefix, value: part } =
+    partAt(tokens, at) ?? read<Part>("whole", 0);
+  at += prefix;
   const offset = Number(is(tokens[at], "next", "following", "coming"));
   const named = offset > 0 || is(tokens[at], "this", "current");
   at += Number(named);
-  const unit = word(tokens[at]) ?? "";
-  const length = at - i + 1;
-  if (part === "whole" && !named && unit !== "weekend") {
+  if (part === "whole" && !named && word(tokens[at]) !== "weekend") {
     return null;
   }
+  // Only the end of these is read, not "mid quarter" or "early next day".
+  if (part !== "end" && is(tokens[at], "workweek", "quarter", "qtr", "day")) {
+    return null;
+  }
+  const spec = periodSpec(word(tokens[at]) ?? "", part, named, offset);
+  if (spec) {
+    return read(spec, at - i + 1);
+  }
+  return part === "whole" ? null : namedMonth(tokens, i, at, part);
+}
+
+/** `named` is "this" or "next", which "end of the workweek" can go without. */
+function periodSpec(
+  unit: string,
+  part: Part,
+  named: boolean,
+  offset: number
+): DaySpec | null {
   switch (unit) {
     case "weekend":
     case "weekends":
-      return read(
-        week(part === "end" ? "weekendEnd" : "weekend", offset),
-        length
-      );
+      return week(part === "end" ? "weekendEnd" : "weekend", offset);
     case "workweek":
-      if (part !== "end") {
-        return null;
-      }
-      return read(
-        named
-          ? week("workweekEnd", offset)
-          : {
-              type: "weekday",
-              weekday: 5,
-              weeks: offset,
-              after: false,
-              next: false,
-            },
-        length
-      );
+      return named
+        ? week("workweekEnd", offset)
+        : {
+            type: "weekday",
+            weekday: 5,
+            weeks: offset,
+            after: false,
+            next: false,
+          };
     case "quarter":
     case "qtr":
-      return part === "end"
-        ? read({ type: "period", unit: "quarter", part, offset }, length)
-        : null;
+      return { type: "period", unit: "quarter", part, offset };
     case "week":
     case "month":
     case "year":
-      return read({ type: "period", unit, part, offset }, length);
+      return { type: "period", unit, part, offset };
     case "day":
-      return part === "end"
-        ? read({ type: "relative", days: 0 }, length)
-        : null;
+      return { type: "relative", days: 0 };
     default:
-      return part === "whole" ? null : namedMonth(tokens, i, at, part);
+      return null;
   }
 }
 
@@ -922,6 +945,22 @@ const holidayAt = phraseTable(
 );
 
 /**
+ * Whether the words after the bare hour read from `i` (`length` tokens) make
+ * it a clock time: am/pm, the rest of a range ("2-3pm", "9 to 11:30"), a day
+ * part ("4 in the afternoon"), a weekday or a time zone.
+ */
+function isMarkedHour(tokens: Token[], i: number, length: number) {
+  const next = i + length;
+  return (
+    CLOCK_MARKS.has(word(tokens[next]) ?? "") ||
+    isRangeAfter(tokens, i, length) ||
+    isPartAfter(tokens, next) ||
+    weekdayOf(tokens[skipOptional(tokens, next, "on")]) !== undefined ||
+    readZone(tokens, next) !== null
+  );
+}
+
+/**
  * A clock time: "4pm", "16:30", "at 4", "noon", "half past 3", "quarter to
  * five", "nine forty five", "4 o'clock", "0800" after "at".
  */
@@ -943,42 +982,28 @@ function readTime(
   if (relative) {
     return read(relative.value, lead + relative.length);
   }
-  const number = clockNumber(tokens[at]);
-  if (number === null) {
-    return null;
+  const military = militaryTime(first, lead > 0);
+  if (military) {
+    return withMeridiemWord(tokens, i, lead + 1, military);
   }
-  if (first?.kind === "number" && first.digits.length >= 3) {
-    const military = militaryTime(first, lead > 0);
-    return military && withMeridiemWord(tokens, i, lead + 1, military);
-  }
-  if (number > 24) {
+  const number = clockNumber(first);
+  if (number === null || number > 24) {
     return null;
   }
   // "by 3 november": a day, not 3 o'clock.
-  const dot = is(tokens[at + 1], ".") ? 1 : 0;
-  if (monthOf(tokens[at + 1 + dot]) && !endsHours(tokens, at)) {
+  if (
+    monthOf(tokens[skipOptional(tokens, at + 1, ".")]) &&
+    !endsHours(tokens, at)
+  ) {
     return null;
   }
   // "nine forty five", "four thirty", "6 30"
   const minutes = minuteWordsAt(tokens, at + 1);
   const length = lead + 1 + (minutes?.length ?? 0);
   const spec = clock(number, minutes?.value, number > 12 ? "24" : null);
-  const marked = CLOCK_MARKS.has(word(tokens[i + length]) ?? "");
   // A bare number is a time after a clock lead ("at 4"), a day ("tmrw 3"),
-  // with minutes ("4 30"), with am/pm, at the start of a range ("2-3pm",
-  // "9 to 11:30"), or before a day part ("4 in the afternoon").
-  if (
-    !(
-      lead ||
-      marked ||
-      minutes ||
-      afterDay ||
-      isRangeAfter(tokens, i, length) ||
-      isPartAfter(tokens, i + length) ||
-      weekdayOf(tokens[skipOptional(tokens, i + length, "on")]) ||
-      readZone(tokens, i + length)
-    )
-  ) {
+  // with minutes ("4 30") or before words that make it one.
+  if (!(lead || minutes || afterDay || isMarkedHour(tokens, i, length))) {
     return null;
   }
   return withMeridiemWord(tokens, i, length, spec);
@@ -986,9 +1011,12 @@ function readTime(
 
 /** Military "0800", "1530". A possible year like "2030" needs a clock cue. */
 function militaryTime(
-  number: Extract<Token, { kind: "number" }>,
+  number: Token | undefined,
   lead: boolean
 ): TimeSpec | null {
+  if (number?.kind !== "number" || number.ordinal || number.digits.length < 3) {
+    return null;
+  }
   const hour = Math.floor(number.value / 100);
   const minute = number.value % 100;
   if (
@@ -1012,6 +1040,35 @@ function isRangeAfter(tokens: Token[], i: number, length: number) {
   );
 }
 
+/**
+ * Whether the minutes read from `i` are the first hour of a range instead.
+ * "five to six" is a relative clock. Digits before a later hour ("5 to
+ * 6"), an explicit range cue or a following clock such as "6pm" make a
+ * range, while "ten to eight pm" keeps its spoken reading.
+ */
+function startsHourRange(
+  tokens: Token[],
+  i: number,
+  minutes: NonNullable<Read<number>>,
+  explicitRange: boolean
+) {
+  const to = i + minutes.length;
+  const start = clockNumber(tokens[i]);
+  if (!is(tokens[to], "to") || start === null || start > 24) {
+    return false;
+  }
+  const end = tokens[to + 1];
+  const endHour = clockNumber(end);
+  const climbs = endHour !== null && start < endHour;
+  return (
+    explicitRange ||
+    (climbs &&
+      (tokens[i]?.kind === "number" || is(tokens[to + 2], "am", "pm"))) ||
+    (start <= 12 && end?.kind === "time") ||
+    minutes.value % 5 !== 0
+  );
+}
+
 /** "quarter to 5", "half past 3", "10 past 4", "half nine", "twenty to six". */
 function relativeClock(
   tokens: Token[],
@@ -1019,31 +1076,10 @@ function relativeClock(
   explicitRange: boolean
 ): Read<TimeSpec> {
   const amount = clockMinutesAt(tokens, i);
-  if (!amount) {
+  if (!amount || startsHourRange(tokens, i, amount, explicitRange)) {
     return null;
   }
   const { length, value: minutes } = amount;
-  const separator = i + length;
-  const start = clockNumber(tokens[i]);
-  const end = tokens[separator + 1];
-  const endHour = clockNumber(end);
-  // "five to six" is a relative clock. Digits before a later hour ("5 to
-  // 6"), an explicit range cue or a following clock such as "6pm" make a
-  // range, while "ten to eight pm" keeps its spoken reading.
-  if (
-    is(tokens[separator], "to") &&
-    start !== null &&
-    start <= 24 &&
-    (explicitRange ||
-      (tokens[i]?.kind === "number" && endHour !== null && start < endHour) ||
-      (start <= 12 && end?.kind === "time") ||
-      (endHour !== null &&
-        start < endHour &&
-        is(tokens[separator + 2], "am", "pm")) ||
-      minutes % 5 !== 0)
-  ) {
-    return null;
-  }
   const toward = is(tokens[i + length], "to", "before");
   const past = is(tokens[i + length], "past", "after");
   // British "half nine" is 9:30; other amounts need "past" or "to".
@@ -1514,16 +1550,24 @@ function readEveryUnit(
 
 type Marker = "start" | "until" | "through" | "range" | null;
 
+/**
+ * Whether `token` can only start a day. In a repeat ("mon wed fri"), a
+ * weekday may be one of its days instead.
+ */
+function isDateHead(token: Token | undefined, repeating: boolean) {
+  return (
+    token?.kind === "date" ||
+    (DATE_HEADS.has(word(token) ?? "") && !(repeating && weekdayOf(token)))
+  );
+}
+
 export function parsePhrase(tokens: Token[], repeating = false): Phrase {
   const phrase: Phrase = { businessShift: 0, shift: 0 };
   let marker: Marker = null;
   for (let i = 0; i < tokens.length;) {
     const token = tokens[i];
-    const dateOnly =
-      token?.kind === "date" ||
-      (DATE_HEADS.has(word(token) ?? "") && !(repeating && weekdayOf(token)));
     const other: Read<Marker> | false =
-      !dateOnly &&
+      !isDateHead(token, repeating) &&
       (readIdiom(tokens, phrase, i, marker) ??
         readMarker(tokens, phrase, i, repeating) ??
         readClause(tokens, phrase, i, marker, repeating));
@@ -2034,8 +2078,7 @@ function readDayTail(tokens: Token[], phrase: Phrase, i: number) {
     }
     return part.length;
   }
-  const text = word(tokens[i]);
-  if (text === "eod" || text === "eob") {
+  if (is(tokens[i], "eod", "eob")) {
     phrase.day ??= { type: "endOfDay" };
     phrase.noTime = true;
     return 1;
@@ -2044,7 +2087,7 @@ function readDayTail(tokens: Token[], phrase: Phrase, i: number) {
     phrase.part = "morning";
     return 2;
   }
-  if (text === "lunch") {
+  if (is(tokens[i], "lunch")) {
     // In "Dec 15 lunch at 1pm" the explicit clock takes precedence.
     if (!readTime(tokens, i + 1, !!phrase.day)) {
       phrase.time ??= clock(12, 0, "24");

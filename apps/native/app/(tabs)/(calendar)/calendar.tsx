@@ -264,6 +264,15 @@ function isWithin(
   );
 }
 
+/** Whether `day` is on the page of `count` days from `first`. */
+function isOnPage(
+  day: Temporal.PlainDate,
+  first: Temporal.PlainDate,
+  count: number
+): boolean {
+  return isWithin(day, { first, last: first.add({ days: count - 1 }) });
+}
+
 function slotPage(
   pathname: "/schedule-task" | "/task/new",
   day: Temporal.PlainDate,
@@ -329,6 +338,10 @@ function useGridDays(
     return "around";
   }
   return view === "agenda" || readyDay === dayKey ? "page" : "none";
+}
+
+function firstSlotInView(days: { inView: boolean; slot: number }[]) {
+  return days.find((day) => day.inView)?.slot ?? 0;
 }
 
 function stripRowHeights({
@@ -884,11 +897,12 @@ export default function CalendarTab() {
     event: GoogleEventSource | null;
     id: string;
   } | null>(null);
+  const liftedDay = lifted?.day;
   const [dragging, setDragging] = useAtom(blockDraggingAtom);
   const pager = useDayPager({
     drawn: useGridDays(view, currentDate),
     enabled: !dragging,
-    keptDay: lifted?.day,
+    keptDay: liftedDay,
     maxDays: dayCounts(isWorkspaceMain).length,
     // The agenda starts at the day itself.
     week: isWeek && !isAgenda,
@@ -907,7 +921,7 @@ export default function CalendarTab() {
     tasksFailed,
     view,
   });
-  const dragEvent = useEventDrag(lifted?.event ?? null);
+  const dragEvent = useEventDrag(lifted?.event);
   const askTaskQuestion = useSetAtom(taskQuestionAtom);
   const dragTask = useCallback(
     (
@@ -967,7 +981,7 @@ export default function CalendarTab() {
     byDay: allDayItemsByDay,
     count: pager.count,
     days: pager.days,
-    firstSlot: pager.days.find((day) => day.inView)?.slot ?? 0,
+    firstSlot: firstSlotInView(pager.days),
   });
   const { allDayHeights, headerHeights } = stripRowHeights({
     allDayRows: allDay.rows,
@@ -1195,10 +1209,6 @@ export default function CalendarTab() {
   );
   const today = useAtomValue(todayPlainDateAtom);
   const todayKey = today.toString();
-  // The chooser is drawn outside the strip, so only on a day in view.
-  const chosenSlotColumn = chosenSlot
-    ? pager.date.until(chosenSlot.day).days
-    : -1;
   const goToToday = () => {
     setChosenSlot(null);
     gridPlace.set({ animated: true, y: nowScrollTop() });
@@ -1376,7 +1386,7 @@ export default function CalendarTab() {
       <WhileSearchClosed>
         {/* The agenda's title is the month at its top. */}
         {isAgenda ? (
-          <SidebarToggle leading={bar.leading ?? []} />
+          <SidebarToggle leading={bar.leading} />
         ) : (
           <TabTitle buttons={bar.buttons} leading={bar.leading}>
             {title}
@@ -1514,15 +1524,12 @@ export default function CalendarTab() {
             <HourGutter
               daysWidth={pager.count * pager.dayWidth}
               hourHeight={hourHeight}
-              showsNow={isWithin(today, {
-                first: pager.date,
-                last: pager.date.add({ days: pager.count - 1 }),
-              })}
+              showsNow={isOnPage(today, pager.date, pager.count)}
               width={TIME_GUTTER_WIDTH_PT}
             />
 
             <DragSessionContext value={dragSession}>
-              <DayStripRow pager={pager} raisedDay={lifted?.day}>
+              <DayStripRow pager={pager} raisedDay={liftedDay}>
                 {({ inView, key }) => (
                   <DayColumn
                     dayKey={key}
@@ -1559,11 +1566,10 @@ export default function CalendarTab() {
                 )}
               </DayStripRow>
             </DragSessionContext>
-            {chosenSlot &&
-            chosenSlotColumn >= 0 &&
-            chosenSlotColumn < pager.count ? (
+            {/* Drawn outside the strip, so only on a day in view. */}
+            {chosenSlot && isOnPage(chosenSlot.day, pager.date, pager.count) ? (
               <SlotChooser
-                column={chosenSlotColumn}
+                column={pager.date.until(chosenSlot.day).days}
                 dayWidth={pager.dayWidth}
                 eventBlockedReason={eventBlockedReason}
                 hourHeight={hourHeight}

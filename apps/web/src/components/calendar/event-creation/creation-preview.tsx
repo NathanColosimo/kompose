@@ -20,6 +20,34 @@ import {
   useEventCreation,
 } from "./use-event-creation";
 
+/**
+ * What the open form would make now, or else the hours pressed or dragged. A
+ * hook, so the compiler keeps the times while other fields are typed in.
+ */
+function usePreviewTimes(
+  start: Temporal.ZonedDateTime | null,
+  end: Temporal.ZonedDateTime | null
+) {
+  const newItem = useAtomValue(newItemAtom);
+  if (!start) {
+    return null;
+  }
+  if (!newItem) {
+    return end && { end, start };
+  }
+  if (!(newItem.startDate && newItem.startTime)) {
+    return null;
+  }
+  const itemStart = pickerDateToTemporal(newItem.startDate).toZonedDateTime({
+    plainTime: newItem.startTime,
+    timeZone: start.timeZoneId,
+  });
+  return {
+    end: itemStart.add({ minutes: newItem.durationMinutes }),
+    start: itemStart,
+  };
+}
+
 export const CreationPreview = memo(function CreationPreviewComponent({
   columnDate,
   items,
@@ -32,21 +60,7 @@ export const CreationPreview = memo(function CreationPreviewComponent({
   const newItem = useAtomValue(newItemAtom);
   const previewRef = useRef<HTMLDivElement>(null);
 
-  let shown = startDateTime &&
-    endDateTime && { end: endDateTime, start: startDateTime };
-  if (newItem && startDateTime) {
-    const start =
-      newItem.startDate && newItem.startTime
-        ? pickerDateToTemporal(newItem.startDate).toZonedDateTime({
-            plainTime: newItem.startTime,
-            timeZone: startDateTime.timeZoneId,
-          })
-        : null;
-    shown = start && {
-      end: start.add({ minutes: newItem.durationMinutes }),
-      start,
-    };
-  }
+  const shown = usePreviewTimes(startDateTime, endDateTime);
   const segment =
     shown &&
     daySegment(shown.start, shown.end, columnDate, shown.start.timeZoneId);

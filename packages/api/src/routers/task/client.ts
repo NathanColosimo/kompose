@@ -581,6 +581,33 @@ const moveOpenBlocks = Effect.fn("moveOpenBlocks")(function* (
   }
 });
 
+/** Finishes a subtask, moves it inside its parent's dates, or both. */
+const changeSubtask = Effect.fn("changeSubtask")(function* (
+  userId: string,
+  subtask: Pick<StoredTask, "dueDate" | "id" | "startDate">,
+  parent: TaskDates,
+  {
+    complete,
+    move,
+    now,
+  }: { complete: boolean; move: boolean; now: Temporal.Instant }
+) {
+  const edit: TaskUpdate = {
+    updatedAt: now,
+    ...(complete && { completedAt: now, status: "done" }),
+  };
+  if (!move) {
+    yield* dbUpdate(userId, subtask.id, edit);
+    return;
+  }
+  yield* moveOpenBlocks(subtask.id, parent);
+  yield* copyScheduleFromBlocks(userId, subtask.id, {
+    ...edit,
+    dueDate: clampSubtaskDate(subtask.dueDate, parent),
+    startDate: clampSubtaskDate(subtask.startDate, parent),
+  });
+});
+
 /**
  * Holds an edit, or a write to the task's blocks, to the subtask rules before
  * it's written, where `next` is the task as the write leaves it. Moves or
@@ -599,10 +626,11 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   }
 ) {
   const { dueDate, startDate } = subtaskBounds(next);
+  const { completeOpenSubtasks, moveSubtasksInside } = options ?? {};
   if (
     next.parentTaskId === null &&
     !repeats &&
-    !options?.completeOpenSubtasks &&
+    !completeOpenSubtasks &&
     startDate === null &&
     dueDate === null
   ) {
@@ -641,17 +669,17 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   const outside = subtasks.filter(
     (subtask) => !isSubtaskInsideParent(subtask, next)
   );
-  if (outside.length > 0 && !options?.moveSubtasksInside) {
+  if (outside.length > 0 && !moveSubtasksInside) {
     return yield* Effect.fail(
       new InvalidTaskError({
         message: parentRangeMessage(next, outside),
       })
     );
   }
-  if (!(options?.completeOpenSubtasks || options?.moveSubtasksInside)) {
+  if (!(options && (completeOpenSubtasks || moveSubtasksInside))) {
     return [];
   }
-  const finish = options.completeOpenSubtasks && next.status === "done";
+  const finish = completeOpenSubtasks === true && next.status === "done";
   const changed: string[] = [];
   for (const subtask of subtasks) {
     const move = outside.includes(subtask);
@@ -659,20 +687,11 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
     if (!(move || complete)) {
       continue;
     }
-    const edit: TaskUpdate = {
-      updatedAt: options.now,
-      ...(complete && { completedAt: options.now, status: "done" }),
-    };
-    if (move) {
-      yield* moveOpenBlocks(subtask.id, next);
-      yield* copyScheduleFromBlocks(userId, subtask.id, {
-        ...edit,
-        dueDate: clampSubtaskDate(subtask.dueDate, next),
-        startDate: clampSubtaskDate(subtask.startDate, next),
-      });
-    } else {
-      yield* dbUpdate(userId, subtask.id, edit);
-    }
+    yield* changeSubtask(userId, subtask, next, {
+      complete,
+      move,
+      now: options.now,
+    });
     changed.push(subtask.id);
   }
   return changed;

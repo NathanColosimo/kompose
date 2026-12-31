@@ -198,6 +198,10 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
   types and tests don't notice. In a skipped component every row gets new
   handlers and draws again: 40 to 50 ms a chip. The calendar's day columns
   depend on it the same way.
+- **A compiled screen can still draw too much, and nothing reports it.** The
+  compiler keeps a result until something passed in changes, so give a helper
+  the fields it reads (`pager.date`), not an object that is new on every
+  render (`pager`).
 - Tried and dropped: React's `<Activity mode="hidden">` (showing one lays
   its views out again and restarts its effects, so the rows came 50 to 150
   ms after the chip), and fading the rows in (it read as a blink). Building a

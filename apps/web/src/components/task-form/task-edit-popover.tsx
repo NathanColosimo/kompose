@@ -83,6 +83,7 @@ import {
   EditorValue,
   HUNG,
   rowsOf,
+  useLineOrWord,
 } from "@/components/editor-line";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
@@ -294,6 +295,20 @@ export function TaskEditPopover({
   );
 }
 
+/**
+ * The task as it is now, with its parent and subtasks. A hook, so the compiler
+ * keeps each search while the fields beside it are typed in.
+ */
+function useTaskFamily(initialTask: Task) {
+  const { data: tasks = [] } = useTasksQuery();
+  const task = tasks.find(({ id }) => id === initialTask.id) ?? initialTask;
+  return {
+    parent: tasks.find(({ id }) => id === task.parentTaskId),
+    subtasks: tasks.filter(({ parentTaskId }) => parentTaskId === task.id),
+    task,
+  };
+}
+
 /** Edits a task: Save, Mark done and Delete, with the scope question for a series. */
 function TaskEditForm({
   editorRef,
@@ -314,19 +329,11 @@ function TaskEditForm({
   open: boolean;
 }) {
   const committed = useRef(false);
-  const tasksQuery = useTasksQuery();
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
     useTaskMutations();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
-  const task =
-    tasksQuery.data?.find(({ id }) => id === initialTask.id) ?? initialTask;
-  const parent = tasksQuery.data?.find(
-    (other) => other.id === task.parentTaskId
-  );
-  const subtasks = (tasksQuery.data ?? []).filter(
-    (other) => other.parentTaskId === task.id
-  );
+  const { parent, subtasks, task } = useTaskFamily(initialTask);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   // Only what's changed here. The other fields show the task as it is now.
@@ -887,10 +894,8 @@ function TaskFields({
   // Once shown, they stay, with the last one removed too.
   const [showsSteps, setShowsSteps] = useState(hasSteps);
   const [isAddingLink, setIsAddingLink] = useState(false);
-  // While their box is open, tags and the repeat stay where it was opened from.
-  const [hadTags, setHadTags] = useState<boolean | null>(null);
-  const [hadRepeat, setHadRepeat] = useState<boolean | null>(null);
-  const repeats = hadRepeat ?? recurrence !== null;
+  const tags = useLineOrWord(values.tagIds.length > 0);
+  const repeat = useLineOrWord(recurrence !== null);
 
   function addLink(url: string) {
     if (links.some((link) => link.url === url)) {
@@ -961,15 +966,15 @@ function TaskFields({
           {
             field: (
               <TaskRepeat
-                isOpen={hadRepeat !== null}
-                isSet={repeats}
+                isOpen={repeat.isOpen}
+                isSet={repeat.hasLine}
                 onChange={onChange}
-                onOpenChange={(opens) => setHadRepeat(opens ? repeats : null)}
+                onOpenChange={repeat.onOpenChange}
                 values={values}
               />
             ),
             icon: <Repeat />,
-            isSet: repeats,
+            isSet: repeat.hasLine,
             key: "repeat",
           },
         ]
@@ -978,14 +983,12 @@ function TaskFields({
       field: (
         <TagPicker
           onChange={(tagIds) => onChange({ tagIds })}
-          onOpenChange={(isOpen) =>
-            setHadTags(isOpen ? values.tagIds.length > 0 : null)
-          }
+          onOpenChange={tags.onOpenChange}
           value={values.tagIds}
         />
       ),
       icon: <Tag />,
-      isSet: hadTags ?? values.tagIds.length > 0,
+      isSet: tags.hasLine,
       key: "tags",
     },
   ];

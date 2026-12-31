@@ -320,8 +320,5 @@ export default defineConfig({
     "unicorn/prefer-number-coercion": "off",
     // It flags Effect's `TaggedError`. Types catch a missing `new`.
     "unicorn/throw-new-error": "off",
-
-    // Our code doesn't follow these yet.
-    complexity: "off",
   },
 });

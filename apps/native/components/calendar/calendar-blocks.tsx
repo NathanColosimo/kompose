@@ -1055,6 +1055,11 @@ const HANDLE_TOUCH_OUTSIDE_PT = 20;
 const HANDLE_BAR_PT = 6;
 
 const NOT_RESIZED = { lengthen: 0, minutes: 0 };
+const NOT_DRAGGED: Pick<BlockDrag, "endMinutes" | "row" | "startMinutes"> = {
+  endMinutes: 0,
+  row: { row: { height: 0, left: 0, top: 0, width: 0 }, rowDay: 0 },
+  startMinutes: 0,
+};
 
 const AnimatedPressable = createAnimatedComponent(Pressable);
 
@@ -1096,8 +1101,9 @@ function useBlockDrag(
   const session = useGridDrag();
   const menu = useCardMenu(drag?.menu, drag?.onEnd);
   const [resized, setResized] = useState<BlockChange | null>(null);
+  const { endMinutes, row, startMinutes } = drag ?? NOT_DRAGGED;
   const taken = {
-    endMinutes: drag?.endMinutes ?? 0,
+    endMinutes,
     fromRow: false,
     height: placement.height,
     hours: {
@@ -1106,9 +1112,9 @@ function useBlockDrag(
       width: placement.width,
     },
     minHeight,
-    row: drag?.row.row ?? { height: 0, left: 0, top: 0, width: 0 },
-    rowDay: drag?.row.rowDay ?? 0,
-    startMinutes: drag?.startMinutes ?? 0,
+    row: row.row,
+    rowDay: row.rowDay,
+    startMinutes,
   };
   const carried = useCarryGesture({
     carry: drag && {

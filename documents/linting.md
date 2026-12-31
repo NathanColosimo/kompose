@@ -17,8 +17,8 @@ report. Bun reads Oxlint's config, so moving to Oxlint itself takes the
 
 - **Turn a rule off only when it is wrong for this code,** or a matter of
   taste, and say why beside it. Code that breaks a useful rule is code to fix.
-  The end of `oxlint.config.ts` lists the rules that are off for good, then
-  the ones our code doesn't follow yet.
+  The end of `oxlint.config.ts` lists the rules that are off for good. Only
+  the desktop app has some it doesn't follow yet.
 - **`unicorn/no-array-sort` must stay off in the phone app and the packages.**
   It asks for `toSorted`, which closes the phone app. Our own ban on
   `toSorted` is in the same file. `toReversed` is safe.

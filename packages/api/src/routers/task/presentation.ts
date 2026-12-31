@@ -121,32 +121,31 @@ export function changesForDay(
     : { startDate, startTime: null };
 }
 
-/** Date-view membership and search routing share these rules; see documents/state.md. */
-export function deriveTaskPresentation(
+/** The section of the list for `targetDate` that `task` is in, if any. */
+function sectionOn(
+  targetDate: Temporal.PlainDate,
   task: Task,
-  context: TaskPresentationContext
-): TaskPresentation {
-  const { now, timeZone, today } = context;
-  const targetDate = context.targetDate ?? today;
-  const done = task.status === "done";
-  const scheduled = task.startDate !== null && task.startTime !== null;
-  const inbox = !done && task.startDate === null;
-  const overdue =
-    !done &&
-    ((task.dueDate !== null &&
-      Temporal.PlainDate.compare(task.dueDate, today) < 0) ||
-      isTimeOver(task, now.withTimeZone(timeZone)));
-  const completedDate = localCompletionDate(task, timeZone);
+  {
+    completedDate,
+    overdue,
+    today,
+  }: {
+    completedDate: Temporal.PlainDate | null;
+    overdue: boolean;
+    today: Temporal.PlainDate;
+  }
+): TaskPresentation["section"] {
+  if (task.status === "done") {
+    return completedDate?.equals(targetDate) ? "done" : null;
+  }
   const isTargetToday = targetDate.equals(today);
-
-  let section: TaskPresentation["section"] = null;
-  if (done) {
-    section = completedDate?.equals(targetDate) ? "done" : null;
-  } else if (isTargetToday && overdue) {
-    section = "overdue";
-  } else if (task.startDate?.equals(targetDate)) {
-    section = scheduled ? "planned" : "unplanned";
-  } else if (
+  if (isTargetToday && overdue) {
+    return "overdue";
+  }
+  if (task.startDate?.equals(targetDate)) {
+    return task.startTime === null ? "unplanned" : "planned";
+  }
+  if (
     isTargetToday &&
     task.startDate !== null &&
     // Of a repeat, only a day that was moved: the others come back by themselves.
@@ -155,11 +154,26 @@ export function deriveTaskPresentation(
     task.startTime === null &&
     Temporal.PlainDate.compare(task.startDate, today) < 0
   ) {
-    section = "unplanned";
-  } else if (isTargetToday && task.dueDate?.equals(today)) {
-    // Due today is today's work, whatever its start.
-    section = "unplanned";
+    return "unplanned";
   }
+  // Due today is today's work, whatever its start.
+  return isTargetToday && task.dueDate?.equals(today) ? "unplanned" : null;
+}
+
+/** Date-view membership and search routing share these rules; see documents/state.md. */
+export function deriveTaskPresentation(
+  task: Task,
+  context: TaskPresentationContext
+): TaskPresentation {
+  const { now, timeZone, today } = context;
+  const done = task.status === "done";
+  const inbox = !done && task.startDate === null;
+  const overdue =
+    !done &&
+    ((task.dueDate !== null &&
+      Temporal.PlainDate.compare(task.dueDate, today) < 0) ||
+      isTimeOver(task, now.withTimeZone(timeZone)));
+  const completedDate = localCompletionDate(task, timeZone);
 
   return {
     destination: getSearchDestination(task, {
@@ -169,7 +183,11 @@ export function deriveTaskPresentation(
       today,
     }),
     inbox,
-    section,
+    section: sectionOn(context.targetDate ?? today, task, {
+      completedDate,
+      overdue,
+      today,
+    }),
   };
 }
 

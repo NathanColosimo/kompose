@@ -369,6 +369,12 @@ export function NewTaskEditor({
   );
 }
 
+/** The tags its title names. */
+function tagsRead(reading: TitleReading | null, tags: TagSelect[]) {
+  const ids = reading?.parse.task?.tags.map(({ id }) => id) ?? [];
+  return tags.filter(({ id }) => ids.includes(id));
+}
+
 function TaskForm({
   editsState,
   initialDraft,
@@ -418,9 +424,8 @@ function TaskForm({
   });
   const leave = useLeaveGuard(hasChanges);
 
-  const readTagIds = reading?.parse.task?.tags.map((tag) => tag.id) ?? [];
-  const readTags = tags.filter(
-    (tag) => readTagIds.includes(tag.id) && draft.tagIds.includes(tag.id)
+  const readTags = tagsRead(reading, tags).filter(({ id }) =>
+    draft.tagIds.includes(id)
   );
 
   function toggleTag(id: string) {

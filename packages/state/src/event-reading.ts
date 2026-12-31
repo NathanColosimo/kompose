@@ -113,9 +113,8 @@ function monthlyWeekdayRule(read: ParsedTask) {
   if (
     rule.day !== start.dayOfWeek ||
     rule.nths.some((nth) => nth > 5) ||
-    !(
-      rule.nths.includes(position) ||
-      (rule.nths.includes(-1) && lastWeekdayOf(start))
+    !rule.nths.some(
+      (nth) => nth === position || (nth === -1 && lastWeekdayOf(start))
     )
   ) {
     return null;
