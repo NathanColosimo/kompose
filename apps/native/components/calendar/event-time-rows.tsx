@@ -1,4 +1,6 @@
-import { formatDayLabel, moveEventStart } from "@kompose/state/temporal-utils";
+import { timezoneAtom } from "@kompose/state/atoms/current-date";
+import { formatDayLabel } from "@kompose/state/temporal-utils";
+import { useAtomValue } from "jotai";
 import { Switch } from "react-native";
 import type { Temporal } from "temporal-polyfill";
 import type {
@@ -8,6 +10,7 @@ import type {
 import {
   DEFAULT_END_TIME,
   DEFAULT_START_TIME,
+  moveDraftStart,
 } from "@/components/calendar/event-times";
 import { DayPicker } from "@/components/form/day-picker";
 import {
@@ -33,26 +36,17 @@ export function EventTimeRows({
   togglePicker: (picker: EventPicker) => void;
   updateDraft: (updater: (current: EventDraft) => EventDraft) => void;
 }) {
+  const timeZone = useAtomValue(timezoneAtom);
   const textColor = useColor("text");
   const backgroundColor = useColor("background");
   const startTime = draft.allDay ? null : draft.startTime;
   const endTime = draft.allDay ? null : draft.endTime;
 
-  // Moving the start keeps the event's length.
   function moveStart(next: {
     date?: Temporal.PlainDate;
     time?: Temporal.PlainTime;
   }) {
-    updateDraft((current) => {
-      const moved = moveEventStart(current, next);
-      return {
-        ...current,
-        endDate: moved.endDate,
-        endTime: moved.endTime,
-        startDate: moved.startDate,
-        startTime: moved.startTime,
-      };
-    });
+    updateDraft((current) => moveDraftStart(current, next, timeZone));
   }
 
   return (

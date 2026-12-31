@@ -572,11 +572,13 @@ test("a picked start moves the range unless the user also set its end", () => {
     startTime: null,
   };
   const startDate = Temporal.PlainDate.from("2026-12-23");
-  expect(withEventEdits(draft, { startDate }).endDate.toString()).toBe(
-    "2026-12-25"
-  );
+  expect(
+    withEventEdits(draft, { startDate }, timeZone).endDate.toString()
+  ).toBe("2026-12-25");
   const endDate = startDate.add({ days: 1 });
-  expect(withEventEdits(draft, { startDate, endDate }).endDate).toBe(endDate);
+  expect(withEventEdits(draft, { startDate, endDate }, timeZone).endDate).toBe(
+    endDate
+  );
 });
 
 test("a picked start time moves both the end date and the end clock", () => {
@@ -585,17 +587,20 @@ test("a picked start time moves both the end date and the end clock", () => {
     startTime: Temporal.PlainTime.from("22:00"),
     endTime: Temporal.PlainTime.from("23:00"),
   };
-  const moved = withEventEdits(draft, {
-    startTime: Temporal.PlainTime.from("23:30"),
-  });
+  const moved = withEventEdits(
+    draft,
+    { startTime: Temporal.PlainTime.from("23:30") },
+    timeZone
+  );
   expect(moved.endDate.toString()).toBe("2026-12-24");
   expect(moved.endTime?.toString()).toBe("00:30:00");
 
   const endDate = Temporal.PlainDate.from("2026-12-25");
-  const extended = withEventEdits(draft, {
-    startTime: moved.startTime,
-    endDate,
-  });
+  const extended = withEventEdits(
+    draft,
+    { startTime: moved.startTime, endDate },
+    timeZone
+  );
   expect(extended.endDate).toBe(endDate);
   expect(extended.endTime?.toString()).toBe("00:30:00");
 });
