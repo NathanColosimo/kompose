@@ -7,6 +7,11 @@ import { newUser } from "./user-fixture.test";
 
 const daily = { count: 5, freq: "DAILY" as const, interval: 1 };
 
+const onDay =
+  (api: Awaited<ReturnType<typeof newUser>>) => async (day: string) =>
+    (await api.search({})).find((task) => String(task.startDate) === day)?.id ??
+    expect.unreachable();
+
 /** A daily task from Dec 14 to 18, due the same day. */
 async function newSeries() {
   const api = await newUser();
@@ -26,9 +31,7 @@ async function newSeries() {
     db: api.db,
     delete: api.delete,
     get: api.get,
-    on: async (day: string) =>
-      (await api.search({})).find((task) => String(task.startDate) === day)
-        ?.id ?? expect.unreachable(),
+    on: onDay(api),
     search: api.search,
     update: api.update,
   };
@@ -192,6 +195,14 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
         update({ id, scope: "this", task: { tagIds: [tag.id] } })
       )
     );
+    const tagged = await search({});
+    expect(tagged.map(({ id }) => id).sort()).toEqual(
+      days.map(({ id }) => id).sort()
+    );
+    for (const { tags } of tagged) {
+      expect(tags.map(({ id }) => id)).toEqual([tag.id]);
+    }
+
     await update({
       id: await on("2026-12-14"),
       scope: "following",
@@ -326,7 +337,9 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     await remove({ id: deleted, scope: "this" });
     const left = ["2026-12-15", "2026-12-17", "2026-12-18"];
     expect(await byDay()).toEqual(left.map((day) => `${day} Gym todo`));
-    await expect(get({ id: deleted })).rejects.toThrow();
+    await expect(get({ id: deleted })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
 
     await update({
       id: await on("2026-12-15"),
@@ -409,9 +422,7 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
       (await api.search({}))
         .map((task) => `${task.startDate} ${task.dueDate} ${task.title}`)
         .sort();
-    const on = async (day: string) =>
-      (await api.search({})).find((task) => String(task.startDate) === day)
-        ?.id ?? expect.unreachable();
+    const on = onDay(api);
     await api.update({
       id: await on("2026-12-23"),
       scope: "this",

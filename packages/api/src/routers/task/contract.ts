@@ -54,6 +54,9 @@ const newBlockSchema = taskBlockInsertSchema
       .describe("Leave out to let the server assign it."),
   });
 
+const taskNotFound = { NOT_FOUND: { message: "Task not found." } };
+const taskWrite = oc.errors({ BAD_REQUEST: {}, ...taskNotFound });
+
 export const taskContract = {
   /** What the apps keep of the user's tasks. */
   list: oc.output(taskListSchema),
@@ -122,7 +125,7 @@ export const taskContract = {
     .output(z.array(taskSchema)),
 
   get: oc
-    .errors({ NOT_FOUND: { message: "Task not found." } })
+    .errors(taskNotFound)
     .input(z.object({ id: z.uuidv7() }))
     .output(taskSchema),
 
@@ -147,8 +150,7 @@ export const taskContract = {
     // One task: the first occurrence of a repeating one.
     .output(z.array(taskSchema)),
 
-  update: oc
-    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
+  update: taskWrite
     .input(
       z.object({
         id: z.uuidv7(),
@@ -202,8 +204,7 @@ export const taskContract = {
     )
     .output(z.null()),
 
-  split: oc
-    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
+  split: taskWrite
     .input(
       z.object({
         taskId: z.uuidv7(),
@@ -212,8 +213,7 @@ export const taskContract = {
     )
     .output(taskSchema),
 
-  addBlock: oc
-    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
+  addBlock: taskWrite
     .input(
       z.object({
         taskId: z.uuidv7(),
@@ -229,8 +229,7 @@ export const taskContract = {
     )
     .output(taskSchema),
 
-  updateBlock: oc
-    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
+  updateBlock: taskWrite
     .input(
       z.object({
         taskId: z.uuidv7(),
@@ -246,8 +245,7 @@ export const taskContract = {
     )
     .output(taskSchema),
 
-  deleteBlock: oc
-    .errors({ BAD_REQUEST: {}, NOT_FOUND: { message: "Task not found." } })
+  deleteBlock: taskWrite
     .input(z.object({ taskId: z.uuidv7(), blockId: z.uuidv7().toLowerCase() }))
     .output(taskSchema),
 

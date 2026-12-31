@@ -6,17 +6,13 @@ import { publishToUser } from "../../realtime/sync";
 import { LinkParserService } from "../../services/link-parser/service";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
 import { TaskService } from "./client";
+import { dedupeLinks } from "./links";
 
-/** Deduplicate links by URL — later entries win when URLs collide */
-function dedupeLinks(links: LinkMeta[] | undefined): LinkMeta[] | undefined {
-  if (!links || links.length <= 1) {
-    return links;
-  }
-  const map = new Map<string, LinkMeta>();
-  for (const link of links) {
-    map.set(link.url, link);
-  }
-  return [...map.values()];
+function withUniqueLinks<T extends { links?: LinkMeta[] }>(task: T) {
+  const { links } = task;
+  return links && links.length > 1
+    ? { ...task, links: dedupeLinks(links) }
+    : task;
 }
 
 const os = authed.tasks;
@@ -61,11 +57,7 @@ export const taskRouter = {
   addBlock: os.addBlock.effect(writeBlocks),
   create: os.create.effect(function* ({ input, context, errors }) {
     const tasks = yield* TaskService.use((service) =>
-      service.createTask(context.user.id, {
-        ...input,
-        links: dedupeLinks(input.links),
-        userId: context.user.id,
-      })
+      service.createTask(context.user.id, withUniqueLinks(input))
     ).pipe(
       Effect.catchTag("InvalidTaskError", sendMessageAs(errors.BAD_REQUEST))
     );
@@ -128,9 +120,7 @@ export const taskRouter = {
 
   split: os.split.effect(writeBlocks),
   update: os.update.effect(function* ({ input, context, errors }) {
-    const task = input.task.links
-      ? { ...input.task, links: dedupeLinks(input.task.links) }
-      : input.task;
+    const task = withUniqueLinks(input.task);
     const tasks = yield* TaskService.use((service) =>
       service.updateTask(context.user.id, input.id, task, input.scope, {
         completeOpenSubtasks: input.completeOpenSubtasks,

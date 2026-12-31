@@ -8,6 +8,7 @@ import {
   changesForDay,
   deriveTaskPresentation,
 } from "@kompose/api/routers/task/presentation";
+import { taskFixture } from "@kompose/api/routers/task/task-fixture.test";
 import { Temporal } from "temporal-polyfill";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
@@ -35,32 +36,13 @@ const tag: Task["tags"][number] = {
   userId: "user",
 };
 
-function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    blocks: [],
-    checklist: [],
-    completedAt: overrides.status === "done" ? now.toInstant() : null,
-    createdAt: now.toInstant(),
-    description: null,
-    dueDate: null,
-    durationMinutes: 30,
+const makeTask = (overrides: Partial<Task> = {}) =>
+  taskFixture(now, {
     id: "task",
-    isException: false,
-    links: [],
-    parentTaskId: null,
-    recurrence: null,
-    seriesMasterId: null,
-    startDate: null,
-    startTime: null,
-    status: "todo",
-    subtaskPosition: 0,
     tags: [tag],
     title: "Test task",
-    updatedAt: now.toInstant(),
-    userId: "user",
     ...overrides,
-  };
-}
+  });
 
 describe("task presentation regressions", () => {
   test("an untimed task starting and due today belongs in Unplanned", () => {

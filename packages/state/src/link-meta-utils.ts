@@ -33,14 +33,7 @@ export function getLinkWordCount(meta: LinkMeta): number | null {
   return "wordCount" in meta && meta.wordCount > 0 ? meta.wordCount : null;
 }
 
-/** Deduplicate links by URL — later entries win when URLs collide */
-export function dedupeLinks(links: LinkMeta[]): LinkMeta[] {
-  const map = new Map<string, LinkMeta>();
-  for (const link of links) {
-    map.set(link.url, link);
-  }
-  return [...map.values()];
-}
+export { dedupeLinks } from "@kompose/api/routers/task/links";
 
 const WEB_ADDRESS = /^https?:\/\/\S+$/u;
 

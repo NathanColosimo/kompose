@@ -5,6 +5,7 @@ import { tagTable, taskTagTable } from "@kompose/db/schema/tag";
 import type {
   TaskInsert,
   TaskRecurrence,
+  TaskSelect,
   TaskUpdate,
 } from "@kompose/db/schema/task";
 import { taskTable } from "@kompose/db/schema/task";
@@ -45,7 +46,7 @@ import {
 type TaskInsertRow = typeof taskTable.$inferInsert;
 
 type SystemManagedTaskField = "createdAt" | "updatedAt";
-type TaskInsertInput = Omit<TaskInsert, "createdAt" | "updatedAt"> & {
+type TaskInsertInput = Omit<TaskInsert, SystemManagedTaskField | "userId"> & {
   createdAt?: never;
   tagIds?: string[];
   updatedAt?: never;
@@ -179,6 +180,16 @@ const readRepeats = (userId: string) =>
 
 type StoredTask = Effect.Success<ReturnType<typeof dbSelect>>[number];
 
+function withRecurrence(
+  tasks: StoredTask[],
+  repeats: ReadonlyMap<string | null, TaskRecurrence>
+) {
+  return tasks.map((task) => ({
+    ...task,
+    recurrence: repeats.get(task.seriesMasterId) ?? null,
+  }));
+}
+
 const listTasks = Effect.fn("TaskService.listTasks")(function* (
   userId: string,
   params: TaskListParams,
@@ -210,22 +221,18 @@ const listTasks = Effect.fn("TaskService.listTasks")(function* (
         .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate))),
       taken: [...taken],
     },
-    tasks: limited.map((task) => ({
-      ...task,
-      recurrence: repeats.get(task.seriesMasterId) ?? null,
-    })),
+    tasks: withRecurrence(limited, repeats),
   };
 });
 
-/** The tasks with these IDs that have a row. */
-const getStoredTasks = (userId: string, taskIds: string[]) =>
+/** Return the edited task before any subtasks it moved or completed. */
+const getStoredTasks = (userId: string, taskIds: [string, ...string[]]) =>
   Effect.gen(function* () {
-    if (taskIds.length === 0) {
-      return [];
-    }
     const db = yield* Database;
     const tasks = yield* db.query.taskTable
       .findMany({
+        orderBy: (task, { desc }) =>
+          taskIds.length > 1 ? desc(eq(task.id, taskIds[0])) : undefined,
         where: {
           id: { in: taskIds },
           recurrence: { isNull: true },
@@ -239,10 +246,7 @@ const getStoredTasks = (userId: string, taskIds: string[]) =>
       return tasks;
     }
     const { repeats } = yield* readRepeats(userId);
-    return tasks.map((task) => ({
-      ...task,
-      recurrence: repeats.get(task.seriesMasterId) ?? null,
-    }));
+    return withRecurrence(tasks, repeats);
   });
 
 const dbUpdate = (
@@ -279,11 +283,7 @@ const dbDelete = (userId: string, taskId: string, scope: DeleteScope) =>
 const dbInsertTaskTags = (values: TaskTagInsert[]) =>
   Effect.gen(function* () {
     const db = yield* Database;
-    return yield* db
-      .insert(taskTagTable)
-      .values(values)
-      .returning()
-      .pipe(Effect.orDie);
+    yield* db.insert(taskTagTable).values(values).pipe(Effect.orDie);
   });
 
 const dbDeleteTaskTagsForTasks = (taskIds: string[]) =>
@@ -305,10 +305,6 @@ const dbSelectTagIdsForUser = (userId: string, tagIds: string[]) =>
       .pipe(Effect.orDie);
   });
 
-function normalizeTagIds(tagIds: string[]): string[] {
-  return Array.from(new Set(tagIds.filter(Boolean)));
-}
-
 function buildTaskTagRows(
   taskIds: string[],
   tagIds: string[]
@@ -327,9 +323,9 @@ const resolveTagIdsForUser = (userId: string, tagIds: string[] | undefined) =>
     if (tagIds === undefined) {
       return;
     }
-    const uniqueTagIds = normalizeTagIds(tagIds);
+    const uniqueTagIds = [...new Set(tagIds)];
     if (uniqueTagIds.length === 0) {
-      return [] as string[];
+      return uniqueTagIds;
     }
 
     const rows = yield* dbSelectTagIdsForUser(userId, uniqueTagIds);
@@ -345,26 +341,28 @@ const insertTaskTagsForTasks = (taskIds: string[], tagIds: string[]) =>
     yield* dbInsertTaskTags(buildTaskTagRows(taskIds, tagIds));
   });
 
-const replaceTaskTagsForTasks = (taskIds: string[], tagIds: string[]) =>
+const replaceTaskTagsForTasks = (
+  taskIds: [string, ...string[]],
+  tagIds: string[]
+) =>
   Effect.gen(function* () {
     // Replace tag links atomically by clearing then inserting.
-    if (taskIds.length === 0) {
-      return;
-    }
-
     yield* dbDeleteTaskTagsForTasks(taskIds);
-    if (tagIds.length === 0) {
-      return;
-    }
-
-    yield* dbInsertTaskTags(buildTaskTagRows(taskIds, tagIds));
+    yield* insertTaskTagsForTasks(taskIds, tagIds);
   });
 
 // ============================================================================
 // Repeating tasks (documents/state.md, "Repeating tasks")
 // ============================================================================
 
-const toSeriesRow = ({ blocks: _, tags, ...task }: StoredTask): SeriesRow => ({
+const toSeriesRow = ({
+  blocks: _,
+  tags,
+  ...task
+}: TaskSelect & {
+  blocks?: StoredTask["blocks"];
+  tags: { id: string }[];
+}): SeriesRow => ({
   ...task,
   tagIds: tags.map((tag) => tag.id),
 });
@@ -376,7 +374,10 @@ const readSeries = Effect.fn("readSeries")(function* (
 ) {
   const db = yield* Database;
   const rows = yield* db.query.taskTable
-    .findMany({ where: { seriesMasterId, userId }, with: taskRelations })
+    .findMany({
+      where: { seriesMasterId, userId },
+      with: { tags: { columns: { id: true } } },
+    })
     .pipe(Effect.orDie);
   return rows.map(toSeriesRow);
 });
@@ -670,10 +671,6 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
   return changed;
 });
 
-// ============================================================================
-// Service Definition (Effect.Service + Effect.fn pattern)
-// ============================================================================
-
 export class TaskService extends Context.Service<TaskService>()("TaskService", {
   make: Effect.gen(function* () {
     const createTask = Effect.fn("TaskService.createTask")(function* (
@@ -767,13 +764,18 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         { ...subtaskOptions, now }
       );
 
-      const row = toSeriesRow(task);
-      const edit = changedFields(
-        { ...row, recurrence: task.recurrence },
-        { ...dbInput, recurrence, tagIds: normalizedTagIds }
-      );
+      const seriesEdit = () => {
+        const row = toSeriesRow(task);
+        const edit = changedFields(row, {
+          ...dbInput,
+          recurrence,
+          tagIds: normalizedTagIds,
+        });
+        return { row, edit };
+      };
       const { originalDate, seriesMasterId } = task;
       if (originalDate && seriesMasterId && scope === "following") {
+        const { row, edit } = seriesEdit();
         return yield* updateFollowing(
           { ...row, originalDate, seriesMasterId },
           edit,
@@ -783,6 +785,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       if (seriesMasterId) {
         yield* saveDay(task);
       } else if (recurrence) {
+        const { row, edit } = seriesEdit();
         const repeating = { ...row, ...edit };
         yield* checkRepeat(recurrence, repeating.startDate);
         yield* writeSeries(startSeries(repeating, recurrence), updatedAt);

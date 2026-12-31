@@ -3,6 +3,7 @@ import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import type { TagSelect } from "../tag/contract";
 import type { Task } from "../task/contract";
+import { taskFixture } from "../task/task-fixture.test";
 import type { SnapshotCalendar } from "./snapshot";
 import { buildWidgetSnapshot } from "./snapshot";
 
@@ -25,32 +26,8 @@ function makeTag(overrides: Partial<TagSelect>): TagSelect {
   };
 }
 
-function makeTask(id: string, overrides: Partial<Task> = {}): Task {
-  return {
-    blocks: [],
-    checklist: [],
-    completedAt: overrides.status === "done" ? now.toInstant() : null,
-    createdAt: now.toInstant(),
-    description: null,
-    dueDate: null,
-    durationMinutes: 30,
-    id,
-    isException: false,
-    links: [],
-    parentTaskId: null,
-    recurrence: null,
-    seriesMasterId: null,
-    startDate: null,
-    startTime: null,
-    status: "todo",
-    subtaskPosition: 0,
-    tags: [],
-    title: id,
-    updatedAt: now.toInstant(),
-    userId: "user",
-    ...overrides,
-  };
-}
+const makeTask = (id: string, overrides: Partial<Task> = {}) =>
+  taskFixture(now, { id, title: id, ...overrides });
 
 const at = (time: string) => Temporal.PlainTime.from(time);
 
@@ -132,7 +109,9 @@ describe("buildWidgetSnapshot", () => {
   });
 
   test("puts today's all-day items in the row and timed ones on the grid", () => {
+    const tag = makeTag({ color: "rose" });
     const snapshot = build({
+      tags: [tag],
       calendars: [
         makeCalendar("a1", [
           // The end date is exclusive: yesterday and today.
@@ -157,7 +136,7 @@ describe("buildWidgetSnapshot", () => {
       tasks: [
         makeTask("untimed", {
           startDate: today,
-          tags: [makeTag({ color: "rose" })],
+          tags: [tag],
         }),
         makeTask("untimed-done", { startDate: today, status: "done" }),
         makeTask("untimed-tomorrow", { startDate: today.add({ days: 1 }) }),
@@ -169,6 +148,9 @@ describe("buildWidgetSnapshot", () => {
       ],
     });
 
+    expect(snapshot.tags).toEqual([
+      { color: "#eca9b2", id: "tag", name: "Tag" },
+    ]);
     expect(snapshot.allDay).toEqual([
       { color: "#a8e6c6", kind: "event", title: "Offsite" },
       { color: "#eca9b2", kind: "task", title: "untimed" },

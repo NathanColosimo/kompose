@@ -18,6 +18,8 @@ const tagInsertSchemaWithIcon = tagInsertSchema.extend({
 });
 
 export const createTagInputSchema = tagInsertSchemaWithIcon.omit({
+  createdAt: true,
+  updatedAt: true,
   userId: true,
 });
 

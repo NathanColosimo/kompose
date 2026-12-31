@@ -261,6 +261,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       scope: "this",
       task: dates,
     });
+    expect(changed[0]?.title).toBe(project.title);
     expect(changed.map(({ id }) => id).sort()).toEqual(
       [parent.id, early.id, late.id].sort()
     );

@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import { authed } from "../..";
 import { sendAs, sendMessageAs } from "../../errors";
 import { TagService } from "./client";
-import type { TagSelect } from "./contract";
 import { tagSelectSchemaWithIcon } from "./contract";
 
 const os = authed.tags;
@@ -10,18 +9,14 @@ const os = authed.tags;
 export const tagRouter = {
   create: os.create.effect(function* ({ input, context, errors }) {
     const tag = yield* TagService.use((service) =>
-      service.createTag(context.user.id, {
-        ...input,
-        userId: context.user.id,
-      })
+      service.createTag(context.user.id, input)
     ).pipe(
       Effect.catchTags({
         InvalidTagError: sendMessageAs(errors.BAD_REQUEST),
         TagConflictError: sendMessageAs(errors.CONFLICT),
       })
     );
-    const parsedTag: TagSelect = tagSelectSchemaWithIcon.parse(tag);
-    return parsedTag;
+    return tagSelectSchemaWithIcon.parse(tag);
   }),
 
   delete: os.delete.effect(function* ({ input, context, errors }) {
@@ -35,8 +30,7 @@ export const tagRouter = {
     const tags = yield* TagService.use((service) =>
       service.listTags(context.user.id)
     );
-    const parsedTags: TagSelect[] = tagSelectSchemaWithIcon.array().parse(tags);
-    return parsedTags;
+    return tagSelectSchemaWithIcon.array().parse(tags);
   }),
 
   update: os.update.effect(function* ({ input, context, errors }) {
@@ -53,7 +47,6 @@ export const tagRouter = {
         TagNotFoundError: sendAs(errors.NOT_FOUND),
       })
     );
-    const parsedTag: TagSelect = tagSelectSchemaWithIcon.parse(tag);
-    return parsedTag;
+    return tagSelectSchemaWithIcon.parse(tag);
   }),
 };
