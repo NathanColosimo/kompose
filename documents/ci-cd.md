@@ -20,6 +20,7 @@ Two GitHub Actions entry points run everything; nothing ships from a laptop.
 Turbo uses the Vercel remote cache when `TURBO_TOKEN`/`TURBO_TEAM` are set, so
 work done in CI, on Vercel, or locally (if logged in) is not repeated.
 `SKIP_ENV_VALIDATION=1` lets type-checks and the web build run without secrets.
+The build still needs `WEB_URL`, for the sitemap and the pages' own addresses.
 Vercel builds web again with the production env vars, and that build fails if
 one is missing.
 

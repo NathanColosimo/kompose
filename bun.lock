@@ -113,6 +113,7 @@
         "@kompose/api": "workspace:*",
         "@kompose/auth": "workspace:*",
         "@kompose/desktop": "workspace:*",
+        "@kompose/env": "workspace:*",
         "@kompose/google-cal": "workspace:*",
         "@kompose/plugins": "workspace:*",
         "@kompose/state": "workspace:*",

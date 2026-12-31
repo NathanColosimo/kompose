@@ -5,7 +5,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 
 /**
  * These link to the newest desktop release, so Vercel remakes them every 15
@@ -41,7 +41,12 @@ export default defineConfig({
             console.error(`${page.path} crashed during the build`);
             process.exitCode = 1;
           }
+          return { sitemap: { exclude: html.includes('content="noindex"') } };
         },
+      },
+      sitemap: {
+        // Vite reads .env files after this file, so they aren't in process.env.
+        host: loadEnv("production", import.meta.dirname, "WEB_URL").WEB_URL,
       },
     }),
     nitro({

@@ -4,12 +4,15 @@ import { LegalShell, splitLegalBlocks } from "@/components/legal/legal-shell";
 // (documents/ci-cd.md).
 import termsSource from "../../content/legal/terms-of-service.md?raw";
 
+const summary =
+  "The rules for using Kompose, and what you and Kompose each agree to.";
+
 export const Route = createFileRoute("/terms")({
   component: TermsPage,
   head: () => ({
     meta: [
       { title: "Terms of Service" },
-      { content: "Terms of Service for Kompose.", name: "description" },
+      { content: summary, name: "description" },
     ],
   }),
 });
@@ -21,7 +24,7 @@ function TermsPage() {
   return (
     <LegalShell
       blocks={termsBlocks}
-      summary="The rules for using Kompose, and what you and Kompose each agree to."
+      summary={summary}
       title="Terms of Service"
       updatedAt={updatedAt}
     />

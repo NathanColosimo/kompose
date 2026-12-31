@@ -23,6 +23,7 @@ export const Route = createFileRoute("/desktop/command-bar")({
         content: "Desktop command bar popup for Kompose.",
         name: "description",
       },
+      { content: "noindex", name: "robots" },
     ],
     styles: [
       {
