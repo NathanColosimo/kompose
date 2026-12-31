@@ -11,6 +11,30 @@ import { renderToString } from "react-dom/server";
 import { Temporal } from "temporal-polyfill";
 import { buildTaskDataFromParsed } from "./command-bar-create-task";
 
+test("the first pasted link fills the task even when both links resolve to one post", () => {
+  const shared = "https://substack.com/redirect?post_id=123";
+  const post = "https://example.substack.com/p/notes";
+  const first: LinkMeta = {
+    durationSeconds: 601,
+    fetchedAt: "2026-11-10T00:00:00Z",
+    provider: "substack",
+    title: "Notes",
+    url: post,
+    wordCount: 2400,
+  };
+  const updated = { ...first, durationSeconds: 1200, title: "Updated notes" };
+  const { text, spans } = parseMarkup(`[L:${shared}] [L:${post}]`);
+  const now = Temporal.Now.zonedDateTimeISO();
+  const parsed = parsedTask(text, now, spans, [], []);
+  const task = buildTaskDataFromParsed(parsed, {
+    [shared]: first,
+    [post]: updated,
+  });
+
+  expect(task).toMatchObject({ durationMinutes: 11, title: "Notes" });
+  expect(task.links).toEqual([updated]);
+});
+
 test("a link preview fills the title and duration only for the submitted URL", () => {
   const video = "https://youtu.be/abcdefghijk";
   const preview: LinkMeta = {

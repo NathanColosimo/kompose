@@ -2,7 +2,7 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+function Input({ className, ...props }: React.ComponentProps<"input">) {
   return (
     <input
       className={cn(
@@ -10,7 +10,6 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         className
       )}
       data-slot="input"
-      type={type}
       {...props}
     />
   );

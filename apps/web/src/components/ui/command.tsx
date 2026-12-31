@@ -5,7 +5,7 @@ import * as React from "react";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 
-type CommandSize = "sm" | "md" | "lg";
+type CommandSize = "md" | "lg";
 
 const CommandSizeContext = React.createContext<CommandSize>("md");
 
@@ -83,7 +83,7 @@ function CommandList({
   return (
     <CommandPrimitive.List
       className={cn(
-        "no-scrollbar scroll-py-1 overflow-y-auto overflow-x-hidden outline-none max-h-72",
+        "scroll-py-1 overflow-y-auto overflow-x-hidden outline-none max-h-72",
         isLarge && "max-h-80 scroll-py-2",
         className
       )}

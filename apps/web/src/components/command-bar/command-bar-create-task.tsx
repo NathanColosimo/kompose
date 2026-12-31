@@ -7,11 +7,12 @@ import { errorMessage } from "@kompose/state/errors";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
+import { dedupeLinks, getProviderLabel } from "@kompose/state/link-meta-utils";
 import {
-  dedupeLinks,
-  getLinkDurationMinutes,
-  getProviderLabel,
-} from "@kompose/state/link-meta-utils";
+  linksFromReading,
+  NEW_TASK_MINUTES,
+  readingDurationMinutes,
+} from "@kompose/state/task-reading";
 import { getTaskRecurrenceDisplayText } from "@kompose/state/task-recurrence";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import type { TaskFields } from "@kompose/task-parser/fields";
@@ -58,7 +59,7 @@ function fallbackTitle(link: string): string {
   }
 }
 
-interface TaskDraft extends TaskFields {
+interface TaskDraft extends Omit<TaskFields, "allDay"> {
   tags: TagOption[];
 }
 
@@ -68,7 +69,6 @@ function draft(text: string, task: ParsedTask | null): TaskDraft {
     return task;
   }
   return {
-    allDay: false,
     description: null,
     dueDate: null,
     durationMinutes: null,
@@ -85,8 +85,7 @@ function taskSummary(parsed: TaskDraft, linkMetaMap: Record<string, LinkMeta>) {
   const [url] = parsed.links;
   const first = url ? linkMetaMap[url] : undefined;
   return {
-    durationMinutes:
-      parsed.durationMinutes ?? (first ? getLinkDurationMinutes(first) : null),
+    durationMinutes: readingDurationMinutes(parsed.durationMinutes, first),
     title: parsed.title || first?.title || (url ? fallbackTitle(url) : ""),
   };
 }
@@ -96,20 +95,12 @@ export function buildTaskDataFromParsed(
   linkMetaMap: Record<string, LinkMeta>
 ): CreateTaskInput {
   const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
-  const links = parsed.links.map(
-    (url): LinkMeta =>
-      linkMetaMap[url] ?? {
-        fetchedAt: new Date().toISOString(),
-        provider: "unknown",
-        url,
-      }
-  );
 
   return {
     description: parsed.description ?? undefined,
     dueDate: parsed.dueDate ?? undefined,
-    durationMinutes: durationMinutes ?? 30,
-    links: dedupeLinks(links),
+    durationMinutes: durationMinutes ?? NEW_TASK_MINUTES,
+    links: dedupeLinks(linksFromReading(parsed.links, linkMetaMap)),
     recurrence: parsed.recurrence ?? undefined,
     startDate: parsed.startDate ?? undefined,
     startTime: parsed.startTime ?? undefined,
@@ -192,43 +183,26 @@ export function CommandBarCreateTask({
   const { linkQueries, linkMetaMap } = useTaskLinkMetadata(parsed.links);
   const { title, durationMinutes } = taskSummary(parsed, linkMetaMap);
 
-  const tagQuery = useMemo(() => {
+  const suggestions = useMemo(() => {
     const match = TAG_QUERY_PATTERN.exec(search);
-    if (!match) {
+    if (!match || match[1].endsWith(" ")) {
       return null;
     }
-    const raw = match[1];
-    if (raw.endsWith(" ")) {
-      return null;
-    }
-    return raw.trim();
-  }, [search]);
-
-  const matchingTags = useMemo(() => {
-    if (tagQuery === null) {
-      return [];
-    }
-    if (!tagQuery) {
-      return tags;
-    }
+    const query = match[1].trim();
     // After a title, a tag typed in full is read without a pick, so Enter
     // creates the task. `isValid` can be the last letter's: "#side projec".
-    const key = isValid && search.lastIndexOf("#") > 0 && tagKey(tagQuery);
+    const key = isValid && match.index > 0 && tagKey(query);
     if (key && tags.some((tag) => tagKey(tag.name) === key)) {
-      return [];
+      return null;
     }
-    const lowered = tagQuery.toLowerCase();
-    return tags.filter((tag) => tag.name.toLowerCase().includes(lowered));
-  }, [isValid, search, tagQuery, tags]);
-
-  const handleTagSelect = (tag: TagSelect) => {
-    const match = TAG_QUERY_PATTERN.exec(search);
-    if (!match) {
-      return;
-    }
-    const prefix = search.slice(0, match.index);
-    onUpdateSearch(`${prefix}#${tag.name} `);
-  };
+    const lowered = query.toLowerCase();
+    const matches = lowered
+      ? tags.filter((tag) => tag.name.toLowerCase().includes(lowered))
+      : tags;
+    return matches.length
+      ? { matches, prefix: search.slice(0, match.index) }
+      : null;
+  }, [isValid, search, tags]);
 
   const createFrom = (input: TaskDraft) => {
     // A promise, since `mutate`'s own `onError` isn't called once the bar closes.
@@ -240,7 +214,7 @@ export function CommandBarCreateTask({
   };
 
   const handleCreate = () => {
-    if (!isValid || resolving) {
+    if (resolving) {
       return;
     }
     // Clearing the input removes this item before the next keypress.
@@ -261,7 +235,7 @@ export function CommandBarCreateTask({
 
   return (
     <>
-      {!isValid && matchingTags.length === 0 && (
+      {!(isValid || suggestions) && (
         <CommandEmpty>
           Describe a task, like “call mom tomorrow at 4 for 30m #family”
         </CommandEmpty>
@@ -290,12 +264,14 @@ export function CommandBarCreateTask({
         </CommandGroup>
       )}
 
-      {matchingTags.length > 0 && (
+      {suggestions && (
         <CommandGroup heading="Tags">
-          {matchingTags.map((tag) => (
+          {suggestions.matches.map((tag) => (
             <CommandItem
               key={tag.id}
-              onSelect={() => handleTagSelect(tag)}
+              onSelect={() =>
+                onUpdateSearch(`${suggestions.prefix}#${tag.name} `)
+              }
               value={`tag:${tag.name}`}
             >
               <TagGlyph className="text-muted-foreground" tag={tag} />
@@ -326,28 +302,28 @@ export function CommandBarCreateTask({
               <div className="flex flex-wrap items-center gap-1.5">
                 {parsed.startDate && (
                   <PreviewBadge className={smartClassName}>
-                    <PlayCircleIcon className="size-3.5" />
+                    <PlayCircleIcon />
                     {startLabel(parsed.startDate, parsed.startTime)}
                   </PreviewBadge>
                 )}
 
                 {parsed.recurrence && (
                   <PreviewBadge className={smartClassName}>
-                    <RepeatIcon className="size-3.5" />
+                    <RepeatIcon />
                     {getTaskRecurrenceDisplayText(parsed.recurrence)}
                   </PreviewBadge>
                 )}
 
                 {parsed.dueDate && (
                   <PreviewBadge className={smartClassName}>
-                    <CalendarIcon className="size-3.5" />
+                    <CalendarIcon />
                     Due {formatPlainDate(parsed.dueDate, DATE_FORMAT)}
                   </PreviewBadge>
                 )}
 
                 {durationMinutes !== null && (
                   <PreviewBadge className={smartClassName}>
-                    <ClockIcon className="size-3.5" />
+                    <ClockIcon />
                     {formatDuration(durationMinutes)}
                   </PreviewBadge>
                 )}
@@ -358,9 +334,9 @@ export function CommandBarCreateTask({
                     <PreviewBadge key={url}>
                       {linkQueries.find((query) => query.url === url)
                         ?.isPending ? (
-                        <Loader2Icon className="size-3.5 animate-spin" />
+                        <Loader2Icon className="animate-spin" />
                       ) : (
-                        <Link2Icon className="size-3.5" />
+                        <Link2Icon />
                       )}
                       {meta ? getProviderLabel(meta.provider) : "Link"}
                     </PreviewBadge>
@@ -374,7 +350,7 @@ export function CommandBarCreateTask({
                   }
                   return (
                     <PreviewBadge className={smartClassName} key={tag.id}>
-                      <TagGlyph className="size-3.5" tag={tag} />
+                      <TagGlyph tag={tag} />
                       {tag.name}
                     </PreviewBadge>
                   );

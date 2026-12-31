@@ -20,8 +20,6 @@ interface TimePickerProps {
   /** "HH:mm" string or empty */
   value: string;
   onChange: (value: string) => void;
-  /** Interval in minutes between options (default: 15) */
-  step?: number;
   disabled?: boolean;
   placeholder?: string;
   className?: string;
@@ -29,17 +27,16 @@ interface TimePickerProps {
   align?: "start" | "center" | "end";
 }
 
-function generateTimeSlots(step: number): string[] {
-  const slots: string[] = [];
-  for (let minutes = 0; minutes < 24 * 60; minutes += step) {
+const SLOT_MINUTES = 15;
+const TIME_SLOTS = Array.from(
+  { length: (24 * 60) / SLOT_MINUTES },
+  (_, index) => {
+    const minutes = index * SLOT_MINUTES;
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
-    slots.push(
-      `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`
-    );
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
   }
-  return slots;
-}
+);
 
 // Shared: making one costs far more than using it, and the list has 96 times.
 const timeFormat = new Intl.DateTimeFormat(undefined, {
@@ -66,9 +63,8 @@ function TimeOptions({
   after,
   onChange,
   onPick,
-  step,
   value,
-}: Required<Pick<TimePickerProps, "after" | "onChange" | "step" | "value">> & {
+}: Required<Pick<TimePickerProps, "after" | "onChange" | "value">> & {
   onPick: (value: string) => void;
 }) {
   const listId = useId();
@@ -78,7 +74,6 @@ function TimeOptions({
   const [refused, setRefused] = useState(false);
   const [now] = useState(() => Temporal.Now.plainTimeISO());
 
-  const slots = generateTimeSlots(step);
   const typed = text.trim();
   let current: string | undefined;
   if (typed) {
@@ -87,13 +82,17 @@ function TimeOptions({
       after ? Temporal.PlainTime.from(after) : undefined
     )?.toString({ smallestUnit: "minute" });
   } else {
+    const minutes = now.hour * 60 + now.minute;
     current =
-      value || slots[nearestSlotMinutes(now.hour * 60 + now.minute, step) / step];
+      value ||
+      TIME_SLOTS[nearestSlotMinutes(minutes, SLOT_MINUTES) / SLOT_MINUTES];
   }
   const active = arrowed ?? current;
   const scrollToActive = arrowed ? toNearest : toCenter;
   const options =
-    current && !slots.includes(current) ? [...slots, current].sort() : slots;
+    current && !TIME_SLOTS.includes(current)
+      ? [...TIME_SLOTS, current].sort()
+      : TIME_SLOTS;
 
   return (
     <>
@@ -193,7 +192,6 @@ export function TimePicker({
   after = "",
   value,
   onChange,
-  step = 15,
   disabled = false,
   placeholder = "Time",
   className,
@@ -242,7 +240,6 @@ export function TimePicker({
             onChange(time);
             setOpen(false);
           }}
-          step={step}
           value={value}
         />
       </PopoverContent>

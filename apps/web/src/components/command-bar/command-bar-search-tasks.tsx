@@ -34,13 +34,13 @@ import {
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command";
-import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
+import { desktopBridge } from "@/lib/desktop";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
 
 interface CommandBarSearchTasksProps {
   search: string;
-  selectionMode?: "desktop-popup" | "local";
+  selectionMode: "desktop-popup" | "local";
 }
 
 function getStatusIcon(status: "todo" | "in_progress" | "done") {
@@ -74,14 +74,10 @@ function TaskLocationIndicator({
   }
 
   if (destination.kind === "sidebar" && destination.view === "today") {
-    const label = destination.date
-      ? formatSidebarDateLabel(destination.date, today)
-      : "Today";
-
     return (
       <span className="text-muted-foreground flex items-center gap-1 text-sm">
         <CalendarClockIcon className="size-3.5" />
-        {label}
+        {formatSidebarDateLabel(destination.date, today)}
       </span>
     );
   }
@@ -208,7 +204,7 @@ export function selectLocalTask(
 /** See documents/command-bar.md for search destinations and desktop task opening. */
 export function CommandBarSearchTasks({
   search,
-  selectionMode = "local",
+  selectionMode,
 }: CommandBarSearchTasksProps) {
   const { data: tasks, isLoading } = useTasksQuery({
     refetchOnMount: "always",
@@ -238,7 +234,7 @@ export function CommandBarSearchTasks({
       }
       const request = createCommandBarTaskOpenRequest({ taskId, destination });
 
-      if (selectionMode === "desktop-popup" && isDesktopRuntime()) {
+      if (selectionMode === "desktop-popup") {
         await desktopBridge().openTask(
           serializeCommandBarTaskOpenRequest(request)
         );

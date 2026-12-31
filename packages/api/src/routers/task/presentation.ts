@@ -1,12 +1,16 @@
 import { Temporal } from "temporal-polyfill";
 import type { Task, TaskChanges } from "./contract";
 
-export type TaskSearchSidebarView = "inbox" | "today";
-
 export type TaskSearchDestination =
   | { kind: "calendar"; date: Temporal.PlainDate }
-  | { date?: Temporal.PlainDate; kind: "sidebar"; view: TaskSearchSidebarView }
+  | { date: Temporal.PlainDate; kind: "sidebar"; view: "today" }
+  | { date?: never; kind: "sidebar"; view: "inbox" }
   | { kind: "unmapped"; reason: string };
+
+export type TaskSearchSidebarView = Extract<
+  TaskSearchDestination,
+  { kind: "sidebar" }
+>["view"];
 
 export interface TaskPresentationContext {
   now: Temporal.ZonedDateTime;
