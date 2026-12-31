@@ -68,7 +68,7 @@ bun run db:push
 
 The web app checks its [required settings](./packages/env/src/index.ts) at
 startup. In `apps/web/.env.local`, set
-`NEXT_PUBLIC_WEB_URL=https://local.kompose.dev` and fill in any missing values.
+`WEB_URL=https://local.kompose.dev` and fill in any missing values.
 
 For Google OAuth, register these URLs in Google Cloud.
 

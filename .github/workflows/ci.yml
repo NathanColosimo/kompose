@@ -112,5 +112,5 @@ jobs:
       - run: bun run --cwd packages/api test
         env:
           BETTER_AUTH_SECRET_V2: only-for-ephemeral-ci-database-tests
-          NEXT_PUBLIC_WEB_URL: https://example.test
+          WEB_URL: https://example.test
       - run: bun run --cwd packages/auth test

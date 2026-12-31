@@ -7,7 +7,7 @@
         "DATABASE_CA_CERT",
         "REDIS_URL",
         "BETTER_AUTH_SECRET_V2",
-        "NEXT_PUBLIC_WEB_URL",
+        "WEB_URL",
         "GOOGLE_CLIENT_ID",
         "GOOGLE_CLIENT_SECRET",
         "GOOGLE_WEBHOOK_TOKEN",

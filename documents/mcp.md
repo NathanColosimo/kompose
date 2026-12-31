@@ -64,4 +64,4 @@ Agents get the same task shape as the apps, with each date as ISO text. Array re
 
 ## Local testing
 
-Discovery and the flow need `NEXT_PUBLIC_WEB_URL` to match the URL the agent uses. Over plain HTTP, the resource must be on `localhost`. To exercise the whole flow without a real agent, create an `oauth_client` row (public, `token_endpoint_auth_method = 'none'`) linked to the resource in `oauth_client_resource`, then run authorize → consent → token with PKCE.
+Discovery and the flow need `WEB_URL` to match the URL the agent uses. Over plain HTTP, the resource must be on `localhost`. To exercise the whole flow without a real agent, create an `oauth_client` row (public, `token_endpoint_auth_method = 'none'`) linked to the resource in `oauth_client_resource`, then run authorize → consent → token with PKCE.
