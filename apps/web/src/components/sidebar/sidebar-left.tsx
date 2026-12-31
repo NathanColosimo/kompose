@@ -195,17 +195,20 @@ function renderSidebarLoadingContent() {
 }
 
 interface TaskSection {
+  /** The day the section is for. */
+  day?: Temporal.PlainDate;
   label: string;
   tasks: Task[];
-  tone?: "overdue";
+  tone?: "done" | "overdue";
 }
 
 interface PinnedRow {
+  day?: Temporal.PlainDate;
   id: string;
   index: number;
   label: string;
   section: number;
-  tone?: "overdue";
+  tone?: "done" | "overdue";
 }
 
 /**
@@ -228,7 +231,7 @@ export function sectionsWithPins(
   // `tasks` has a repeating task's day far from today only once it's changed.
   const known = [...tasks, ...sections.flatMap((group) => group.tasks)];
   // From the top, since an index counts the pinned rows above it.
-  for (const { id, index, label, section, tone } of pins.toSorted(
+  for (const { day, id, index, label, section, tone } of pins.toSorted(
     (a, b) => a.section - b.section || a.index - b.index
   )) {
     const task = known.find((candidate) => candidate.id === id);
@@ -240,7 +243,7 @@ export function sectionsWithPins(
     if (group) {
       group.tasks.splice(index, 0, task);
     } else {
-      visible.splice(section, 0, { label, tasks: [task], tone });
+      visible.splice(section, 0, { day, label, tasks: [task], tone });
     }
   }
   return visible;
@@ -288,7 +291,7 @@ function TaskSections({
     // Keep every keyed task under the same parent, so a row that moves
     // between sections keeps its editor and any unsaved work in it.
     <div className="flex flex-col px-2 pt-2 pb-4">
-      {visibleSections.flatMap(({ label, tasks, tone }, section) => [
+      {visibleSections.flatMap(({ day, label, tasks, tone }, section) => [
         label ? (
           <h3
             className={cn(
@@ -304,9 +307,16 @@ function TaskSections({
         ...tasks.map((task, index) => (
           <GridEditContext
             key={task.id}
-            value={() => pinRow({ id: task.id, index, label, section, tone })}
+            value={() =>
+              pinRow({ day, id: task.id, index, label, section, tone })
+            }
           >
-            <TaskItem hiddenTagId={hiddenTagId} task={task} />
+            <TaskItem
+              hiddenTagId={hiddenTagId}
+              isDayListed={day && task.startDate?.equals(day)}
+              isUnderDone={tone === "done"}
+              task={task}
+            />
           </GridEditContext>
         )),
       ])}
@@ -372,7 +382,7 @@ function getSidebarContent({
         sections={[
           { label: "Overdue", tasks: tagOverdueTasks, tone: "overdue" },
           { label: "To do", tasks: tagTodoTasks },
-          { label: "Done", tasks: tagDoneTasks },
+          { label: "Done", tasks: tagDoneTasks, tone: "done" },
         ]}
       />
     );
@@ -393,10 +403,15 @@ function getSidebarContent({
           // A ticked row isn't kept in another day's list.
           key={String(currentDate)}
           sections={[
-            { label: "Overdue", tasks: overdueTasks, tone: "overdue" },
-            { label: "Unplanned", tasks: unplannedTasks },
-            { label: "Planned", tasks: plannedTasks },
-            { label: "Done", tasks: doneTasks },
+            {
+              day: currentDate,
+              label: "Overdue",
+              tasks: overdueTasks,
+              tone: "overdue",
+            },
+            { day: currentDate, label: "Unplanned", tasks: unplannedTasks },
+            { day: currentDate, label: "Planned", tasks: plannedTasks },
+            { label: "Done", tasks: doneTasks, tone: "done" },
           ]}
         />
       );
@@ -407,6 +422,7 @@ function getSidebarContent({
           emptyMessage="Nothing planned or due after today."
           sections={upcomingDays(upcomingTasks, today).map(
             ({ date, tasks }) => ({
+              day: date,
               label: formatDayLabel(date, today),
               tasks,
             })

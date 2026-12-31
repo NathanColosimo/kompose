@@ -12,15 +12,16 @@ import {
 } from "@kompose/state/hooks/use-tasks";
 import { blockState } from "@kompose/state/task-blocks";
 import { taskRowDuration } from "@kompose/state/task-row";
-import { formatScheduledAt } from "@kompose/state/temporal-utils";
+import { formatPlan } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
+import { Repeat } from "lucide-react";
 import type { ContextType, MouseEvent, RefObject } from "react";
 import { memo, useContext, useId, useRef } from "react";
-import type { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
 import type { DragData } from "@/components/calendar/dnd/types";
 import { GridEditContext } from "@/components/calendar/time-grid/grid-edit";
-import { formatPlainDate, formatTime } from "@/lib/temporal-utils";
+import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
@@ -57,11 +58,17 @@ function pinUntilOutside(
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
   hiddenTagId?: string;
+  /** The list says the day it's planned for. */
+  isDayListed?: boolean;
+  /** Under "Done", where a planned day would read as the day it was finished. */
+  isUnderDone?: boolean;
   task: Task;
 }
 
 export const TaskItem = memo(function TaskItemInner({
   hiddenTagId,
+  isDayListed = false,
+  isUnderDone = false,
   task,
 }: TaskItemProps) {
   // A task with blocks is moved by them, on the calendar.
@@ -149,6 +156,8 @@ export const TaskItem = memo(function TaskItemInner({
           >
             <TaskFacts
               editorButtonRef={editorButtonRef}
+              isDayListed={isDayListed}
+              isUnderDone={isUnderDone}
               tags={tags}
               task={task}
             />
@@ -162,10 +171,14 @@ export const TaskItem = memo(function TaskItemInner({
 /** Its own component, so the clock redraws this and not the whole row. */
 function TaskFacts({
   editorButtonRef,
+  isDayListed,
+  isUnderDone,
   tags,
   task,
 }: {
   editorButtonRef: RefObject<HTMLButtonElement | null>;
+  isDayListed: boolean;
+  isUnderDone: boolean;
   tags: Task["tags"];
   task: Task;
 }) {
@@ -173,21 +186,14 @@ function TaskFacts({
   const subtaskFacts = useAtomValue(subtaskFactsAtomFamily(task.id));
   // Not now.toPlainDate(): a new object each minute would format every label again.
   const today = useAtomValue(todayPlainDateAtom);
-  const { startDate, startTime } = task;
+  const { dueDate, startDate, startTime } = task;
   const block = task.status === "done" ? undefined : mirroredBlock(task.blocks);
   const isAsking = block && blockState(block, now) === "unmarked";
 
-  let when: string | null = null;
-  if (startDate && startTime && !isAsking) {
-    const start = startDate.toZonedDateTime({
-      plainTime: startTime,
-      timeZone: now.timeZoneId,
-    });
-    // A time with no day is today's.
-    when = startDate.equals(today)
-      ? formatTime(start)
-      : formatScheduledAt(start, today);
-  }
+  const plan =
+    startDate &&
+    !isUnderDone &&
+    formatPlan({ dueDate, startDate, startTime }, today, isDayListed);
   const duration = isAsking ? null : taskRowDuration(task);
 
   return (
@@ -201,10 +207,26 @@ function TaskFacts({
         />
       ) : null}
       <FactsLine>
-        {when ? <span>{when}</span> : null}
+        {plan && !isAsking ? (
+          <span
+            className={cn(
+              task.status !== "done" &&
+                Temporal.PlainDate.compare(startDate, today) < 0 &&
+                "text-destructive"
+            )}
+          >
+            {plan}
+          </span>
+        ) : null}
         <DueFact task={task} />
         {duration ? <span>{duration}</span> : null}
         <StepsFact task={task} />
+        {task.seriesMasterId ? (
+          <span>
+            <Repeat aria-hidden className="size-3" />
+            <span className="sr-only">Repeats</span>
+          </span>
+        ) : null}
         {tags.map((tag) => (
           <span className="[&+&]:-ml-1" key={tag.id}>
             <TagGlyph className="size-3.5" tag={tag} />

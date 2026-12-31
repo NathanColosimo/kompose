@@ -193,7 +193,10 @@ describe("formatDue", () => {
 
 describe("formatScheduledAt", () => {
   const today = Temporal.PlainDate.from("2026-11-09");
-  test("says today and tomorrow", () => {
+  test("says yesterday, today and tomorrow", () => {
+    expect(formatScheduledAt(at("2026-11-08T10:00"), today, "en-US")).toBe(
+      "Yesterday 10:00 AM"
+    );
     expect(formatScheduledAt(at("2026-11-09T10:00"), today, "en-US")).toBe(
       "Today 10:00 AM"
     );
@@ -218,9 +221,6 @@ describe("formatScheduledAt", () => {
   });
 
   test("says the weekday within the coming week, else the date", () => {
-    expect(formatScheduledAt(at("2026-11-08T10:00"), today, "en-US")).toBe(
-      "Nov 8, 10:00 AM"
-    );
     expect(formatScheduledAt(at("2026-11-14T10:00"), today, "en-US")).toBe(
       "Sat 10:00 AM"
     );

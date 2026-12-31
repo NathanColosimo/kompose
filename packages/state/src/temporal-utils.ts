@@ -263,7 +263,7 @@ function formatNearDay(
   return clock ? `${label}, ${clock}` : label;
 }
 
-/** "Today", "Tomorrow", "Sat" or "Nov 21", with a `clock` after it if there is one. */
+/** "Yesterday", "Today", "Tomorrow", "Sat" or "Nov 21", with a `clock` after it if there is one. */
 function formatPlannedDay(
   date: Temporal.PlainDate,
   today: Temporal.PlainDate,
@@ -271,7 +271,7 @@ function formatPlannedDay(
   clock?: string
 ): string {
   const { days } = today.until(date);
-  if (days === 0 || days === 1) {
+  if (days === -1 || days === 0 || days === 1) {
     const word = relativeDayWord(days, locale);
     const label = `${word.charAt(0).toLocaleUpperCase(locale)}${word.slice(1)}`;
     return clock ? `${label} ${clock}` : label;
@@ -280,7 +280,7 @@ function formatPlannedDay(
 }
 
 /**
- * When a scheduled task starts, for a list: "Today 10:00 AM", "Tomorrow
+ * When a scheduled task starts, for a list: "Yesterday 10:00 AM", "Tomorrow
  * 10:00 AM", "Sat 10:00 AM" or "Nov 21, 10:00 AM".
  */
 export function formatScheduledAt(
