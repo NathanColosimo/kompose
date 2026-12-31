@@ -333,7 +333,7 @@ export function AllDayRow({
                       id,
                       what,
                     },
-                    menu: menuOf?.(what),
+                    menu: menuOf?.(what, id),
                     onEnd,
                     onHold: () =>
                       onBarHeld(
