@@ -49,7 +49,8 @@ const screens = {
 };
 
 // The page loads one of these, and a click opens the full one. To remake them:
-// magick week-dark.webp -resize 1440 -quality 80 week-dark-1440.webp
+// magick week-dark.webp -resize 1440 -quality 80 -define webp:method=6 \
+//   week-dark-1440.webp
 const weekSizes = {
   dark: `${weekDark1440} 1440w, ${weekDark2320} 2320w`,
   light: `${weekLight1440} 1440w, ${weekLight2320} 2320w`,
