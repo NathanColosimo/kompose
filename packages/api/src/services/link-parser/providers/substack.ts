@@ -7,11 +7,8 @@ import type { LinkResolver } from "../types";
 import { LinkParseError, roundToNearest15Min } from "../types";
 
 const audioItemSchema = z.object({
-  audio_url: z.string().nullable(),
   duration: z.number().optional(),
-  post_id: z.number(),
   type: z.string(),
-  voice_id: z.string(),
 });
 
 export const PublicationSchema = z.object({
@@ -33,25 +30,13 @@ export const PublicationSchema = z.object({
   subdomain: z.string(),
 });
 
+/** Only what a link uses: one field that doesn't match fails the whole link. */
 const postSchema = z.object({
   audio_items: z.array(audioItemSchema).optional(),
   canonical_url: z.string(),
-  comment_count: z.number(),
   cover_image: z.string().nullable().optional(),
   description: z.string(),
-  id: z.number(),
-  post_date: z.string(),
-  publication_id: z.number(),
-  reaction_count: z.number(),
-  slug: z.string(),
-  subtitle: z.string().nullable().optional(),
   title: z.string(),
-  truncated_body_text: z.string().nullable().optional(),
-  type: z.union([
-    z.literal("newsletter"),
-    z.literal("podcast"),
-    z.literal("thread"),
-  ]),
   wordcount: z.number().optional(),
 });
 
@@ -59,7 +44,7 @@ const postBySlugResponseSchema = z.object({ id: z.number() });
 
 const postByIdResponseSchema = z.object({
   post: postSchema,
-  publication: PublicationSchema,
+  publication: PublicationSchema.pick({ name: true }),
 });
 
 const SUBSTACK_SLUG_PATTERN = /\/p\/(?<slug>[a-z0-9-]+)/u;
@@ -108,7 +93,7 @@ const fetchPostIdBySlug = Effect.fn("Substack.fetchPostIdBySlug")(function* (
 
 function postToLinkMeta(
   post: z.infer<typeof postSchema>,
-  publication: z.infer<typeof PublicationSchema>
+  publication: Pick<z.infer<typeof PublicationSchema>, "name">
 ): LinkMeta & { provider: "substack" } {
   const voiceover = post.audio_items?.find((a) => a.type === "voiceover");
   const wordCount = post.wordcount ?? 0;
