@@ -37,11 +37,17 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import type { ClipboardEvent, KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Temporal } from "temporal-polyfill";
-import { EditorFold, EditorLine, HUNG, rowsOf } from "@/components/editor-line";
+import {
+  EditorFold,
+  EditorLine,
+  HUNG,
+  pasteOneLine,
+  rowsOf,
+} from "@/components/editor-line";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { cn } from "@/lib/utils";
@@ -71,18 +77,6 @@ const FIELD =
 /** On a row that's pointed at or typed in. Out of reach until then, for a finger too. */
 const ACTION =
   "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 pointer-events-none flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm opacity-0 outline-none group-focus-within/step:pointer-events-auto group-focus-within/step:opacity-100 group-hover/step:pointer-events-auto group-hover/step:opacity-100 focus-visible:ring-2 data-[state=open]:opacity-100 [&>svg]:size-3.5";
-
-/**
- * Pasted lines go in as one, typed as the browser would: a value changed on
- * its way in moves the cursor to the end and can't be undone.
- */
-export function pasteOneLine(event: ClipboardEvent<HTMLTextAreaElement>) {
-  const text = event.clipboardData.getData("text/plain");
-  if (text.includes("\n")) {
-    event.preventDefault();
-    document.execCommand("insertText", false, oneLine(text));
-  }
-}
 
 /**
  * A task's subtasks and checklist as one list of steps: a step with a day is

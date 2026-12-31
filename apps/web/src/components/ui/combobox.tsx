@@ -2,87 +2,12 @@ import {
   Autocomplete as AutocompletePrimitive,
   Combobox as ComboboxPrimitive,
 } from "@base-ui/react";
-import { ChevronDownIcon, XIcon } from "lucide-react";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 
 const Autocomplete = AutocompletePrimitive.Root;
 
-function ComboboxTrigger({
-  className,
-  children,
-  ...props
-}: ComboboxPrimitive.Trigger.Props) {
-  return (
-    <ComboboxPrimitive.Trigger
-      className={cn("[&_svg:not([class*='size-'])]:size-3.5", className)}
-      data-slot="combobox-trigger"
-      {...props}
-    >
-      {children}
-      <ChevronDownIcon className="pointer-events-none size-3.5 text-muted-foreground" />
-    </ComboboxPrimitive.Trigger>
-  );
-}
-
-function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
-  return (
-    <ComboboxPrimitive.Clear
-      className={cn(className)}
-      data-slot="combobox-clear"
-      render={<InputGroupButton size="icon-xs" variant="ghost" />}
-      {...props}
-    >
-      <XIcon className="pointer-events-none" />
-    </ComboboxPrimitive.Clear>
-  );
-}
-
-function ComboboxInput({
-  className,
-  children,
-  disabled = false,
-  label,
-  showTrigger = true,
-  showClear = false,
-  ...props
-}: ComboboxPrimitive.Input.Props & {
-  /** What the field holds, in the names of its buttons: "Clear location". */
-  label: string;
-  showTrigger?: boolean;
-  showClear?: boolean;
-}) {
-  return (
-    <InputGroup className={cn("w-auto", className)}>
-      <ComboboxPrimitive.Input
-        render={<InputGroupInput disabled={disabled} />}
-        {...props}
-      />
-      <InputGroupAddon align="inline-end">
-        {showTrigger && (
-          <InputGroupButton
-            asChild
-            className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
-            data-slot="input-group-button"
-            disabled={disabled}
-            size="icon-xs"
-            variant="ghost"
-          >
-            <ComboboxTrigger aria-label={`Show ${label} suggestions`} />
-          </InputGroupButton>
-        )}
-        {showClear && (
-          <ComboboxClear aria-label={`Clear ${label}`} disabled={disabled} />
-        )}
-      </InputGroupAddon>
-      {children}
-    </InputGroup>
-  );
+function ComboboxInput({ ...props }: ComboboxPrimitive.Input.Props) {
+  return <ComboboxPrimitive.Input data-slot="combobox-input" {...props} />;
 }
 
 function ComboboxContent({
@@ -214,5 +139,4 @@ export {
   ComboboxCollection,
   ComboboxEmpty,
   ComboboxSeparator,
-  ComboboxTrigger,
 };

@@ -13,6 +13,7 @@ import { pickerDateToTemporal, temporalToPickerDate } from "@/lib/temporal-utils
 /** Its child opens it. It closes on a pick. */
 export function DatePicker({
   children,
+  defaultOpen = false,
   isDisabled,
   month,
   noneLabel,
@@ -21,6 +22,7 @@ export function DatePicker({
   value,
 }: {
   children: ReactNode;
+  defaultOpen?: boolean;
   isDisabled?: (day: Temporal.PlainDate) => boolean;
   /** A day of the month to open on, with none picked. */
   month?: Temporal.PlainDate;
@@ -31,7 +33,7 @@ export function DatePicker({
   onChange: (day: Temporal.PlainDate | null) => void;
   value: Temporal.PlainDate | null;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const selected = value ? temporalToPickerDate(value) : undefined;
   const pick = (day: Temporal.PlainDate | null) => {
     setOpen(false);

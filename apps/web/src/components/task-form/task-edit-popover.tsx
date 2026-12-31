@@ -10,11 +10,7 @@ import {
   commandBarTaskOpenRequestAtom,
 } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import {
-  oneLine,
-  savesAtOnce,
-  showWhileSaving,
-} from "@kompose/state/checklist";
+import { savesAtOnce, showWhileSaving } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
   useAddTime,
@@ -79,6 +75,7 @@ import {
   EDITOR_FIELD,
   EditorFooter,
   EditorLine,
+  EditorTitle,
   EditorValue,
   HUNG,
   rowsOf,
@@ -112,7 +109,7 @@ import {
 import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
-import { pasteOneLine, TaskSteps } from "./task-steps";
+import { TaskSteps } from "./task-steps";
 import { TaskTime, WhenPicker } from "./task-time-section";
 
 interface TaskEditPopoverProps {
@@ -949,28 +946,12 @@ function TaskFields({
     <>
       <div className="relative">
         {circle}
-        <textarea
-          aria-describedby={titleNoteId}
-          aria-label="Title"
-          className={cn(EDITOR_FIELD, "text-lg/6 font-medium")}
-          onChange={(e) => onChange({ title: oneLine(e.target.value) })}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              // With Cmd or Ctrl, the form's own key saves.
-              if (!(e.metaKey || e.ctrlKey)) {
-                e.currentTarget.form?.requestSubmit();
-              }
-            }
-          }}
-          onPaste={pasteOneLine}
-          placeholder={titleNoteId ? `Try “${TASK_TITLE_EXAMPLE}”` : "Title"}
+        <EditorTitle
+          example={titleNoteId && TASK_TITLE_EXAMPLE}
+          noteId={titleNoteId}
+          onChange={(title) => onChange({ title })}
           // A link can name it.
           required={needsTitle && links.length === 0}
-          rows={rowsOf(values.title)}
-          // It would underline "monday" and "8am" in a new task, which are read
-          // as its time.
-          spellCheck={titleNoteId ? false : undefined}
           value={values.title}
         />
         <textarea

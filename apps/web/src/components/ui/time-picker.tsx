@@ -1,6 +1,5 @@
 import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import { readTime } from "@kompose/task-parser/when";
-import { Clock3 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
@@ -14,15 +13,13 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
 interface TimePickerProps {
-  id?: string;
   /** For an end, its start ("HH:mm" or empty): a typed "9" is the next 9. */
   after?: string;
   /** "HH:mm" string or empty */
   value: string;
   onChange: (value: string) => void;
-  placeholder?: string;
-  /** What opens it, in place of its own button. */
-  children?: React.ReactNode;
+  /** Opens it. */
+  children: React.ReactNode;
   /** On a button under the times that picks none of them. */
   noneLabel?: string;
 }
@@ -188,36 +185,18 @@ function TimeOptions({
 }
 
 export function TimePicker({
-  id,
   after = "",
   value,
   onChange,
-  placeholder = "Time",
   children,
   noneLabel,
 }: TimePickerProps) {
   const [open, setOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const displayValue = value ? formatTimeDisplay(value) : null;
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger asChild>
-        {children ?? (
-          <Button
-            className={cn(
-              "justify-start gap-2 text-left font-medium text-xs",
-              !displayValue && "text-muted-foreground"
-            )}
-            id={id}
-            type="button"
-            variant="outline"
-          >
-            <Clock3 className="size-4 shrink-0" />
-            <span className="truncate">{displayValue ?? placeholder}</span>
-          </Button>
-        )}
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent
         align="start"
         className="w-[180px] gap-0 p-0"

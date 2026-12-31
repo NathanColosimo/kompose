@@ -1,8 +1,13 @@
-import { pastelizeColor } from "@kompose/google-cal/colors";
+import {
+  pastelizeColor,
+  resolveGoogleEventColors,
+} from "@kompose/google-cal/colors";
+import type { EventGuest } from "@kompose/google-cal/event-guests";
 import {
   eventPeople,
+  eventReply,
   guestAnswer,
-  invitationAnswer,
+  isInvitation,
   isOthersMeeting,
 } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
@@ -15,6 +20,7 @@ import type {
 import {
   nowZonedDateTimeAtom,
   timezoneAtom,
+  todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
@@ -50,32 +56,56 @@ import {
   SCOPE_DIALOG_COPY,
 } from "@kompose/state/recurrence-scope-options";
 import { savedSeriesRecurrence } from "@kompose/state/series-edit";
+import { formatClockTime, formatDayLabel } from "@kompose/state/temporal-utils";
 import type { TagOption } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue } from "jotai";
 import {
-  CalendarIcon,
-  Check,
+  ArrowUpRight,
+  CalendarClock,
+  CalendarDays,
   Lock,
+  Mail,
   MapPin,
   Palette,
+  Plus,
   Repeat,
+  TextAlignStart,
   Trash2,
+  Users,
   Video,
 } from "lucide-react";
-import type { ReactElement, ReactNode, TransitionStartFunction } from "react";
+import type {
+  ComponentProps,
+  ReactElement,
+  ReactNode,
+  Ref,
+  TransitionStartFunction,
+} from "react";
 import {
-  useEffect,
+  useDeferredValue,
   useId,
   useImperativeHandle,
   useRef,
   useState,
   useTransition,
 } from "react";
-import { flushSync } from "react-dom";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
-import { EditorFooter } from "@/components/editor-line";
+import {
+  EDITOR_ASIDE,
+  EDITOR_BODY,
+  EDITOR_FIELD,
+  EditorFold,
+  EditorFooter,
+  EditorLine,
+  EditorTitle,
+  EditorValue,
+  HUNG,
+  pasteOneLine,
+  rowsOf,
+  saveOnEnter,
+} from "@/components/editor-line";
 import { RecurrenceEditor } from "@/components/recurrence-editor";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import {
@@ -89,7 +119,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import {
   Autocomplete,
   ComboboxContent,
@@ -98,8 +127,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/ui/date-picker";
 import {
   Popover,
   PopoverContent,
@@ -112,13 +140,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
 import { TimePicker } from "@/components/ui/time-picker";
 import { useEditorPlace } from "@/hooks/use-editor-place";
 import { returnFocus } from "@/lib/popover-trigger";
 import {
-  formatPlainDate,
   formatTimeString,
   pickerDateToTemporal,
   temporalToPickerDate,
@@ -277,9 +302,8 @@ export function EventEditPopover({
         )}
         <PopoverContent
           align="start"
-          className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-1rem)] space-y-3 overflow-y-auto p-4"
-          // Fits the space Radix measured and the window's width, scrolling
-          // long notes rather than running off screen.
+          aria-label={eventTitle(event)}
+          className="max-h-(--radix-popover-content-available-height) w-[400px] max-w-[calc(100vw-16px)] gap-0 p-0"
           collisionPadding={8}
           data-editor={readOnlyReason === null ? "" : undefined}
           onCloseAutoFocus={(e) => returnFocus(e, trigger.current)}
@@ -346,7 +370,7 @@ export function EventEditPopover({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete event?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone.
+              This can't be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -452,7 +476,8 @@ function EventEditForm({
   onSaved: () => void;
   startSaving: TransitionStartFunction;
 }) {
-  const timeZone = useAtomValue(timezoneAtom);
+  const now = useAtomValue(nowZonedDateTimeAtom);
+  const timeZone = now.timeZoneId;
   const calendars = useAtomValue(googleCalendarsDataAtom);
   const { updateEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
@@ -481,7 +506,10 @@ function EventEditForm({
   const values = { ...saved, ...edits };
   const { selectedCalendarId, ...changed } = changedFields(saved, values);
   const isChanged = Object.keys(changed).length > 0;
-  useKeepGridLayout(onCancel, isChanged || selectedCalendarId !== undefined);
+  const hasEdits = isChanged || selectedCalendarId !== undefined;
+  useKeepGridLayout(onCancel, hasEdits);
+  // One dark button: Join near the time, until there's something to save.
+  const joinLeads = !hasEdits && isCallNow(event, now);
 
   // Where the repeat's days count.
   const seriesTimeZone = event.start.timeZone ?? timeZone;
@@ -507,7 +535,7 @@ function EventEditForm({
   const edited: GoogleEvent = {
     ...event,
     colorId: values.colorId,
-    conferenceData: values.conferenceData ?? undefined,
+    conferenceData: values.conferenceData,
     description: values.description,
     end: withEditedTime(event.end, times.end),
     location: values.location,
@@ -580,7 +608,7 @@ function EventEditForm({
     if (isSaving || blockedReason) {
       return;
     }
-    if (!(isChanged || selectedCalendarId)) {
+    if (!hasEdits) {
       onSaved();
     } else if (isRecurring) {
       // Over the editor, which stays open: Cancel goes back to the edits.
@@ -594,7 +622,7 @@ function EventEditForm({
   const formRef = useRef<HTMLFormElement>(null);
   // Not behind a question over the editor, where Cmd+Enter would re-ask and
   // drop the choice made in it.
-  const takesKeys = !(isAskingDelete || isAskingScope);
+  const takesKeys = !(isAskingDelete || isAskingScope || isSaving);
   useHotkeys(
     "mod+enter",
     (e) => {
@@ -617,53 +645,58 @@ function EventEditForm({
         onDelete();
       }
     },
-    { enabled: takesKeys && !isSaving }
+    { enabled: takesKeys }
   );
 
   return (
     <form
+      className="flex min-h-0 flex-col"
       onSubmit={(e) => {
         e.preventDefault();
         save();
       }}
       ref={formRef}
     >
-      <fieldset className="min-w-0 space-y-3" disabled={isSaving}>
-        <EventFields
-          blockedReason={blockedReason}
-          event={event}
-          isSaving={isSaving}
-          onAddMeeting={() => {
-            // Google makes the meeting on a save.
-            flushSync(() =>
-              setEdits((current) => ({
-                ...current,
-                conferenceData: buildGoogleMeetConferenceData(),
-              }))
-            );
-            formRef.current?.requestSubmit();
-          }}
-          onChange={(fields) =>
-            setEdits((current) => ({ ...current, ...fields }))
-          }
-          savedRecurrence={savedRecurrence}
-          series={series}
-          seriesTimeZone={seriesTimeZone}
-          values={values}
-        >
-          <EventGuests
-            accountId={accountId}
-            calendarId={calendarId}
+      {/* No box of its own: it wouldn't hand the window's height down. */}
+      <fieldset className="contents" disabled={isSaving}>
+        <div className={EDITOR_BODY}>
+          <EventFields
+            blockedReason={blockedReason}
             event={event}
-          />
-        </EventFields>
-        <EventFormActionRow
+            isSaving={isSaving}
+            joinLeads={joinLeads}
+            onChange={(fields) =>
+              setEdits((current) => ({ ...current, ...fields }))
+            }
+            series={series}
+            seriesTimeZone={seriesTimeZone}
+            values={values}
+          >
+            <EventGuests
+              accountId={accountId}
+              calendarId={calendarId}
+              event={event}
+            />
+          </EventFields>
+        </div>
+        <EditorFooter
           onCancel={onCancel}
-          onDelete={onDelete}
-          onSave={save}
           saveDisabled={blockedReason !== null}
-          saving={isSaving}
-        />
+          saveLabel={isSaving ? "Saving…" : "Save"}
+          saveVariant={joinLeads ? "outline" : undefined}
+        >
+          <Button
+            aria-label="Delete event"
+            className="text-muted-foreground hover:text-destructive -ml-1.5"
+            onClick={onDelete}
+            size="icon"
+            title="Delete"
+            type="button"
+            variant="ghost"
+          >
+            <Trash2 />
+          </Button>
+        </EditorFooter>
       </fieldset>
       <RecurrenceScopeDialog
         // Says why each scope that's off is.
@@ -731,6 +764,7 @@ export function EventCreateForm({
     title && title.toLowerCase() !== parse.task?.text.toLowerCase()
       ? title
       : null;
+  const titleNoteId = useId();
   const blockedReason = formBlockedReason(values, [], now.timeZoneId);
   const calendarTimeZone = calendars.find(
     (c) =>
@@ -793,11 +827,7 @@ export function EventCreateForm({
     const final = readEventForm({ base, edits, now, read });
     const summary = (final.title ?? text).trim();
     // The form says why it's blocked.
-    if (formBlockedReason(final.values, [], now.timeZoneId)) {
-      return;
-    }
-    if (!summary) {
-      actions.closePopover();
+    if (!summary || formBlockedReason(final.values, [], now.timeZoneId)) {
       return;
     }
     const repeats = final.values.recurrence.length > 0;
@@ -807,7 +837,7 @@ export function EventCreateForm({
         repeats ? calendarTimeZone : undefined
       ),
       colorId: final.values.colorId,
-      conferenceData: final.values.conferenceData ?? undefined,
+      conferenceData: final.values.conferenceData,
       description: final.values.description.trim() || undefined,
       location: final.values.location.trim() || undefined,
       recurrence: repeats ? final.values.recurrence : undefined,
@@ -850,79 +880,292 @@ export function EventCreateForm({
       }}
       ref={formRef}
     >
-      <div className="min-h-0 overflow-y-auto p-4">
+      <div className={EDITOR_BODY}>
         <EventFields
           blockedReason={blockedReason}
           isSaving={isSaving}
-          onAddMeeting={() =>
-            setEdits((current) => ({
-              ...current,
-              conferenceData: buildGoogleMeetConferenceData(),
-            }))
-          }
           onChange={(fields) =>
             setEdits((current) => mergeEventEdits(current, fields))
           }
-          readTitle={readTitle}
-          savedRecurrence={[]}
           seriesTimeZone={now.timeZoneId}
+          titleNoteId={titleNoteId}
           values={values}
         />
       </div>
       <EditorFooter
         onCancel={onCancel}
-        onSave={save}
+        saveDisabled={blockedReason !== null}
         saveLabel={isSaving ? "Saving…" : "Add"}
-      />
+      >
+        <p
+          className="text-muted-foreground min-w-0 flex-1 truncate text-xs"
+          id={titleNoteId}
+          title={readTitle ?? undefined}
+        >
+          {readTitle ? (
+            <>
+              Saves as <span className="text-foreground">“{readTitle}”</span>
+            </>
+          ) : null}
+        </p>
+      </EditorFooter>
     </form>
   );
 }
 
-/** What both forms show, from the color to the guests. */
+/** What both forms show, from the color to the words for what isn't set. */
 function EventFields({
   blockedReason,
   children,
   event,
   isSaving,
-  onAddMeeting,
+  joinLeads = false,
   onChange,
-  readTitle = null,
-  savedRecurrence,
   series,
   seriesTimeZone,
+  titleNoteId,
   values,
 }: {
   /** Why the times can't be saved, under them. */
   blockedReason: string | null;
-  /** After them: the guests. */
+  /** Who's invited. */
   children?: ReactNode;
   /** None for a new one. */
   event?: GoogleEvent;
   isSaving: boolean;
-  onAddMeeting: () => void;
+  joinLeads?: boolean;
   onChange: (changed: Partial<EventFormValues>) => void;
-  /** What a new one is saved as, when a part of its title was read as a time. */
-  readTitle?: string | null;
-  savedRecurrence: string[];
   series?: ReturnType<typeof useRecurringEventMaster>;
   /** Where the repeat's days count. */
   seriesTimeZone: string;
+  /** What says how a new event's typed title is saved. */
+  titleNoteId?: string;
   values: EventFormValues;
 }) {
-  const timeZone = useAtomValue(timezoneAtom);
   const calendars = useAtomValue(googleCalendarsDataAtom);
-  const palette = useAtomValue(
-    normalizedGoogleColorsAtomFamily(values.selectedAccountId)
+  const calendarIndex = calendars.findIndex(
+    ({ accountId, calendar }) =>
+      accountId === values.selectedAccountId &&
+      calendar.id === values.selectedCalendarId
   );
-  const calendar = calendars.find(
-    (c) =>
-      c.accountId === values.selectedAccountId &&
-      c.calendar.id === values.selectedCalendarId
+  const [showsEndDay, setShowsEndDay] = useState(false);
+  const [showsPlace, setShowsPlace] = useState(false);
+  // While its editor is open, the repeat stays the word it was opened from.
+  const [hadRepeat, setHadRepeat] = useState<boolean | null>(null);
+  // A change made while the series loads would keep its old rule.
+  if (hadRepeat !== null && series?.ruleUnavailable) {
+    setHadRepeat(null);
+  }
+  const endRef = useRef<HTMLButtonElement>(null);
+  const meetingLink = extractMeetingLink({ ...event, ...values });
+  const isMeetingAsked = Boolean(values.conferenceData?.createRequest);
+  const hasPlace = showsPlace || values.location !== "";
+  const repeats =
+    hadRepeat ??
+    (values.recurrence.length > 0 || series?.ruleUnavailable === true);
+  // A line once it's set, and until then a word after the lines. The key keeps
+  // what's pressed when its word becomes a line.
+  const repeat = (
+    <EventRepeat
+      isOpen={hadRepeat !== null}
+      key="repeat"
+      onChange={(recurrence) => onChange({ recurrence })}
+      onOpenChange={(opens) => setHadRepeat(opens ? repeats : null)}
+      series={series}
+      showsRule={repeats}
+      timeZone={seriesTimeZone}
+      values={values}
+    />
   );
-  const startDay = eventStartDay(
-    buildTemporalPayload(values).start,
-    seriesTimeZone
+
+  return (
+    <>
+      <div className="relative">
+        <EventColor
+          calendarColor={calendars[calendarIndex]?.calendar.backgroundColor}
+          onChange={(colorId) => onChange({ colorId })}
+          values={values}
+        />
+        <EditorTitle
+          example={titleNoteId && "Lunch with Ana Friday 1pm"}
+          noteId={titleNoteId}
+          onChange={(summary) => onChange({ summary })}
+          required={titleNoteId !== undefined}
+          value={values.summary}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <EditorLine icon={<CalendarClock />}>
+          <EventWhen
+            endRef={endRef}
+            onChange={onChange}
+            setShowsEndDay={setShowsEndDay}
+            showsEndDay={showsEndDay}
+            values={values}
+          />
+        </EditorLine>
+        {blockedReason ? (
+          <p className="text-destructive w-full pb-1.5 text-xs" role="alert">
+            {blockedReason}
+          </p>
+        ) : null}
+        {meetingLink ? <JoinLine leads={joinLeads} link={meetingLink} /> : null}
+        {isMeetingAsked && !meetingLink ? (
+          <EditorLine icon={<Video />}>
+            Google Meet
+            <EditorValue
+              aria-label="Remove Google Meet"
+              autoFocus
+              className={EDITOR_ASIDE}
+              onClick={() => onChange({ conferenceData: undefined })}
+            >
+              Remove
+            </EditorValue>
+          </EditorLine>
+        ) : null}
+        {hasPlace ? (
+          <EditorLine className="flex-nowrap items-start" icon={<MapPin />}>
+            <EventPlace
+              isSaving={isSaving}
+              onChange={(location) => {
+                // Emptied, it's still there to type in.
+                setShowsPlace(true);
+                onChange({ location });
+              }}
+              place={values.location}
+            />
+          </EditorLine>
+        ) : null}
+        {children}
+        <EditorLine icon={<TextAlignStart />}>
+          <textarea
+            aria-label="Notes"
+            className={cn(EDITOR_FIELD, "py-1")}
+            onChange={(e) => onChange({ description: e.target.value })}
+            placeholder="Notes"
+            rows={rowsOf(values.description)}
+            value={values.description}
+          />
+        </EditorLine>
+        {repeats ? repeat : null}
+        <EditorLine icon={<CalendarDays />}>
+          <Select
+            onValueChange={(index) => {
+              const { accountId, calendar } = calendars[Number(index)];
+              onChange({
+                selectedAccountId: accountId,
+                selectedCalendarId: calendar.id,
+              });
+            }}
+            value={String(calendarIndex)}
+          >
+            <SelectTrigger
+              aria-label="Calendar"
+              className="hover:bg-muted dark:hover:bg-muted -ml-1.5 h-7 max-w-[calc(100%+0.75rem)] border-0 bg-transparent px-1.5 text-sm disabled:opacity-100 dark:bg-transparent [&>svg]:hidden"
+            >
+              {/* Its color is beside the title. */}
+              <SelectValue>
+                {calendars[calendarIndex]?.calendar.summary}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {calendars.map(({ accountId, calendar }, index) =>
+                canWriteCalendar(calendar.accessRole) &&
+                // Google can't move an event to another account.
+                (!event || accountId === values.selectedAccountId) ? (
+                  <SelectItem
+                    key={`${accountId}::${calendar.id}`}
+                    value={String(index)}
+                  >
+                    <span
+                      aria-hidden
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{
+                        background: pastelizeColor(calendar.backgroundColor),
+                      }}
+                    />
+                    <span className="truncate">
+                      {calendar.summary ?? "Calendar"}
+                    </span>
+                  </SelectItem>
+                ) : null
+              )}
+            </SelectContent>
+          </Select>
+        </EditorLine>
+        {/* The words start a line of their own, under it. */}
+        <EditorLine className="h-0" icon={<Plus />} />
+        {values.allDay ? null : (
+          <EditorValue
+            className="text-muted-foreground"
+            onClick={() => {
+              onChange({ allDay: true });
+              endRef.current?.focus();
+            }}
+          >
+            All day
+          </EditorValue>
+        )}
+        {showsEndDay || endsAnotherDay(values) ? null : (
+          <EditorValue
+            className="text-muted-foreground"
+            onClick={() => setShowsEndDay(true)}
+          >
+            End day
+          </EditorValue>
+        )}
+        {repeats ? null : repeat}
+        {hasPlace ? null : (
+          <EditorValue
+            className="text-muted-foreground"
+            onClick={() => setShowsPlace(true)}
+          >
+            Place
+          </EditorValue>
+        )}
+        {meetingLink || isMeetingAsked ? null : (
+          <EditorValue
+            className="text-muted-foreground"
+            onClick={() =>
+              onChange({ conferenceData: buildGoogleMeetConferenceData() })
+            }
+          >
+            Google Meet
+          </EditorValue>
+        )}
+      </div>
+    </>
   );
+}
+
+const endsAnotherDay = ({ endDate, startDate }: EventFormValues) =>
+  !pickerDateToTemporal(startDate).equals(pickerDateToTemporal(endDate));
+
+/** "Today at 2:15 – 2:45 PM" or "Today – Fri, Dec 25 all day", each part to press. */
+function EventWhen({
+  endRef,
+  onChange,
+  setShowsEndDay,
+  showsEndDay,
+  values,
+}: Pick<ComponentProps<typeof EventFields>, "onChange" | "values"> & {
+  /** On its last part, which is always there. */
+  endRef: Ref<HTMLButtonElement>;
+  setShowsEndDay: (shows: boolean) => void;
+  /** Asked for, with an event that ends on the day it starts. */
+  showsEndDay: boolean;
+}) {
+  const timeZone = useAtomValue(timezoneAtom);
+  const today = useAtomValue(todayPlainDateAtom);
+  const { allDay, endTime, startTime } = values;
+  const day = pickerDateToTemporal(values.startDate);
+  const endDay = pickerDateToTemporal(values.endDate);
+  const hasEndDay = showsEndDay || endsAnotherDay(values);
+  const clock = (time: string) =>
+    Temporal.PlainTime.from(time).toLocaleString(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+    });
   const move = (next: {
     date?: Temporal.PlainDate;
     time?: Temporal.PlainTime;
@@ -936,642 +1179,273 @@ function EventFields({
 
   return (
     <>
-      <EventColorAndTitleRow
-        calendarFallbackColor={pastelizeColor(
-          calendar?.calendar.backgroundColor
-        )}
-        colorEntries={Object.entries(palette?.event ?? {})}
-        isCreateMode={!event}
-        onSelectColor={(colorId) => onChange({ colorId })}
-        onSummaryChange={(summary) => onChange({ summary })}
-        readTitle={readTitle}
-        selectedColorId={values.colorId}
-        summary={values.summary}
-      />
-      <Textarea
-        onChange={(e) => onChange({ description: e.target.value })}
-        placeholder="Add details..."
-        value={values.description}
-      />
-      <Separator />
-      <EventAllDayAndRecurrenceRow
-        allDay={values.allDay}
-        calendarOptions={calendars
-          .filter(
-            (c) =>
-              canWriteCalendar(c.calendar.accessRole) &&
-              // Google can't move an event to another account.
-              (!event || c.accountId === values.selectedAccountId)
-          )
-          .map((c) => ({
-            accountId: c.accountId,
-            calendarId: c.calendar.id,
-            color: pastelizeColor(c.calendar.backgroundColor),
-            label: c.calendar.summary ?? "Calendar",
-          }))}
-        calendarValue={`${values.selectedAccountId}::${values.selectedCalendarId}`}
-        hasSavedRule={savedRecurrence.length > 0}
-        onCalendarChange={(selectedAccountId, selectedCalendarId) =>
-          onChange({ selectedAccountId, selectedCalendarId })
-        }
-        // Keep recurrence lines the repeat editor does not edit.
-        onRecurrenceChange={(rule) =>
-          onChange({
-            recurrence: setPrimaryRecurrenceRule(values.recurrence, rule),
-          })
-        }
-        onToggleAllDay={() => onChange({ allDay: !values.allDay })}
-        recurrenceRule={getPrimaryRecurrenceRule(values.recurrence)}
-        seriesMaster={series}
-        seriesTimeZone={seriesTimeZone}
-        startDay={startDay}
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <DayButton
-          day={values.startDate}
-          onPick={(day) => move({ date: pickerDateToTemporal(day) })}
-        />
-        <DayButton
-          day={values.endDate}
-          first={values.startDate}
-          onPick={(endDate) => onChange({ endDate })}
-        />
-      </div>
-      {values.allDay ? null : (
-        <div className="grid grid-cols-2 gap-2">
-          <TimePicker
-            onChange={(time) => move({ time: Temporal.PlainTime.from(time) })}
-            value={values.startTime}
-          />
-          <TimePicker
-            after={values.startTime}
-            id="event-end-time"
-            onChange={(endTime) =>
-              onChange(
-                changedFields(values, {
-                  ...values,
-                  endDate: endDateFor(values, endTime),
-                  endTime,
-                })
-              )
-            }
-            value={values.endTime}
-          />
-        </div>
+      <DatePicker onChange={(date) => date && move({ date })} value={day}>
+        <EditorValue>
+          <span className="sr-only">Start day </span>
+          {formatDayLabel(day, today)}
+        </EditorValue>
+      </DatePicker>
+      {allDay ? null : (
+        <TimePicker
+          onChange={(time) => move({ time: Temporal.PlainTime.from(time) })}
+          value={startTime}
+        >
+          <EditorValue>
+            <span className="sr-only">Start time </span>
+            at {/* AM or PM is said once where both ends share it. */}
+            {!hasEndDay && startTime < "12:00" === endTime < "12:00"
+              ? formatClockTime(
+                  day.toZonedDateTime({ plainTime: startTime, timeZone: "UTC" })
+                )
+              : clock(startTime)}
+          </EditorValue>
+        </TimePicker>
       )}
-      {blockedReason ? (
-        <p className="text-destructive text-xs" role="alert">
-          {blockedReason}
-        </p>
+      {hasEndDay ? (
+        <DatePicker
+          defaultOpen={showsEndDay}
+          isDisabled={(date) => Temporal.PlainDate.compare(date, day) < 0}
+          onChange={(date) => {
+            // Picked as the start's day, it's still there to press.
+            setShowsEndDay(true);
+            if (date) {
+              onChange({ endDate: temporalToPickerDate(date) });
+            }
+          }}
+          value={endDay}
+        >
+          <EditorValue>
+            <span className="sr-only">End day </span>–{" "}
+            {formatDayLabel(endDay, today)}
+          </EditorValue>
+        </DatePicker>
       ) : null}
-      <MeetingSection
-        isConferencePending={Boolean(values.conferenceData?.createRequest)}
-        meetingLink={extractMeetingLink({ ...event, ...values })}
-        onCreateMeeting={onAddMeeting}
-      />
-      <EventLocation
-        isSaving={isSaving}
-        location={values.location}
-        onChange={(location) => onChange({ location })}
-      />
-      {children}
+      <TimePicker
+        after={startTime}
+        onChange={(time) =>
+          onChange(
+            changedFields(values, {
+              ...values,
+              endDate: endDateFor(values, time),
+              endTime: time,
+            })
+          )
+        }
+        value={endTime}
+      >
+        <EditorValue
+          id={allDay ? undefined : "event-end-time"}
+          onClick={(e) => {
+            if (allDay) {
+              // Its times are back in the line, not a list of them open.
+              e.preventDefault();
+              onChange({ allDay: false });
+            }
+          }}
+          ref={endRef}
+        >
+          {allDay ? (
+            "all day"
+          ) : (
+            <>
+              <span className="sr-only">End time </span>
+              {hasEndDay ? "at" : "–"} {clock(endTime)}
+            </>
+          )}
+        </EditorValue>
+      </TimePicker>
     </>
   );
 }
 
-function DayButton({
-  day,
-  first,
-  onPick,
+function JoinLine({ leads, link }: { leads: boolean; link: MeetingLink }) {
+  return (
+    <EditorLine className="my-1" icon={<Video />}>
+      <Button
+        asChild
+        className="px-3 text-sm"
+        variant={leads ? "default" : "outline"}
+      >
+        <a href={link.url} rel="noreferrer" target="_blank">
+          Join {link.label}
+        </a>
+      </Button>
+    </EditorLine>
+  );
+}
+
+const JOIN_EARLY_MS = 10 * 60_000;
+
+/** Its call is about to start or running: opened now, it's opened to join. */
+function isCallNow(event: GoogleEvent, now: Temporal.ZonedDateTime) {
+  // An all-day event has no times, and passes neither comparison.
+  const start = Date.parse(event.start.dateTime ?? "");
+  const end = Date.parse(event.end.dateTime ?? "");
+  return (
+    extractMeetingLink(event) !== null &&
+    start - JOIN_EARLY_MS <= now.epochMilliseconds &&
+    now.epochMilliseconds < end
+  );
+}
+
+function EventColor({
+  calendarColor,
+  onChange,
+  values: { colorId, selectedAccountId },
 }: {
-  day: Date;
-  /** An end's start: none before it. */
-  first?: Date;
-  onPick: (day: Date) => void;
+  calendarColor?: string;
+  /** None is the calendar's. */
+  onChange: (colorId: string | undefined) => void;
+  values: EventFormValues;
 }) {
+  const palette = useAtomValue(
+    normalizedGoogleColorsAtomFamily(selectedAccountId)
+  )?.event;
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button
-          className="justify-start gap-2 text-left text-xs font-medium"
+        <button
+          aria-label="Color"
+          className={cn(
+            HUNG,
+            "focus-visible:ring-ring/60 h-6 cursor-pointer rounded-md outline-none after:absolute after:-inset-1.5 focus-visible:ring-2"
+          )}
+          title="Color"
           type="button"
-          variant="outline"
         >
-          <CalendarIcon className="size-4" />
-          {formatPlainDate(pickerDateToTemporal(day), {
-            day: "numeric",
-            month: "short",
-          })}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto p-0">
-        <Calendar
-          // Opens on the event's month, not today's.
-          defaultMonth={day}
-          disabled={first && { before: first }}
-          mode="single"
-          onSelect={onPick}
-          required
-          selected={day}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function MeetingSection({
-  meetingLink,
-  isConferencePending,
-  onCreateMeeting,
-}: {
-  meetingLink: MeetingLink | null;
-  isConferencePending: boolean;
-  onCreateMeeting: () => void;
-}) {
-  if (meetingLink) {
-    return (
-      <div className="space-y-2">
-        <p className="text-muted-foreground text-xs leading-none font-medium">
-          Meeting
-        </p>
-        <Button asChild size="sm" type="button" variant="outline">
-          <a href={meetingLink.url} rel="noreferrer" target="_blank">
-            <Video className="size-3" />
-            Join {meetingLink.label}
-          </a>
-        </Button>
-      </div>
-    );
-  }
-
-  if (isConferencePending) {
-    return (
-      <div className="space-y-2">
-        <p className="text-muted-foreground text-xs leading-none font-medium">
-          Meeting
-        </p>
-        <div className="text-muted-foreground text-xs">
-          Google Meet will be created when you save.
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-2">
-      <p className="text-muted-foreground text-xs leading-none font-medium">
-        Meeting
-      </p>
-      <Button
-        onClick={onCreateMeeting}
-        size="sm"
-        type="button"
-        variant="outline"
-      >
-        <Video className="size-3" />
-        Add Google Meet
-      </Button>
-    </div>
-  );
-}
-
-function EventColorAndTitleRow({
-  colorEntries,
-  selectedColorId,
-  calendarFallbackColor,
-  isCreateMode,
-  readTitle,
-  summary,
-  onSelectColor,
-  onSummaryChange,
-}: {
-  colorEntries: [string, { background?: string; foreground?: string }][];
-  selectedColorId: string | undefined;
-  calendarFallbackColor: string | undefined;
-  isCreateMode: boolean;
-  /** What it's saved as, when a part of `summary` was read as a time. */
-  readTitle: string | null;
-  summary: string;
-  onSelectColor: (colorKey: string | undefined) => void;
-  onSummaryChange: (value: string) => void;
-}) {
-  const readTitleId = useId();
-  const displayColor =
-    colorEntries.find(([key]) => key === selectedColorId)?.[1]?.background ??
-    calendarFallbackColor;
-
-  return (
-    <div className="flex flex-wrap items-center gap-x-3">
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            aria-label="Pick color"
-            className={cn(
-              "size-8 rounded-full border-2 shadow-sm transition",
-              selectedColorId ? "border-transparent" : "border-muted"
-            )}
-            style={{ background: displayColor }}
-            type="button"
+          <span
+            className="size-3.5 rounded-full"
+            style={{
+              background: resolveGoogleEventColors({
+                calendarBackgroundColor: calendarColor,
+                colorId,
+                palette,
+              }).background,
+            }}
           />
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-[220px]">
-          <div className="flex flex-wrap gap-2">
-            {colorEntries.map(([colorKey, palette]) => {
-              const isSelected = selectedColorId === colorKey;
-              return (
-                <button
-                  aria-label={`Color ${colorKey}`}
-                  aria-pressed={isSelected}
-                  className={cn(
-                    "size-7 rounded-full border-2 transition",
-                    isSelected ? "ring-primary ring-2 ring-offset-2" : ""
-                  )}
-                  key={colorKey}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onSelectColor(colorKey);
-                  }}
-                  style={{
-                    background: palette.background,
-                    borderColor: palette.foreground,
-                  }}
-                  type="button"
-                />
-              );
-            })}
-            <Button
-              aria-label="The calendar's color"
-              aria-pressed={!selectedColorId}
-              className="size-7 p-0 text-[10px]"
-              onClick={() => onSelectColor(undefined)}
-              type="button"
-              variant="ghost"
-            >
-              <Palette className="size-4" />
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
-
-      <Input
-        aria-describedby={isCreateMode ? readTitleId : undefined}
-        className="flex-1"
-        onChange={(e) => onSummaryChange(e.target.value)}
-        placeholder={isCreateMode ? "Event title (required)" : "Event title"}
-        // It would underline "monday" and "8am", which are read as the time.
-        spellCheck={isCreateMode ? false : undefined}
-        value={summary}
-      />
-      {isCreateMode && (
-        // As under a new task's title.
-        <p
-          className="text-muted-foreground h-5 basis-full truncate pt-1 pl-11 text-xs"
-          id={readTitleId}
-          title={readTitle ?? undefined}
-        >
-          {readTitle && (
-            <>
-              Saves as <span className="text-foreground">“{readTitle}”</span>
-            </>
-          )}
-        </p>
-      )}
-    </div>
-  );
-}
-
-const REPEATS_PREFIX = /^Repeats /u;
-const FIRST_LETTER = /^./u;
-const WEEKLY_ON = /^Weekly on /u;
-
-/** "Repeats weekly on Mon" as the Repeat button says it: "Weekly on Mon". */
-function repeatRuleLabel(
-  recurrenceRule: string | undefined,
-  startDay: Temporal.PlainDate | null
-): string | null {
-  const repeats = recurrenceRule
-    ? describeEventRecurrence({
-        rules: [recurrenceRule],
-        start: startDay ?? undefined,
-      })
-    : null;
-  return repeats
-    ? repeats
-        .replace(REPEATS_PREFIX, "")
-        .replace(FIRST_LETTER, (c) => c.toUpperCase())
-    : null;
-}
-
-function RepeatChipText({ rule }: { rule: string }) {
-  return (
-    <span className="min-w-0 truncate">
-      {rule
-        .replace(WEEKLY_ON, "")
-        .replace(FIRST_LETTER, (c) => c.toUpperCase())}
-    </span>
-  );
-}
-
-/**
- * In place of the repeat chip when the series' rule didn't load: its repeat
- * can't be edited from a copy that may be old, so say so and offer to load
- * it again.
- */
-function RepeatRetryButton({
-  besideRule,
-  onRetry,
-}: {
-  /** A known (older) rule is shown beside it, so the icon is already there. */
-  besideRule: boolean;
-  onRetry: () => void;
-}) {
-  const reason = besideRule
-    ? "The series' repeat didn't refresh. Retry"
-    : "The series' repeat didn't load. Retry";
-  return (
-    <Button
-      aria-label={reason}
-      // Shares its row with the repeat chip.
-      className="h-8 min-w-0 shrink gap-1.5 px-2 text-xs"
-      onClick={onRetry}
-      size="sm"
-      title={reason}
-      variant="outline"
-    >
-      {besideRule ? null : <Repeat className="size-4 shrink-0" />}
-      <span className="truncate">Retry repeat</span>
-    </Button>
-  );
-}
-
-function RepeatControl({
-  allDay,
-  unavailable,
-  onRecurrenceChange,
-  recurrenceRule,
-  ruleLabel,
-  startDay,
-  seriesTimeZone,
-}: {
-  allDay: boolean;
-  /**
-   * The occurrence's series rule hasn't loaded yet: it repeats, but how
-   * isn't known, so it mustn't read as "doesn't repeat".
-   */
-  unavailable: boolean;
-  onRecurrenceChange: (rule: string | null) => void;
-  recurrenceRule: string | undefined;
-  ruleLabel: string | null;
-  startDay: Temporal.PlainDate | null;
-  seriesTimeZone: string;
-}) {
-  const waiting = unavailable && !ruleLabel;
-  const ruleText = waiting ? "Loading repeat…" : ruleLabel;
-  const repeatLabel = ruleText;
-  // While the series' rule isn't usable (it's being fetched again), an
-  // open editor closes and its changes are dropped: one then would keep
-  // the old rule.
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (unavailable) {
-      setOpen(false);
-    }
-  }, [unavailable]);
-  return (
-    <Popover onOpenChange={setOpen} open={open && !unavailable}>
-      <PopoverTrigger asChild>
-        <Button
-          aria-label={
-            waiting ? "Loading repeat…" : `Repeat: ${repeatLabel ?? "None"}`
-          }
-          className={cn(
-            // A long rule is cut short, not wider than the editor.
-            repeatLabel ? "h-8 min-w-0 shrink gap-1.5 px-2 text-xs" : "size-8"
-          )}
-          disabled={unavailable}
-          size={repeatLabel ? "sm" : "icon"}
-          title={repeatLabel ?? "Repeat"}
-          variant={repeatLabel ? "secondary" : "outline"}
-        >
-          <Repeat className="size-4 shrink-0" />
-          {ruleLabel ? <RepeatChipText rule={ruleLabel} /> : null}
-          {waiting ? <span className="truncate">{ruleText}</span> : null}
-        </Button>
+        </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-[360px] max-w-[calc(100vw-1rem)]"
-        collisionPadding={8}
-      >
-        <RecurrenceEditor
-          allDay={allDay}
-          onChange={(rule) => {
-            if (!unavailable) {
-              onRecurrenceChange(rule);
-            }
-          }}
-          recurrenceRule={recurrenceRule}
-          start={startDay ?? Temporal.Now.plainDateISO(seriesTimeZone)}
-          timeZone={seriesTimeZone}
-        />
+      <PopoverContent align="start" className="w-[220px]">
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(palette ?? {}).map(([key, { background }]) => (
+            <button
+              aria-label={`Color ${key}`}
+              aria-pressed={colorId === key}
+              className="ring-primary size-7 cursor-pointer rounded-full ring-offset-2 aria-pressed:ring-2"
+              key={key}
+              onClick={() => onChange(key)}
+              style={{ background }}
+              type="button"
+            />
+          ))}
+          <Button
+            aria-label="The calendar's color"
+            aria-pressed={!colorId}
+            onClick={() => onChange(undefined)}
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <Palette />
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );
 }
 
-/** What the repeat row's live region says: why it waits, or that it failed. */
-function repeatAnnouncement(
-  waitReason: string | undefined,
-  failed: boolean,
-  ruleKnown: boolean
-): string {
-  if (waitReason) {
-    return waitReason;
-  }
-  if (!failed) {
-    return "";
-  }
-  return ruleKnown
-    ? "The series' repeat didn't refresh"
-    : "The series' repeat didn't load";
-}
-
-function EventAllDayAndRecurrenceRow({
-  allDay,
-  onToggleAllDay,
-  seriesMaster,
-  recurrenceRule,
-  hasSavedRule,
-  startDay,
-  seriesTimeZone,
-  onRecurrenceChange,
-  calendarOptions,
-  calendarValue,
-  onCalendarChange,
-}: {
-  allDay: boolean;
-  onToggleAllDay: () => void;
-  seriesMaster: ReturnType<typeof useRecurringEventMaster> | undefined;
-  recurrenceRule: string | undefined;
-  /** Whether a rule was saved before any edits here. */
-  hasSavedRule: boolean;
-  /** The current form day in the series' zone. */
-  startDay: Temporal.PlainDate | null;
-  /** The series' zone (the app's for a new one), where its days count. */
-  seriesTimeZone: string;
-  onRecurrenceChange: (rule: string | null) => void;
-  calendarOptions: {
-    accountId: string;
-    calendarId: string;
-    label: string;
-    color?: string;
-  }[];
-  calendarValue: string;
-  onCalendarChange: (accountId: string, calendarId: string) => void;
-}) {
-  const ruleLabel = repeatRuleLabel(recurrenceRule, startDay);
-  // Wait for the occurrence's rule. A change made before it arrives
-  // would be compared against nothing.
-  const unavailable = seriesMaster?.ruleUnavailable ?? false;
-  const recurrenceWaitReason = seriesMaster?.rulePaused
-    ? "Repeat loads when you're online"
-    : undefined;
-  const waitShown = Boolean(recurrenceWaitReason) && !ruleLabel;
-  const retry =
-    !recurrenceWaitReason && seriesMaster?.ruleFailed
-      ? seriesMaster.retry
-      : undefined;
-  // What the live region says: why the repeat waits, or that it didn't
-  // load. Filled after mount: a live region that mounts already filled
-  // often isn't announced (an editor opened offline).
-  const announcement = repeatAnnouncement(
-    recurrenceWaitReason,
-    Boolean(retry),
-    Boolean(ruleLabel)
-  );
-  const [announced, setAnnounced] = useState("");
-  useEffect(() => {
-    setAnnounced(announcement);
-  }, [announcement]);
-  // An event that repeats has a row for it from the start: wrapping only once
-  // a long rule has loaded would move everything around it. A repeat that's
-  // being chosen doesn't make the row, or its picker would move.
-  const repeats = unavailable || hasSavedRule;
-  const repeat = (
-    <div className={repeats ? "flex w-full gap-2" : "contents"}>
-      {/* A known rule stays, dimmed, while it can't be used; with none
-        known, the wait or the retry stands in for the chip. */}
-      {waitShown || (retry && !ruleLabel) ? null : (
-        <RepeatControl
-          allDay={allDay}
-          onRecurrenceChange={onRecurrenceChange}
-          recurrenceRule={recurrenceRule}
-          ruleLabel={ruleLabel}
-          seriesTimeZone={seriesTimeZone}
-          startDay={startDay}
-          unavailable={unavailable}
-        />
-      )}
-      {/* Offline: why the repeat waits ("Offline", the full reason for
-        screen readers), in a live region that stays mounted and fills
-        after it mounts, so it's announced. A retry would only wait too.
-        A failed load is announced there as well. */}
-      <span
-        className={
-          recurrenceWaitReason
-            ? "text-muted-foreground flex h-8 min-w-0 shrink-0 items-center gap-1.5 text-xs"
-            : "sr-only"
-        }
-        role="status"
-      >
-        {recurrenceWaitReason ? (
-          <>
-            {waitShown ? (
-              <Repeat aria-hidden className="size-4 shrink-0" />
-            ) : null}
-            <span aria-hidden>Offline</span>
-          </>
-        ) : null}
-        <span className="sr-only">{announced}</span>
-      </span>
-      {retry ? (
-        <RepeatRetryButton besideRule={Boolean(ruleLabel)} onRetry={retry} />
-      ) : null}
-    </div>
-  );
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        aria-pressed={allDay}
-        className="gap-2 text-xs"
-        onClick={onToggleAllDay}
-        size="sm"
-        type="button"
-        variant="outline"
-      >
-        <div
-          aria-hidden
-          className={cn(
-            "flex size-4 items-center justify-center rounded border transition-colors",
-            allDay
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-muted-foreground/50 bg-transparent"
-          )}
-        >
-          {allDay ? <Check className="size-3" /> : null}
-        </div>
-        All day
-      </Button>
-      {repeats ? null : repeat}
-      <Select
-        onValueChange={(value) => {
-          const picked = calendarOptions.find(
-            (c) => `${c.accountId}::${c.calendarId}` === value
-          );
-          if (picked) {
-            onCalendarChange(picked.accountId, picked.calendarId);
-          }
-        }}
-        value={calendarValue}
-      >
-        <SelectTrigger
-          aria-label="Calendar"
-          className="ml-auto h-8 w-auto max-w-44 min-w-28 shrink-0 gap-1.5 px-2 text-xs"
-        >
-          <SelectValue placeholder="Calendar" />
-        </SelectTrigger>
-        <SelectContent>
-          {calendarOptions.map((c) => (
-            <SelectItem
-              key={`${c.accountId}::${c.calendarId}`}
-              value={`${c.accountId}::${c.calendarId}`}
-            >
-              <span className="flex items-center gap-2">
-                {c.color ? (
-                  <span
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: c.color }}
-                  />
-                ) : null}
-                {c.label}
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {repeats ? repeat : null}
-    </div>
-  );
-}
-
-function EventLocation({
-  isSaving,
-  location,
+/** "Every week on Mon", which opens the repeat editor. */
+function EventRepeat({
+  isOpen,
   onChange,
+  onOpenChange,
+  series,
+  showsRule,
+  timeZone,
+  values: { allDay, recurrence, ...values },
+}: {
+  isOpen: boolean;
+  onChange: (recurrence: string[]) => void;
+  onOpenChange: (opens: boolean) => void;
+  /** An occurrence's repeat is its series', which loads after it. */
+  series?: ReturnType<typeof useRecurringEventMaster>;
+  showsRule: boolean;
+  /** Where its days count. */
+  timeZone: string;
+  values: EventFormValues;
+}) {
+  const isUsable = !series?.ruleUnavailable;
+  const start =
+    eventStartDay(
+      buildTemporalPayload({ ...values, allDay }).start,
+      timeZone
+    ) ?? pickerDateToTemporal(values.startDate);
+  const words = describeEventRecurrence({ rules: recurrence, start, timeZone });
+  let status = isUsable || words ? null : "Loading repeat…";
+  if (series?.rulePaused) {
+    status = "Repeat loads when you're online";
+  } else if (series?.ruleFailed) {
+    status = words
+      ? "The series' repeat didn't refresh"
+      : "The series' repeat didn't load";
+  }
+  return (
+    <EditorLine
+      className={cn("min-h-7", !showsRule && "w-auto")}
+      icon={showsRule ? <Repeat /> : null}
+    >
+      {isUsable || words ? (
+        <Popover onOpenChange={onOpenChange} open={isOpen}>
+          <PopoverTrigger asChild>
+            <EditorValue
+              className={cn(
+                !showsRule && "text-muted-foreground",
+                !isUsable && "opacity-50"
+              )}
+              disabled={!isUsable}
+            >
+              {(showsRule && words) || "Repeat"}
+            </EditorValue>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            className="w-[360px] max-w-[calc(100vw-16px)]"
+            collisionPadding={8}
+          >
+            <RecurrenceEditor
+              allDay={allDay}
+              // Keep recurrence lines the repeat editor does not edit.
+              onChange={(rule) =>
+                onChange(setPrimaryRecurrenceRule(recurrence, rule))
+              }
+              recurrenceRule={getPrimaryRecurrenceRule(recurrence)}
+              start={start}
+              timeZone={timeZone}
+            />
+          </PopoverContent>
+        </Popover>
+      ) : null}
+      <span className="text-muted-foreground not-empty:py-1" role="status">
+        {/* Filled after it mounts, or it often isn't announced. */}
+        {useDeferredValue(status, null)}
+      </span>
+      {series?.ruleFailed ? (
+        <EditorValue className={EDITOR_ASIDE} onClick={series.retry}>
+          Retry
+        </EditorValue>
+      ) : null}
+    </EditorLine>
+  );
+}
+
+function EventPlace({
+  isSaving,
+  onChange,
+  place,
 }: {
   isSaving: boolean;
-  location: string;
-  onChange: (location: string) => void;
+  onChange: (place: string) => void;
+  place: string;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   // What was last typed there, not a saved or picked place: opening an event
@@ -1579,155 +1453,194 @@ function EventLocation({
   const [typed, setTyped] = useState("");
   const { canSearch, results: search } = useLocationSearch(typed);
   const suggestions = search.data ?? [];
-  const locationId = useId();
   return (
-    <div className="space-y-2">
-      <Label
-        className="text-muted-foreground text-xs font-medium"
-        htmlFor={locationId}
-      >
-        Location
-      </Label>
-      {/* Not Base UI's Combobox: it empties the box when nothing is picked. */}
-      <Autocomplete
-        filter={null}
-        items={suggestions.map(({ description }) => description)}
-        onOpenChange={setIsOpen}
-        onValueChange={(value, { reason }) => {
-          // Base UI empties the box on Escape. Here Escape leaves the editor.
-          if (reason === "escape-key") {
-            return;
-          }
-          onChange(value);
-          setIsOpen(reason === "input-change");
-          if (reason !== "item-press") {
-            setTyped(value);
-          }
-        }}
-        // Closed while a save runs: its suggestions are outside the fieldset.
-        open={isOpen && !isSaving && canSearch}
-        openOnInputClick
-        value={location}
-      >
-        <div className="flex items-center gap-2">
-          <div className="flex-1">
-            <ComboboxInput
-              className="w-full"
-              id={locationId}
-              label="location"
-              onFocus={() => setIsOpen(true)}
-              placeholder="Where?"
-              showClear={Boolean(location)}
-            />
-          </div>
-          {location.trim() ? (
-            <Button asChild size="icon" type="button" variant="outline">
-              <a
-                href={getMapsSearchUrl(location.trim())}
-                rel="noreferrer"
-                target="_blank"
-              >
-                <MapPin className="size-3" />
-                <span className="sr-only">Open in Google Maps</span>
-              </a>
-            </Button>
-          ) : null}
-        </div>
-        <ComboboxContent align="start" sideOffset={6}>
-          <ComboboxList>
-            {suggestions.map((suggestion) => (
-              <ComboboxItem
-                key={suggestion.placeId ?? suggestion.description}
-                value={suggestion.description}
-              >
-                <div className="flex flex-col">
-                  <span className="text-foreground font-medium">
-                    {suggestion.primary}
+    // Not Base UI's Combobox: it empties the box when nothing is picked.
+    <Autocomplete
+      filter={null}
+      items={suggestions.map(({ description }) => description)}
+      onOpenChange={setIsOpen}
+      onValueChange={(value, { reason }) => {
+        // Base UI empties the box on Escape. Here Escape leaves the editor.
+        if (reason === "escape-key") {
+          return;
+        }
+        onChange(value);
+        setIsOpen(reason === "input-change");
+        if (reason !== "item-press") {
+          setTyped(value);
+        }
+      }}
+      // Closed while a save runs: its suggestions are outside the fieldset.
+      open={isOpen && !isSaving && canSearch}
+      openOnInputClick
+      value={place}
+    >
+      <ComboboxInput
+        aria-label="Place"
+        autoFocus={!place}
+        className={cn(EDITOR_FIELD, "mr-0 flex-1 py-1")}
+        onFocus={() => setIsOpen(true)}
+        placeholder="Place"
+        render={
+          <textarea
+            onKeyDown={saveOnEnter}
+            onPaste={pasteOneLine}
+            rows={rowsOf(place)}
+          />
+        }
+        spellCheck={false}
+      />
+      {place.trim() ? <MapLink place={place.trim()} /> : null}
+      <ComboboxContent>
+        <ComboboxList>
+          {suggestions.map((suggestion) => (
+            <ComboboxItem
+              key={suggestion.placeId ?? suggestion.description}
+              value={suggestion.description}
+            >
+              <div className="flex flex-col">
+                <span className="text-foreground font-medium">
+                  {suggestion.primary}
+                </span>
+                {suggestion.secondary ? (
+                  <span className="text-muted-foreground">
+                    {suggestion.secondary}
                   </span>
-                  {suggestion.secondary ? (
-                    <span className="text-muted-foreground">
-                      {suggestion.secondary}
-                    </span>
-                  ) : null}
-                </div>
-              </ComboboxItem>
-            ))}
-            <ComboboxEmpty>
-              {/* Pending too: the search starts a moment after the first letters. */}
-              {search.isPending || search.isFetching
-                ? "Searching…"
-                : "No matches found."}
-            </ComboboxEmpty>
-          </ComboboxList>
-        </ComboboxContent>
-      </Autocomplete>
-    </div>
+                ) : null}
+              </div>
+            </ComboboxItem>
+          ))}
+          <ComboboxEmpty>
+            {/* Pending too: the search starts a moment after the first letters. */}
+            {search.isPending || search.isFetching
+              ? "Searching…"
+              : "No matches found."}
+          </ComboboxEmpty>
+        </ComboboxList>
+      </ComboboxContent>
+    </Autocomplete>
   );
 }
 
+function MapLink({ place }: { place: string }) {
+  return (
+    <Button
+      asChild
+      className="text-muted-foreground -mr-1.5"
+      size="icon"
+      variant="ghost"
+    >
+      <a
+        aria-label="Open in Google Maps"
+        href={getMapsSearchUrl(place)}
+        rel="noreferrer"
+        target="_blank"
+        title="Open in Google Maps"
+      >
+        <ArrowUpRight />
+      </a>
+    </Button>
+  );
+}
+
+const NOT_GOING = [
+  ["declined", "Not going"],
+  ["tentative", "Maybe"],
+  ["needsAction", "No answer"],
+] as const;
+
+/** The user's own answer, after who invited them. */
+const REPLIED = {
+  accepted: "you're going",
+  declined: "you're not going",
+  needsAction: "not answered yet",
+  tentative: "you said maybe",
+};
+
+/** The user's own answer, how many come, and who doesn't or hasn't said. */
 function EventGuests({
   accountId,
   calendarId,
   event,
 }: Pick<EventEditPopoverProps, "accountId" | "calendarId" | "event">) {
+  const [isOpen, setIsOpen] = useState(false);
   const ownCalendar =
     useAtomValue(googleCalendarsDataAtom).find(
       (c) => c.accountId === accountId && c.calendar.id === calendarId
     )?.calendar.accessRole === "owner";
   const people = eventPeople(event.attendees);
-  if (!people.length) {
-    return null;
-  }
-  const answer = invitationAnswer(event, ownCalendar);
+  // On a shared calendar the answer is its owner's.
+  const reply = ownCalendar && isInvitation(event) ? eventReply(event) : null;
   const organizer = event.organizer?.displayName ?? event.organizer?.email;
+  // An invitation's own line says what the user answered.
+  const others = reply ? people.filter((guest) => !guest.self) : people;
+  const nameOf = (guest: EventGuest) =>
+    guest.displayName ?? guest.email ?? "Guest";
   return (
-    <section className="space-y-2 text-xs">
-      <h3 className="text-muted-foreground font-medium">
-        Guests{people.length > 1 && ` · ${people.length}`}
-      </h3>
-      {answer && (
-        <div>
-          <div className="flex justify-between">
-            <span>Your answer</span>
-            <span>{answer}</span>
-          </div>
-          {organizer && (
-            <p className="text-muted-foreground wrap-anywhere">
-              Invited by {organizer}
-            </p>
+    <>
+      {reply ? (
+        <EditorLine icon={<Mail />}>
+          <p className="py-1 wrap-anywhere">
+            {organizer ? `${organizer} invited you` : "You're invited"},{" "}
+            {REPLIED[reply]}
+          </p>
+        </EditorLine>
+      ) : null}
+      {others.length > 0 ? (
+        <EditorLine icon={<Users />}>
+          {people.filter((guest) => guest.responseStatus === "accepted").length}{" "}
+          of {people.length} going
+          <EditorFold
+            isOpen={isOpen}
+            onToggle={() => setIsOpen(!isOpen)}
+            what="all guests"
+          />
+          {isOpen ? (
+            <ul className="w-full space-y-1.5 pb-1.5 text-xs">
+              {people.map((guest) => (
+                <li
+                  className="flex items-start justify-between gap-3"
+                  key={guest.email ?? guest.id ?? guest.displayName}
+                >
+                  <div className="min-w-0 wrap-anywhere">
+                    <p className="select-all">
+                      {nameOf(guest)}
+                      {guest.self && ownCalendar && " (you)"}
+                    </p>
+                    {guest.displayName && guest.email && (
+                      <p className="text-muted-foreground select-all">
+                        {guest.email}
+                      </p>
+                    )}
+                  </div>
+                  <span className="text-muted-foreground shrink-0">
+                    {guestAnswer(guest)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            NOT_GOING.map(([status, label]) => {
+              const names = others
+                .filter((guest) => guest.responseStatus === status)
+                .map(nameOf);
+              return names.length > 0 ? (
+                <p className="w-full pb-1 text-xs wrap-anywhere" key={status}>
+                  <span className="text-muted-foreground">{label}:</span>{" "}
+                  {names.length > 4
+                    ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`
+                    : names.join(", ")}
+                </p>
+              ) : null;
+            })
           )}
-        </div>
-      )}
-      <ul className="space-y-2">
-        {people.map((guest) => (
-          <li
-            className="flex items-start justify-between gap-3"
-            key={guest.email ?? guest.id ?? guest.displayName}
-          >
-            <div className="min-w-0 wrap-anywhere">
-              <p>
-                {guest.displayName ?? guest.email ?? "Guest"}
-                {guest.self && ownCalendar && " (you)"}
-              </p>
-              {guest.displayName && guest.email && (
-                <p className="text-muted-foreground">{guest.email}</p>
-              )}
-            </div>
-            <span className="text-muted-foreground shrink-0">
-              {guestAnswer(guest)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+        </EditorLine>
+      ) : null}
+    </>
   );
 }
 
-/**
- * A locked, Gmail, or birthday event, shown as information rather than a
- * disabled form: why it can't be edited, then what people open it for (the
- * time, joining the call, the place on a map, the notes to copy).
- */
+/** A locked, Gmail or birthday event: the same lines, with nothing to change. */
 function ReadOnlyEventDetails({
   accountId,
   calendarId,
@@ -1739,7 +1652,8 @@ function ReadOnlyEventDetails({
   reason: string;
 }) {
   useKeepGridLayout(onClose);
-  const timeZone = useAtomValue(timezoneAtom);
+  const now = useAtomValue(nowZonedDateTimeAtom);
+  const palette = useAtomValue(normalizedGoogleColorsAtomFamily(accountId));
   const calendar = useAtomValue(googleCalendarsDataAtom).find(
     (c) => c.accountId === accountId && c.calendar.id === calendarId
   )?.calendar;
@@ -1749,7 +1663,7 @@ function ReadOnlyEventDetails({
     enabled: true,
     event,
   });
-  const seriesTimeZone = event.start.timeZone ?? timeZone;
+  const seriesTimeZone = event.start.timeZone ?? now.timeZoneId;
   const repeats = describeEventRecurrence({
     eventType: event.eventType,
     recurringEventId: event.recurringEventId,
@@ -1764,107 +1678,66 @@ function ReadOnlyEventDetails({
   const place = event.location?.trim();
   const notes = event.description?.trim();
   return (
-    <div className="space-y-3 text-sm">
-      <div className="bg-muted/40 flex items-start gap-2 rounded-md border px-3 py-2 text-xs">
-        <Lock className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
-        <p className="text-muted-foreground">{reason}</p>
-      </div>
-      <div className="space-y-1">
-        <p className="text-base font-medium">{eventTitle(event)}</p>
-        <p className="text-muted-foreground">{eventWhen(event, timeZone)}</p>
-        {repeats ? <p className="text-muted-foreground">{repeats}</p> : null}
-        {calendarName ? (
-          <p className="text-muted-foreground flex items-center gap-1.5">
+    <>
+      <div className={EDITOR_BODY}>
+        <div className="relative">
+          <span aria-hidden className={cn(HUNG, "h-6")}>
             <span
-              aria-hidden
-              className="size-2 rounded-full"
+              className="size-3.5 rounded-full"
               style={{
-                backgroundColor: calendar?.backgroundColor ?? "currentColor",
+                background: resolveGoogleEventColors({
+                  calendarBackgroundColor: calendar?.backgroundColor,
+                  colorId: event.colorId,
+                  palette: palette?.event,
+                }).background,
               }}
             />
-            {calendarName}
+          </span>
+          <p className="text-lg/6 font-medium wrap-anywhere">
+            {eventTitle(event)}
           </p>
-        ) : null}
-      </div>
-      {meetingLink ? (
-        <Button asChild size="sm" type="button" variant="outline">
-          <a href={meetingLink.url} rel="noreferrer" target="_blank">
-            <Video className="size-3" />
-            Join {meetingLink.label}
-          </a>
-        </Button>
-      ) : null}
-      {place ? (
-        <p className="flex items-start gap-1.5">
-          <MapPin className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
-          <a
-            className="underline underline-offset-2"
-            href={getMapsSearchUrl(place)}
-            rel="noreferrer"
-            target="_blank"
-          >
-            {place}
-          </a>
-        </p>
-      ) : null}
-      <EventGuests
-        accountId={accountId}
-        calendarId={calendarId}
-        event={event}
-      />
-      {notes ? <p className="whitespace-pre-wrap">{notes}</p> : null}
-      {/* Close stays in view while long notes scroll (the popover's p-4
-          is offset so nothing shows beneath it). */}
-      <div className="bg-popover sticky -bottom-4 -mx-4 -mb-4 flex justify-end px-4 pt-2 pb-4">
-        <Button onClick={onClose} size="sm" type="button" variant="ghost">
-          Close
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function EventFormActionRow({
-  saveDisabled,
-  saving,
-  onDelete,
-  onCancel,
-  onSave,
-}: {
-  saveDisabled: boolean;
-  saving: boolean;
-  onDelete: () => void;
-  onCancel: () => void;
-  onSave: () => void;
-}) {
-  return (
-    <>
-      <Separator />
-      <div className="flex items-center gap-2">
-        <Button
-          className="text-destructive hover:bg-destructive hover:text-destructive-foreground gap-1.5"
-          onClick={onDelete}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <Trash2 className="size-3.5" />
-          Delete
-        </Button>
-        <div className="ml-auto flex gap-2">
-          <Button onClick={onCancel} size="sm" type="button" variant="ghost">
-            Cancel
-          </Button>
-          <Button
-            disabled={saveDisabled}
-            onClick={onSave}
-            size="sm"
-            type="button"
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
+        </div>
+        <div>
+          <EditorLine className="min-h-7" icon={<CalendarClock />}>
+            {eventWhen(event, now.timeZoneId)}
+          </EditorLine>
+          {meetingLink ? (
+            <JoinLine leads={isCallNow(event, now)} link={meetingLink} />
+          ) : null}
+          {place ? (
+            <EditorLine className="flex-nowrap items-start" icon={<MapPin />}>
+              <p className="min-w-0 flex-1 py-1 wrap-anywhere">{place}</p>
+              <MapLink place={place} />
+            </EditorLine>
+          ) : null}
+          <EventGuests
+            accountId={accountId}
+            calendarId={calendarId}
+            event={event}
+          />
+          {notes ? (
+            <EditorLine icon={<TextAlignStart />}>
+              <p className="min-w-0 py-1 wrap-anywhere whitespace-pre-wrap">
+                {notes}
+              </p>
+            </EditorLine>
+          ) : null}
+          {repeats ? (
+            <EditorLine icon={<Repeat />}>
+              <p className="py-1">{repeats}</p>
+            </EditorLine>
+          ) : null}
+          {calendarName ? (
+            <EditorLine className="min-h-7" icon={<CalendarDays />}>
+              {calendarName}
+            </EditorLine>
+          ) : null}
         </div>
       </div>
+      <EditorFooter cancelLabel="Close" onCancel={onClose}>
+        <Lock aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
+        <p className="text-muted-foreground min-w-0 flex-1 text-xs">{reason}</p>
+      </EditorFooter>
     </>
   );
 }
