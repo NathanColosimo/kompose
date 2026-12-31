@@ -14,7 +14,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { MORE_BADGE_PT } from "./block-fit";
 import { MAX_CALENDAR_TEXT_SCALE, useTaskMarkColor } from "./calendar-blocks";
@@ -84,6 +84,10 @@ export function MoreMenu({
     zIndex?: number;
   };
 }) {
+  // The menu is SwiftUI's.
+  if (Platform.OS === "android") {
+    return <View style={{ ...style, position: "absolute" }}>{badge}</View>;
+  }
   return (
     <View
       // The menu opens itself. This takes the touch, so the day under it

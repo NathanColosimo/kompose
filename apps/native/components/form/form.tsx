@@ -1,3 +1,4 @@
+import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { MenuView } from "@expo/ui/community/menu";
 import { Picker } from "@expo/ui/community/picker";
 import { DatePicker, Host } from "@expo/ui/swift-ui";
@@ -21,6 +22,7 @@ import type {
 import {
   Keyboard,
   LayoutAnimation,
+  Platform,
   Pressable,
   StyleSheet,
   TextInput,
@@ -40,6 +42,7 @@ import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { InspectorFirstPageContext } from "@/lib/layout";
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
@@ -580,7 +583,8 @@ export function FormDrawer({
       pointerEvents={open ? "auto" : "none"}
       style={open ? undefined : { height: 0 }}
     >
-      {isBuilt ? children : null}
+      {/* On Android the clock reads its time only once, as it is built. */}
+      {isBuilt && (open || Platform.OS !== "android") ? children : null}
     </View>
   );
 }
@@ -870,6 +874,25 @@ export function FormTimePicker({
   value: Temporal.PlainTime;
 }) {
   const { colorScheme } = useColorScheme();
+  const [openedAt] = React.useState(() => plainTimeToDate(value));
+  if (Platform.OS === "android") {
+    return (
+      <DateTimePicker
+        mode="time"
+        onValueChange={(_event, date) => {
+          // The clock reports the time it opens at too.
+          const picked = dateToPlainTime(date);
+          if (!picked.equals(value)) {
+            onChange(picked);
+          }
+        }}
+        presentation="inline"
+        themeVariant={colorScheme}
+        // Given each pick, it would go back from the minutes to the hours.
+        value={openedAt}
+      />
+    );
+  }
   return (
     <View style={WHEEL_SLOT}>
       <Host colorScheme={colorScheme} ignoreSafeArea="all" style={{ flex: 1 }}>
@@ -919,8 +942,13 @@ export function LeaveButton({ hasChanges = false }: { hasChanges?: boolean }) {
   const firstPage = React.use(InspectorFirstPageContext);
   const { key } = useRoute();
   // With nothing to lose a pushed page keeps iOS's own Back button, which
-  // starts the slide back without waiting for JavaScript.
-  if (firstPage === null ? !hasChanges : firstPage !== key) {
+  // starts the slide back without waiting for JavaScript. Android's own can
+  // ask by itself.
+  if (
+    firstPage === null
+      ? !hasChanges || Platform.OS === "android"
+      : firstPage !== key
+  ) {
     return null;
   }
   return (
@@ -980,7 +1008,7 @@ export function EditorBar({
       <LeaveButton hasChanges={hasChanges} />
       <Stack.Toolbar placement="right">
         {onDelete ? (
-          <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
+          <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
             <Stack.Toolbar.MenuAction
               destructive
               icon="trash"
@@ -993,7 +1021,7 @@ export function EditorBar({
         <Stack.Toolbar.Button
           accessibilityLabel={onDelete ? `Save ${noun}` : `Add ${noun}`}
           disabled={!canSave}
-          icon="checkmark"
+          icon={BAR_ICONS.save}
           onPress={onSave}
           // A disc of its own in both states, so ••• doesn't change shape.
           separateBackground

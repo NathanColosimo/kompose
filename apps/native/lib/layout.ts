@@ -1,16 +1,18 @@
 import { atom } from "jotai";
 import { createContext, use } from "react";
-import { useWindowDimensions } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
  * From this window width, never by device, the app is a workspace: the task
- * list beside the calendar. Narrower windows get the phone's tabs.
+ * list beside the calendar. Narrower windows get the phone's tabs, as does
+ * every window on Android, where the workspace's SwiftUI can't be drawn.
  */
 export const WORKSPACE_MIN_WIDTH = 700;
 
 export function useIsWorkspace() {
-  return useWindowDimensions().width >= WORKSPACE_MIN_WIDTH;
+  const { width } = useWindowDimensions();
+  return Platform.OS !== "android" && width >= WORKSPACE_MIN_WIDTH;
 }
 
 interface PaneSize {

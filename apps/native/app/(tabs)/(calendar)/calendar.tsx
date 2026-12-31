@@ -172,6 +172,7 @@ import {
 } from "@/hooks/use-event-editor";
 import type { CalendarView } from "@/hooks/use-failed-days";
 import { useFailedDays } from "@/hooks/use-failed-days";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { phoneViewAtom, workspaceViewAtom } from "@/lib/calendar-view";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
@@ -487,7 +488,10 @@ function CalendarButtons({
           onPress={onCalendars}
         />
       ) : null}
-      <Stack.Toolbar.Menu accessibilityLabel="View options" icon="ellipsis">
+      <Stack.Toolbar.Menu
+        accessibilityLabel="View options"
+        icon={BAR_ICONS.more}
+      >
         {hasViewButton ? null : (
           <Stack.Toolbar.Menu inline>{views}</Stack.Toolbar.Menu>
         )}
@@ -501,12 +505,12 @@ function CalendarButtons({
       </Stack.Toolbar.Menu>
       <Stack.Toolbar.Button
         accessibilityLabel="New event"
-        icon="plus"
+        icon={BAR_ICONS.add}
         onPress={onNewEvent}
       />
       <Stack.Toolbar.Button
         accessibilityLabel="Search events"
-        icon="magnifyingglass"
+        icon={BAR_ICONS.search}
         onPress={onSearch}
       />
     </Stack.Toolbar>
