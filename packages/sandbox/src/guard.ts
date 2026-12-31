@@ -3,11 +3,22 @@
  * their own code. It keeps both away from everything real: no connection
  * leaves this machine, and the checkout's .env files are not read.
  */
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
+import path from "node:path";
 
-// Next's own marker for "the .env files are already loaded" (@next/env), so
-// it skips them. It is not a documented option: check it when upgrading Next.
-process.env.__NEXT_PROCESSED_ENV = "true";
+// Nitro copies every value in the checkout's .env files into the environment
+// of a build and of `vite dev`, and Vite puts the VITE_ ones in the browser's
+// code. Neither has a setting for it that can be given from outside. Both look
+// for each file with statSync first, so to them there is none.
+const { statSync } = fs;
+fs.statSync = ((file, options) =>
+  path.basename(`${file}`).startsWith(".env")
+    ? undefined
+    : statSync(file, options)) as typeof statSync;
+// For code that imported the function by name.
+syncBuiltinESMExports();
 
 // The server goes when its daemon does. See where daemon.ts starts it.
 if (process.env.SANDBOX_SERVER) {
