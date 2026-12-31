@@ -1,4 +1,5 @@
 import { expect, mock, test } from "bun:test";
+import { setTimeout } from "node:timers/promises";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { stateConfigAtom } from "@kompose/state/config";
@@ -9,6 +10,7 @@ import { createORPCClient } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactElement, ReactNode } from "react";
+import type { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
 import type {
   EventDraft,
@@ -33,8 +35,9 @@ function Row({ children, trailing }: Record<string, ReactNode>) {
     </>
   );
 }
+const alert = mock<typeof Alert.alert>();
 mock.module("react-native", () => ({
-  Alert: { alert: mock() },
+  Alert: { alert },
   Switch: (props: typeof allDaySwitch) => {
     allDaySwitch = props;
     return null;
@@ -97,12 +100,14 @@ function openEditor(
 ) {
   let edits: EventEdits = { summary: "Night shift" };
   let sent = Promise.withResolvers<unknown>();
+  let writes = 0;
   const store = createStore();
   store.set(timezoneAtom, timeZone);
   store.set(stateConfigAtom, {
     notifyError: () => undefined,
     orpc: createORPCClient<AppRouterClient>({
       call(_path, input) {
+        writes += 1;
         sent.resolve((input as { event: unknown }).event);
         return Promise.resolve({ id: "event" });
       },
@@ -140,6 +145,14 @@ function openEditor(
   }
   draw();
   return {
+    /** Why Save is off, with nothing sent when it's pressed anyway. */
+    async blocked() {
+      expect(page.canSave).toBe(false);
+      page.save();
+      await setTimeout(0);
+      expect(writes).toBe(0);
+      return page.blockedReason;
+    },
     hasChanges: () => page.hasChanges,
     pickEnd: (picked: Picked) => pick(1, picked),
     pickStart: (picked: Picked) => pick(0, picked),
@@ -150,10 +163,15 @@ function openEditor(
       page.save();
       return sent.promise;
     },
+    setRepeat(rule: string | null) {
+      page.repeat.setRule(rule);
+      draw();
+    },
     setAllDay(allDay: boolean) {
       allDaySwitch.onValueChange(allDay);
       draw();
     },
+    writes: () => writes,
     shown() {
       const { endDate, endTime, startDate, startTime } = page.draft;
       return `${startDate} ${startTime} to ${endDate} ${endTime}`;
@@ -167,11 +185,13 @@ function openEvent(
   {
     appZone = NEW_YORK,
     eventZone = appZone,
-  }: { appZone?: string; eventZone?: string } = {}
+    recurrence,
+  }: { appZone?: string; eventZone?: string; recurrence?: string[] } = {}
 ) {
   const event = {
     end: { dateTime: end, timeZone: eventZone },
     id: "event",
+    recurrence,
     start: { dateTime: start, timeZone: eventZone },
     summary: "Night shift",
   };
@@ -179,7 +199,12 @@ function openEvent(
 }
 
 /** The page of a new event in the slot at `time`, its title read as marked. */
-function openSlot(date: string, time: string, title?: string) {
+function openSlot(
+  date: string,
+  time: string,
+  title?: string,
+  status: "done" | "reading" = "done"
+) {
   const { hour, minute } = Temporal.PlainTime.from(time);
   const day = Temporal.PlainDate.from(date);
   const slot = newEventDraft(calendar, day, hour * 60 + minute);
@@ -190,7 +215,7 @@ function openSlot(date: string, time: string, title?: string) {
   const now = Temporal.ZonedDateTime.from(`2026-01-01T12:00[${NEW_YORK}]`);
   const task = readOnDay(parsedTask(text, now, spans, [], []), slot, now);
   return openEditor(slot, NEW_YORK, {
-    parse: { status: "done", task },
+    parse: { status, task: status === "done" ? task : null },
     resolve: () => Promise.resolve(task),
   });
 }
@@ -469,4 +494,59 @@ test("a new event made all day has the days it showed", async () => {
     end: { date: "2026-06-12" },
     start: { date: "2026-06-10" },
   });
+});
+
+// Through June 12 in New York.
+const DAILY = "RRULE:FREQ=DAILY;UNTIL=20260613T035959Z";
+const REPEAT_ENDS_EARLY =
+  "Choose a repeat end date on or after the start date.";
+
+test("a repeat that ends before the event starts keeps Save off", async () => {
+  const editor = openSlot("2026-06-10", "09:00");
+  editor.setRepeat(DAILY);
+  editor.pickStart({ date: "2026-06-13" });
+  expect(await editor.blocked()).toBe(REPEAT_ENDS_EARLY);
+  editor.pickStart({ date: "2026-06-12" });
+  expect(await editor.saved()).toMatchObject({
+    recurrence: [DAILY],
+    start: { dateTime: "2026-06-12T13:00:00Z" },
+  });
+});
+
+test("only a repeat that's saved keeps Save off", async () => {
+  const [start, end] = [
+    "2026-06-10T09:00:00-04:00",
+    "2026-06-10T10:00:00-04:00",
+  ] as const;
+  const repeating = openEvent(start, end, { recurrence: [DAILY] });
+  repeating.pickStart({ date: "2026-06-15" });
+  expect(page.canSave).toBe(true);
+
+  const single = openEvent(start, end);
+  single.setRepeat(DAILY);
+  single.pickStart({ date: "2026-06-15" });
+  expect(await single.blocked()).toBe(REPEAT_ENDS_EARLY);
+});
+
+test("times the clocks put out of order keep Save off", async () => {
+  // 2:30 to 3:00 AM on the day the clocks skip from 2 to 3: 2:30 is 3:30.
+  const editor = openSlot("2026-03-08", "02:30");
+  expect(await editor.blocked()).toBe("Ends before it starts.");
+});
+
+test("a title read after Add says why the event wasn't created", async () => {
+  alert.mockClear();
+  const editor = openSlot(
+    "2026-03-07",
+    "09:00",
+    "[T:Night shift] [S:mar 8 2:30am]",
+    "reading"
+  );
+  expect(page.canSave).toBe(true);
+  page.save();
+  await setTimeout(0);
+  expect(alert.mock.calls).toEqual([
+    ["Couldn't create “Night shift”.", "Ends before it starts."],
+  ]);
+  expect(editor.writes()).toBe(0);
 });

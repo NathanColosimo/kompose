@@ -28,7 +28,12 @@ import {
   ComposerChips,
   useComposer,
 } from "@/components/composer";
-import { ChoiceMenu, FormTitleReading } from "@/components/form/form";
+import {
+  ChoiceMenu,
+  FormTitleReading,
+  MAX_TIGHT_TEXT_SCALE,
+} from "@/components/form/form";
+import { Text } from "@/components/ui/text";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
 import {
   draftFromEvent,
@@ -124,30 +129,37 @@ export function EventComposer({
     title: summary,
     without,
   });
-  const { calendarMenu, canSave, draft, repeat, save, savedTitle } =
-    useEventEditor({
-      editsState,
-      initialDraft,
-      onClose: () => {
-        impactHaptic("Light");
-        setIsAdded(true);
-        composer.close();
-      },
-      onCreate: (event, title, created) => {
-        const day = formatDayLabel(event.startDate, today);
-        added.show({
-          calendar: event.calendar,
-          created,
-          detail:
-            event.allDay || !event.startTime
-              ? day
-              : `${day} ${formatPlainTime(event.startTime)}`,
-          message: `Added “${title}”`,
-        });
-        onAdded(event);
-      },
-      reading,
-    });
+  const {
+    blockedReason,
+    calendarMenu,
+    canSave,
+    draft,
+    repeat,
+    save,
+    savedTitle,
+  } = useEventEditor({
+    editsState,
+    initialDraft,
+    onClose: () => {
+      impactHaptic("Light");
+      setIsAdded(true);
+      composer.close();
+    },
+    onCreate: (event, title, created) => {
+      const day = formatDayLabel(event.startDate, today);
+      added.show({
+        calendar: event.calendar,
+        created,
+        detail:
+          event.allDay || !event.startTime
+            ? day
+            : `${day} ${formatPlainTime(event.startTime)}`,
+        message: `Added “${title}”`,
+      });
+      onAdded(event);
+    },
+    reading,
+  });
 
   function clear() {
     setEdits({});
@@ -327,6 +339,14 @@ export function EventComposer({
               </ChoiceMenu>
             ) : null}
           </ComposerChips>
+          {blockedReason ? (
+            <Text
+              className="text-destructive text-[13px]"
+              maxFontSizeMultiplier={MAX_TIGHT_TEXT_SCALE}
+            >
+              {blockedReason}
+            </Text>
+          ) : null}
         </FormTitleReading>
       </Composer>
     </>

@@ -1,3 +1,4 @@
+import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import {
   formatAllDayWhen,
   formatEventWhen,
@@ -104,20 +105,6 @@ export function moveDraftStart(
   };
 }
 
-/** A timed start or end: an instant, in the zone the event keeps. */
-interface TimedTime {
-  dateTime: string;
-  timeZone: string;
-}
-
-/**
- * An all-day event's dates (the end exclusive), or a timed one's instants.
- * `allDay` tells them apart; a save sends only `start` and `end`.
- */
-export type DraftTimes =
-  | { allDay: true; end: { date: string }; start: { date: string } }
-  | { allDay: false; end: TimedTime; start: TimedTime };
-
 /** A Google start or end as loaded. */
 interface SourceTime {
   date?: string | null;
@@ -187,10 +174,9 @@ export function draftTimes(
   eventZone: string,
   /** The event's own start and end, when editing one. */
   source?: { end: SourceTime; start: SourceTime }
-): DraftTimes {
+): Pick<GoogleEvent, "end" | "start"> {
   if (draft.allDay) {
     return {
-      allDay: true,
       end: { date: draft.endDate.add({ days: 1 }).toString() },
       start: { date: draft.startDate.toString() },
     };
@@ -200,7 +186,6 @@ export function draftTimes(
     appTimeZone
   );
   return {
-    allDay: false,
     end: { dateTime: end.toInstant().toString(), timeZone: eventZone },
     start: { dateTime: start.toInstant().toString(), timeZone: eventZone },
   };
