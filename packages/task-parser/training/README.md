@@ -102,6 +102,30 @@ The builder resolves each gold label with the current date rules and writes
 independent check and records them in `data/<set>/disputes.jsonl`. Changes
 to the resolver can change both the included rows and their expected fields.
 
+## Before changing how text is read
+
+The parser runs on every keystroke on ordinary laptops. About 20 ms a parse
+goes unnoticed, so memory matters more than speed. Don't keep the weights in
+memory twice to save time.
+
+It reads only English on purpose. Other languages were taken out to keep the
+code small.
+
+A change made for one kind of sentence tends to break another, and test
+sentences written for that change don't show it. Read these with `main` and
+with the branch, and look at every one whose date moved or that lost a word:
+
+- dates and years after the numbers: "from 5 to 7 jan", "dec 28 to 3 jan 27"
+- "every other …", "by next week", "starting next week"
+- hours: "ten to eight until nine", stays over night ("3pm-11am fri-sun"), a
+  time zone that moves the day ("10pm PST jan 11-15")
+- words after a complete date: "friday after the meeting", "a week before the
+  wedding"
+- a title ending in a name, a code, "asap" or a typo, and a link without https
+
+Compare the event's fields as well as the task's. A title may keep too much,
+but must never lose its middle.
+
 ## Evaluate and ship
 
 ```sh
