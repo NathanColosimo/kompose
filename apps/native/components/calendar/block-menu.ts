@@ -4,6 +4,7 @@ import type { GoogleEventSource, TaskSegment } from "@kompose/state/day-items";
 import { isRecurringGoogleEvent } from "@kompose/state/google-event-recurrence";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useStore } from "jotai";
+import type { Dispatch, SetStateAction } from "react";
 import { useCallback } from "react";
 import type { MenuAction } from "@/components/tasks/task-row";
 import { doneAction } from "@/components/tasks/task-row";
@@ -23,12 +24,13 @@ export interface BlockMenuSpec {
 }
 
 /**
- * The menu of `what`'s block. With `resize` (a block of the hours with an
- * edge to drag), Resize lifts it there with its handles.
+ * The menu of `what`'s block. With `day` (YYYY-MM-DD, for a block of the
+ * hours with an edge to drag), Resize lifts it there with its handles.
  */
 export type BlockMenuOf = (
   what: Carry["what"],
-  resize?: { day: string; id: string }
+  id: string,
+  day?: string
 ) => BlockMenuSpec;
 
 const OPEN: Omit<MenuAction, "run"> = {
@@ -61,9 +63,13 @@ export function useBlockMenus({
   removeBlock: (variables: { blockId: string; taskId: string }) => void;
   removeTask: (variables: { id: string; scope: DeleteScope }) => void;
   /** The calendar's lifted block (`day` as YYYY-MM-DD), or none. */
-  setLifted: (
-    lifted: { day: string; event: GoogleEventSource | null; id: string } | null
-  ) => void;
+  setLifted: Dispatch<
+    SetStateAction<{
+      day: string;
+      event: GoogleEventSource | null;
+      id: string;
+    } | null>
+  >;
 }): BlockMenuOf | undefined {
   const {
     createEvent: { mutate: addEvent },
@@ -72,22 +78,24 @@ export function useBlockMenus({
   const askDeleteTask = useAskDeleteTask();
   const store = useStore();
   const menuOf = useCallback<BlockMenuOf>(
-    (what, resize) => {
+    (what, id, day) => {
       const putDown = () => {
-        // iOS says a menu has closed up to two seconds after the next hold.
+        // iOS says a menu has closed up to two seconds after the next hold,
+        // when this block can be held again, or another one's menu be open.
         if (!store.get(blockDraggingAtom)) {
-          setLifted(null);
+          setLifted((lifted) => (lifted?.id === id ? null : lifted));
         }
       };
-      const resizes: MenuAction[] = resize
+      const resizes: MenuAction[] = day
         ? [
             {
               icon: "arrow.up.and.down",
               id: "resize",
               run: () =>
                 setLifted({
-                  ...resize,
+                  day,
                   event: "source" in what ? what.source : null,
+                  id,
                 }),
               title: "Resize",
             },
