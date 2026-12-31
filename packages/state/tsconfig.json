@@ -1,6 +1,7 @@
 {
   "extends": "@kompose/config/tsconfig.base.json",
   "compilerOptions": {
+    "checkers": 1,
     "jsx": "react-jsx",
     "noEmit": true
   }
