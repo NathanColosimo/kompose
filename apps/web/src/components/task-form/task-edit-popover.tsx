@@ -127,6 +127,8 @@ interface TaskEditPopoverProps {
   triggerRef: RefObject<HTMLButtonElement | null>;
 }
 
+const REPEAT_NEEDS_START = "Pick a start date to repeat this task.";
+
 function buildTaskCreateValues(
   initialValues: Partial<TaskFormValues>
 ): TaskFormValues {
@@ -369,13 +371,15 @@ function TaskEditForm({
     [shortcutsEnabled]
   );
 
-  const datesError = parent
-    ? outsideParent({ blocks: task.blocks, dueDate, startDate }, parent)
-    : null;
+  // One day of a repeat can be without a date, in the Inbox.
+  const datesError =
+    edits.recurrence && !startDate
+      ? REPEAT_NEEDS_START
+      : parent &&
+        outsideParent({ blocks: task.blocks, dueDate, startDate }, parent);
   // The save would miss a tag that's still being made.
   const isMakingTag = useIsMutating({ mutationKey: NEW_TAG_KEY }) > 0;
-  const saveBlocked =
-    Boolean(recurrence && !startDate) || datesError !== null || isMakingTag;
+  const saveBlocked = Boolean(datesError) || isMakingTag;
   // One level deep, and a repeating task has no subtasks.
   const canHaveSubtasks = !(task.parentTaskId || isRecurring || recurrence);
 
@@ -702,10 +706,11 @@ export function TaskCreateForm({
   const change = (changed: Partial<TaskFormValues>) =>
     setEdits((current) => ({ ...current, ...changed }));
 
+  const datesError =
+    values.recurrence && !values.startDate ? REPEAT_NEEDS_START : null;
   // The save would miss a tag that's still being made.
   const isMakingTag = useIsMutating({ mutationKey: NEW_TAG_KEY }) > 0;
-  const saveBlocked =
-    Boolean(values.recurrence && !values.startDate) || isMakingTag;
+  const saveBlocked = datesError !== null || isMakingTag;
   function submit() {
     if (submitted.current || saveBlocked) {
       return;
@@ -782,6 +787,7 @@ export function TaskCreateForm({
               <CircleDashed />
             </span>
           }
+          datesError={datesError}
           hasSteps={values.checklist.length > 0}
           isReadingLinks={linkQueries.some((query) => query.isPending)}
           onChange={change}
@@ -865,7 +871,7 @@ function TaskFields({
 }) {
   const { parseLink } = useTaskMutations();
   const today = useAtomValue(todayPlainDateAtom);
-  const { dueDate, links, recurrence, startDate } = values;
+  const { dueDate, links, recurrence } = values;
   // Once shown, they stay, with the last one removed too.
   const [showsSteps, setShowsSteps] = useState(hasSteps);
   const [isAddingLink, setIsAddingLink] = useState(false);
@@ -995,11 +1001,6 @@ function TaskFields({
       </div>
       <div className="flex flex-wrap items-center gap-x-3">
         {time}
-        {recurrence && !startDate ? (
-          <p className="text-destructive w-full pb-1.5 text-xs">
-            Pick a start date to repeat this task.
-          </p>
-        ) : null}
         {datesError ? (
           <p className="text-destructive w-full pb-1.5 text-xs" role="alert">
             {datesError}

@@ -58,9 +58,8 @@ function DoTodayItem({ onSelect, task }: { onSelect: () => void; task: Task }) {
 }
 
 /**
- * A task row's or calendar block's right-click menu, as the iPad's. A row
- * offers the quick moves, on an unfinished task that doesn't repeat; a
- * block offers Open. Delete asks first, as the editor does.
+ * A task row's or calendar block's right-click menu. The quick moves are for
+ * this one task, also when it repeats. Delete asks first, as the editor does.
  *
  * The task's editor is around the menu, not in it: React passes a press in the
  * editor on to what it's inside of, and a finger held in the notes would open
@@ -86,8 +85,7 @@ export function TaskActionMenu({
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const isDone = task.status === "done";
-  const moves =
-    surface === "sidebar" ? taskQuickMoves(task, today, isDone) : null;
+  const moves = taskQuickMoves(task, today, isDone);
   const startDate = task.startDate
     ? temporalToPickerDate(task.startDate)
     : undefined;

@@ -126,6 +126,27 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     ]);
   });
 
+  test("a day in the Inbox keeps its place in the repeat through a new pattern", async () => {
+    const { byDay, on, update } = await newSeries();
+    const waiting = await on("2026-12-16");
+    await update({ id: waiting, scope: "this", task: { startDate: null } });
+    await update({
+      id: await on("2026-12-15"),
+      scope: "following",
+      task: { recurrence: { ...daily, count: 4 } },
+    });
+    await update({
+      id: waiting,
+      scope: "following",
+      task: { recurrence: null },
+    });
+    expect(await byDay()).toEqual([
+      "2026-12-14 Gym todo",
+      "2026-12-15 Gym todo",
+      "null Gym todo",
+    ]);
+  });
+
   test("a day marked done as its pattern changes stays, and so on the next change", async () => {
     const { byDay, on, search, update } = await newSeries();
     const wednesday = await on("2026-12-16");

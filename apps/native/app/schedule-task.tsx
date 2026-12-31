@@ -120,8 +120,8 @@ function ScheduleTask({
       });
       router.back();
     };
-    // A repeating task waits for its scope, as its drag on the calendar does.
-    if (task.seriesMasterId) {
+    // A day of a repeat waits for its scope, as its drag on the calendar does.
+    if (task.seriesMasterId && task.startDate) {
       askTaskSaveScope(placeWith);
       return;
     }

@@ -16,9 +16,8 @@ export function taskQuickMoves(
   today: Temporal.PlainDate,
   isDone: boolean
 ) {
-  // A repeating task moves from the editor, where the change can be scoped.
   // A task with blocks moves by them.
-  if (isDone || task.seriesMasterId !== null || task.blocks.length > 0) {
+  if (isDone || task.blocks.length > 0) {
     return null;
   }
   const tomorrow = today.add({ days: 1 });

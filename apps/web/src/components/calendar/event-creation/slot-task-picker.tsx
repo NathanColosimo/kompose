@@ -114,10 +114,9 @@ export function SlotTaskPicker({
     });
     onPicked();
   };
-  // A repeating task asks for its scope first, as its drag onto the
-  // calendar does.
+  // A day of a repeat asks for its scope first, as its drag does.
   const pick = (task: Task) => {
-    if (!task.seriesMasterId) {
+    if (!(task.seriesMasterId && task.startDate)) {
       place(task, "this");
       return;
     }

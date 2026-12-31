@@ -103,8 +103,8 @@ function isTimeOver(
 /**
  * What planning a task for a day changes; null is the Inbox. It keeps its
  * time, unless that's already over today: it would stay under Overdue. One
- * that's done is never there. A repeating task does stay there: without a time
- * it'd be in no list the day after.
+ * that's done is never there. A repeating task on its own day does stay there:
+ * without a time it'd be in no list the day after.
  */
 export function changesForDay(
   task: Task,
@@ -114,7 +114,7 @@ export function changesForDay(
   const now = Temporal.Now.zonedDateTimeISO(timeZone);
   return startDate &&
     (task.status === "done" ||
-      task.seriesMasterId ||
+      (task.seriesMasterId && task.originalDate?.equals(startDate)) ||
       !startDate.equals(now.toPlainDate()) ||
       !isTimeOver({ ...task, startDate }, now))
     ? { startDate }
@@ -130,8 +130,7 @@ export function deriveTaskPresentation(
   const targetDate = context.targetDate ?? today;
   const done = task.status === "done";
   const scheduled = task.startDate !== null && task.startTime !== null;
-  const inbox =
-    !done && task.seriesMasterId === null && task.startDate === null;
+  const inbox = !done && task.startDate === null;
   const overdue =
     !done &&
     ((task.dueDate !== null &&
@@ -149,8 +148,10 @@ export function deriveTaskPresentation(
     section = scheduled ? "planned" : "unplanned";
   } else if (
     isTargetToday &&
-    task.seriesMasterId === null &&
     task.startDate !== null &&
+    // Of a repeat, only a day that was moved: the others come back by themselves.
+    (task.seriesMasterId === null ||
+      (task.originalDate && !task.originalDate.equals(task.startDate))) &&
     task.startTime === null &&
     Temporal.PlainDate.compare(task.startDate, today) < 0
   ) {

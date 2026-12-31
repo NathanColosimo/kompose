@@ -173,15 +173,19 @@ export function toggleTaskRecurrenceDay(
  * `changes` over `task` has nothing to ask.
  */
 export function scopeToAsk(
-  task: Pick<Task, "checklist" | "seriesMasterId">,
+  task: Pick<Task, "checklist" | "seriesMasterId" | "startDate">,
   { checklist, links, status, ...shared }: TaskChanges
 ): UpdateScope | null {
-  // Links, the status and ticks belong to one occurrence.
+  if (!task.seriesMasterId) {
+    return null;
+  }
+  if ("recurrence" in shared) {
+    return "following";
+  }
+  // Nothing follows a day that leaves the repeat for the Inbox or comes back
+  // from there, and links, the status and ticks belong to one occurrence.
   const asks =
     Object.keys(shared).length > 0 ||
     (checklist && !haveSameTexts(task.checklist, checklist));
-  if (!(task.seriesMasterId && asks)) {
-    return null;
-  }
-  return "recurrence" in shared ? "following" : "this";
+  return task.startDate && shared.startDate !== null && asks ? "this" : null;
 }

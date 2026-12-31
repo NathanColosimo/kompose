@@ -218,9 +218,10 @@ place that decides where a task shows: its Inbox membership, its section for
 a date, and where search opens it. Date sections, tag sections and search
 all read it.
 
-- **Inbox:** unfinished, non-recurring tasks without a start date, including
-  legacy rows with an orphaned start time. Inbox membership is independent
-  of date sections: a past-due Inbox task also appears in today's Overdue.
+- **Inbox:** unfinished tasks without a start date, also one day of a repeat
+  that was taken off its day, and legacy rows with an orphaned start time.
+  Inbox membership is independent of date sections: a past-due Inbox task
+  also appears in today's Overdue.
 - **Overdue:** unfinished tasks with a due date before today, or a scheduled
   end (`startDate` + `startTime` + duration, in the user's time zone)
   strictly before now. A due date of today is not overdue. Overdue takes
@@ -230,8 +231,9 @@ all read it.
   and a start time.
 - **Unplanned:** unfinished tasks with a matching start date and no start
   time.
-  - Today also carries forward older non-recurring untimed tasks unless
-    overdue. Repeating tasks do not carry forward.
+  - Today also carries forward older untimed tasks unless overdue. Of a
+    repeating task, only a day that was moved (not on its `originalDate`):
+    one with a tick or a note comes back on its next day.
   - Today's Unplanned also holds every unfinished task due today that no
     other Today section holds, whatever its start date, so a task due today
     is in Today exactly once.
@@ -240,7 +242,8 @@ all read it.
   `completedAt` only when the status changes, so editing a done task keeps
   it on its day.
 - **Tags:** Todo is every unfinished non-overdue task in the tag, whatever
-  its date; Done is every completed one. Tag lists exclude repeating tasks.
+  its date; Done is every completed one. Tag lists exclude the days of a
+  repeat, but not one without a date.
 - **Search destinations** don't depend on the selected date. Calendar wins
   for a task with both scheduling fields, then Inbox. Other overdue tasks
   open today's sidebar with an explicit date, before their own start date is
