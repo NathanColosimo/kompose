@@ -68,10 +68,6 @@ const LIFT_MS = 120;
 // is still when it lands in it.
 const DROP_MS = 220;
 
-/**
- * The scroll view sets `scrollToOverflowEnabled`: without it a scroll made in
- * code stops short of where a finger can scroll, by the bottom bar's height.
- */
 export interface RowScroll {
   /** Points of the page its bars cover, at its top and bottom. */
   bars: { bottom: number; top: number };

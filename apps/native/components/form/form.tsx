@@ -171,6 +171,15 @@ export function FormScroll({
     }),
     [headerHeight, insets.bottom, offset, scroll]
   );
+  const [openedAt] = React.useState({ x: 0, y: -headerHeight });
+  // The bar's height changes as a page opens and as an iPad turns. A page at
+  // its top stays there, and one scrolled down keeps its place.
+  React.useLayoutEffect(() => {
+    const view = scroll.current;
+    if (view && view.scrollTop <= 0) {
+      view.scrollTo({ animated: false, y: -headerHeight });
+    }
+  }, [headerHeight, scroll]);
   const titleRoom = useTitleRoom();
   const openingsBefore = React.useRef(openings);
   const reveal = React.useCallback(
@@ -200,6 +209,9 @@ export function FormScroll({
     <>
       <Animated.ScrollView
         automaticallyAdjustKeyboardInsets
+        // iOS adds its own to ours, and on the first page after a launch they
+        // put the scroll bar in the middle of the page.
+        automaticallyAdjustsScrollIndicatorInsets={false}
         contentContainerClassName="gap-5 px-4 pt-1"
         // Leave room to scroll the title away in the content. Changing
         // contentInset as a checklist grows overwrites iOS's keyboard inset.
@@ -208,16 +220,15 @@ export function FormScroll({
             height - headerHeight - insets.bottom + titleRoom.titleBottom,
           paddingBottom: Math.max(16 - insets.bottom, 0),
         }}
-        // Not iOS's own insets ("automatic"): when the keyboard's frame
-        // changed, React Native then put a page at its top up under the bar.
+        // Not iOS's own insets ("automatic"): as the keyboard comes and goes,
+        // React Native keeps the page within these, and doesn't count iOS's.
         contentInset={{ bottom: insets.bottom, top: headerHeight }}
         contentInsetAdjustmentBehavior="never"
-        contentOffset={{ x: 0, y: -headerHeight }}
+        contentOffset={openedAt}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
-        scrollToOverflowEnabled
       >
         <BuildQueueContext value={useBuildQueue()}>
           <RevealContext value={reveal}>
