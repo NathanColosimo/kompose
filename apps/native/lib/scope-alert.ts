@@ -19,7 +19,7 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 
 /**
  * An alert can't grey a button out, so pass only the scopes the action can
@@ -38,14 +38,22 @@ function askScope<TScope extends string>({
   options: readonly RecurrenceScopeOption<TScope>[];
   title: string;
 }) {
-  Alert.alert(title, message, [
+  const buttons = [
     ...options.map((option) => ({
       onPress: () => onPick(option.value),
       style: destructive ? ("destructive" as const) : ("default" as const),
       text: option.label,
     })),
-    { style: "cancel", text: "Cancel" },
-  ]);
+    { style: "cancel" as const, text: "Cancel" },
+  ];
+  Alert.alert(
+    title,
+    message,
+    // Android shows three buttons, the last one on top. With three scopes
+    // Back is its Cancel.
+    Platform.OS === "android" ? buttons.slice(0, 3).reverse() : buttons,
+    { cancelable: true }
+  );
 }
 
 export function askEventSaveScope(
