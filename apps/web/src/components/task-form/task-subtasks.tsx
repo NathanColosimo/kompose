@@ -7,10 +7,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import type { Task } from "@kompose/api/routers/task/contract";
-import {
-  timezoneAtom,
-  todayPlainDateAtom,
-} from "@kompose/state/atoms/current-date";
+import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { subtaskTotals, subtaskWhen } from "@kompose/state/subtasks";
 import { useAtomValue } from "jotai";
@@ -110,11 +107,7 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
     transform,
     transition,
   } = useSortable({ id: task.id });
-  const when = subtaskWhen(
-    task,
-    useAtomValue(todayPlainDateAtom),
-    useAtomValue(timezoneAtom)
-  );
+  const when = subtaskWhen(task, useAtomValue(todayPlainDateAtom));
   const isDone = task.status === "done";
   const title = task.title || "(No title)";
 

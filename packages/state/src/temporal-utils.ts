@@ -239,7 +239,8 @@ function relativeDayWord(daysAway: -1 | 0 | 1, locale?: string): string {
 
 /**
  * The weekday within the coming week ("Sat"), else the date ("Nov 21"), so
- * days a week apart never read the same.
+ * days a week apart never read the same. In December "Jan 4" is clearly the
+ * next one: another year is only named from half a year away.
  */
 function formatNearDay(
   date: Temporal.PlainDate,
@@ -255,7 +256,9 @@ function formatNearDay(
   const label = date.toLocaleString(locale, {
     day: "numeric",
     month: "short",
-    ...(date.year === today.year ? {} : { year: "numeric" }),
+    ...(date.year === today.year || Math.abs(days) < 183
+      ? {}
+      : { year: "numeric" }),
   });
   return clock ? `${label}, ${clock}` : label;
 }

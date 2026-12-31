@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import type { Task, UpdateTaskInput } from "@kompose/api/routers/task/contract";
 import { taskFixture } from "@kompose/api/routers/task/task-fixture.test";
 import { Temporal } from "temporal-polyfill";
-import { outsideParent, questionBeforeUpdate, subtaskTotals } from "./subtasks";
+import {
+  outsideParent,
+  questionBeforeUpdate,
+  subtaskTotals,
+  subtaskWhen,
+} from "./subtasks";
 import { hourBlock } from "./task-fixtures.test";
 
 const day = (date: string) => Temporal.PlainDate.from(date);
@@ -169,4 +174,18 @@ test("Cancel keeps the words of an editor, without what it refuses", () => {
   });
   expect(rest(dates)).toBeNull();
   expect(rest({ status: "done" })).toBeNull();
+});
+
+test("a subtask's day is short, also in the next year", () => {
+  const when = (dates: Partial<Task>) =>
+    subtaskWhen(makeTask(dates), day("2026-12-30"));
+  expect(when({ startDate: day("2026-12-31") })).toBe("Tomorrow");
+  expect(when({ startDate: day("2027-01-04") })).toBe("Mon");
+  expect(when({ startDate: day("2027-01-11") })).toBe("Jan 11");
+  expect(when({ dueDate: day("2027-01-04") })).toBe("Due Mon");
+  // Both have passed: the one that matters.
+  expect(
+    when({ dueDate: day("2026-12-29"), startDate: day("2026-12-28") })
+  ).toBe("Due yesterday");
+  expect(when({})).toBeNull();
 });
