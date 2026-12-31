@@ -106,12 +106,17 @@ test("only what the pointer is over, or a column beside it, is a target", () => 
   expect(drop(block, card, { x: 20, y: 600 })).toBeUndefined();
 });
 
-test("the list takes a task's block, and the all-day row an event", () => {
+test("the list takes a task's block, and the all-day row any item", () => {
   const card = rect(100, 580, 192, 42);
   const event = { grabOffsetMinutes: 0, type: "event" };
   expect(drop(row, card, { x: 200, y: 600 })).toBeUndefined();
   expect(drop(event, card, { x: 200, y: 600 })).toBeUndefined();
-  expect(drop(event, card, { x: 500, y: 70 })).toBe("all-day");
+  for (const item of [event, block, row]) {
+    expect(drop(item, card, { x: 500, y: 70 })).toBe("all-day");
+  }
+  // One of a task's blocks always has a time.
+  const part = { ...block, block: {} };
+  expect(drop(part, card, { x: 500, y: 70 })).toBeUndefined();
   // Over the day's name, not a time hidden behind it.
   expect(drop(event, card, { x: 500, y: 40 })).toBeUndefined();
 });

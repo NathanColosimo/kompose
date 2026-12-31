@@ -20,7 +20,7 @@ import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TaskActionMenu } from "../task-form/task-action-menu";
 import { ownPresses } from "./dnd/helpers";
-import type { DragData } from "./dnd/types";
+import type { DayDropData, DragData } from "./dnd/types";
 import { barEnds } from "./event-position";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
@@ -139,7 +139,7 @@ function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
   const id = `all-day-${date}`;
   const { isOver, setNodeRef } = useDroppable({
     id,
-    data: { type: "all-day" },
+    data: { date, type: "all-day" } satisfies DayDropData,
     // When the row grows or shrinks during a drag, dnd-kit takes the hours'
     // scrolling with it (days-view.tsx) for the hours having moved.
     resizeObserverConfig: {

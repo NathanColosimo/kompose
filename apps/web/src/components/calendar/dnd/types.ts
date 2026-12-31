@@ -15,11 +15,11 @@ export interface DayColumnDropData {
   type: "day-column";
 }
 
-/** Outside the hours: the task list. */
+/** Outside the hours: a day of the all-day row, or the task list. */
 export interface DayDropData {
   /** The day a task gets here, without a time. */
   date: Temporal.PlainDate | null;
-  type: "task-list";
+  type: "all-day" | "task-list";
 }
 
 export type DragData = {
