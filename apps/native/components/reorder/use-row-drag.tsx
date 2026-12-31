@@ -1,7 +1,9 @@
 import { edgeScrollSpeed, isHeadedTo } from "@kompose/state/edge-scroll";
+import Menu from "lucide-react-native/icons/menu";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutChangeEvent, ViewStyle } from "react-native";
+import { View } from "react-native";
 import {
   GestureStateManager,
   usePanGesture,
@@ -22,12 +24,37 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
+import { Icon } from "@/components/ui/icon";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT } from "@/lib/easing";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
-import { cn } from "@/lib/utils";
 import type { Slots } from "./row-slots";
 import { movedTo, slotAt, slotsAmong } from "./row-slots";
+
+/** Smaller than the task editor's own 26pt circle. */
+export const ITEM_CIRCLE = 22;
+export const HELD_ROW = { opacity: 0 };
+/** The gesture picks up a row anywhere in the strip occupied by its handle. */
+const HANDLE_WIDTH = 44;
+
+export function ReorderHandle({
+  label,
+  height,
+}: {
+  label: string;
+  height?: number;
+}) {
+  return (
+    <View
+      accessibilityLabel={`Reorder ${label}`}
+      accessible
+      className="items-center justify-center self-stretch"
+      style={{ height, width: HANDLE_WIDTH }}
+    >
+      <Icon as={Menu} className="text-muted-foreground/60" size={18} />
+    </View>
+  );
+}
 
 const PICK_UP_PT = 4;
 /**
@@ -72,17 +99,11 @@ interface Held extends Slots {
 
 export function useRowDrag({
   enabled,
-  grip,
   onMove,
   run,
   scroll,
 }: {
   enabled: boolean;
-  /**
-   * How wide the strip at the rows' trailing edge is that picks a row up:
-   * their handles.
-   */
-  grip: number;
   /** `order` is the `run` the row was picked up from, with `id` where it was dropped. */
   onMove: (order: string[], id: string) => void;
   /** The rows that can be moved among each other, by ID, in order. */
@@ -171,13 +192,12 @@ export function useRowDrag({
   const move = useRef(onMove);
   useEffect(() => {
     move.current = onMove;
-    // A row that leaves moves no other row of its list, so no layout tells of it.
+    // Removing the last row can leave every remaining layout unchanged.
     syncSpan();
   });
 
-  /** Tells the UI thread where `id` can go among `rows`. */
-  function hold(id: string, rows: string[]) {
-    const from = rows.indexOf(id);
+  /** Tells the UI thread where the row at `from` can go among `rows`. */
+  function hold(from: number, rows: string[]) {
     const heights = rows.map((each) => layouts.current.get(each)?.height ?? 0);
     held.set({
       ...slotsAmong(
@@ -185,20 +205,24 @@ export function useRowDrag({
         runTop.current
       ),
       from,
-      height: heights[from] ?? 0,
+      height: heights[from],
     });
   }
 
   function grab(localY: number) {
-    const id = run.find((each) => {
+    const from = run.findIndex((each) => {
       const row = layouts.current.get(each);
       return row && localY >= row.y && localY < row.y + row.height;
     });
     // A row still settling from the last drag is dropped before the next.
-    if (!id || isHeld) {
+    if (from < 0 || isHeld) {
       return;
     }
-    const from = run.indexOf(id);
+    const id = run[from];
+    const layout = layouts.current.get(id);
+    if (!layout) {
+      return;
+    }
     runTop.current = Math.min(
       ...run.map((each) => layouts.current.get(each)?.y ?? Number.MAX_VALUE)
     );
@@ -218,9 +242,9 @@ export function useRowDrag({
         setDrag((current) => current && { ...current, to });
       },
     };
-    hold(id, run);
+    hold(from, run);
     slot.set(from);
-    copyTop.set(layouts.current.get(id)?.y ?? 0);
+    copyTop.set(layout.y);
     lift.set(withTiming(1, { duration: LIFT_MS, easing: EASE_OUT }));
     setDrag({ droppedOn: null, id, run, to: from });
     impactHaptic("Medium");
@@ -237,15 +261,17 @@ export function useRowDrag({
       // Picked up by a hold, a finger's first move is the drag's, whichever
       // way it goes.
       touch.set({ ...down, isDown: false });
-      scrolled.set(scroll.offset.get());
+      const offset = scroll.offset.get();
+      const scroller = measure(scroll.ref);
+      scrolled.set(offset);
       finger.set(down.restY);
       ended.set(null);
       start.set({
         containerTop: measure(containerRef)?.pageY ?? 0,
         fingerY: down.restY,
-        scroll: scroll.offset.get(),
-        scrollerHeight: measure(scroll.ref)?.height ?? 0,
-        scrollerTop: measure(scroll.ref)?.pageY ?? 0,
+        scroll: offset,
+        scrollerHeight: scroller?.height ?? 0,
+        scrollerTop: scroller?.pageY ?? 0,
       });
       scheduleOnRN(grab, down.localY);
     },
@@ -261,7 +287,7 @@ export function useRowDrag({
         !(point && rows) ||
         point.y < rows.top ||
         point.y >= rows.bottom ||
-        point.x < (measure(containerRef)?.width ?? 0) - grip
+        point.x < (measure(containerRef)?.width ?? 0) - HANDLE_WIDTH
       ) {
         GestureStateManager.fail(event.handlerTag);
         return;
@@ -305,7 +331,7 @@ export function useRowDrag({
     const timing = { duration: DROP_MS, easing: EASE_OUT };
     lift.set(withTiming(0, timing));
     copyTop.set(
-      withTiming(row.tops[to] ?? 0, timing, () => {
+      withTiming(row.tops[to], timing, () => {
         scheduleOnRN(session.drop, to);
       })
     );
@@ -324,8 +350,9 @@ export function useRowDrag({
     if (!isHeadedTo(pull, y - from.fingerY)) {
       return;
     }
-    const rowsTop = from.containerTop + (row.tops[0] ?? 0);
-    const rowsBottom = from.containerTop + (row.tops.at(-1) ?? 0) + row.height;
+    const rowsTop = from.containerTop + row.tops[0];
+    const rowsBottom =
+      from.containerTop + row.tops[row.middles.length] + row.height;
     const least = Math.max(
       from.scroll + Math.min(0, rowsTop - viewTop),
       -scroll.bars.top
@@ -358,7 +385,7 @@ export function useRowDrag({
     const from = start.get();
     const y = finger.get();
     scrollAtEdge(row, y, timeSincePreviousFrame ?? 0);
-    const place = row.tops[row.from] ?? 0;
+    const place = row.tops[row.from];
     const top = Math.min(
       Math.max(
         place +
@@ -371,9 +398,9 @@ export function useRowDrag({
             )
           ) +
           (scrolled.get() - from.scroll),
-        row.tops[0] ?? 0
+        row.tops[0]
       ),
-      row.tops.at(-1) ?? 0
+      row.tops[row.middles.length]
     );
     copyTop.set(top);
     const to = slotAt(row.middles, top);
@@ -406,15 +433,15 @@ export function useRowDrag({
       const { height, y } = event.nativeEvent.layout;
       layouts.current.set(id, { height, y });
       syncSpan();
-      // A row drawn while another is held, as the list scrolls: the held
-      // row can be taken past it too.
+      // New rows extend the preview. A drop still reorders only the rows
+      // that were present at pickup.
       if (isHeld && run.some((each) => !drag.run.includes(each))) {
         const grown = [
           ...drag.run,
           ...run.filter((each) => !drag.run.includes(each)),
         ];
         if (grown.every((each) => layouts.current.has(each))) {
-          hold(drag.id, grown);
+          hold(grown.indexOf(drag.id), grown);
           setDrag({ ...drag, run: grown });
         }
       }
@@ -430,12 +457,9 @@ export function useRowDrag({
  */
 export function RowCopy({
   children,
-  className,
   copy,
 }: {
   children: ReactNode;
-  /** The colour of what the rows are on: a row has none of its own. */
-  className: string;
   copy: {
     copyStyle: AnimatedStyle<ViewStyle>;
     rimStyle: AnimatedStyle<ViewStyle>;
@@ -445,7 +469,7 @@ export function RowCopy({
   return (
     <Animated.View
       accessibilityElementsHidden
-      className={cn("absolute inset-x-0 top-0", className)}
+      className="bg-card absolute inset-x-0 top-0"
       pointerEvents="none"
       style={[
         {

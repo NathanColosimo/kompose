@@ -48,7 +48,8 @@ mock.module("expo-router", () => ({
     getState: () => state,
     isFocused: () => state.routes[state.index] === parent,
   }),
-  usePreventRemove: (_isOn: boolean, callback: typeof ask) => {
+  usePreventRemove: (isOn: boolean, callback: typeof ask) => {
+    expect(isOn).toBe(true);
     ask = callback;
   },
   useRoute: () => parent,

@@ -1,6 +1,6 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { hasFailedToLoad } from "@kompose/state/failed-queries";
-import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
+import { useTagTaskSectionsFromTasks } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { useRouter } from "expo-router";
@@ -28,9 +28,13 @@ type TagDraft = Pick<TagSelect, "color" | "icon" | "name">;
 
 function TagTasksRow({ tagId }: { tagId: string }) {
   const router = useRouter();
-  const { overdueTasks, todoTasks } = useTagTaskSections(tagId);
+  const tasksQuery = useTasksQuery();
+  const { overdueTasks, todoTasks } = useTagTaskSectionsFromTasks(
+    tagId,
+    tasksQuery.data
+  );
   const toDo = overdueTasks.length + todoTasks.length;
-  const hasFailed = hasFailedToLoad(useTasksQuery());
+  const hasFailed = hasFailedToLoad(tasksQuery);
   const none = hasFailed ? "Not loaded" : "None to do";
   const count = toDo === 0 ? none : `${toDo} to do`;
   const overdue =

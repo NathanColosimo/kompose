@@ -38,6 +38,7 @@ import {
   FormTitleReading,
   MAX_TITLE_TEXT_SCALE,
   titleExampleHint,
+  useFormPicker,
 } from "@/components/form/form";
 import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
@@ -304,12 +305,7 @@ function EventForm({
   });
   const leave = useLeaveGuard(hasChanges);
 
-  const [openPicker, setOpenPicker] = React.useState<EventPicker | null>(null);
-  function togglePicker(picker: EventPicker) {
-    Keyboard.dismiss();
-    animateFormLayout();
-    setOpenPicker((current) => (current === picker ? null : picker));
-  }
+  const { openPicker, togglePicker } = useFormPicker<EventPicker>();
 
   const calendar = calendarOptions.find(
     (option) => calendarKey(option) === calendarKey(draft.calendar)

@@ -1,4 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import Trash2 from "lucide-react-native/icons/trash";
+import Undo2 from "lucide-react-native/icons/undo-2";
 import { Pressable, View } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import Animated, {
@@ -21,8 +24,72 @@ const SWIPE_CIRCLE = 36;
  * says. The swipeable opens a side as wide as the row from half of it.
  */
 const FULL_SWIPE = 0.5;
-// T3 Code's.
-export const SWIPE_SPRING = { damping: 26, mass: 0.7, stiffness: 330 };
+export const SWIPE_OPTIONS = {
+  // T3 Code's spring.
+  animationOptions: { damping: 26, mass: 0.7, stiffness: 330 },
+  overshootFriction: 8,
+};
+export const BUTTON_THRESHOLD = SWIPE_ACTION_WIDTH * 0.6;
+
+export const DELETE_ACTION = {
+  className: "bg-destructive",
+  icon: Trash2,
+  label: "Delete",
+  tint: "text-white",
+};
+
+interface SwipeProgress {
+  moved: SharedValue<number>;
+  opened: SharedValue<number>;
+}
+
+export function TickSwipe({
+  done,
+  moved,
+  opened,
+}: SwipeProgress & { done: boolean }) {
+  return (
+    <FullSwipe
+      icon={done ? Undo2 : Check}
+      label={done ? "Not done" : "Done"}
+      moved={moved}
+      opened={opened}
+      side="left"
+    />
+  );
+}
+
+export function SwipeButtons({
+  action,
+  onDelete,
+  opened,
+}: {
+  action?: { icon: LucideIcon; label: string; onPress: () => void };
+  onDelete: () => void;
+  opened: SharedValue<number>;
+}) {
+  return (
+    <View className="flex-row">
+      {action ? (
+        <SwipeAction
+          {...action}
+          className="bg-foreground"
+          opened={opened}
+          shownBy={0.9}
+          shownFrom={0.45}
+          tint="text-background"
+        />
+      ) : null}
+      <SwipeAction
+        {...DELETE_ACTION}
+        onPress={onDelete}
+        opened={opened}
+        shownBy={action ? 0.45 : 0.9}
+        shownFrom={0.05}
+      />
+    </View>
+  );
+}
 
 /** How a swipe action comes in: `shown` goes 0 to 1, `from` is its side. */
 function actionEntry(shown: number, from: -1 | 1) {
@@ -52,7 +119,7 @@ function ActionLabel({ children }: { children: string }) {
  * `shownFrom` and `shownBy`: how far the row's side has opened (0 to 1) when
  * the button starts to show and when it is whole.
  */
-export function SwipeAction({
+function SwipeAction({
   className,
   icon,
   label,
@@ -120,12 +187,10 @@ export function FullSwipe({
   opened,
   side,
   tint = "text-background",
-}: {
+}: SwipeProgress & {
   className?: string;
   icon: LucideIcon;
   label: string;
-  moved: SharedValue<number>;
-  opened: SharedValue<number>;
   side: "left" | "right";
   tint?: string;
 }) {

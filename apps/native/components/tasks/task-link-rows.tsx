@@ -1,13 +1,13 @@
 import type { LinkMeta } from "@kompose/api/routers/task/contract";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import {
-  dedupeLinks,
   getLinkDurationMinutes,
   getLinkTitle,
   getLinkWordCount,
   getProviderLabel,
   webAddress,
 } from "@kompose/state/link-meta-utils";
+import { resolvedLinkFields } from "@kompose/state/task-reading";
 import { Image } from "expo-image";
 import Link2 from "lucide-react-native/icons/link-horizontal";
 import X from "lucide-react-native/icons/x";
@@ -130,24 +130,16 @@ export function TaskLinkRows({
     parseLink
       .mutateAsync(url)
       .then((meta) => {
-        updateDraft((current) => {
-          const next = {
-            ...current,
-            links: dedupeLinks(
-              current.links.map((link) => (link.url === url ? meta : link))
-            ),
-          };
-          if (isFirstLink) {
-            if (meta.title && !current.title.trim()) {
-              next.title = meta.title;
-            }
-            const duration = getLinkDurationMinutes(meta);
-            if (duration !== null) {
-              next.durationMinutes = duration;
-            }
-          }
-          return next;
-        });
+        updateDraft((current) => ({
+          ...current,
+          ...resolvedLinkFields({
+            isFirstLink,
+            links: current.links,
+            meta,
+            title: current.title,
+            url,
+          }),
+        }));
       })
       .catch(() => undefined);
   }

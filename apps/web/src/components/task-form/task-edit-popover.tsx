@@ -31,6 +31,7 @@ import {
 import { outsideParent, subtasksOf } from "@kompose/state/subtasks";
 import type { TaskFormValues } from "@kompose/state/task-reading";
 import {
+  resolvedLinkFields,
   resolvedTitle,
   TASK_TITLE_EXAMPLE,
   withReading,
@@ -1236,21 +1237,21 @@ function TaskFields({
             .mutateAsync(url)
             .then((meta) => {
               const { getValues, setValue } = editForm;
-              const latest = getValues("links") ?? [];
-              setValue(
-                "links",
-                dedupeLinks(latest.map((l) => (l.url === url ? meta : l))),
-                { shouldDirty: true }
-              );
-
-              if (isFirstLink) {
-                if (meta.title && !getValues("title")?.trim()) {
-                  setValue("title", meta.title, { shouldDirty: true });
-                }
-                const duration = getLinkDurationMinutes(meta);
-                if (duration !== null) {
-                  setValue("durationMinutes", duration, { shouldDirty: true });
-                }
+              const fields = resolvedLinkFields({
+                isFirstLink,
+                links: getValues("links") ?? [],
+                meta,
+                title: getValues("title") ?? "",
+                url,
+              });
+              setValue("links", fields.links, { shouldDirty: true });
+              if (fields.title !== undefined) {
+                setValue("title", fields.title, { shouldDirty: true });
+              }
+              if (fields.durationMinutes !== undefined) {
+                setValue("durationMinutes", fields.durationMinutes, {
+                  shouldDirty: true,
+                });
               }
             })
             .catch(() => undefined);

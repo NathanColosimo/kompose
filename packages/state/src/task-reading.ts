@@ -70,3 +70,25 @@ export function withReading<Draft extends TaskFormValues>(
     ],
   };
 }
+
+/** Only the first link at insertion can fill task fields, even if the order changes while it loads. */
+export function resolvedLinkFields({
+  isFirstLink,
+  links,
+  meta,
+  title,
+  url,
+}: Pick<TaskFormValues, "links" | "title"> & {
+  isFirstLink: boolean;
+  meta: LinkMeta;
+  url: string;
+}) {
+  const durationMinutes = isFirstLink ? getLinkDurationMinutes(meta) : null;
+  return {
+    links: dedupeLinks(links.map((link) => (link.url === url ? meta : link))),
+    ...(isFirstLink && meta.title && !title.trim()
+      ? { title: meta.title }
+      : {}),
+    ...(durationMinutes === null ? {} : { durationMinutes }),
+  };
+}

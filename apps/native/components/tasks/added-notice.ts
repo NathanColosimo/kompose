@@ -5,7 +5,10 @@ import { formatPlainTime } from "@/lib/time-format";
 
 const LIST_NAMES = { inbox: "Inbox", today: "Today", upcoming: "Upcoming" };
 
-/** Null when the task is in the list on screen, where its row says the same. */
+/**
+ * The start date determines the task's home. Skip the notice there and,
+ * for a task that doesn't repeat, in any of its tags.
+ */
 export function addedNotice(
   task: Pick<Task, "recurrence" | "startDate" | "startTime"> & {
     tagIds: readonly string[];

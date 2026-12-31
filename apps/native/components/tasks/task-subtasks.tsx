@@ -14,7 +14,6 @@ import type { Href } from "expo-router";
 import { Link } from "expo-router";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import CornerDownRight from "lucide-react-native/icons/corner-down-right";
-import Menu from "lucide-react-native/icons/menu";
 import Plus from "lucide-react-native/icons/plus";
 import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -22,7 +21,13 @@ import Animated from "react-native-reanimated";
 import type { Temporal } from "temporal-polyfill";
 import { FormItem, FormSection, useFormScroll } from "@/components/form/form";
 import { inDragOrder } from "@/components/reorder/row-slots";
-import { RowCopy, useRowDrag } from "@/components/reorder/use-row-drag";
+import {
+  HELD_ROW,
+  ITEM_CIRCLE,
+  ReorderHandle,
+  RowCopy,
+  useRowDrag,
+} from "@/components/reorder/use-row-drag";
 import { ROW_MOVES } from "@/components/tasks/task-row";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
@@ -30,12 +35,6 @@ import { Text } from "@/components/ui/text";
 import { impactHaptic } from "@/lib/haptics";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { cn } from "@/lib/utils";
-
-/** As a checklist item's: smaller than the task's own, which is 26pt. */
-const CIRCLE = 22;
-/** How wide the handle at a row's trailing edge is to a finger, as the checklist's. */
-const HANDLE = 44;
-const HELD_ROW = { opacity: 0 };
 
 /** A row that opens a page, built ahead from the press. */
 function PageLink({
@@ -85,7 +84,7 @@ function SubtaskRow({
           impactHaptic("Light");
           onDone(done);
         }}
-        size={CIRCLE}
+        size={ITEM_CIRCLE}
       />
       <PageLink hint="Opens the subtask" href={`/task/${task.id}`}>
         <Text
@@ -106,15 +105,7 @@ function SubtaskRow({
           size={16}
         />
       </PageLink>
-      {/* The card's gesture picks the row up from here. */}
-      <View
-        accessibilityLabel={`Reorder ${title}`}
-        accessible
-        className="items-center justify-center self-stretch"
-        style={{ width: HANDLE }}
-      >
-        <Icon as={Menu} className="text-muted-foreground/60" size={18} />
-      </View>
+      <ReorderHandle label={title} />
     </FormItem>
   );
 }
@@ -139,7 +130,6 @@ export function TaskSubtasks({
   const { containerRef, copy, gesture, heldId, onRowLayout, order } =
     useRowDrag({
       enabled: subtasks.length > 1,
-      grip: HANDLE,
       onMove: (subtaskIds) =>
         reorderSubtasks.mutate({ parentTaskId: parent.id, subtaskIds }),
       run: subtasks.map(({ id }) => id),
@@ -196,17 +186,13 @@ export function TaskSubtasks({
               {row(subtask)}
             </Animated.View>
           ))}
-          {held ? (
-            <RowCopy className="bg-card" copy={copy}>
-              {row(held)}
-            </RowCopy>
-          ) : null}
+          {held ? <RowCopy copy={copy}>{row(held)}</RowCopy> : null}
         </Animated.View>
       </GestureDetector>
       <FormItem className="flex-row items-center gap-3 pl-4">
         <View
           className="items-center justify-center"
-          style={{ height: 44, width: CIRCLE }}
+          style={{ height: 44, width: ITEM_CIRCLE }}
         >
           <Icon as={Plus} className="text-muted-foreground" size={18} />
         </View>

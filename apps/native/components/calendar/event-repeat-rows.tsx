@@ -23,19 +23,18 @@ import {
   FormWeekdays,
   FormWheel,
 } from "@/components/form/form";
+import {
+  END_LABELS,
+  REPEAT_ENDS,
+  REPEAT_FREQUENCIES,
+} from "@/components/form/repeat-options";
 import { Text } from "@/components/ui/text";
 import type { EventRepeat } from "@/hooks/use-event-editor";
 
 const FREQUENCY_OPTIONS: readonly {
   label: string;
   value: EventRecurrenceFrequency;
-}[] = [
-  { label: "Never", value: "none" },
-  { label: "Daily", value: "DAILY" },
-  { label: "Weekly", value: "WEEKLY" },
-  { label: "Monthly", value: "MONTHLY" },
-  { label: "Yearly", value: "YEARLY" },
-];
+}[] = [{ label: "Never", value: "none" }, ...REPEAT_FREQUENCIES];
 
 /** A rule the editor can't shape (hourly, say): shown, and kept as it is. */
 const CUSTOM_OPTION = { label: "Custom", value: "custom" } as const;
@@ -49,11 +48,8 @@ const UNITS = {
 
 const END_OPTIONS = [
   { label: "Never", value: "none" },
-  { label: "On a date", value: "until" },
-  { label: "After a number of times", value: "count" },
+  ...REPEAT_ENDS,
 ] as const;
-
-const END_LABELS = { count: "After", until: "On" } as const;
 
 const WORKWEEK = GOOGLE_EVENT_WEEKDAYS.slice(0, 5).map(
   (weekday) => weekday.value

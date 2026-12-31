@@ -319,6 +319,7 @@ export function useTaskEditor({
     canNest,
     canRepeat,
     canSave,
+    deleteTask: deleteTask.mutate,
     draft,
     hasChanges,
     /** A checklist item becomes a subtask with its text. */

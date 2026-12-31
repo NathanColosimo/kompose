@@ -135,18 +135,24 @@ export function getTagTaskSections(
 }
 
 export function useTagTaskSections(tagId: string | null) {
-  const tasksQuery = useTasksQuery();
+  return useTagTaskSectionsFromTasks(tagId, useTasksQuery().data);
+}
+
+export function useTagTaskSectionsFromTasks(
+  tagId: string | null,
+  tasks: readonly Task[] | undefined
+) {
   const timeZone = useAtomValue(timezoneAtom);
   const today = useAtomValue(todayPlainDateAtom);
   const nowZdt = useAtomValue(nowZonedDateTimeAtom);
 
   return useMemo(
     () =>
-      getTagTaskSections(tasksQuery.data ?? [], tagId, {
+      getTagTaskSections(tasks ?? [], tagId, {
         now: nowZdt,
         timeZone,
         today,
       }),
-    [nowZdt, tagId, tasksQuery.data, timeZone, today]
+    [nowZdt, tagId, tasks, timeZone, today]
   );
 }
