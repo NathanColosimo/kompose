@@ -1,8 +1,13 @@
+import { env } from "@kompose/env";
 import { createRouter } from "@tanstack/react-router";
+import { createIsomorphicFn } from "@tanstack/react-start";
 import { NotFound } from "@/components/not-found";
 import { PageError } from "@/components/page-error";
 import { parseSearch, stringifySearch } from "@/lib/search-params";
 import { routeTree } from "./routeTree.gen";
+
+/** A page made at build time has no request to read the address from. */
+const getOrigin = createIsomorphicFn().server(() => env.WEB_URL);
 
 export function getRouter() {
   return createRouter({
@@ -25,6 +30,7 @@ export function getRouter() {
     // The default keeps a page's fallback up for at least 500 ms.
     defaultPendingMinMs: 0,
     defaultPreload: "intent",
+    origin: getOrigin(),
     parseSearch,
     routeTree,
     // The calendar keeps its own place. Restoring it here would undo the scroll

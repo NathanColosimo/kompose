@@ -87,6 +87,7 @@ jobs:
         run: bunx turbo run build doctor --affected --filter=web --filter=native --filter=@kompose/electron
         env:
           EXPO_PUBLIC_SERVER_URL: https://kompose.dev
+          WEB_URL: https://kompose.dev
 
   migrations:
     name: Migrations

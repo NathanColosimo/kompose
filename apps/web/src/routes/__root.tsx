@@ -5,7 +5,10 @@ import {
   HeadContent,
   Outlet,
   Scripts,
+  useMatches,
+  useRouter,
 } from "@tanstack/react-router";
+import linkPreview from "@/components/marketing/link-preview.jpg";
 import Providers from "@/components/providers";
 import docsCss from "../docs.css?url";
 import siteCss from "../index.css?url";
@@ -14,7 +17,8 @@ export const Route = createRootRoute({
   component: RootDocument,
   head: ({ matches }) => ({
     links: [
-      { href: "/favicon.ico", rel: "icon", sizes: "32x32" },
+      { href: "/favicon.ico", rel: "icon", sizes: "16x16 32x32 48x48" },
+      { href: "/apple-touch-icon.png", rel: "apple-touch-icon" },
       {
         as: "font",
         crossOrigin: "anonymous",
@@ -34,19 +38,52 @@ export const Route = createRootRoute({
       { content: "width=device-width, initial-scale=1", name: "viewport" },
       {
         content:
-          "Kompose merges your calendar, tasks, and integrations into one orchestration canvas for planning your day.",
+          "Kompose brings your to-dos, deadlines, and Google Calendar events together in one desktop app.",
         name: "description",
       },
-      { title: "kompose — calendar and tasks" },
+      { title: "Kompose – Calendar and Tasks" },
     ],
   }),
 });
+
+/** What link previews show, from each page's own title and description. */
+function LinkPreviewTags() {
+  const { origin } = useRouter();
+  const matches = useMatches();
+  const meta = matches.flatMap((match) => match.meta ?? []);
+  const url = `${origin}${matches.at(-1)?.pathname}`;
+  return (
+    <>
+      <link href={url} rel="canonical" />
+      <meta content={url} property="og:url" />
+      <meta content="website" property="og:type" />
+      <meta content="Kompose" property="og:site_name" />
+      <meta
+        content={meta.findLast((tag) => tag?.title)?.title}
+        property="og:title"
+      />
+      <meta
+        content={meta.findLast((tag) => tag?.name === "description")?.content}
+        property="og:description"
+      />
+      <meta content={`${origin}${linkPreview}`} property="og:image" />
+      <meta content="1200" property="og:image:width" />
+      <meta content="630" property="og:image:height" />
+      <meta
+        content="Your whole week, in one place. A work week in Kompose, with tasks and calendar events side by side."
+        property="og:image:alt"
+      />
+      <meta content="summary_large_image" name="twitter:card" />
+    </>
+  );
+}
 
 function RootDocument() {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <LinkPreviewTags />
       </head>
       <body className="antialiased">
         <Providers>

@@ -4,12 +4,15 @@ import { LegalShell, splitLegalBlocks } from "@/components/legal/legal-shell";
 // (documents/ci-cd.md).
 import privacySource from "../../content/legal/privacy-policy.md?raw";
 
+const summary =
+  "What Kompose collects, why, who it is shared with, and the choices you have.";
+
 export const Route = createFileRoute("/privacy")({
   component: PrivacyPage,
   head: () => ({
     meta: [
       { title: "Privacy Policy" },
-      { content: "Privacy policy for Kompose.", name: "description" },
+      { content: summary, name: "description" },
     ],
   }),
 });
@@ -32,8 +35,8 @@ function PrivacyPage() {
   return (
     <LegalShell
       blocks={privacyBlocks}
-      summary="What Kompose collects, why, who it is shared with, and the choices you have."
-      title={"Privacy Policy"}
+      summary={summary}
+      title="Privacy Policy"
       updatedAt={updatedAt}
     />
   );

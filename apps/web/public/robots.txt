@@ -1,0 +1,5 @@
+# Nothing is disallowed: a crawler has to open a page to see its noindex tag.
+User-agent: *
+Allow: /
+
+Sitemap: https://kompose.dev/sitemap.xml

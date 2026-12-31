@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/oauth/account-already-linked")({
   component: AccountAlreadyLinkedPage,
+  head: () => ({ meta: [{ content: "noindex", name: "robots" }] }),
 });
 
 function AccountAlreadyLinkedPage() {

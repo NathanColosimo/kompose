@@ -1,4 +1,8 @@
-import { createFileRoute, useLoaderData } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  useLoaderData,
+  useRouter,
+} from "@tanstack/react-router";
 import { ArrowUpRight, GitFork, Plug } from "lucide-react";
 import HomePageClient from "@/components/marketing/home-page-client";
 import { DownloadActions } from "@/components/marketing/installers";
@@ -6,24 +10,25 @@ import { repositoryUrl } from "@/components/marketing/platform";
 import { Screenshot } from "@/components/marketing/screenshot";
 import "@/components/marketing/home.css";
 
-const description =
-  "Kompose brings your to-dos, deadlines, and Google Calendar events together in one desktop app.";
-
 export const Route = createFileRoute("/_marketing/")({
   component: HomePage,
-  head: () => ({
-    meta: [
-      { title: "Kompose – Calendar and Tasks" },
-      { content: description, name: "description" },
-    ],
-  }),
 });
 
 function HomePage() {
   const { links } = useLoaderData({ from: "/_marketing" });
+  const { origin } = useRouter();
   return (
     <HomePageClient>
       <main id="top">
+        {/* Google shows this name above every result from the site. */}
+        <script type="application/ld+json">
+          {JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            name: "Kompose",
+            url: `${origin}/`,
+          })}
+        </script>
         <section className="hero">
           <div className="hero-copy">
             <h1>
@@ -31,7 +36,10 @@ function HomePage() {
               <br />
               in one place.
             </h1>
-            <p>{description}</p>
+            <p>
+              Kompose brings your to-dos, deadlines, and Google Calendar events
+              together in one desktop app.
+            </p>
             <DownloadActions links={links} />
           </div>
           <Screenshot

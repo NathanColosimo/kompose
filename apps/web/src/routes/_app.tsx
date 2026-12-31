@@ -10,6 +10,7 @@ import { Toaster } from "@/components/ui/sonner";
  */
 export const Route = createFileRoute("/_app")({
   component: AppLayout,
+  head: () => ({ meta: [{ content: "noindex", name: "robots" }] }),
   pendingComponent: AppPending,
   ssr: "data-only",
   // The day a calendar link opens. It goes through sign-in and back.
