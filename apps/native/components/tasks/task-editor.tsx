@@ -350,8 +350,8 @@ export function NewTaskEditor({
 }) {
   const editsState = useKeptState<TaskEdits>("edits", title ? { title } : {});
   const reading = useTitleReading({
-    // A subtask's "at 9am" is on its preset day, inside the parent.
-    day: (parentTaskId && initialDraft.startDate) || undefined,
+    // "At 9am" is on the day the task is added on, not today.
+    day: editsState[0].startDate ?? initialDraft.startDate ?? undefined,
     title: editsState[0].title ?? "",
     without,
   });

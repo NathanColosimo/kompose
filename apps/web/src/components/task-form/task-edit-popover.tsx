@@ -666,7 +666,14 @@ export function TaskCreateForm({
   );
 
   function resolveDraft(parsed: ParsedTask | null) {
-    const read = parsed && taskReadingAfterEdits(parsed, edits);
+    const read =
+      parsed &&
+      taskReadingAfterEdits(
+        parsed,
+        edits,
+        // "At 3pm" is on the day the task is added on, not today.
+        edits.startDate ?? initial.startDate ?? undefined
+      );
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };
     if (edits.links) {
       values.links = edits.links.map((link) => linkMetaMap[link.url] ?? link);

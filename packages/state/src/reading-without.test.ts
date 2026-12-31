@@ -156,4 +156,7 @@ test("on a given day, a time with no day of its own lands on it", () => {
   expect(call.startTime?.toString()).toBe("09:00:00");
   const dated = onDay("[T:Bibliography] [S:dec 19 3pm]");
   expect(dated.startDate?.toString()).toBe("2026-12-19");
+  const daily = reading("[T:Water plants] [R:daily at 8am]");
+  const today = readingWithout(daily, new Set(), now, now.toPlainDate());
+  expect(today.startDate).toEqual(daily.startDate);
 });
