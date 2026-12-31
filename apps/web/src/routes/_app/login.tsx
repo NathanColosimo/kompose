@@ -176,9 +176,9 @@ function LoginPage() {
       <img
         alt=""
         className="pointer-events-none h-[min(37svh,35vw)] min-h-[min(14rem,31svh)] w-full mask-t-from-80% object-cover object-[82%_40%] invert select-none dark:invert-0"
-        height={1200}
+        height={720}
         src={ridge}
-        width={3200}
+        width={1920}
       />
     </div>
   );
