@@ -90,6 +90,31 @@ export function moveEventFormStart(
   };
 }
 
+/**
+ * The day of an end set to `endTime`. An event under 12 hours long stays that
+ * short where it can: from 11 PM, 1 AM is on the next day.
+ */
+export function endDateFor(
+  values: TemporalFormValues,
+  endTime: string
+): Date | null {
+  const { endDate, startDate, startTime } = values;
+  if (!(startDate && startTime && endDate && values.endTime)) {
+    return endDate;
+  }
+  const startDay = pickerDateToTemporal(startDate);
+  const next = startDay.add({ days: endTime > startTime ? 0 : 1 });
+  const isShort = (day: Temporal.PlainDate, time: string) =>
+    day
+      .toPlainDateTime(time)
+      .since(startDay.toPlainDateTime(startTime))
+      .total("hours") < 12;
+  return isShort(pickerDateToTemporal(endDate), values.endTime) &&
+    isShort(next, endTime)
+    ? temporalToPickerDate(next)
+    : endDate;
+}
+
 function buildDateTimeValue(
   date: Date,
   time: string,

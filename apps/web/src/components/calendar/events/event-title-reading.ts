@@ -7,7 +7,11 @@ import {
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
 import type { EventFormValues } from "./event-edit-utils";
-import { eventFormRange, moveEventFormStart } from "./event-edit-utils";
+import {
+  endDateFor,
+  eventFormRange,
+  moveEventFormStart,
+} from "./event-edit-utils";
 
 /** The only fields a title reading can write to the form. */
 export const WHEN_FIELDS = [
@@ -164,7 +168,12 @@ export function readEventForm({
           now.timeZoneId
         )
       : null;
-  const values = { ...fromTitle, ...moved, ...edits };
+  const range = { ...fromTitle, ...moved };
+  const values = { ...range, ...edits };
+  if (edits.endTime && !values.allDay) {
+    const { endTime } = range;
+    values.endDate = endDateFor({ ...values, endTime }, edits.endTime);
+  }
   return {
     title,
     values: whenChanged(base, fromTitle).startDate
