@@ -40,7 +40,7 @@ export function taskMarkSwatch(task: Task) {
  * A timed task block's surface: tinted like an event when a tag gives it a color,
  * otherwise a plain card.
  */
-function taskSurface(task: Task, state?: BlockState | null) {
+export function taskSurface(task: Task, state?: BlockState | null) {
   const swatch = taskTagSwatch(task.tags);
   return {
     className: cn(

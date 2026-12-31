@@ -61,7 +61,9 @@ export function useDayItems(
     const last = visibleDays?.at(-1);
     return tasksByDay(
       first && last
-        ? allTasks.filter((task) => mayTouchDays(task, first, last))
+        ? allTasks.filter(
+            (task) => !task.startTime || mayTouchDays(task, first, last)
+          )
         : allTasks,
       timeZone
     );

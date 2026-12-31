@@ -11,7 +11,7 @@ interface AllDayBar<T extends AllDayItem = AllDayItem> {
   continuesBefore: boolean;
   days: number;
   item: T;
-  /** Its row, from 0. Rows from `MAX_ALL_DAY_LANES` on are not drawn. */
+  /** Its row, from 0. "+N more" stands for those from `MAX_ALL_DAY_LANES` on. */
   lane: number;
   /** The slot of its first day. */
   slot: number;
