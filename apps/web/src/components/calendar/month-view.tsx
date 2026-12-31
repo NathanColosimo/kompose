@@ -298,8 +298,7 @@ function WeekRow({
   // cell, as a row holds only cells. The days' labels count what is on
   // them: screen readers skip the bars.
   const decor = (
-    // Over the days' buttons, where a dimmed one would cover it.
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-1">
+    <div aria-hidden className="pointer-events-none absolute inset-0">
       {pressed.map((row, index) => (
         <PressedRow
           {...row}
@@ -315,7 +314,7 @@ function WeekRow({
               // Too low for a finger: a tap lists the day.
               className={cn(
                 "absolute pointer-fine:pointer-events-auto",
-                bar.isOutside && "opacity-40"
+                bar.isOutside && "opacity-70"
               )}
               key={bar.key}
               onClick={(event) => press(event, bar)}
@@ -337,7 +336,7 @@ function WeekRow({
             <div
               className={cn(
                 "absolute flex justify-center gap-[3px]",
-                week[column].month !== month.month && "opacity-40"
+                week[column].month !== month.month && "opacity-70"
               )}
               key={week[column].toString()}
               style={{
@@ -356,10 +355,7 @@ function WeekRow({
         ? days.map(({ more, moreLine }, column) =>
             more > 0 ? (
               <span
-                className={cn(
-                  "text-muted-foreground absolute pl-1.5 text-[0.6875rem] leading-4.5",
-                  week[column].month !== month.month && "opacity-40"
-                )}
+                className="text-muted-foreground absolute pl-1.5 text-[0.6875rem] leading-4.5"
                 key={week[column].toString()}
                 style={{ left: daysWide(column), top: lineTop(moreLine) }}
               >
@@ -393,7 +389,7 @@ function WeekRow({
               className={cn(
                 "hover:bg-accent/40 focus-visible:ring-ring/60 flex size-full justify-center pt-1 outline-none focus-visible:ring-2 focus-visible:ring-inset",
                 isSelected && "bg-accent/60",
-                day.month !== month.month && "opacity-40"
+                day.month !== month.month && "text-muted-foreground"
               )}
               onClick={() => onPick(day)}
               onKeyDown={(event) => onMove(event, day)}
@@ -501,7 +497,7 @@ function MonthBar({ bar }: { bar: WeekBar }) {
         BAR_CLASS,
         surface.className,
         ends.className,
-        isDone && "line-through opacity-60"
+        isDone && "text-muted-foreground line-through"
       )}
       style={{ ...surface.style, ...ends.style }}
     >

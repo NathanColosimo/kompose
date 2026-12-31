@@ -184,7 +184,7 @@ function AllDayTaskChip({ task }: { task: Task }) {
         className={cn(
           "relative flex cursor-grab items-center gap-1 rounded-[4px] py-0.5 text-[11px] leading-4 font-medium",
           surface.className,
-          isDone && "line-through opacity-60",
+          isDone && "text-muted-foreground line-through",
           active?.data.current?.itemId === task.id && "opacity-0"
         )}
         ref={setNodeRef}
