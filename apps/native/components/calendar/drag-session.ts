@@ -116,9 +116,10 @@ const NO_FRAME: Frame = { height: 0, left: 0, top: 0, width: 0 };
 interface Held extends Grab {
   /** The day the finger took it on, counted as the pager's `originDay` is. */
   day: number;
-  /** Where the finger took it, and how far the grid was scrolled then. */
+  /** Where the finger took it, how tall the rows were and how far the grid was scrolled then. */
   fingerX: number;
   fingerY: number;
+  rowsHeight: number;
   scrollTop: number;
 }
 
@@ -130,6 +131,8 @@ interface Bounds {
   gridLeft: number;
   gridRight: number;
   gridTop: number;
+  /** The first of the hours on screen: the rows lie over the grid's top. */
+  hoursTop: number;
   /** The top of the all-day row, where the carry layer starts. */
   rowTop: number;
 }
@@ -150,6 +153,7 @@ export function useDragSession({
   hourHeight,
   layerRef,
   pager: { count, dayWidth, originDay, position, rest, slide },
+  rowsHeight,
   scrollRef,
   scrollTop,
   trayHeight,
@@ -164,6 +168,8 @@ export function useDragSession({
     DayPager,
     "count" | "dayWidth" | "originDay" | "position" | "rest" | "slide"
   >;
+  /** How much of the grid's top the days' header and all-day row cover. */
+  rowsHeight: SharedValue<number>;
   scrollRef: AnimatedRef<Animated.ScrollView>;
   /** How far the grid is scrolled, in points from midnight. */
   scrollTop: SharedValue<number>;
@@ -194,6 +200,7 @@ export function useDragSession({
     gridLeft: 0,
     gridRight: 0,
     gridTop: 0,
+    hoursTop: 0,
     rowTop: 0,
   });
   /**
@@ -236,6 +243,7 @@ export function useDragSession({
         gridLeft,
         gridRight: gridLeft + (grid?.width ?? 0),
         gridTop,
+        hoursTop: gridTop + rowsHeight.get(),
         rowTop: measure(layerRef)?.pageY ?? 0,
       });
     };
@@ -367,10 +375,10 @@ export function useDragSession({
         return { direction: 0, speed: 0 };
       }
       const { x, y } = finger.get();
-      const { gridBottom, gridLeft, gridRight, gridTop } = bounds.get();
+      const { gridBottom, gridLeft, gridRight, hoursTop } = bounds.get();
       const toward = change.get().allDay
         ? 0
-        : edgeScrollSpeed({ bottom: gridBottom, top: gridTop, y });
+        : edgeScrollSpeed({ bottom: gridBottom, top: hoursTop, y });
       const side =
         block.part === "body"
           ? edgePageDirection({
@@ -394,7 +402,8 @@ export function useDragSession({
      */
     const travelMinutes = (block: Held, fingerY: number) => {
       "worklet";
-      const { gridBottom, gridTop } = bounds.get();
+      const { gridBottom, gridTop, hoursTop } = bounds.get();
+      const covered = hoursTop - gridTop;
       const edgePt =
         ((block.part === "end" ? block.endMinutes : block.startMinutes) *
           hourHeight) /
@@ -404,7 +413,8 @@ export function useDragSession({
       const takenAt = edgePt - block.scrollTop;
       const at = takenAt + fingerY - block.fingerY;
       const onScreen = Math.min(
-        takenAt < 0 ? at : Math.max(at, 0),
+        // A page turned to can have taller rows.
+        takenAt < block.rowsHeight ? at : Math.max(at, covered),
         Math.max(room, takenAt)
       );
       const travelPt = onScreen + scrolled.get() - edgePt;
@@ -429,20 +439,20 @@ export function useDragSession({
           travelMinutes: travelMinutes(block, y),
         });
       }
-      const { gridBottom, gridLeft, gridTop } = bounds.get();
+      const { gridBottom, gridLeft, gridTop, hoursTop } = bounds.get();
       // The day under the finger on the page shown, or the page being turned to.
       const days =
         originDay.get() +
         rest.get() +
         columnUnder(x - gridLeft - TIME_GUTTER_WIDTH_PT, dayWidth, count) -
         block.day;
-      if (isOverAllDayRow(y, gridTop, last.allDay)) {
+      if (isOverAllDayRow(y, hoursTop, last.allDay)) {
         return carriedChange(days);
       }
       if (block.fromRow) {
         // A bar's new block keeps its top above the tab bar.
         const top = Math.min(
-          Math.max(y, gridTop),
+          Math.max(y, hoursTop),
           gridBottom - KEPT_IN_VIEW_PT
         );
         return carriedChange(days, {
@@ -467,7 +477,8 @@ export function useDragSession({
         }
         const { gridTop, rowTop } = bounds.get();
         const place = placeOf(block, to);
-        return gridTop - rowTop - Math.max(place.top, reshaping(place).top);
+        const top = Math.max(place.top, reshaping(place).top);
+        return gridTop + rowsHeight.get() - rowTop - top;
       },
       drop: (canceled: boolean) => {
         "worklet";
@@ -530,6 +541,7 @@ export function useDragSession({
           ...block,
           fingerX: at.x,
           fingerY: at.y,
+          rowsHeight: rowsHeight.get(),
           scrollTop: scrollTop.get(),
           day: originDay.get() + Math.round(position.get() + column),
         };
@@ -542,9 +554,13 @@ export function useDragSession({
         if (top === undefined) {
           return height + 6;
         }
-        const { gridTop, gridBottom } = bounds.get();
+        const { gridBottom, gridTop, hoursTop } = bounds.get();
         const scroll = held.get() ? scrolled.get() : scrollTop.get();
-        return timeTagTop(top - scroll, height, gridBottom - gridTop);
+        return timeTagTop(
+          top - scroll - (hoursTop - gridTop),
+          height,
+          gridBottom - hoursTop
+        );
       },
       isLanded,
       /** The block's gesture, on the JS thread, hears of this drag. */
@@ -602,6 +618,7 @@ export function useDragSession({
     reshaped,
     reshapedFrom,
     rest,
+    rowsHeight,
     scrollRef,
     scrollTop,
     scrolled,
@@ -629,7 +646,7 @@ export function useDragSession({
     const elapsedMs = timeSincePreviousFrame ?? 0;
     const { direction, speed } = session.edgePull(block);
     const next = Math.min(
-      Math.max(scrolled.get() + (speed * elapsedMs) / 1000, 0),
+      Math.max(scrolled.get() + (speed * elapsedMs) / 1000, -rowsHeight.get()),
       furthestScrollTop(hourHeight, viewportHeight.get(), tabBarHeight)
     );
     if (speed !== 0 && next !== scrolled.get()) {
@@ -668,14 +685,17 @@ export function useDragSession({
   const carriedStyle = useAnimatedStyle(() => {
     const block = taken.get();
     // Read here too: a style follows only the values it reads itself, and
-    // the way into the other area goes on while the finger rests.
+    // the way into the other area goes on while the finger rests, as does a
+    // page's turn to a day with taller rows.
     reshaped.get();
+    rowsHeight.get();
     return block ? session.frameOf(block, change.get()) : NO_FRAME;
   });
   /** Follows what `carriedStyle` does, so the two are of the same frame. */
   const carriedAbove = useDerivedValue(() => {
     const block = taken.get();
     reshaped.get();
+    rowsHeight.get();
     return block ? session.above(block, change.get()) : 0;
   });
 

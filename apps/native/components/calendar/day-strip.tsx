@@ -249,7 +249,7 @@ export function useStripRowHeight(
   heights: Record<number, number>,
   emptyHeight: number
 ) {
-  return useAnimatedStyle(() => {
+  return useDerivedValue(() => {
     const heightFrom = (slot: number) => {
       let tallest = emptyHeight;
       for (let day = slot; day < slot + count; day += 1) {
@@ -260,7 +260,7 @@ export function useStripRowHeight(
     const at = position.get();
     const from = heightFrom(Math.floor(at));
     const to = heightFrom(Math.floor(at) + 1);
-    return { height: from + (to - from) * (at - Math.floor(at)) };
+    return from + (to - from) * (at - Math.floor(at));
   });
 }
 

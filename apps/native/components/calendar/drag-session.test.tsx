@@ -63,6 +63,7 @@ function Grid() {
       rest: turnedTo,
       slide: () => undefined,
     },
+    rowsHeight: shared(0),
     scrollRef: null as never,
     scrollTop,
     trayHeight: shared(0),

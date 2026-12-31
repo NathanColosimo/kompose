@@ -1,5 +1,5 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import { allDayLayout } from "@kompose/state/all-day-bars";
+import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import {
   currentDateAtom,
   mobileHourHeightAtom,
@@ -88,6 +88,8 @@ import { ActionSheetIOS, Keyboard, RefreshControl, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedRef,
+  useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -924,8 +926,41 @@ export default function CalendarTab() {
   const [hourHeight, setHourHeight] = useAtom(mobileHourHeightAtom);
   const trayHeight = useSharedValue(0);
 
+  const textScale = useCalendarTextScale();
+  const allDay = allDayLayout({
+    byDay: allDayItemsByDay,
+    count: pager.count,
+    days: pager.days,
+    firstSlot: pager.days.find((day) => day.inView)?.slot ?? 0,
+  });
+  const { allDayHeights, headerHeights } = stripRowHeights({
+    allDayRows: allDay.rows,
+    days: pager.days,
+    // The week's days have no room for their numbers.
+    hasStats: (key) => pager.count < 7 && hasDayStats(metricsByDay.get(key)),
+    textScale,
+  });
+  const datesHeight = useStripRowHeight(
+    pager,
+    headerHeights,
+    dayHeaderRowHeight(false, textScale)
+  );
+  const allDayHeight = useStripRowHeight(
+    pager,
+    allDayHeights,
+    allDayRowHeight(0, textScale)
+  );
+  const datesStyle = useAnimatedStyle(() => ({ height: datesHeight.get() }));
+  const allDayStyle = useAnimatedStyle(() => ({ height: allDayHeight.get() }));
+  const rowsHeight = useDerivedValue(
+    () => datesHeight.get() + allDayHeight.get()
+  );
+  // Clear of the rows at their tallest: they grow over the hours later.
   const firstScrollTop =
-    DEFAULT_SCROLL_HOUR * hourHeight - HOUR_LABEL_CLEARANCE_PX;
+    DEFAULT_SCROLL_HOUR * hourHeight -
+    HOUR_LABEL_CLEARANCE_PX -
+    dayHeaderRowHeight(true, textScale) -
+    allDayRowHeight(MAX_ALL_DAY_LANES + 1, textScale);
   const scrollOffsetRef = useRef(firstScrollTop);
   const gridScrollTop = useSharedValue(firstScrollTop);
   const dragSession = useDragSession({
@@ -933,6 +968,7 @@ export default function CalendarTab() {
     hourHeight,
     layerRef: carryLayerRef,
     pager,
+    rowsHeight,
     scrollRef,
     scrollTop: gridScrollTop,
     trayHeight,
@@ -1007,7 +1043,8 @@ export default function CalendarTab() {
     onSettled: () => {
       scrollRef.current?.scrollTo({
         animated: false,
-        y: scrollOffsetRef.current,
+        // Left scrolled to the spinner's room, it kept a gap above 12 AM.
+        y: Math.max(scrollOffsetRef.current, -rowsHeight.get()),
       });
     },
   });
@@ -1026,11 +1063,11 @@ export default function CalendarTab() {
         day,
         // The slot under the finger, so the ghost block is drawn around it.
         minutes: Math.floor(minutes / 15) * 15,
-        scrollTop: scrollOffsetRef.current,
-        viewportHeight: gridViewportHeight.get(),
+        scrollTop: scrollOffsetRef.current + rowsHeight.get(),
+        viewportHeight: gridViewportHeight.get() - rowsHeight.get(),
       });
     },
-    [gridViewportHeight]
+    [gridViewportHeight, rowsHeight]
   );
   useFocusEffect(
     useCallback(
@@ -1101,32 +1138,8 @@ export default function CalendarTab() {
     },
     [setCurrentDate]
   );
-  const textScale = useCalendarTextScale();
   const today = useAtomValue(todayPlainDateAtom);
   const todayKey = today.toString();
-  const allDay = allDayLayout({
-    byDay: allDayItemsByDay,
-    count: pager.count,
-    days: pager.days,
-    firstSlot: pager.days.find((day) => day.inView)?.slot ?? 0,
-  });
-  const { allDayHeights, headerHeights } = stripRowHeights({
-    allDayRows: allDay.rows,
-    days: pager.days,
-    // The week's days have no room for their numbers.
-    hasStats: (key) => pager.count < 7 && hasDayStats(metricsByDay.get(key)),
-    textScale,
-  });
-  const headerStyle = useStripRowHeight(
-    pager,
-    headerHeights,
-    dayHeaderRowHeight(false, textScale)
-  );
-  const allDayStyle = useStripRowHeight(
-    pager,
-    allDayHeights,
-    allDayRowHeight(0, textScale)
-  );
   // The chooser is drawn outside the strip, so only on a day in view.
   const chosenSlotColumn = chosenSlot
     ? pager.date.until(chosenSlot.day).days
@@ -1197,10 +1210,14 @@ export default function CalendarTab() {
       {
         covered: tabBarHeight + UNDO_NOTICE_ROOM,
         hourHeight,
-        scrollTop: scrollOffsetRef.current,
-        viewportHeight: gridViewportHeight.get(),
+        scrollTop: scrollOffsetRef.current + rowsHeight.get(),
+        viewportHeight: gridViewportHeight.get() - rowsHeight.get(),
       },
-      (y) => scrollRef.current?.scrollTo({ animated: true, y })
+      (y) =>
+        scrollRef.current?.scrollTo({
+          animated: true,
+          y: y - rowsHeight.get(),
+        })
     );
   };
 
@@ -1340,8 +1357,8 @@ export default function CalendarTab() {
           pointerEvents={isAgenda ? "none" : "auto"}
         >
           <Animated.View
-            className="border-border flex-row border-t border-b"
-            style={headerStyle}
+            className="border-border bg-background z-10 flex-row border-t border-b"
+            style={datesStyle}
           >
             <View
               className="border-border border-r"
@@ -1365,14 +1382,9 @@ export default function CalendarTab() {
             </DayStripRow>
           </Animated.View>
 
-          {/* Shown once the first tasks are in: the all-day row grows to
-              fit theirs, and drawn before, it moved every hour down. */}
-          <View
-            className={tasksQuery.isFetched ? "flex-1" : "flex-1 opacity-0"}
-          >
-            {/* Over the grid, for the fade under it. */}
+          <View className="z-10 flex-1" pointerEvents="box-none">
             <Animated.View
-              className="border-border z-10 flex-row border-b"
+              className="border-border bg-background flex-row border-b"
               style={allDayStyle}
             >
               <View
@@ -1411,126 +1423,127 @@ export default function CalendarTab() {
                 pointerEvents="none"
               />
             </Animated.View>
-
-            <TimeGrid
-              hourHeight={hourHeight}
-              initialScrollTop={() => scrollOffsetRef.current}
-              key={zooms}
-              onScroll={handleScroll}
-              onZoom={zoomTo}
-              refreshControl={refreshControl()}
-              scrollEnabled={!dragging}
-              scrollRef={scrollRef}
-              scrollTop={gridScrollTop}
-              viewportHeight={gridViewportHeight}
-            >
-              <HourLines hourHeight={hourHeight} left={TIME_GUTTER_WIDTH_PT} />
-              <HourGutter
-                daysWidth={pager.count * pager.dayWidth}
-                hourHeight={hourHeight}
-                showsNow={isWithin(today, {
-                  first: pager.date,
-                  last: pager.date.add({ days: pager.count - 1 }),
-                })}
-                width={TIME_GUTTER_WIDTH_PT}
-              />
-
-              <DragSessionContext value={dragSession}>
-                <DayStripRow pager={pager} raisedDay={lifted?.day}>
-                  {({ inView, key }) => (
-                    <DayColumn
-                      dayKey={key}
-                      dayWidth={pager.dayWidth}
-                      events={
-                        (inView ? itemsByDay : laterItems).timed.get(key) ??
-                        NO_ITEMS
-                      }
-                      hourHeight={hourHeight}
-                      isToday={key === todayKey}
-                      liftedId={lifted?.day === key ? lifted.id : null}
-                      menuOf={blockMenus}
-                      onBlockHeld={holdBlock}
-                      onBlockLetGo={letGoOfBlock}
-                      onCreateAt={chooseSlot}
-                      onDragEvent={dragEvent}
-                      onDragTask={dragTask}
-                      onOpenEvent={openEvent}
-                      onOpenTask={openTask}
-                      onOpenWorkout={openWorkout}
-                      onPrepareEvent={prepareEvent}
-                      onToggleTask={toggleTaskDone}
-                      sleeps={sleepSegments.get(key) ?? NO_ITEMS}
-                      tasks={
-                        (inView ? itemsByDay : laterItems).tasks.get(key) ??
-                        NO_ITEMS
-                      }
-                      visibleDays={pager.count}
-                      workouts={
-                        (inView ? itemsByDay : laterItems).workouts.get(key) ??
-                        NO_ITEMS
-                      }
-                    />
-                  )}
-                </DayStripRow>
-              </DragSessionContext>
-              {chosenSlot &&
-              chosenSlotColumn >= 0 &&
-              chosenSlotColumn < pager.count ? (
-                <SlotChooser
-                  column={chosenSlotColumn}
-                  dayWidth={pager.dayWidth}
-                  eventBlockedReason={eventBlockedReason}
-                  hourHeight={hourHeight}
-                  minutes={chosenSlot.minutes}
-                  onEvent={() =>
-                    openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
-                  }
-                  onExisting={() =>
-                    openScheduleTaskAt(chosenSlot.day, chosenSlot.minutes)
-                  }
-                  onExistingPressIn={() =>
-                    prefetchPage(
-                      slotPage(
-                        "/schedule-task",
-                        chosenSlot.day,
-                        chosenSlot.minutes
-                      )
-                    )
-                  }
-                  onTask={() =>
-                    openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
-                  }
-                  onTaskPressIn={() =>
-                    prefetchPage(
-                      slotPage("/task/new", chosenSlot.day, chosenSlot.minutes)
-                    )
-                  }
-                  scrollTop={chosenSlot.scrollTop}
-                  segments={Array.from({ length: pager.count }, (_, index) => {
-                    const key = pager.date.add({ days: index }).toString();
-                    return [
-                      ...(timedEventsByDay.get(key) ?? NO_ITEMS),
-                      ...(taskSegments.get(key) ?? NO_ITEMS),
-                      ...(workoutSegments.get(key) ?? NO_ITEMS),
-                    ];
-                  })}
-                  slotLabel={formatSlot(
-                    chosenSlot.day,
-                    chosenSlot.minutes,
-                    timeZone
-                  )}
-                  timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
-                    undefined,
-                    { hour: "numeric", minute: "2-digit" }
-                  )}
-                  viewportHeight={chosenSlot.viewportHeight}
-                />
-              ) : null}
-            </TimeGrid>
             <DragSessionContext value={dragSession}>
               <CarryLayer hourHeight={hourHeight} layerRef={carryLayerRef} />
             </DragSessionContext>
           </View>
+
+          <TimeGrid
+            hourHeight={hourHeight}
+            initialScrollTop={() => scrollOffsetRef.current}
+            key={zooms}
+            onScroll={handleScroll}
+            onZoom={zoomTo}
+            refreshControl={refreshControl()}
+            rowsHeight={rowsHeight}
+            scrollEnabled={!dragging}
+            scrollRef={scrollRef}
+            scrollTop={gridScrollTop}
+            viewportHeight={gridViewportHeight}
+          >
+            <HourLines hourHeight={hourHeight} left={TIME_GUTTER_WIDTH_PT} />
+            <HourGutter
+              daysWidth={pager.count * pager.dayWidth}
+              hourHeight={hourHeight}
+              showsNow={isWithin(today, {
+                first: pager.date,
+                last: pager.date.add({ days: pager.count - 1 }),
+              })}
+              width={TIME_GUTTER_WIDTH_PT}
+            />
+
+            <DragSessionContext value={dragSession}>
+              <DayStripRow pager={pager} raisedDay={lifted?.day}>
+                {({ inView, key }) => (
+                  <DayColumn
+                    dayKey={key}
+                    dayWidth={pager.dayWidth}
+                    events={
+                      (inView ? itemsByDay : laterItems).timed.get(key) ??
+                      NO_ITEMS
+                    }
+                    hourHeight={hourHeight}
+                    isToday={key === todayKey}
+                    liftedId={lifted?.day === key ? lifted.id : null}
+                    menuOf={blockMenus}
+                    onBlockHeld={holdBlock}
+                    onBlockLetGo={letGoOfBlock}
+                    onCreateAt={chooseSlot}
+                    onDragEvent={dragEvent}
+                    onDragTask={dragTask}
+                    onOpenEvent={openEvent}
+                    onOpenTask={openTask}
+                    onOpenWorkout={openWorkout}
+                    onPrepareEvent={prepareEvent}
+                    onToggleTask={toggleTaskDone}
+                    sleeps={sleepSegments.get(key) ?? NO_ITEMS}
+                    tasks={
+                      (inView ? itemsByDay : laterItems).tasks.get(key) ??
+                      NO_ITEMS
+                    }
+                    visibleDays={pager.count}
+                    workouts={
+                      (inView ? itemsByDay : laterItems).workouts.get(key) ??
+                      NO_ITEMS
+                    }
+                  />
+                )}
+              </DayStripRow>
+            </DragSessionContext>
+            {chosenSlot &&
+            chosenSlotColumn >= 0 &&
+            chosenSlotColumn < pager.count ? (
+              <SlotChooser
+                column={chosenSlotColumn}
+                dayWidth={pager.dayWidth}
+                eventBlockedReason={eventBlockedReason}
+                hourHeight={hourHeight}
+                minutes={chosenSlot.minutes}
+                onEvent={() =>
+                  openCreateEventAt(chosenSlot.day, chosenSlot.minutes)
+                }
+                onExisting={() =>
+                  openScheduleTaskAt(chosenSlot.day, chosenSlot.minutes)
+                }
+                onExistingPressIn={() =>
+                  prefetchPage(
+                    slotPage(
+                      "/schedule-task",
+                      chosenSlot.day,
+                      chosenSlot.minutes
+                    )
+                  )
+                }
+                onTask={() =>
+                  openCreateTaskAt(chosenSlot.day, chosenSlot.minutes)
+                }
+                onTaskPressIn={() =>
+                  prefetchPage(
+                    slotPage("/task/new", chosenSlot.day, chosenSlot.minutes)
+                  )
+                }
+                scrollTop={chosenSlot.scrollTop}
+                segments={Array.from({ length: pager.count }, (_, index) => {
+                  const key = pager.date.add({ days: index }).toString();
+                  return [
+                    ...(timedEventsByDay.get(key) ?? NO_ITEMS),
+                    ...(taskSegments.get(key) ?? NO_ITEMS),
+                    ...(workoutSegments.get(key) ?? NO_ITEMS),
+                  ];
+                })}
+                slotLabel={formatSlot(
+                  chosenSlot.day,
+                  chosenSlot.minutes,
+                  timeZone
+                )}
+                timeLabel={slotTime(chosenSlot.minutes).toLocaleString(
+                  undefined,
+                  { hour: "numeric", minute: "2-digit" }
+                )}
+                viewportHeight={chosenSlot.viewportHeight}
+              />
+            ) : null}
+          </TimeGrid>
         </View>
       </GestureDetector>
       {isMonth ? (
