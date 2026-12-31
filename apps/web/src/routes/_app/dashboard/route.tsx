@@ -1,3 +1,7 @@
+import {
+  currentDateAtom,
+  todayPlainDateAtom,
+} from "@kompose/state/atoms/current-date";
 import { tagsQueryAtom } from "@kompose/state/atoms/tags";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
@@ -8,7 +12,7 @@ import {
   useLocation,
   useNavigate,
 } from "@tanstack/react-router";
-import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom, useStore } from "jotai";
 import { useEffect, useLayoutEffect } from "react";
 import { useWorkspaceSession } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
@@ -19,10 +23,14 @@ import { OfflineNotice } from "@/components/offline-notice";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { useOpenPick } from "@/hooks/use-open-pick";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
-import { createEventRequestedAtom } from "@/state/calendar-navigation";
+import {
+  createEventRequestedAtom,
+  goToTodayAtom,
+} from "@/state/calendar-navigation";
 import type { CommandBarPick } from "@/state/command-bar";
 import {
   dashboardViewportWidthAtom,
@@ -34,6 +42,14 @@ import {
 export const Route = createFileRoute("/_app/dashboard")({
   component: DashboardLayout,
 });
+
+/**
+ * An open draft or confirmation, to protect from a move of the calendar.
+ * Ordinary popovers (like the date picker) also have role="dialog", but are
+ * safe to leave.
+ */
+const OPEN_EDITOR =
+  '[data-editor], [data-slot="dialog-content"], [role="alertdialog"]';
 
 /** Only someone signed in gets any. */
 const hasTasksAtom = atom((get) => get(tasksQueryAtom).data !== undefined);
@@ -108,13 +124,7 @@ function DashboardLayout() {
     );
     // The hosted dashboard can load before a desktop update installs.
     const stopDays = bridge.onOpenCalendarDay?.((date) => {
-      // Protect drafts and confirmations. Ordinary popovers (like the
-      // date picker) also have role="dialog", but are safe to leave.
-      if (
-        !document.querySelector(
-          '[data-editor], [data-slot="dialog-content"], [role="alertdialog"]'
-        )
-      ) {
+      if (!document.querySelector(OPEN_EDITOR)) {
         navigate({ search: { date }, to: "/dashboard" });
       }
     });
@@ -125,6 +135,19 @@ function DashboardLayout() {
       bridge.setTaskListenerReady(false);
     };
   }, [navigate, openPick, sessionUser]);
+
+  // A calendar left on today goes on to the next one.
+  const store = useStore();
+  useMountEffect(() => {
+    let today = store.get(todayPlainDateAtom);
+    return store.sub(todayPlainDateAtom, () => {
+      const isOnToday = store.get(currentDateAtom).equals(today);
+      today = store.get(todayPlainDateAtom);
+      if (isOnToday && !document.querySelector(OPEN_EDITOR)) {
+        store.set(goToTodayAtom);
+      }
+    });
+  });
 
   // Once the tasks are here the page stays: something can be half typed in it.
   if (feedback && !isPending && !hasTasks) {

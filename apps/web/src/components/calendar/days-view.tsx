@@ -46,21 +46,17 @@ import { TimeGutter } from "./time-grid/time-gutter";
 import { TimedBlocks } from "./time-grid/timed-blocks";
 import { useDayItems } from "./use-day-items";
 
-/** Default scroll position on mount (7am), to show mornings' sleep and workouts. */
-const DEFAULT_SCROLL_HOUR = 7;
 /**
- * Pixels above the default hour line: 12 to show its whole label, and 56
- * that the all-day row covers once it has loaded its two lanes and "+N more".
+ * The scroll position of 7am, to show mornings' sleep and workouts: less 12
+ * pixels to show its whole label, and 56 that the all-day row covers once it
+ * has loaded its two lanes and "+N more".
  */
-const DEFAULT_SCROLL_CLEARANCE = 12 + 56;
+const MORNING_TOP = 7 * PIXELS_PER_HOUR - (12 + 56);
 /**
  * Where the hours are scrolled to, and where their scroller started on the
  * page then. Kept for when Settings or another view closes.
  */
-let lastScroll = {
-  gridTop: 0,
-  top: DEFAULT_SCROLL_HOUR * PIXELS_PER_HOUR - DEFAULT_SCROLL_CLEARANCE,
-};
+let lastScroll = { gridTop: 0, top: MORNING_TOP };
 
 /** In parts of a pixel: with `offsetTop`, the hours creep at 125% zoom. */
 function topOnPage(grid: HTMLElement): number {
@@ -115,10 +111,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
 
   const { actions } = useEventCreation();
 
-  // Scroll vertically to 7am on the first mount for a sensible default
-  // view; coming back from another page or view keeps the earlier scroll. Hour
-  // labels sit centered on their line, so stop a little above it to show
-  // the whole "7 AM" label.
+  // Coming back from another page or view keeps the earlier scroll.
   useLayoutEffect(() => {
     const grid = scrollRef.current;
     if (grid) {
@@ -132,8 +125,16 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       return;
     }
     const now = Temporal.Now.zonedDateTimeISO(timeZone);
-    // Instant for both the toolbar and keyboard; keep time visible near the center.
-    scrollHours(grid, wallTimeTop(now) - grid.clientHeight / 2);
+    const position = wallTimeTop(now);
+    // Near the center, with no night above it: from 7am on, or from an hour
+    // before a now that's earlier.
+    scrollHours(
+      grid,
+      Math.max(
+        position - grid.clientHeight / 2,
+        Math.min(position - PIXELS_PER_HOUR, MORNING_TOP)
+      )
+    );
     setScrollToNowRequested(false);
   }, [scrollToNowRequested, setScrollToNowRequested, timeZone]);
 

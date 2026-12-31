@@ -92,10 +92,11 @@ export const showDayAtom = atom(null, (get, set, day: Temporal.PlainDate) => {
 });
 
 /** A link opens the hours grid without changing the preferred day count. */
-export const openLinkedDayAtom = atom(null, (_get, set, dates: string[]) => {
+export const openLinkedDayAtom = atom(null, (get, set, dates: string[]) => {
   const day = linkedDay(dates);
   if (day) {
     set(showDayAtom, day);
+    set(scrollToNowRequestedAtom, day.equals(get(todayPlainDateAtom)));
     set(openedFromWeekAtom, false);
     set(sidebarLeftNarrowOpenAtom, false);
   }
@@ -170,10 +171,11 @@ export const titleDaysAtom = atom((get) => {
 });
 
 /**
- * One-shot request, consumed by the calendar grid once rendered. It holds no
- * time, so a request consumed later still scrolls to the actual current time.
+ * One-shot request, consumed by the calendar grid once rendered, the first
+ * time as the app opens. It holds no time, so a request consumed later still
+ * scrolls to the actual current time.
  */
-export const scrollToNowRequestedAtom = atom(false);
+export const scrollToNowRequestedAtom = atom(true);
 
 /**
  * One-shot request to open the new-event popover from the keyboard ("c") or
