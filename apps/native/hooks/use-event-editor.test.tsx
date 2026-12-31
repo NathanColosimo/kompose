@@ -22,6 +22,7 @@ const render: (tree: ReactElement) => string =
 
 const alert = mock<typeof Alert.alert>();
 mock.module("react-native", () => ({ Alert: { alert } }));
+mock.module("expo-router", () => ({ router: {} }));
 const { draftFromEvent, useEventEditor, useLatestDraft } = await import(
   "./use-event-editor"
 );

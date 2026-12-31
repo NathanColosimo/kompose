@@ -43,6 +43,8 @@ mock.module("react-native", () => ({
     return null;
   },
 }));
+const push = mock<(href: { params: { title: string } }) => void>();
+mock.module("expo-router", () => ({ router: { push } }));
 mock.module("@/hooks/use-color", () => ({ useColor: () => "black" }));
 mock.module("@/components/form/day-picker", () => ({
   DayPicker: (props: (typeof days)[number]) => {
@@ -61,9 +63,8 @@ mock.module("@/components/form/form", () => ({
   },
 }));
 const { EventTimeRows } = await import("./event-time-rows");
-const { draftFromEvent, newEventDraft, useEventEditor } = await import(
-  "@/hooks/use-event-editor"
-);
+const { draftFromEvent, eventEditorDraftAtom, newEventDraft, useEventEditor } =
+  await import("@/hooks/use-event-editor");
 
 const NEW_YORK = "America/New_York";
 const calendar = { accountId: "account", calendarId: "calendar" };
@@ -96,9 +97,10 @@ function Page(
 function openEditor(
   initialDraft: EventDraft,
   timeZone: string,
-  reading: EventTitleReading | null = null
+  reading: EventTitleReading | null = null,
+  summary = "Night shift"
 ) {
-  let edits: EventEdits = { summary: "Night shift" };
+  let edits: EventEdits = { summary };
   let sent = Promise.withResolvers<unknown>();
   let writes = 0;
   const store = createStore();
@@ -154,6 +156,13 @@ function openEditor(
       return page.blockedReason;
     },
     hasChanges: () => page.hasChanges,
+    /** Whatever else the page's fields set. */
+    edit(fields: EventEdits) {
+      page.updateDraft((draft) => ({ ...draft, ...fields }));
+      draw();
+    },
+    /** The draft left for the next page to open on. */
+    left: () => store.get(eventEditorDraftAtom),
     pickEnd: (picked: Picked) => pick(1, picked),
     pickStart: (picked: Picked) => pick(0, picked),
     /** The event as Save sends it. */
@@ -534,7 +543,7 @@ test("times the clocks put out of order keep Save off", async () => {
   expect(await editor.blocked()).toBe("Ends before it starts.");
 });
 
-test("a title read after Add says why the event wasn't created", async () => {
+test("an event its title makes invalid after Add can still be edited", async () => {
   alert.mockClear();
   const editor = openSlot(
     "2026-03-07",
@@ -542,11 +551,28 @@ test("a title read after Add says why the event wasn't created", async () => {
     "[T:Night shift] [S:mar 8 2:30am]",
     "reading"
   );
+  editor.edit({ location: "Room 3" });
   expect(page.canSave).toBe(true);
   page.save();
   await setTimeout(0);
-  expect(alert.mock.calls).toEqual([
-    ["Couldn't create “Night shift”.", "Ends before it starts."],
-  ]);
   expect(editor.writes()).toBe(0);
+  const [question, reason, buttons] = alert.mock.lastCall ?? [];
+  expect(question).toBe("Couldn't create “Night shift”.");
+  expect(reason).toBe("Ends before it starts.");
+  buttons?.find(({ text }) => text === "Keep editing")?.onPress?.();
+
+  const { params } = push.mock.lastCall?.[0] ?? {};
+  const draft = editor.left();
+  if (!(draft && params)) {
+    throw new Error("No page opened.");
+  }
+  const again = openEditor(draft, NEW_YORK, null, params.title);
+  expect(again.shown()).toBe("2026-03-08 02:30:00 to 2026-03-08 03:00:00");
+  expect(await again.blocked()).toBe("Ends before it starts.");
+  again.pickStart({ time: "04:00" });
+  expect(await again.saved()).toMatchObject({
+    ...instants("2026-03-08T08:00:00Z", "2026-03-08T08:30:00Z"),
+    location: "Room 3",
+    summary: "Night shift",
+  });
 });

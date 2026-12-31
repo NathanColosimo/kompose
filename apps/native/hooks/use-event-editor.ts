@@ -50,7 +50,8 @@ import {
 } from "@kompose/state/series-edit";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useMutationState } from "@tanstack/react-query";
-import { atom, useAtomValue } from "jotai";
+import { router } from "expo-router";
+import { atom, useAtomValue, useSetAtom } from "jotai";
 import type { Dispatch, SetStateAction } from "react";
 import { Alert } from "react-native";
 import { Temporal } from "temporal-polyfill";
@@ -298,6 +299,7 @@ export function useEventEditor({
 }) {
   const appTimeZone = useAtomValue(timezoneAtom);
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
+  const setEventEditorDraft = useSetAtom(eventEditorDraftAtom);
   const { createEvent, updateEvent, deleteEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
 
@@ -557,7 +559,15 @@ export function useEventEditor({
         if (reason) {
           if (!reportedBlocked) {
             reportedBlocked = true;
-            Alert.alert(`Couldn't create “${title}”.`, reason);
+            // Closed by now: the event goes on in a page of its own.
+            const keepEditing = () => {
+              setEventEditorDraft({ ...event, summary: "" });
+              router.push({ params: { title }, pathname: "/event" });
+            };
+            Alert.alert(`Couldn't create “${title}”.`, reason, [
+              { onPress: keepEditing, text: "Keep editing" },
+              { style: "destructive", text: "Discard" },
+            ]);
           }
           return;
         }
