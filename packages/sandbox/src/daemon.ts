@@ -116,24 +116,13 @@ async function wake() {
   });
   const port = await freePort();
   const log = openSync(files.serverLog, "w");
-  const child = spawn(
-    process.execPath,
-    [
-      "node_modules/next/dist/bin/next",
-      "start",
-      "--port",
-      `${port}`,
-      "--hostname",
-      "127.0.0.1",
-    ],
-    {
-      cwd: path.join(root, "apps/web"),
-      env: { ...env, SANDBOX_SERVER: "1" },
-      // The fourth is a channel that closes when the daemon ends, even when
-      // it is killed. guard.ts ends the server then: nothing else would.
-      stdio: ["ignore", log, log, "ipc"],
-    }
-  );
+  const child = spawn(process.execPath, [".output/server/index.mjs"], {
+    cwd: path.join(root, "apps/web"),
+    env: { ...env, HOST: "127.0.0.1", PORT: `${port}`, SANDBOX_SERVER: "1" },
+    // The fourth is a channel that closes when the daemon ends, even when
+    // it is killed. guard.ts ends the server then: nothing else would.
+    stdio: ["ignore", log, log, "ipc"],
+  });
   await answering(child, port);
   server = { port, process: child };
   child.once("exit", () => {
