@@ -2,9 +2,10 @@ import type {
   ChecklistItem,
   LinkMeta,
   Task,
+  TaskRecurrence,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
-import { changedFields } from "@kompose/api/routers/task/series";
+import { changedFields, repeatDays } from "@kompose/api/routers/task/series";
 import {
   commandBarOpenAtom,
   commandBarTaskOpenRequestAtom,
@@ -106,9 +107,9 @@ import {
   taskStartFromSharedFields,
   useShowNewItem,
 } from "../calendar/event-creation/create-form-shared";
-import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
+import { TaskRepeat } from "./task-repeat";
 import { TaskSteps } from "./task-steps";
 import { TaskTime, WhenPicker } from "./task-time-section";
 
@@ -552,7 +553,13 @@ function TaskEditForm({
               adding={adding}
               parent={parent}
               task={shown}
-              when={<TaskWhen onChange={change} values={values} />}
+              when={
+                <TaskWhen
+                  newRepeat={edits.recurrence}
+                  onChange={change}
+                  values={values}
+                />
+              }
             />
           }
           values={values}
@@ -771,7 +778,11 @@ export function TaskCreateForm({
           }
           time={
             <EditorLine icon={<CalendarClock />}>
-              <TaskWhen onChange={change} values={values} />
+              <TaskWhen
+                newRepeat={values.recurrence}
+                onChange={change}
+                values={values}
+              />
             </EditorLine>
           }
           titleNoteId={titleNoteId}
@@ -843,8 +854,10 @@ function TaskFields({
   // Once shown, they stay, with the last one removed too.
   const [showsSteps, setShowsSteps] = useState(hasSteps);
   const [isAddingLink, setIsAddingLink] = useState(false);
-  // While the list of tags is open, they stay where it was opened from.
+  // While their box is open, tags and the repeat stay where it was opened from.
   const [hadTags, setHadTags] = useState<boolean | null>(null);
+  const [hadRepeat, setHadRepeat] = useState<boolean | null>(null);
+  const repeats = hadRepeat ?? recurrence !== null;
 
   function addLink(url: string) {
     if (links.some((link) => link.url === url)) {
@@ -914,14 +927,16 @@ function TaskFields({
       ? [
           {
             field: (
-              <RecurrenceEditor
-                onChange={(value) => onChange({ recurrence: value })}
-                referenceDate={startDate}
-                value={recurrence}
+              <TaskRepeat
+                isOpen={hadRepeat !== null}
+                isSet={repeats}
+                onChange={onChange}
+                onOpenChange={(opens) => setHadRepeat(opens ? repeats : null)}
+                values={values}
               />
             ),
             icon: <Repeat />,
-            isSet: recurrence !== null,
+            isSet: repeats,
             key: "repeat",
           },
         ]
@@ -1032,9 +1047,15 @@ function TaskFields({
 }
 
 function TaskWhen({
+  newRepeat,
   onChange,
   values: { durationMinutes, recurrence, startDate, startTime },
-}: Pick<ComponentProps<typeof TaskFields>, "onChange" | "values">) {
+}: Pick<ComponentProps<typeof TaskFields>, "onChange" | "values"> & {
+  /** One that isn't saved yet: saving moves the task to its first day. */
+  newRepeat?: TaskRecurrence | null;
+}) {
+  const [firstDay = startDate] =
+    newRepeat && startDate ? repeatDays(newRepeat, startDate) : [];
   return (
     <WhenPicker
       canBeEmpty
@@ -1054,7 +1075,7 @@ function TaskWhen({
             }),
         })
       }
-      startDate={startDate}
+      startDate={firstDay}
       startTime={startTime}
     />
   );

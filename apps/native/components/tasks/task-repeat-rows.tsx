@@ -77,7 +77,10 @@ export function TaskRepeatRows({
           accessibilityLabel="Repeat"
           label={
             draft.recurrence
-              ? getTaskRecurrenceDisplayText(draft.recurrence)
+              ? // The row "Ends" says until when.
+                getTaskRecurrenceDisplayText(
+                  buildTaskRecurrence({ ...state, endType: "never" })
+                )
               : undefined
           }
           onChange={(freq) => {

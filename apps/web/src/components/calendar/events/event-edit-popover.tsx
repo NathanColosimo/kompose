@@ -25,11 +25,16 @@ import {
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import { mergeEventEdits } from "@kompose/state/event-reading";
-import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
+import {
+  describeEventRecurrence,
+  monthlyDayOptions,
+} from "@kompose/state/event-recurrence-words";
 import { canWriteCalendar } from "@kompose/state/google-event-editability";
 import {
+  buildGoogleEventRecurrenceRule,
   getPrimaryRecurrenceRule,
   isRecurringGoogleEvent,
+  parseGoogleEventRecurrenceRule,
   repeatChanged,
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
@@ -1385,6 +1390,8 @@ function EventRepeat({
       timeZone
     ) ?? pickerDateToTemporal(values.startDate);
   const words = describeEventRecurrence({ rules: recurrence, start, timeZone });
+  const rule = getPrimaryRecurrenceRule(recurrence);
+  const pattern = parseGoogleEventRecurrenceRule(rule);
   let status = isUsable || words ? null : "Loading repeat…";
   if (series?.rulePaused) {
     status = "Repeat loads when you're online";
@@ -1399,35 +1406,24 @@ function EventRepeat({
       icon={showsRule ? <Repeat /> : null}
     >
       {isUsable || words ? (
-        <Popover onOpenChange={onOpenChange} open={isOpen}>
-          <PopoverTrigger asChild>
-            <EditorValue
-              className={cn(
-                !showsRule && "text-muted-foreground",
-                !isUsable && "opacity-50"
-              )}
-              disabled={!isUsable}
-            >
-              {(showsRule && words) || "Repeat"}
-            </EditorValue>
-          </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            className="w-[360px] max-w-[calc(100vw-16px)]"
-            collisionPadding={8}
-          >
-            <RecurrenceEditor
-              allDay={allDay}
+        <RecurrenceEditor
+          allDay={allDay}
+          disabled={!isUsable}
+          isOpen={isOpen}
+          monthlyOptions={monthlyDayOptions(pattern, rule, start)}
+          onChange={(next) => {
+            const nextRule = buildGoogleEventRecurrenceRule(next, rule);
+            if (nextRule !== (rule ?? null)) {
               // Keep recurrence lines the repeat editor does not edit.
-              onChange={(rule) =>
-                onChange(setPrimaryRecurrenceRule(recurrence, rule))
-              }
-              recurrenceRule={getPrimaryRecurrenceRule(recurrence)}
-              start={start}
-              timeZone={timeZone}
-            />
-          </PopoverContent>
-        </Popover>
+              onChange(setPrimaryRecurrenceRule(recurrence, nextRule));
+            }
+          }}
+          onOpenChange={onOpenChange}
+          pattern={pattern}
+          start={start}
+          timeZone={timeZone}
+          words={showsRule ? words : null}
+        />
       ) : null}
       <span className="text-muted-foreground not-empty:py-1" role="status">
         {/* Filled after it mounts, or it often isn't announced. */}

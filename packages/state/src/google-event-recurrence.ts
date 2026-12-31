@@ -11,8 +11,10 @@ type EventRecurrenceEnd =
   | { type: "until"; date: string }
   | { type: "count"; count: number };
 
-export const GOOGLE_EVENT_WEEKDAYS: Array<{ value: string; label: string }> =
-  RECURRENCE_DAYS.map(({ label, value }) => ({ label, value }));
+export const GOOGLE_EVENT_WEEKDAYS: readonly {
+  value: string;
+  label: string;
+}[] = RECURRENCE_DAYS;
 
 const RULE_REFERENCE =
   Temporal.PlainDate.from("2000-01-01").toZonedDateTime("UTC");
