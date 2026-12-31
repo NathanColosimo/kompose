@@ -1,7 +1,8 @@
 import { errorMessage } from "@kompose/state/errors";
 import { useAtom } from "jotai";
 import { CalendarPlusIcon } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { Temporal } from "temporal-polyfill";
 import {
   Command,
   CommandGroup,
@@ -34,9 +35,13 @@ export function CommandBarContent({
 }) {
   const [search, setSearch] = useAtom(commandBarTextAtom);
   const listRef = useRef<HTMLDivElement>(null);
+  const [openedAt] = useState(() => Temporal.Now.instant());
   const text = search.trim();
-  const { done, earlier, error, events, first, isLoading, tasks } =
-    useFound(text);
+  const { done, earlier, error, events, first, isLoading, tasks } = useFound(
+    text,
+    openedAt
+  );
+  const hasAdded = !text && first.length > 0;
 
   const pick = (picked: CommandBarPick) => {
     // The new event's form doesn't take the words, so they stay here.
@@ -54,9 +59,11 @@ export function CommandBarContent({
       </CommandShortcut>
     </CommandItem>
   );
-  const asksForEvent = ["new event", "create event"].some((name) =>
-    name.startsWith(text.toLowerCase())
-  );
+  const asksForEvent =
+    !hasAdded &&
+    ["new event", "create event"].some((name) =>
+      name.startsWith(text.toLowerCase())
+    );
 
   let status: string | null = null;
   if (error) {
@@ -112,12 +119,14 @@ export function CommandBarContent({
         ref={listRef}
       >
         {asksForEvent || first.length > 0 ? (
-          <CommandGroup>
+          <CommandGroup heading={hasAdded ? "Added" : undefined}>
             {asksForEvent ? newEvent : null}
-            {first.map((found) => (
+            {first.map((found, index) => (
               <FoundRow
                 found={found}
-                key={found.key}
+                // cmdk selects the first row when the selected one goes. So
+                // the last task added gives way to the next one.
+                key={hasAdded && index === 0 ? `last:${found.key}` : found.key}
                 onPick={pick}
                 search={text}
               />

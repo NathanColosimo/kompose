@@ -105,9 +105,10 @@ function useComingEvents(today: Temporal.PlainDate) {
 /**
  * What `text` finds, or with none, the open tasks and the coming events. Only
  * what is loaded already goes in `first`, so an answer from the server never
- * changes what Enter does.
+ * changes what Enter does. With no text it has the tasks added since the bar
+ * opened.
  */
-export function useFound(text: string) {
+export function useFound(text: string, openedAt: Temporal.Instant) {
   const today = useAtomValue(todayPlainDateAtom);
   const now = useAtomValue(nowZonedDateTimeAtom);
   const timeZone = useAtomValue(timezoneAtom);
@@ -169,13 +170,18 @@ export function useFound(text: string) {
     };
   }, [coming, rows, text]);
 
-  const firstEvents = soon.filter(
-    ({ item }) => text && startsWords(item.source.event.summary, text)
+  let first: Found[] = todo.filter(
+    ({ task }) => task.createdAt.epochMilliseconds > openedAt.epochMilliseconds
   );
-  const firstTasks = todo
-    .filter(({ task }) => text && startsWords(task.title, text))
-    .slice(0, FIRST_SHOWN - Math.min(firstEvents.length, FIRST_SHOWN / 2));
-  const first: Found[] = [...firstTasks, ...firstEvents].slice(0, FIRST_SHOWN);
+  if (text) {
+    const firstEvents = soon.filter(({ item }) =>
+      startsWords(item.source.event.summary, text)
+    );
+    const firstTasks = todo
+      .filter(({ task }) => startsWords(task.title, text))
+      .slice(0, FIRST_SHOWN - Math.min(firstEvents.length, FIRST_SHOWN / 2));
+    first = [...firstTasks, ...firstEvents].slice(0, FIRST_SHOWN);
+  }
   return {
     done,
     earlier,
@@ -221,7 +227,11 @@ function TaskRow({
         task.tags.find((tag) => lineWith(tag.name, search))?.name
       }
       mark={<StatusIcon className="text-muted-foreground" />}
-      onSelect={() =>
+      onSelect={() => {
+        // Its ID changes once it's saved, so nothing would open by this one.
+        if (task.userId === "optimistic") {
+          return;
+        }
         onPick({
           date: destination.date?.toString(),
           requestId: crypto.randomUUID(),
@@ -229,8 +239,8 @@ function TaskRow({
             destination.kind === "sidebar" ? destination.view : undefined,
           target: destination.kind,
           taskId: task.id,
-        })
-      }
+        });
+      }}
       search={search}
       title={task.title}
       value={key}
