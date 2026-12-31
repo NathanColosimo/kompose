@@ -144,6 +144,10 @@ export const taskContract = {
         })
         .extend({
           checklist: taskInsertSchema.shape.checklist.describe(CHECKLIST),
+          id: z
+            .uuidv7()
+            .optional()
+            .describe("Leave out to let the server assign it."),
           tagIds: z.array(z.uuidv7()).optional(),
         })
     )

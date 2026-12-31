@@ -48,6 +48,7 @@ type TaskInsertRow = typeof taskTable.$inferInsert;
 type SystemManagedTaskField = "createdAt" | "updatedAt";
 type TaskInsertInput = Omit<TaskInsert, SystemManagedTaskField | "userId"> & {
   createdAt?: never;
+  id?: string;
   tagIds?: string[];
   updatedAt?: never;
 };
@@ -678,7 +679,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       input: TaskInsertInput
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
-      const { tagIds, ...unsafeTaskInput } = input;
+      const { id = uuidv7(), tagIds, ...unsafeTaskInput } = input;
       const taskInput = {
         ...stripSystemManagedTaskFields(unsafeTaskInput),
         completedAt: input.status === "done" ? Temporal.Now.instant() : null,
@@ -698,15 +699,19 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       if (recurrence) {
         yield* checkRepeat(recurrence, row.startDate);
       }
-      const id = uuidv7();
       const db = yield* Database;
-      yield* db
+      const made = yield* db
         .insert(taskTable)
         .values({ ...row, id, userId })
+        .onConflictDoNothing()
+        .returning({ id: taskTable.id })
         .pipe(Effect.orDie);
-      yield* insertTaskTagsForTasks([id], normalizedTagIds ?? []);
+      // None when it's sent again, after its answer was lost.
+      if (made.length > 0) {
+        yield* insertTaskTagsForTasks([id], normalizedTagIds ?? []);
+      }
       const created = yield* getStoredTasks(userId, [id]);
-      if (!recurrence) {
+      if (!recurrence || created.some((task) => task.seriesMasterId)) {
         return created;
       }
       yield* Effect.forEach(created, (task) =>
@@ -911,6 +916,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         yield* db
           .insert(taskBlockTable)
           .values(plan.insert.map((block) => ({ ...block, taskId })))
+          .onConflictDoNothing()
           .pipe(Effect.orDie);
       } else if ("blockId" in input) {
         const write =

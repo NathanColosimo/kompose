@@ -35,11 +35,14 @@ describe.skipIf(!process.env.DATABASE_URL)("task blocks", () => {
     const task = await api.create({ ...monday9, title: "Prepare slides" });
     const firstBlockId = uuidv7();
     const id = uuidv7();
-    const added = await api.addBlock({
+    const add = {
       taskId: task.id,
       firstBlockId,
       block: { ...tuesday9, id },
-    });
+    };
+    await api.addBlock(add);
+    // An app sends it again when the answer got lost.
+    const added = await api.addBlock(add);
     expect(added.blocks.map((block) => block.id)).toEqual([firstBlockId, id]);
     expect(blockSlots(added)).toEqual([
       ["2026-12-14", "09:00:00", 120, false],

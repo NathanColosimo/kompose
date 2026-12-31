@@ -472,6 +472,16 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     ).toEqual(["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]);
   });
 
+  test("a repeating task sent again is made once, with all its days", async () => {
+    const api = await newUser();
+    const task = { id: uuidv7(), startDate: "2026-12-14", title: "Gym" };
+    // As if the server had stopped before making it repeat.
+    await api.create(task);
+    const first = await api.create({ ...task, recurrence: daily });
+    expect(await api.create({ ...task, recurrence: daily })).toEqual(first);
+    expect(await api.search({})).toHaveLength(5);
+  });
+
   test("a repeat needs a start date and at least one day", async () => {
     const api = await newUser();
     await expect(
