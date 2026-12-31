@@ -523,7 +523,7 @@ test.each([
   ],
   [
     "[T:Take pills] [R:every day with dinner]",
-    "Take pills",
+    "Take pills with dinner",
     "2026-10-23",
     null,
     null,
@@ -775,7 +775,10 @@ test.each([
 
 test("a number after the title follows a deadline's cue", () => {
   const result = fields("[T:send report] by [U:5]");
-  expect([result.title, result.dueDate]).toEqual(["send report", "2026-10-23"]);
+  expect([result.title, result.dueDate]).toEqual([
+    "send report by 5",
+    "2026-10-23",
+  ]);
 });
 
 describe("splitRepeatTime", () => {

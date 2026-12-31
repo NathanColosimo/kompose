@@ -69,10 +69,13 @@ and due dates, time, duration, repeat, links and tags, and a preview of the
 fields updates as you type. Typing `#` suggests your tags.
 
 Words that matter stay in the task: names, account or ticket numbers,
-conditions like "on the way home", and a named event a deadline hangs on
-("before the fitting"). The parser reads English date and time phrases,
-including day.month dates ("on 12.03"). How the model was trained and evaluated
-is in `packages/task-parser/training/README.md`.
+conditions like "on the way home", a named event a deadline hangs on
+("before the fitting"), what ends the line ("after lunch", "asap"), and a
+"#tag" or "@tag" that doesn't exist. So does the hour of a deadline ("send it
+by friday 5pm" is "send it by 5pm"), as a due date is only a day. The parser
+reads English date and time phrases, including day.month dates ("on 12.03").
+How the model was trained and evaluated is in
+`packages/task-parser/training/README.md`.
 
 A number alone straight after the title's words stays in the title: "Buy
 stamps 3" is not at 3 PM and "Order 30" is not 30 minutes long. A number is
