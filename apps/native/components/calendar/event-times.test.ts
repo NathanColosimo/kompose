@@ -31,7 +31,6 @@ test("an all-day save sends dates with an exclusive end", () => {
   expect(
     draftTimes({ ...draft, allDay: true }, "America/New_York", "Asia/Tokyo")
   ).toEqual({
-    allDay: true,
     start: { date: "2026-11-01" },
     end: { date: "2026-11-02" },
   });

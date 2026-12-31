@@ -33,7 +33,11 @@ import {
   repeatChanged,
   setPrimaryRecurrenceRule,
 } from "@kompose/state/google-event-recurrence";
-import { withEditedTime } from "@kompose/state/google-event-times";
+import {
+  eventSaveBlockedReason,
+  eventStartDay,
+  withEditedTime,
+} from "@kompose/state/google-event-times";
 import type { UpdateGoogleEventVariables } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
@@ -57,7 +61,6 @@ import type {
   EventDraft,
   EventEdits,
 } from "@/components/calendar/calendar-editor-types";
-import type { DraftTimes } from "@/components/calendar/event-times";
 import {
   DEFAULT_END_TIME,
   DEFAULT_START_TIME,
@@ -247,13 +250,6 @@ export function useLatestDraft(draft: EventDraft | null) {
 
 export type EventTitleReading = Pick<TitleReading, "parse" | "resolve">;
 
-// Across a DST change, wall times can be in order while their instants aren't.
-function endsInOrder(times: DraftTimes) {
-  return times.allDay
-    ? Temporal.PlainDate.compare(times.end.date, times.start.date) > 0
-    : Temporal.Instant.compare(times.end.dateTime, times.start.dateTime) >= 0;
-}
-
 /** Undefined keeps the series' pattern; an empty list means "doesn't repeat". */
 function recurrenceToSend(
   draft: EventDraft,
@@ -423,7 +419,6 @@ export function useEventEditor({
   function timesOf(from: EventDraft) {
     return draftTimes(from, appTimeZone, seriesTimeZone, sourceEvent);
   }
-  const sentTimes = timesOf(draft);
 
   const sentRecurrence = recurrenceToSend(draft, seriesRecurrence);
   const calendarMoved =
@@ -431,15 +426,13 @@ export function useEventEditor({
     draft.calendar.calendarId !== draft.sourceCalendar.calendarId;
 
   function payloadOf(from: EventDraft, summary?: string) {
-    const times = timesOf(from);
     return {
       colorId: from.colorId ?? undefined,
       conferenceData: from.conferenceData ?? undefined,
       description: from.description.trim() || undefined,
-      end: times.end,
       location: from.location.trim() || undefined,
       recurrence: recurrenceToSend(from, seriesRecurrence),
-      start: times.start,
+      ...timesOf(from),
       // As a default value it would keep React Compiler from taking the hook.
       summary: summary ?? from.summary.trim(),
     };
@@ -544,10 +537,12 @@ export function useEventEditor({
     JSON.stringify([{ ...from, endMoment: undefined }, timesOf(from)]);
   const hasChanges =
     shownAndSent(draftForComparison) !== shownAndSent(initialDraft);
-  const canSave = savedTitle.length > 0 && endsInOrder(sentTimes) && hasChanges;
+  const sent = payloadOf(draft);
+  const blockedReason = eventSaveBlockedReason(sent, seriesTimeZone);
+  const canSave = savedTitle.length > 0 && !blockedReason && hasChanges;
 
   // Add and Return share this callback. Reopening the composer gets a new one.
-  let reportedInvalidTime = false;
+  let reportedBlocked = false;
   function save() {
     if (!canSave) {
       return;
@@ -557,13 +552,12 @@ export function useEventEditor({
         const final = readEventTitle(initialDraft, finalRead, appTimeZone);
         const event = withEventEdits(final.draft, edits, appTimeZone);
         const title = final.title ?? typedTitle;
-        if (!endsInOrder(timesOf(event))) {
-          if (!reportedInvalidTime) {
-            reportedInvalidTime = true;
-            Alert.alert(
-              CREATE_FAILED,
-              `“${title}” would end before it starts. Try again with a different time.`
-            );
+        const payload = payloadOf(event, title);
+        const reason = eventSaveBlockedReason(payload, seriesTimeZone);
+        if (reason) {
+          if (!reportedBlocked) {
+            reportedBlocked = true;
+            Alert.alert(`Couldn't create “${title}”.`, reason);
           }
           return;
         }
@@ -571,7 +565,7 @@ export function useEventEditor({
           .mutateAsync({
             accountId: event.calendar.accountId,
             calendarId: event.calendar.calendarId,
-            event: payloadOf(event, title),
+            event: payload,
             failureMessage: CREATE_FAILED,
           })
           .catch(() => null);
@@ -617,11 +611,8 @@ export function useEventEditor({
 
   // The day the repeat's unstated days count from: the start, in the
   // series' zone.
-  const repeatDay = sentTimes.allDay
-    ? Temporal.PlainDate.from(sentTimes.start.date)
-    : Temporal.Instant.from(sentTimes.start.dateTime)
-        .toZonedDateTimeISO(seriesTimeZone)
-        .toPlainDate();
+  const repeatDay =
+    eventStartDay(sent.start, seriesTimeZone) ?? draft.startDate;
   const repeatShown = occurrenceRepeatShown({
     edited: Boolean(draft.recurrenceEdited),
     recurrence,
@@ -630,6 +621,8 @@ export function useEventEditor({
   });
 
   return {
+    /** Why Save is off, unless it has no title or no changes. */
+    blockedReason,
     calendarMenu,
     calendarOptions,
     canSave,

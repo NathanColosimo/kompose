@@ -284,6 +284,7 @@ function EventForm({
   const today = useAtomValue(todayPlainDateAtom);
 
   const {
+    blockedReason,
     calendarMenu,
     calendarOptions,
     canSave,
@@ -382,7 +383,7 @@ function EventForm({
       >
         <EventReply event={sourceEvent} ownCalendar={ownCalendar} />
 
-        <FormSection>
+        <FormSection footer={blockedReason ?? undefined} footerIsError>
           <EventTimeRows
             draft={draft}
             openPicker={openPicker}
