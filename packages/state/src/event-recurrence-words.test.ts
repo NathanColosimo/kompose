@@ -57,6 +57,12 @@ describe("repeat descriptions", () => {
         timeZone: "America/New_York",
       })
     ).toBe("Every 2 weeks on Thu until Dec 31, 2027");
+    expect(
+      describeEventRecurrence({
+        rules: ["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR;COUNT=3"],
+        timeZone: "UTC",
+      })
+    ).toBe("Every 2 weeks on Mon–Fri, 3 times");
     const birthday = Temporal.PlainDate.from("2026-12-31");
     expect(
       describeEventRecurrence({

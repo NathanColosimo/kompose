@@ -6,6 +6,8 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
+import { describeEventRecurrence } from "./event-recurrence-words";
+import { weekOrdered } from "./google-event-recurrence";
 import { RECURRENCE_DAYS } from "./recurrence-days";
 import { recurrenceIntervalUnit } from "./recurrence-interval";
 
@@ -135,39 +137,25 @@ export function getTaskRecurrenceIntervalLabel(
   return recurrenceIntervalUnit(freq, normalizePositiveInt(interval));
 }
 
-export function getTaskRecurrenceDisplayText(
-  value: TaskRecurrence | null
-): string {
-  if (!value) {
-    return "Repeat";
-  }
-
-  const interval = normalizePositiveInt(value.interval);
-  const frequency = (singular: string) =>
-    interval === 1
-      ? singular
-      : `Every ${interval} ${recurrenceIntervalUnit(value.freq, interval)}`;
-
-  switch (value.freq) {
-    case "DAILY":
-      return frequency("Daily");
-    case "WEEKLY": {
-      const days = normalizeByDay(value.byDay)
-        .map(
-          (code) =>
-            TASK_RECURRENCE_DAYS.find((day) => day.value === code)?.label
-        )
-        .join(", ");
-      return `${frequency("Weekly")} on ${days}`;
-    }
-    case "MONTHLY":
-      return `${frequency("Monthly")} on day ${value.byMonthDay}`;
-    case "YEARLY":
-      return frequency("Yearly");
-    default:
-      return "Repeat";
-  }
+/** A task's repeat as an event's, whose box and words it has. */
+export function taskRecurrenceRule(value: TaskRecurrence): string {
+  return [
+    `RRULE:FREQ=${value.freq}`,
+    `INTERVAL=${value.interval}`,
+    value.freq === "WEEKLY" && `BYDAY=${weekOrdered(value.byDay).join()}`,
+    value.freq === "MONTHLY" && `BYMONTHDAY=${value.byMonthDay}`,
+    value.until && `UNTIL=${value.until.replaceAll("-", "")}`,
+    value.count && `COUNT=${value.count}`,
+  ]
+    .filter(Boolean)
+    .join(";");
 }
+
+export const getTaskRecurrenceDisplayText = (value: TaskRecurrence) =>
+  describeEventRecurrence({
+    rules: [taskRecurrenceRule(value)],
+    timeZone: "UTC",
+  }) ?? "Repeats";
 
 export function toggleTaskRecurrenceDay(
   current: TaskRecurrenceDayCode[],

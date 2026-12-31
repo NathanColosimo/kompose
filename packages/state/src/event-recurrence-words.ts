@@ -38,6 +38,7 @@ const REST_OF_NAME = /(?<=\b[A-Z][a-z]{2})[a-z]+/gu;
 /** After "the 1st and 15th", but not after "the last". */
 const DAY_OF_MONTH = /(?<=\d[a-z]{2}) day of the month/u;
 const FOR_TIMES = / for (?=\d+ time)/u;
+const WEEKS_WITHOUT_DAYS = /(?<=\d weeks)(?! on)/u;
 
 /** Describes a rule without expanding occurrences or contacting Google. */
 export function describeEventRecurrence(params: {
@@ -83,6 +84,11 @@ export function describeEventRecurrence(params: {
       .replaceAll(REST_OF_NAME, "")
       .replace(DAY_OF_MONTH, "")
       .replace(FOR_TIMES, ", ")
+      // The library leaves out Monday to Friday of every 2 weeks.
+      .replace(
+        WEEKS_WITHOUT_DAYS,
+        options.byDay?.length === 5 ? " on Mon–Fri" : ""
+      )
       .replace("every", "Every");
     return custom ? `${words} (custom)` : words;
   } catch {

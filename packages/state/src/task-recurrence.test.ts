@@ -2,7 +2,26 @@
 
 import { expect, test } from "bun:test";
 import type { ChecklistItem } from "@kompose/api/routers/task/contract";
-import { scopeToAsk } from "./task-recurrence";
+import { getTaskRecurrenceDisplayText, scopeToAsk } from "./task-recurrence";
+
+test("a task's repeat says its days in the week's order, and its end", () => {
+  expect(
+    getTaskRecurrenceDisplayText({
+      byDay: ["FR", "MO"],
+      count: 10,
+      freq: "WEEKLY",
+      interval: 1,
+    })
+  ).toBe("Every week on Mon and Fri, 10 times");
+  expect(
+    getTaskRecurrenceDisplayText({
+      byMonthDay: 31,
+      freq: "MONTHLY",
+      interval: 2,
+      until: "2027-03-31",
+    })
+  ).toBe("Every 2 months on the 31st until Mar 31, 2027");
+});
 
 const stretch = { done: false, text: "Stretch" };
 const shower = { done: true, text: "Shower" };
