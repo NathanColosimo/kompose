@@ -1,5 +1,3 @@
-"use client";
-
 import { memo, useCallback } from "react";
 import { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";

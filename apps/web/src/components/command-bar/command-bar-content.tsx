@@ -1,5 +1,3 @@
-"use client";
-
 import { useCallback, useRef, useState } from "react";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
 import { CommandBarCreateTask } from "./command-bar-create-task";

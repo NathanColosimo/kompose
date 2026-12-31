@@ -1,5 +1,3 @@
-"use client";
-
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { GoogleAccount } from "@kompose/state/atoms/google-data";
@@ -7,9 +5,9 @@ import {
   calendarSelectionAtom,
   googleAccountsLoadedAtom,
 } from "@kompose/state/atoms/google-data";
+import { Link } from "@tanstack/react-router";
 import { useAtom, useAtomValue } from "jotai";
 import { CalendarRange, ChevronDown } from "lucide-react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -32,7 +30,7 @@ export function GoogleAccountsDropdown() {
     }
     return (
       <Button asChild size="lg" variant="outline">
-        <Link href="/dashboard/settings">Connect Google Calendar</Link>
+        <Link to="/dashboard/settings">Connect Google Calendar</Link>
       </Button>
     );
   }

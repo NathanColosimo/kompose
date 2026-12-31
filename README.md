@@ -5,19 +5,19 @@ Kompose is a calendar and task manager with web, iOS, and desktop (macOS, Window
 ## Stack
 
 - **TypeScript**
-- **Next.js** - Full-stack React framework
+- **TanStack Start** - Full-stack React framework on Vite and Nitro
 - **React Native** - Build mobile apps using React
 - **Expo** - Tools for React Native development
 - **Tailwind CSS** - Utility classes
 - **shadcn/ui** - Reusable UI components
-- **oRPC** - End-to-end type-safe APIs with OpenAPI integration
+- **oRPC** - End-to-end type-safe APIs
 - **Drizzle** - TypeScript-first ORM
 - **PostgreSQL** - Database engine
 - **Authentication** - Better Auth
 - **Electron** - Build native desktop applications
 - **Turborepo** - Monorepo build system
 
-Bun manages dependencies and scripts; the Next.js API runs on Node 26 on Vercel.
+Bun manages dependencies and scripts; the API runs on Node 26 on Vercel.
 Redis access uses ioredis through `@kompose/redis`.
 
 ## Getting Started
@@ -94,7 +94,7 @@ kompose/
 ├── apps/
 │   ├── native/        # iOS application (React Native, Expo)
 │   ├── electron/      # Desktop shell (Electron)
-│   └── web/           # Web application and API (Next.js)
+│   └── web/           # Web application and API (TanStack Start)
 ├── packages/
 │   ├── api/           # API layer and business logic
 │   ├── auth/          # Authentication configuration and logic

@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Autocomplete as AutocompletePrimitive,
   Combobox as ComboboxPrimitive,

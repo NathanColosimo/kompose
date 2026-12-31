@@ -1,5 +1,3 @@
-"use client";
-
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import {
   keepPreviousData,

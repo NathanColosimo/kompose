@@ -1,5 +1,3 @@
-"use client";
-
 import { EVENT_CREATE_FAILURE_MESSAGE } from "@kompose/state/held-save";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import type { TaskFormValues } from "@kompose/state/task-reading";

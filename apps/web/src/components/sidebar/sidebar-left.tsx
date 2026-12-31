@@ -1,5 +1,3 @@
-"use client";
-
 import { useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
 import {
@@ -15,6 +13,7 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
+import { Link } from "@tanstack/react-router";
 import type { User } from "better-auth";
 import { useAtom, useAtomValue } from "jotai";
 import {
@@ -23,7 +22,6 @@ import {
   CalendarRange,
   Inbox,
 } from "lucide-react";
-import { usePathname, useRouter } from "next/navigation";
 import type { ComponentProps, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
@@ -447,8 +445,6 @@ export function SidebarLeft({ user }: { user: User }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleWidePanel]);
 
-  const pathname = usePathname();
-  const { push } = useRouter();
   const { tagsQuery } = useTags();
   const dateTitle = useMemo(
     () => formatDateSidebarTitle(currentDate, today),
@@ -598,18 +594,18 @@ export function SidebarLeft({ user }: { user: User }) {
                 visible way to the calendar, from any page. */}
             {isNarrow ? (
               <Button
-                aria-label="Show calendar"
+                asChild
                 className="text-muted-foreground size-8"
-                onClick={() => {
-                  setOpen(false);
-                  if (pathname !== "/dashboard") {
-                    push("/dashboard");
-                  }
-                }}
                 size="icon"
                 variant="ghost"
               >
-                <CalendarDays />
+                <Link
+                  aria-label="Show calendar"
+                  onClick={() => setOpen(false)}
+                  to="/dashboard"
+                >
+                  <CalendarDays />
+                </Link>
               </Button>
             ) : null}
           </div>

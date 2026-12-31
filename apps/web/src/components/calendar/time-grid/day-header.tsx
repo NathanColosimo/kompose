@@ -1,5 +1,3 @@
-"use client";
-
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import type { DayMetrics } from "@kompose/state/atoms/day-data";
 import {

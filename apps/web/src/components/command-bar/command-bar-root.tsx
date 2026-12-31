@@ -1,5 +1,3 @@
-"use client";
-
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useSetAtom } from "jotai";
 import {

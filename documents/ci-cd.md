@@ -12,15 +12,16 @@ Two GitHub Actions entry points run everything; nothing ships from a laptop.
 | --- | --- |
 | Lint and format | `biome ci .` |
 | Lint workflows | `actionlint` (with `shellcheck` on `run:` blocks) on `.github/workflows/` |
-| Type-check and build | `turbo run type-check test --affected` (tests: `bun test` in every app and package with a `test` script; the tests of `task-parser` and `native` read the task parser's weights, which come from Git LFS through `actions/cache`), then `turbo run build doctor --affected`: the iOS bundle (`expo export`, including the Hermes bytecode compile), the Electron main/preload build, and `expo-doctor` (app config and native dependencies; it calls the Expo API, so it can fail on network issues) |
+| Type-check and build | `turbo run type-check test --affected` (tests: `bun test` in every app and package with a `test` script; the tests of `task-parser` and `native` read the task parser's weights, which come from Git LFS through `actions/cache`), then `turbo run build doctor --affected`: the iOS bundle (`expo export`, including the Hermes bytecode compile), the web app, the Electron main/preload build, and `expo-doctor` (app config and native dependencies; it calls the Expo API, so it can fail on network issues) |
 | Migrations | Checks the migrations against the schema, applies them to a fresh Postgres database, then runs the API and auth tests |
 
 `--affected` runs only the packages changed since the PR base
 (`origin/<base>`) or, on `main`, the previous push (`TURBO_SCM_BASE`).
 Turbo uses the Vercel remote cache when `TURBO_TOKEN`/`TURBO_TEAM` are set, so
-work done in CI, on Vercel, or locally (if logged in) is not repeated. Web is
-not built in CI: it needs production env vars, and Vercel builds it on deploy.
-`SKIP_ENV_VALIDATION=1` lets type-checks run without secrets.
+work done in CI, on Vercel, or locally (if logged in) is not repeated.
+`SKIP_ENV_VALIDATION=1` lets type-checks and the web build run without secrets.
+Vercel builds web again with the production env vars, and that build fails if
+one is missing.
 
 The native `doctor` script sets `EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK`.
 That check compares packages with the newest SDK patch releases, so every
@@ -76,9 +77,10 @@ push to main
   database, so it works before migrations run.
 - Vercel's Git integration stays off (`apps/web/vercel.json`), so there are no
   preview deployments.
-- Functions run on Node.js 26 (`engines.node` in `apps/web/package.json`),
-  which gets Vercel's bytecode caching on cold starts; Bun's function runtime
-  doesn't. Bun is still the package manager and runs the tooling and tests.
+- Functions run on Node.js 26 (`engines.node` in `apps/web/package.json`).
+  Vercel's bytecode caching covers only CommonJS code, so it doesn't help the
+  ES modules Nitro builds. Bun is still the package manager and runs the
+  tooling and tests.
   Without `bunVersion`, Vercel's default Bun is 1.3, so `installCommand`
   runs `bunx bun@1.5.0 install` (Vercel's documented way to pin it). Bump it
   together with `packageManager` in the root `package.json`.

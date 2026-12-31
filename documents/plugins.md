@@ -174,7 +174,7 @@ Every plugin ID needs an entry, so a new plugin doesn't compile until it has one
 
 ## Webhooks
 
-One route receives every plugin's calls: `/api/webhooks/<source>` (`apps/web/src/app/api/webhooks/[source]/route.ts`), where `<source>` is the plugin's ID.
+One route receives every plugin's calls: `/api/webhooks/<source>` (`apps/web/server/routes/api/webhooks/[source].ts`), where `<source>` is the plugin's ID.
 
 A handler is one function, the plugin's `webhook` in `pluginServers`. Its type is in `packages/api/src/webhooks/receive.ts`:
 
@@ -184,14 +184,14 @@ type WebhookHandler = (request: Request) => WebhookResult | Promise<WebhookResul
 interface WebhookResult {
   /** Sent to the service right away. */
   response: Response;
-  /** Runs after the response is sent. */
+  /** The response doesn't wait for it. */
   work?: Effect.Effect<void, unknown, AppServices>;
 }
 ```
 
 - **The handler gets the raw `Request`.** Services sign the exact bytes of the body, so the route never parses it first.
 - **It checks the call and returns the reply.** Some services need a particular reply, such as a challenge echoed back.
-- **Slow work goes in `work`.** The route runs it after the reply is sent, because services stop waiting after a few seconds (Microsoft after about three) and send the call again.
+- **Slow work goes in `work`.** The reply doesn't wait for it, because services stop waiting after a few seconds (Microsoft after about three) and send the call again.
 - **`GET` and `POST` both reach the handler.** Some services verify a new URL with a `GET`.
 
 The route does the rest, the same way for every source: a source that isn't a plugin ID, or a plugin with no handler, gets a 404, and `work` runs in its own trace (a `Webhook.work` span) with its failures logged as `WEBHOOK_WORK_FAILED`.

@@ -44,7 +44,7 @@ test("a caller's unsampled traceparent doesn't hide its request span", async () 
 });
 
 // Vercel freezes an instance once the response is sent, unless it was asked
-// to wait before then. Next ends the request span after the response.
+// to wait before then.
 test("the instance is held from a request's start until its span is exported", async () => {
   heldFor.length = 0;
 

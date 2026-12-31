@@ -32,11 +32,10 @@
       "@orpc/effect": "2.0.0-beta.55",
       "@orpc/mcp": "2.0.0-beta.55",
       "@orpc/ratelimit": "2.0.0-beta.55",
-      "@orpc/openapi": "2.0.0-beta.55",
       "@orpc/opentelemetry": "2.0.0-beta.55",
       "@orpc/server": "2.0.0-beta.55",
       "@orpc/zod": "2.0.0-beta.55",
-      "@t3-oss/env-nextjs": "^0.13.11",
+      "@t3-oss/env-core": "^0.13.11",
       "@tanstack/query-core": "^5.109.0",
       "@tanstack/react-query": "^5.109.0",
       "@tanstack/react-query-devtools": "^5.109.0",
@@ -52,7 +51,6 @@
       "jotai": "^3.1.1",
       "jotai-family": "^1.1.0",
       "jotai-tanstack-query": "^0.11.0",
-      "next": "16.5.3",
       "react": "19.3.1",
       "react-dom": "19.3.1",
       "react-hook-form": "^7.94.0",
@@ -129,18 +127,18 @@
         "@types/react-dom": "*"
       }
     },
-    "next": {
+    "@tanstack/react-router": {
       "peerDependencies": {
         "@types/react": "*",
         "@types/react-dom": "*"
       }
     },
-    "react-dom": {
+    "@tanstack/react-store": {
       "peerDependencies": {
-        "@types/react": "*"
+        "@types/react-dom": "*"
       }
     },
-    "styled-jsx": {
+    "react-dom": {
       "peerDependencies": {
         "@types/react": "*"
       }

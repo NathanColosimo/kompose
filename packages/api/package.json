@@ -44,7 +44,6 @@
     "better-auth": "catalog:",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
-    "next": "catalog:",
     "temporal-polyfill": "catalog:",
     "undici": "^8.14.1",
     "uuidv7": "catalog:",

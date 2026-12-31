@@ -2,7 +2,7 @@
 
 `apps/electron` is a thin shell around the hosted web app. Its windows load
 `https://kompose.dev` (the dashboard and `/desktop/command-bar`), so the desktop
-UI matches the web deploy. Chromium caches hashed Next.js chunks on disk
+UI matches the web deploy. Chromium caches the web app's hashed chunks on disk
 between launches; cache misses still fetch assets. If the
 server can't be reached, the window shows a retry page that also reloads once
 the network returns.

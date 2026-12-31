@@ -1,5 +1,3 @@
-"use client";
-
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";

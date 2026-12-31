@@ -1,5 +1,3 @@
-"use client";
-
 import { nearestSlotMinutes } from "@kompose/state/temporal-utils";
 import { readTime } from "@kompose/task-parser/when";
 import { Clock3 } from "lucide-react";

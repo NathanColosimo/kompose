@@ -1,5 +1,3 @@
-"use client";
-
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import {

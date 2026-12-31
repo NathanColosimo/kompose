@@ -1,0 +1,38 @@
+import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { AppProviders } from "@/components/app-providers";
+import { Toaster } from "@/components/ui/sonner";
+
+/**
+ * The signed-in app's pages render only in the browser. Their HTML, made at
+ * build time, is the pending text below. `ssr: false` would leave each page's
+ * title and code preloads out of it.
+ */
+export const Route = createFileRoute("/_app")({
+  component: AppLayout,
+  pendingComponent: AppPending,
+  ssr: "data-only",
+  // The day a calendar link opens. It goes through sign-in and back.
+  validateSearch: ({ date }): { date?: string } => ({
+    date: typeof date === "string" ? date : undefined,
+  }),
+});
+
+/** What the session check shows, so nothing changes as the app starts. */
+function AppPending() {
+  return (
+    <main className="flex min-h-svh items-center justify-center p-6 text-center text-sm">
+      <p role="status">Loading your workspace…</p>
+    </main>
+  );
+}
+
+function AppLayout() {
+  return (
+    <AppProviders>
+      <Outlet />
+      <ReactQueryDevtools />
+      <Toaster />
+    </AppProviders>
+  );
+}

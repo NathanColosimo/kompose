@@ -79,13 +79,12 @@ jobs:
         with:
           path: /tmp/metro-cache
           key: metro-ios-${{ hashFiles('bun.lock', 'apps/native/*.js', 'apps/native/*.json') }}
-      # Web is built by Vercel with production env. The native export
-      # includes the Hermes bytecode compile, which catches syntax the
-      # engine rejects before it reaches a release build. Doctor checks the
+      # The native export includes the Hermes bytecode compile, which catches
+      # syntax the engine rejects before it reaches a release build. Doctor checks the
       # app config and native dependencies (duplicates, peers, overrides);
       # its "latest SDK patch" check is off (see the native doctor script).
-      - name: Build iOS bundle, desktop shell, and Expo doctor
-        run: bunx turbo run build doctor --affected --filter=native --filter=@kompose/electron
+      - name: Build web, iOS bundle, desktop shell, and Expo doctor
+        run: bunx turbo run build doctor --affected --filter=web --filter=native --filter=@kompose/electron
         env:
           EXPO_PUBLIC_SERVER_URL: https://kompose.dev
 

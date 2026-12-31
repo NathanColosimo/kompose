@@ -1,10 +1,10 @@
 # OpenTelemetry
 
 All tracing is on the server. One global `TracerProvider`
-(`packages/api/src/telemetry.ts`) takes the spans of Next.js,
-`ORPCInstrumentation` (handler and middleware spans) and every
-`Effect.fn("Service.method")`, and exports them over OTLP to Axiom, or to a
-local endpoint such as Jaeger.
+(`packages/api/src/telemetry.ts`) takes the web server's span for each request
+(`apps/web/server/plugins/telemetry.ts`), those of `ORPCInstrumentation`
+(handler and middleware spans) and every `Effect.fn("Service.method")`, and
+exports them over OTLP to Axiom, or to a local endpoint such as Jaeger.
 
 ## Setup
 
@@ -19,16 +19,9 @@ local endpoint such as Jaeger.
   none in Axiom while their `Webhook.work` traces arrived.
 - **No resource detectors run.** The resource is the OTel default plus
   `service.name`.
-- **`ExportSpanProcessor`** is a `BatchSpanProcessor` that strips
-  `next.span_name` and `next.span_type`, and on Vercel flushes when a
-  request ends (see [Flushing](#flushing-before-vercel-freezes-the-instance)).
-- **`apps/web/src/instrumentation.ts` imports `@kompose/api/telemetry`** so
-  the provider is registered before Next.js creates its root request spans.
-  Without it those spans go to a no-op provider and every trace has a
-  missing parent.
-- **`NEXT_OTEL_FETCH_DISABLED=1`** (set in `instrumentation.ts`). Next.js
-  otherwise makes a span per `fetch()` with the full URL, query included,
-  which is high cardinality. The `Effect.fn` spans cover outside calls.
+- **`ExportSpanProcessor`** is a `BatchSpanProcessor` that on Vercel flushes
+  when a request ends (see [Flushing](#flushing-before-vercel-freezes-the-instance)).
+- **No span per outside `fetch()`.** The `Effect.fn` spans cover those calls.
 
 ### Why not NodeSDK
 
@@ -41,12 +34,8 @@ instance.
 
 - Keep new OTel imports to the specific packages, not `sdk-node` or the
   `@effect/opentelemetry` barrel (import `@effect/opentelemetry/OtelTracer`).
-- **Keep `telemetry.ts` to the OTel SDK: it doesn't import `effect`, and no
-  route imports it.** Next bundles `instrumentation.ts` apart from the
-  routes, so a module both import is loaded twice in that route's function.
-  When `runtime.ts` imported `TelemetryLive` from it, a cold `/api/rpc`
-  function loaded a second copy of the SDK and instrumentation loaded its
-  own copy of `effect` (4.84 MB of JavaScript against 4.43 MB).
+- **Keep `telemetry.ts` to the OTel SDK.** Nitro loads its plugins before the
+  first request, for pages too, so an import here slows every cold start.
 
 ### Effect telemetry layer
 
@@ -70,16 +59,16 @@ can't import `@kompose/api`.
 
 ## What a trace looks like
 
-- A request: Next.js's root span, then the oRPC handler and middleware
+- A request: the web server's root span, then the oRPC handler and middleware
   spans, then one span per service method.
 - Better Auth traces its own routes, hooks and database calls (scope
   `better-auth`). The Effect code its hooks run (`OAuthTokens.refreshExpiring`,
   the unlink cleanup) appears under the hook's span.
-- **The SSE stream** (`sync.events`) keeps Next.js's parent span open for
-  the life of the connection, up to 11 minutes. Its children finish and
-  flush earlier, so the parent looks missing until the stream closes.
-- **A webhook's work** runs in `after()`, once the request's spans have been
-  flushed, so it is its own root span, `Webhook.work`, of kind `CONSUMER`.
+- **The SSE stream** (`sync.events`): the request's span ends when the stream
+  opens. The stream stays open up to 11 minutes, so `sync.connection` is its
+  own root span too.
+- **A webhook's work** can go on after its request's spans have been flushed,
+  so it is its own root span, `Webhook.work`, of kind `CONSUMER`.
   `CONSUMER` rather than `SERVER` keeps it out of the dashboards, which
   count `server` spans as requests.
 
@@ -93,10 +82,10 @@ server spans suffers from clock skew.
   app). The RPC route reads it and sets `client.request_start` and
   `network.latency_ms` on the request span: one-way latency, subject to
   clock skew.
-- Neither the browser nor the native app creates a `traceparent`. Server-side
-  web calls can forward an incoming one. Only create a `traceparent` for a
-  span the client exports. Otherwise Next.js and the oRPC handler both use
-  the missing span as their parent, disconnecting the two spans.
+- Neither the browser nor the native app creates a `traceparent`. Only create
+  one for a span the client exports. Otherwise the web server and the oRPC
+  handler both use the missing span as their parent, disconnecting the two
+  spans.
 
 ## Flushing before Vercel freezes the instance
 
@@ -109,18 +98,13 @@ late.
 
 - **On Vercel (`VERCEL=1`), `ExportSpanProcessor` flushes when a request's
   root span ends:** a `SERVER` span with no local parent, including one
-  parented by a remote `traceparent`. An `after()` job's `CONSUMER` root
-  flushes the same way.
+  parented by a remote `traceparent`. A `CONSUMER` root (a webhook's work, an
+  SSE stream) flushes the same way.
 - **It asks Vercel to wait when the span starts, not when it ends.**
   `waitUntil` (`@vercel/functions`) gets a promise that settles once the
-  span has ended and its export has finished. Asking at the end is too
-  late: Next ends the request span just after the response is sent, and
-  Vercel can freeze the instance at once. An export frozen midway fails
-  with a timeout when the instance next wakes (`OTEL_FLUSH_FAILED`). Over
-  one day, 185 of 384 API requests left no root span in Axiom.
-- **`waitUntil`, not Next's `after()`:** span processors run inside Next's
-  tracing code, where `after()` has no request scope to attach to, while
-  `waitUntil` reads Vercel's request context from a global.
+  span has ended and its export has finished. Once the response is sent it is
+  too late: Vercel can freeze the instance at once. An export frozen midway
+  fails with a timeout when the instance next wakes (`OTEL_FLUSH_FAILED`).
 - **Flushes are coalesced:** at most one export runs, with one more queued
   for spans that end meanwhile. The OTLP exporter drops batches beyond 30
   concurrent exports, which a flush per request could reach on a busy

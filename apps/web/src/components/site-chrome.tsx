@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@tanstack/react-router";
 
 /** Header shared by the landing and legal pages. */
 export function SiteHeader() {
@@ -8,9 +8,9 @@ export function SiteHeader() {
         className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6"
         data-window-controls-inset
       >
-        <Link className="text-xl font-semibold tracking-tight" href="/">
+        <a className="text-xl font-semibold tracking-tight" href="/">
           Kompose
-        </Link>
+        </a>
         <nav aria-label="Main" className="flex items-center gap-5 text-sm">
           <a
             className="text-muted-foreground hover:text-foreground transition-colors"
@@ -20,7 +20,7 @@ export function SiteHeader() {
           </a>
           <Link
             className="text-muted-foreground hover:text-foreground transition-colors"
-            href="/login"
+            to="/login"
           >
             Sign in
           </Link>
@@ -38,14 +38,11 @@ export function SiteFooter() {
         <nav aria-label="Legal" className="flex items-center gap-5">
           <Link
             className="hover:text-foreground transition-colors"
-            href="/privacy"
+            to="/privacy"
           >
             Privacy
           </Link>
-          <Link
-            className="hover:text-foreground transition-colors"
-            href="/terms"
-          >
+          <Link className="hover:text-foreground transition-colors" to="/terms">
             Terms
           </Link>
         </nav>

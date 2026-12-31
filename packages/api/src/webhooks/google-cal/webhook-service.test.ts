@@ -89,7 +89,8 @@ describe.skipIf(!process.env.DATABASE_URL)(
     test("a failed save stops the new channel and leaves the old one running", async () => {
       const { created, linked, oldId, renew, rows, stops } = await setup();
       expect(
-        Exit.isFailure(await renew({ ...linked, id: "missing-account" }))
+        // An account with no row.
+        Exit.isFailure(await renew({ ...linked, id: crypto.randomUUID() }))
       ).toBe(true);
       expect(created).toHaveLength(1);
       expect(stops).toEqual(created);

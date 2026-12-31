@@ -1,5 +1,3 @@
-"use client";
-
 import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { memo, useEffect, useMemo, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";

@@ -1,5 +1,3 @@
-"use client";
-
 import type { Task } from "@kompose/api/routers/task/contract";
 import { pluginName } from "@kompose/plugins";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";

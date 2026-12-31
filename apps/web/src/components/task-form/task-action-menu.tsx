@@ -1,5 +1,3 @@
-"use client";
-
 import type { Task, TaskChanges } from "@kompose/api/routers/task/contract";
 import { changesForDay } from "@kompose/api/routers/task/presentation";
 import {

@@ -1,0 +1,199 @@
+import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import { tagsQueryAtom } from "@kompose/state/atoms/tags";
+import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
+import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
+import { deserializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
+import {
+  createFileRoute,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { useEffect, useLayoutEffect } from "react";
+import { SessionFeedback } from "@/components/auth/session-feedback";
+import { CalendarDndProvider } from "@/components/calendar/dnd-context";
+import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
+import { CommandBar } from "@/components/command-bar/command-bar";
+import { DashboardQueries } from "@/components/dashboard-queries";
+import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
+import { SidebarLeft } from "@/components/sidebar/sidebar-left";
+import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { authClient } from "@/lib/auth-client";
+import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
+import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
+import { createEventRequestedAtom } from "@/state/calendar-navigation";
+import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
+import {
+  dashboardViewportWidthAtom,
+  isNarrowViewportAtom,
+  SIDEBAR_LEFT_WIDTH,
+  sidebarLeftNarrowOpenAtom,
+} from "@/state/sidebar";
+
+export const Route = createFileRoute("/_app/dashboard")({
+  component: DashboardLayout,
+});
+
+/** Its own component, so task and tag updates don't re-render the layout. */
+function TaskParserPreload() {
+  const tasks = useAtomValue(tasksQueryAtom);
+  const tags = useAtomValue(tagsQueryAtom);
+  usePreloadTaskParserAfterData(!(tasks.isPending || tags.isPending));
+  return null;
+}
+
+function DashboardLayout() {
+  const {
+    data: session,
+    error: sessionError,
+    isPending: isSessionPending,
+    isRefetching,
+    refetch: refetchSession,
+  } = authClient.useSession();
+  const sessionUser = session?.user;
+  const navigate = useNavigate();
+  const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
+  const applyCommandBarTaskOpenRequest = useSetAtom(
+    applyCommandBarTaskOpenRequestAtom
+  );
+  useRealtimeSync({ userId: sessionUser?.id });
+
+  // Keep a live viewport width so day/sidebar capacity can be derived centrally.
+  useLayoutEffect(() => {
+    const updateWidth = () => {
+      setViewportWidth(window.innerWidth);
+    };
+
+    updateWidth();
+    window.addEventListener("resize", updateWidth);
+    return () => window.removeEventListener("resize", updateWidth);
+  }, [setViewportWidth]);
+
+  // Below the md breakpoint the task panel would leave the calendar about
+  // one cramped day, so it folds each time the window narrows. The saved
+  // choice is untouched; see sidebarLeftOpenAtom.
+  const isNarrow = useAtomValue(isNarrowViewportAtom);
+  const [narrowOpen, setNarrowOpen] = useAtom(sidebarLeftNarrowOpenAtom);
+  // There the open task panel is the whole view, a list; the calendar
+  // behind it is clipped and inert, so it neither widens the page nor takes
+  // Tab, and keeps its place for when the list closes.
+  const showsTaskList = isNarrow && narrowOpen;
+  // The calendar or page takes over from that list whenever it's asked for:
+  // on leaving the calendar (Settings shows), and on a request to create an
+  // event or open a task on the calendar, since their popovers anchor in it.
+  // Those requests come from the command bar, the "c" key and the desktop
+  // app. Arriving at the calendar keeps the list, which a request for an
+  // Inbox task may just have opened.
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const createEventRequestedAt = useAtomValue(createEventRequestedAtom);
+  const calendarTaskRequested =
+    useAtomValue(commandBarTaskOpenRequestAtom)?.target === "calendar";
+  useEffect(() => {
+    if (pathname !== "/dashboard") {
+      setNarrowOpen(false);
+    }
+  }, [pathname, setNarrowOpen]);
+  useEffect(() => {
+    if (createEventRequestedAt !== null || calendarTaskRequested) {
+      setNarrowOpen(false);
+    }
+  }, [calendarTaskRequested, createEventRequestedAt, setNarrowOpen]);
+  useEffect(() => {
+    if (isNarrow) {
+      setNarrowOpen(false);
+    }
+  }, [isNarrow, setNarrowOpen]);
+
+  useEffect(() => {
+    if (!(sessionUser && isDesktopRuntime())) {
+      return;
+    }
+
+    const bridge = desktopBridge();
+    const unsubscribe = bridge.onOpenTask((payload) => {
+      const request = deserializeCommandBarTaskOpenRequest(payload);
+      navigate({ to: "/dashboard" });
+      applyCommandBarTaskOpenRequest(request);
+    });
+    // The hosted dashboard can load before a desktop update installs.
+    const stopDays = bridge.onOpenCalendarDay?.((date) => {
+      // Protect drafts and confirmations. Ordinary popovers (like the
+      // date picker) also have role="dialog", but are safe to leave.
+      if (
+        !document.querySelector(
+          '[data-editor], [data-slot="dialog-content"], [role="alertdialog"]'
+        )
+      ) {
+        navigate({ search: { date }, to: "/dashboard" });
+      }
+    });
+    bridge.setTaskListenerReady(true);
+    return () => {
+      stopDays?.();
+      unsubscribe();
+      bridge.setTaskListenerReady(false);
+    };
+  }, [applyCommandBarTaskOpenRequest, navigate, sessionUser]);
+
+  if (isSessionPending || (!sessionUser && sessionError)) {
+    return (
+      <main className="flex min-h-svh items-center justify-center p-6 text-center text-sm">
+        <SessionFeedback
+          error={Boolean(sessionError)}
+          onRetry={refetchSession}
+          retrying={isRefetching}
+        />
+        {isSessionPending ? <DashboardQueries /> : null}
+      </main>
+    );
+  }
+
+  if (!sessionUser) {
+    // A full page load: the Jotai store and the query client live as long as
+    // the page, and would show this session's data to whoever signs in next.
+    return (
+      <Navigate
+        from={Route.fullPath}
+        reloadDocument
+        replace
+        search={({ date }) => ({ date })}
+        to="/login"
+      />
+    );
+  }
+
+  return (
+    <SidebarProvider
+      className="h-svh"
+      data-dashboard-layout
+      style={
+        {
+          // Keep a stable left-sidebar width while the calendar region
+          // clamps itself. In a narrow window there's no room for both,
+          // so the open task panel takes the whole width (a list), and
+          // its rail icon goes back to the calendar.
+          "--sidebar-width": isNarrow ? "100vw" : SIDEBAR_LEFT_WIDTH,
+        } as React.CSSProperties
+      }
+    >
+      {/* DndContext wraps both sidebar (drag source) and content (drop target) */}
+      <CalendarDndProvider>
+        <CalendarHotkeys />
+        <CommandBar />
+        <TaskQuestionDialog />
+        <RecurringDeleteDialog />
+        <TaskParserPreload />
+        <SidebarLeft user={sessionUser} />
+        <SidebarInset
+          className={showsTaskList ? "min-w-0 overflow-hidden" : "min-w-0"}
+          inert={showsTaskList}
+        >
+          <Outlet />
+        </SidebarInset>
+      </CalendarDndProvider>
+    </SidebarProvider>
+  );
+}

@@ -1,6 +1,4 @@
-"use client";
-
-import { Analytics } from "@vercel/analytics/next";
+import { Analytics } from "@vercel/analytics/react";
 import { ThemeProvider } from "next-themes";
 import { isDesktopRuntime } from "@/lib/desktop";
 
@@ -12,8 +10,8 @@ function VercelAnalytics() {
 }
 
 /**
- * What every page needs. The signed-in app's providers live in
- * app/(app)/layout.tsx so public pages don't download them.
+ * What every page needs. The signed-in app's providers are separate, so public
+ * pages don't download them.
  */
 export default function Providers({ children }: { children: React.ReactNode }) {
   return (

@@ -21,16 +21,17 @@
         "SPOTIFY_CLIENT_SECRET",
         "YOUTUBE_API_KEY",
         "WHOOP_CLIENT_ID",
-        "WHOOP_CLIENT_SECRET"
+        "WHOOP_CLIENT_SECRET",
+        // Nitro writes `.vercel/output` instead of `.output` when this is set.
+        "VERCEL"
       ],
-      "inputs": ["$TURBO_DEFAULT$", ".env*", "!.next/**"],
-      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+      "outputs": [".output/**", ".vercel/output/**"]
     },
     "dev": {
       "env": ["DATABASE_URL"]
     },
     "type-check": {
-      "outputs": [".next/types/**", "tsconfig.tsbuildinfo"]
+      "outputs": ["tsconfig.tsbuildinfo"]
     }
   }
 }

@@ -7,7 +7,7 @@ import type { AppServices } from "../runtime";
 interface WebhookResult {
   /** Sent to the service right away. */
   response: Response;
-  /** Runs after the response is sent. */
+  /** The response doesn't wait for it. */
   work?: Effect.Effect<void, unknown, AppServices>;
 }
 
@@ -21,8 +21,8 @@ export type WebhookHandler = (
 ) => WebhookResult | Promise<WebhookResult>;
 
 /**
- * Answers a call to `/api/webhooks/<source>`. The caller sends `response`,
- * then runs `work`, which never fails: a failure is logged instead.
+ * Answers a call to `/api/webhooks/<source>`. The caller sends `response` and
+ * runs `work`, which never fails: a failure is logged instead.
  * See documents/plugins.md.
  */
 export async function receiveWebhook(source: string, request: Request) {
@@ -41,7 +41,7 @@ export async function receiveWebhook(source: string, request: Request) {
       Effect.catch((error) =>
         Effect.logWarning("WEBHOOK_WORK_FAILED", { error, source })
       ),
-      // The request's spans were flushed when it replied. A root consumer span
+      // The request's spans are flushed when it replies. A root consumer span
       // gets its own flush before Vercel freezes the function (telemetry.ts),
       // and stays out of the dashboards' one-row-per-request `server` spans.
       Effect.withSpan("Webhook.work", {
