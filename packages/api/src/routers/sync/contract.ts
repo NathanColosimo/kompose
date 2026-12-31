@@ -4,10 +4,13 @@ import { syncEventSchema } from "../../realtime/events";
 
 export type { SyncEvent } from "../../realtime/events";
 
-export const streamSyncEvents = oc
-  .input(z.object({}).optional())
-  .output(asyncIteratorObject(syncEventSchema));
+const stream = z.object({ streamId: z.uuid() });
 
 export const syncContract = {
-  events: streamSyncEvents,
+  /** Ends a stream whose client left. */
+  close: oc.input(stream),
+  events: oc
+    // Phones with an older app send no ID.
+    .input(stream.partial().optional())
+    .output(asyncIteratorObject(syncEventSchema)),
 };

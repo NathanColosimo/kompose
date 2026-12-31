@@ -3,6 +3,7 @@ import type { SyncEvent } from "@kompose/api/routers/sync/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
+import { uuidv7 } from "uuidv7";
 import { refreshDayData } from "../atoms/day-data";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
@@ -227,11 +228,16 @@ export function useRealtimeSync({
 
       connection = new AbortController();
       const { signal } = connection;
+      const streamId = uuidv7();
+      // The host doesn't tell the server when a client leaves.
+      signal.addEventListener("abort", () => {
+        orpc.sync.close({ streamId }).catch(() => undefined);
+      });
       let iterator: AsyncIterator<SyncEvent> | undefined;
       let reconnectRequested = false;
       resetInactivityTimer();
       try {
-        iterator = await orpc.sync.events(undefined, { signal });
+        iterator = await orpc.sync.events({ streamId }, { signal });
         if (!signal.aborted && isForeground()) {
           reconnectRequested = await consumeIterator(iterator, signal);
         }

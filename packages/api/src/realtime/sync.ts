@@ -31,14 +31,15 @@ export const publishToUser = Effect.fn("sync.publish")(
   Effect.catch((message) => Effect.logError("SYNC_PUBLISH_ERROR", { message }))
 );
 
-/**
- * Abort closes the queue immediately so a disconnected client doesn't keep
- * the function and Redis subscription alive until the next keepalive.
- * See documents/services.md for the SSE lifecycle.
- */
+/** Any instance can get this call, so the stream's own channel carries it. */
+export async function closeUserSyncStream(userId: string, streamId: string) {
+  await redis.publish(getUserSyncChannel(userId), JSON.stringify(streamId));
+}
+
+/** See documents/services.md for how a stream ends. */
 export async function* createUserSyncEventIterator(
   userId: string,
-  signal?: AbortSignal
+  { signal, streamId }: { signal?: AbortSignal; streamId?: string } = {}
 ): AsyncGenerator<SyncEvent, void, unknown> {
   const channel = getUserSyncChannel(userId);
   // Lasts longer than its request's span, so it's a root of its own, which the
@@ -59,7 +60,12 @@ export async function* createUserSyncEventIterator(
 
   subscriber.on("message", (_channel, message) => {
     try {
-      const parsed = syncEventSchema.safeParse(JSON.parse(message));
+      const data = JSON.parse(message);
+      if (data === streamId) {
+        close();
+        return;
+      }
+      const parsed = syncEventSchema.safeParse(data);
       if (!parsed.success) {
         return;
       }
