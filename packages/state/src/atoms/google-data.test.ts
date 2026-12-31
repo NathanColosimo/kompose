@@ -99,7 +99,7 @@ test("a failed calendar list keeps saved IDs while successful lists filter missi
   client.setQueryData(PLUGIN_CONNECTIONS_QUERY_KEY, connections(null));
   client.setQueryData(getGoogleCalendarsQueryKey("work"), []);
   await expect(
-    client.fetchQuery({
+    client.query({
       queryFn: () => Promise.reject(new Error("Calendar discovery failed")),
       queryKey: getGoogleCalendarsQueryKey("personal"),
     })
@@ -134,7 +134,10 @@ test("the calendars failed to load once a request fails and none are listed", as
   const { client, store } = createHarness([]);
   const unsubscribe = store.sub(calendarSelectionAtom, () => undefined);
   const settle = (queryKey: readonly unknown[], queryFn: () => unknown) =>
-    client.prefetchQuery({ queryFn, queryKey }).then(subscribersNotified);
+    client
+      .query({ queryFn, queryKey })
+      .catch(() => undefined)
+      .then(subscribersNotified);
   const fail = () => Promise.reject(new Error("offline"));
   const failed = () => store.get(googleCalendarsFailedAtom);
   try {
@@ -182,9 +185,9 @@ test("Google asks to be reconnected only when every account lost access", async 
   try {
     await lose("personal");
     await client.cancelQueries();
-    await Promise.all(
+    await Promise.allSettled(
       ["personal", "work"].map((account) =>
-        client.prefetchQuery({
+        client.query({
           queryFn: () => Promise.reject(new Error("no answer")),
           queryKey: getGoogleCalendarsQueryKey(account),
         })
@@ -276,7 +279,7 @@ test("a failed connections refetch keeps the accounts read before", async () => 
   const unsubscribe = store.sub(googleCalendarsDataAtom, () => undefined);
   try {
     await expect(
-      client.fetchQuery({
+      client.query({
         queryFn: () => Promise.reject(new Error("Connections failed")),
         queryKey: PLUGIN_CONNECTIONS_QUERY_KEY,
       })

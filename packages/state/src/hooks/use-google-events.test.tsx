@@ -98,13 +98,13 @@ test("a month none of whose calendars loaded has failed, also while it is tried 
   const other = { accountId: "a", calendarId: "other" };
   const queryClient = new QueryClient();
   queryClient.setQueryData(getGoogleEventsQueryKey(other, NOVEMBER), []);
-  await Promise.all(
+  await Promise.allSettled(
     [
       getGoogleEventsQueryKey(CALENDAR, NOVEMBER),
       getGoogleEventsQueryKey(CALENDAR, DECEMBER),
       getGoogleEventsQueryKey(other, DECEMBER),
     ].map((queryKey) =>
-      queryClient.prefetchQuery({
+      queryClient.query({
         queryFn: () => Promise.reject(new Error("offline")),
         queryKey,
       })
