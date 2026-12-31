@@ -20,9 +20,6 @@
   "[css]": {
     "editor.defaultFormatter": "biomejs.biome"
   },
-  "[graphql]": {
-    "editor.defaultFormatter": "biomejs.biome"
-  },
   "js/ts.tsdk.path": "node_modules/typescript/lib",
   "js/ts.tsdk.promptToUseWorkspaceVersion": true,
   "editor.formatOnSave": true,
@@ -33,8 +30,7 @@
     "source.organizeImports.biome": "explicit"
   },
   "files.associations": {
-    "*.css": "tailwindcss",
-    "*.scss": "tailwindcss"
+    "*.css": "tailwindcss"
   },
   "vsicons.presets.nestjs": true
 }

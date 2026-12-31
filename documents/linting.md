@@ -11,8 +11,8 @@ Versions live in the root `package.json`; upgrade Biome and Ultracite together.
 
 ## Important configuration choices
 
-- **TanStack option order:** keep `ultracite/biome/tanstack` in the presets.
-  Without it, `useSortedKeys` reorders mutation options and breaks type inference.
+- **Mutation option order matters for type inference.** When upgrading
+  Ultracite, check that its core preset still disables `useSortedKeys`.
 - **Related Effect classes:** keep cohesive error and service declarations
   together. Six exact modules are exempt from `noExcessiveClassesPerFile`;
   the rule stays enabled elsewhere. The module list lives in `biome.json`.

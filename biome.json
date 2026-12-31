@@ -3,26 +3,14 @@
   "files": {
     "ignoreUnknown": false,
     "includes": [
-      "!**/dist",
-      "!**/.turbo",
-      "!**/dev-dist",
       "!**/.zed",
       "!**/.agents",
       "!**/.claude",
       "!**/.cursor",
       "!**/.vscode",
-      "!**/routeTree.gen.ts",
       "!packages/task-parser/training/testset/parity",
-      "!**/src-tauri",
-      "!**/.nuxt",
-      "!**/.expo",
-      "!**/.wrangler",
-      "!**/.alchemy",
-      "!**/.svelte-kit",
-      "!**/wrangler.jsonc",
       "!packages/google-cal/src/api-client",
       "!apps/web/src/components/ui",
-      "!**/components/ai-elements",
       "!**/uniwind-types.d.ts",
       "!packages/db/src/migrations"
     ]
@@ -141,9 +129,6 @@
     "rules": {
       "complexity": {
         "noExcessiveCognitiveComplexity": "warn"
-      },
-      "performance": {
-        "noJsxPropsBind": "off"
       },
       "style": {
         "useDestructuring": "off",
