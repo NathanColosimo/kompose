@@ -284,6 +284,7 @@ function CreationChooser({
                   isSaving={isSaving}
                   mode="create"
                   onSave={handleSave}
+                  showsNewItem={shownMode === "event" && !isPicking}
                   start={startDate}
                 />
               ) : (
@@ -301,6 +302,7 @@ function CreationChooser({
               <TaskCreateForm
                 createInteropRef={taskInteropRef}
                 initialValues={initialTaskValues}
+                showsNewItem={shownMode === "task" && !isPicking}
                 submitRef={taskSubmitRef}
               />
             </TabsContent>

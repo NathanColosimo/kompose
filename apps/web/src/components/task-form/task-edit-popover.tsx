@@ -101,7 +101,10 @@ import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
 } from "../calendar/event-creation/create-form-shared";
-import { taskStartFromSharedFields } from "../calendar/event-creation/create-form-shared";
+import {
+  taskStartFromSharedFields,
+  useShowNewItem,
+} from "../calendar/event-creation/create-form-shared";
 import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
 import { TaskChecklist } from "./task-checklist";
@@ -684,6 +687,7 @@ export function TaskCreateForm({
   submitRef,
   onCreated,
   parent,
+  showsNewItem,
 }: {
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
   initialValues: Partial<TaskFormValues>;
@@ -691,6 +695,8 @@ export function TaskCreateForm({
   onCreated?: () => void;
   /** Makes the task a subtask of this one, inside its dates. */
   parent?: Task;
+  /** Draws the task it would make in the days. */
+  showsNewItem?: boolean;
 }) {
   const submitted = useRef(false);
   const { createTask } = useTaskMutations();
@@ -734,6 +740,10 @@ export function TaskCreateForm({
     return { values, title };
   }
   const { values, title } = resolveDraft(magic.parse.task);
+  useShowNewItem(showsNewItem, {
+    ...getSharedFieldsFromTaskValues(values),
+    title,
+  });
   const datesError = parent
     ? outsideParent({ ...values, blocks: [] }, parent)
     : null;

@@ -1,120 +1,131 @@
-import { minutesFromMidnight } from "@kompose/state/day-items";
+import type { ItemsByDay } from "@kompose/state/day-items";
+import {
+  dayItemsInOrder,
+  daySegment,
+  minutesFromMidnight,
+  segmentEndMinutes,
+} from "@kompose/state/day-items";
+import { STAND_IN_ID_PREFIX } from "@kompose/state/hooks/use-google-event-mutations";
 import { formatTimeRange } from "@kompose/state/temporal-utils";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { useAtomValue } from "jotai";
+import { memo, useEffect, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { pickerDateToTemporal } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR } from "../constants";
+import { BlockContent } from "../events/block-content";
+import { newItemAtom } from "./create-form-shared";
 import {
   DEFAULT_EVENT_DURATION_MINUTES,
   useEventCreation,
 } from "./use-event-creation";
 
-interface CreationPreviewProps {
-  columnDate: Temporal.PlainDate;
-}
-
 export const CreationPreview = memo(function CreationPreviewComponent({
   columnDate,
-}: CreationPreviewProps) {
+  items,
+}: {
+  columnDate: Temporal.PlainDate;
+  items: ItemsByDay;
+}) {
   const { state, actions, popoverTimes } = useEventCreation();
-  const { hoverDateTime, startDateTime, endDateTime } = state;
-  const isCreating = state.dragOrigin !== null;
+  const { hoverDateTime, popover } = state;
+  const newItem = useAtomValue(newItemAtom);
   const previewRef = useRef<HTMLDivElement>(null);
 
-  const previewData = useMemo(() => {
-    if (isCreating && startDateTime && endDateTime) {
-      const startDate = startDateTime.toPlainDate();
-      if (!startDate.equals(columnDate)) {
-        return null;
-      }
-      return {
-        end: endDateTime,
-        start: startDateTime,
-        type: "creating" as const,
-      };
-    }
+  let shown = popoverTimes;
+  if (newItem && popoverTimes) {
+    const start =
+      newItem.startDate && newItem.startTime
+        ? pickerDateToTemporal(newItem.startDate).toZonedDateTime({
+            plainTime: newItem.startTime,
+            timeZone: popoverTimes.start.timeZoneId,
+          })
+        : null;
+    shown = start && {
+      end: start.add({ minutes: newItem.durationMinutes }),
+      start,
+    };
+  }
+  const segment =
+    shown &&
+    daySegment(shown.start, shown.end, columnDate, shown.start.timeZoneId);
 
-    if (state.popover && popoverTimes) {
-      const startDate = popoverTimes.start.toPlainDate();
-      if (!startDate.equals(columnDate)) {
-        return null;
-      }
-      return {
-        end: popoverTimes.end,
-        start: popoverTimes.start,
-        type: "creating" as const,
-      };
-    }
-
-    if (hoverDateTime && !isCreating) {
-      const hoverDate = hoverDateTime.toPlainDate();
-      if (!hoverDate.equals(columnDate)) {
-        return null;
-      }
-      // The hover preview is what a click creates: from the hovered slot.
-      return {
-        end: hoverDateTime.add({ minutes: DEFAULT_EVENT_DURATION_MINUTES }),
-        start: hoverDateTime,
-        type: "hover" as const,
-      };
-    }
-
-    return null;
-  }, [
-    isCreating,
-    startDateTime,
-    endDateTime,
-    hoverDateTime,
-    columnDate,
-    state.popover,
-    popoverTimes,
-  ]);
-
-  // The form opens beside it.
-  const isPopoverPreview = previewData?.type === "creating" && state.popover;
+  // The form opens beside it, on the day it starts.
+  const isPopoverPreview =
+    popover !== null && shown?.start.toPlainDate().equals(columnDate);
   useEffect(() => {
     if (isPopoverPreview && previewRef.current) {
       actions.setPreviewElement(previewRef.current);
     }
   }, [isPopoverPreview, actions]);
 
-  if (!previewData) {
+  if (!popoverTimes && hoverDateTime?.toPlainDate().equals(columnDate)) {
+    // What a click creates.
+    return (
+      <div
+        aria-hidden
+        className="border-primary/30 bg-primary/5 pointer-events-none absolute inset-x-0 z-10 mx-0.5 rounded-md border transition-all"
+        style={{
+          height: (DEFAULT_EVENT_DURATION_MINUTES / 60) * PIXELS_PER_HOUR,
+          top: (minutesFromMidnight(hoverDateTime) / 60) * PIXELS_PER_HOUR,
+        }}
+      />
+    );
+  }
+  if (!(shown && segment)) {
+    return null;
+  }
+  const day = columnDate.toString();
+  // While it's being saved, the event itself is there.
+  if (
+    newItem &&
+    items.timed
+      .get(day)
+      ?.some(({ source }) => source.event.id.startsWith(STAND_IN_ID_PREFIX))
+  ) {
     return null;
   }
 
-  const { type, start, end } = previewData;
-
-  const startMinutes = minutesFromMidnight(start);
-  const durationMinutes = Math.round(
-    end.since(start).total({ unit: "minutes" })
+  const top = minutesFromMidnight(segment.segmentStart);
+  const bottom = segmentEndMinutes(segment);
+  // Beside what is there already, which stays readable.
+  const isHalf = dayItemsInOrder(day, items).some(
+    ({ item }) =>
+      "segmentStart" in item &&
+      minutesFromMidnight(item.segmentStart) < bottom &&
+      segmentEndMinutes(item) > top
   );
-  const top = (startMinutes / 60) * PIXELS_PER_HOUR;
-  // Keep short previews aligned to a 15-minute slot height (20px).
-  const height = Math.max((durationMinutes / 60) * PIXELS_PER_HOUR, 20);
 
   return (
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute right-0 left-0 z-10 mx-0.5 rounded-md",
-        type === "hover"
-          ? "border-primary/30 bg-primary/5 border transition-all"
-          : "border-primary/50 bg-primary/15 border-2"
+        "border-primary/50 pointer-events-none absolute right-0 z-10 mx-0.5 overflow-clip rounded-md border-2 bg-[var(--block-fill)] [--block-fill:color-mix(in_srgb,var(--primary)_15%,var(--background))]",
+        isHalf ? "left-1/2" : "left-0"
       )}
       ref={previewRef}
       style={{
-        height: `${height}px`,
-        top: `${top}px`,
+        // Keep short previews aligned to a 15-minute slot height (20px).
+        height: Math.max(((bottom - top) / 60) * PIXELS_PER_HOUR, 20),
+        top: (top / 60) * PIXELS_PER_HOUR,
       }}
     >
-      {/* What a drag will create, as it grows: "1:00 – 2:30 PM". Its line is
-          the slot's tint made solid, so the words of a block under the slot
-          don't run through it. */}
-      {type === "creating" ? (
-        <span className="text-foreground/80 block truncate rounded-t-sm bg-[color-mix(in_srgb,var(--primary)_15%,var(--background))] px-1.5 text-[11px] leading-[18px] tabular-nums">
-          {formatTimeRange(start, end)}
+      {newItem?.title ? (
+        <div className={cn("h-full px-1.5", bottom - top >= 30 && "py-[3px]")}>
+          <BlockContent
+            end={segment.segmentEnd}
+            shownEnd={shown.end}
+            shownStart={shown.start}
+            start={segment.segmentStart}
+            title={newItem.title}
+          />
+        </div>
+      ) : (
+        // What a drag will create, as it grows: "1:00 – 2:30 PM".
+        <span className="text-foreground/80 block px-1.5 text-[11px] leading-[18px] tabular-nums">
+          {formatTimeRange(shown.start, shown.end)}
         </span>
-      ) : null}
+      )}
     </div>
   );
 });

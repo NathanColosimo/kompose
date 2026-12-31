@@ -146,6 +146,7 @@ import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
 } from "../event-creation/create-form-shared";
+import { useShowNewItem } from "../event-creation/create-form-shared";
 import { BlockMenuTrigger } from "./block-menu-trigger";
 import type { EventFormValues } from "./event-edit-utils";
 import {
@@ -2045,6 +2046,8 @@ type EventFormProps = {
       mode: "create";
       closeSaveRequestRef: React.Ref<() => CreateRequest>;
       createInteropRef: React.Ref<CalendarCreateFormInterop>;
+      /** Draws the event it would make in the days. */
+      showsNewItem: boolean;
     }
   | {
       mode: "edit";
@@ -2440,6 +2443,11 @@ export function EventEditForm(props: EventFormProps) {
   );
   const startTimeValue = watchedValues.allDay ? "" : watchedValues.startTime;
   const endTimeValue = watchedValues.allDay ? "" : watchedValues.endTime;
+  useShowNewItem(isCreateMode && props.showsNewItem, {
+    ...getSharedFieldsFromEventValues(watchedValues),
+    startTime: startTimeValue,
+    title: readTitle ?? watchedValues.summary,
+  });
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);
 
   const source = calendars.find(
