@@ -6,7 +6,6 @@
 - **Where an event, a repeat or a clock change has an unclear case, do what Google Calendar does.** Don't ask about it, and don't go looking for rare ones unless they lose data on an ordinary day.
 - **An edit shows at once, in its final form, and doesn't jump when the server answers.** Don't drop an optimistic update to save code. The few edits that wait are named in `documents/`.
 - **Save titles and notes as they were typed.** Don't fix capitals or spelling.
-- **Kompose has one user, its owner.** Change an API and its clients in one PR and delete the old route, field or response there. Don't add code for older app builds or old saved settings; say in the PR what has to be set again. Migrations still only expand the schema (`documents/ci-cd.md`), because the old deployment runs during a release.
 - **Don't add new storage of tasks, events, the query cache or the session on a device.** That waits for the local-first work.
 - **Calendar events are moving into our own tables.** Before changing how events are saved, read "Later: calendar tables" in `documents/plugins.md` and ask whether the move replaces the change.
 
