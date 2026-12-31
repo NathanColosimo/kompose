@@ -8,9 +8,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { CommandBarPick } from "@/state/command-bar";
 import { CommandBarContent } from "./command-bar-content";
 
-export function CommandBar() {
+export function CommandBar({
+  onPick,
+}: {
+  onPick: (pick: CommandBarPick) => void;
+}) {
   const [open, setOpen] = useAtom(commandBarOpenAtom);
 
   const handleRequestClose = useCallback(() => setOpen(false), [setOpen]);
@@ -36,7 +41,13 @@ export function CommandBar() {
           <DialogDescription>Search for a command to run...</DialogDescription>
         </DialogHeader>
         {open ? (
-          <CommandBarContent onRequestClose={handleRequestClose} />
+          <CommandBarContent
+            onPick={(pick) => {
+              setOpen(false);
+              onPick(pick);
+            }}
+            onRequestClose={handleRequestClose}
+          />
         ) : null}
       </DialogContent>
     </Dialog>

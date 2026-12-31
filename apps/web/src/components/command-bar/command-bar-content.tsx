@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Command, CommandInput, CommandList } from "@/components/ui/command";
+import type { CommandBarPick } from "@/state/command-bar";
 import { CommandBarCreateTask } from "./command-bar-create-task";
 import { CommandBarRoot } from "./command-bar-root";
 import { CommandBarSearchEvents } from "./command-bar-search-events";
@@ -10,6 +11,7 @@ export type CommandBarView =
 
 interface CommandBarContentProps {
   className?: string;
+  onPick: (pick: CommandBarPick) => void;
   onRequestClose: () => void;
   selectionMode?: "desktop-popup" | "local";
 }
@@ -18,6 +20,7 @@ const SELECTED_ITEM = '[cmdk-item][aria-selected="true"]';
 
 /** Shared by the dashboard dialog and desktop popup window. */
 export function CommandBarContent({
+  onPick,
   onRequestClose,
   selectionMode = "local",
   className,
@@ -108,7 +111,7 @@ export function CommandBarContent({
       <CommandList>
         {view === "root" && (
           <CommandBarRoot
-            hasCalendar={selectionMode === "local"}
+            onCreateEvent={() => onPick({ newEvent: true })}
             onNavigate={(targetView) => {
               setView(targetView);
               updateSearch("");
@@ -116,16 +119,10 @@ export function CommandBarContent({
           />
         )}
         {view === "search-tasks" && (
-          <CommandBarSearchTasks
-            search={search}
-            selectionMode={selectionMode}
-          />
+          <CommandBarSearchTasks onPick={onPick} search={search} />
         )}
         {view === "search-events" && (
-          <CommandBarSearchEvents
-            onEditorClosed={() => inputRef.current?.focus()}
-            search={search}
-          />
+          <CommandBarSearchEvents onPick={onPick} search={search} />
         )}
         {view === "create-task" && (
           <CommandBarCreateTask onUpdateSearch={updateSearch} search={search} />

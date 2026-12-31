@@ -1,6 +1,8 @@
+import type { DesktopTaskSelection } from "@kompose/desktop";
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
+import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
 import { focusManager } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useAtom, useAtomValue } from "jotai";
@@ -54,6 +56,8 @@ function DesktopCommandBar() {
   useAtomValue(tasksQueryAtom);
   const [open, setOpen] = useAtom(commandBarOpenAtom);
   const { feedback, user } = useWorkspaceSession();
+  // An event found here opens as this window has it, so it has to be current.
+  useRealtimeSync({ userId: user?.id });
   const handleRequestClose = useCallback(() => setOpen(false), [setOpen]);
   const handleShowMainWindow = useCallback(
     () => desktopBridge().showMainWindow(),
@@ -155,6 +159,14 @@ function DesktopCommandBar() {
       {view === "content" ? (
         <CommandBarContent
           className="h-auto"
+          onPick={(pick) => {
+            // The desktop app hands it to the main window without reading it.
+            desktopBridge()
+              .openTask(pick as DesktopTaskSelection)
+              .catch((error) => {
+                console.warn("Failed to open a pick in Kompose.", error);
+              });
+          }}
           onRequestClose={handleRequestClose}
           selectionMode="desktop-popup"
         />

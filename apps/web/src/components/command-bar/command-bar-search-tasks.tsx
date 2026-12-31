@@ -1,7 +1,6 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskSearchDestination } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";
-import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import {
   nowZonedDateTimeAtom,
   timezoneAtom,
@@ -12,13 +11,7 @@ import { taskSteps } from "@kompose/state/checklist";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { lineWith, matchParts } from "@kompose/state/match-parts";
 import { matchedNotes, searchTasks } from "@kompose/state/task-search";
-import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
-import {
-  createCommandBarTaskOpenRequest,
-  serializeCommandBarTaskOpenRequest,
-} from "@kompose/state/task-search-routing";
-import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useAtomValue, useStore } from "jotai";
+import { useAtomValue } from "jotai";
 import {
   CalendarClockIcon,
   CalendarIcon,
@@ -27,20 +20,19 @@ import {
   CircleIcon,
   InboxIcon,
 } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import {
   CommandEmpty,
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command";
-import { desktopBridge } from "@/lib/desktop";
 import { formatPlainDate } from "@/lib/temporal-utils";
-import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
+import type { CommandBarPick } from "@/state/command-bar";
 
 interface CommandBarSearchTasksProps {
+  onPick: (pick: CommandBarPick) => void;
   search: string;
-  selectionMode: "desktop-popup" | "local";
 }
 
 function getStatusIcon(status: "todo" | "in_progress" | "done") {
@@ -112,16 +104,13 @@ function highlight(text: string, search: string) {
 function TaskSearchResult({
   search,
   destination,
-  onSelect,
+  onPick,
   task,
   today,
 }: {
   destination: TaskSearchDestination;
   search: string;
-  onSelect: (
-    taskId: string,
-    destination: TaskSearchDestination
-  ) => Promise<void>;
+  onPick: (pick: CommandBarPick) => void;
   task: Task;
   today: Temporal.PlainDate;
 }) {
@@ -130,11 +119,19 @@ function TaskSearchResult({
   const subtaskFacts = useAtomValue(subtaskFactsAtomFamily(task.id));
   const progress = taskSteps(task, subtaskFacts);
   const StatusIcon = getStatusIcon(task.status);
-  const handleSelect = useCallback(() => {
-    onSelect(task.id, destination).catch((error) => {
-      console.warn("Failed to open task from command bar.", error);
+  const handleSelect = () => {
+    if (destination.kind === "unmapped") {
+      return;
+    }
+    onPick({
+      date: destination.date?.toString(),
+      requestId: crypto.randomUUID(),
+      sidebarView:
+        destination.kind === "sidebar" ? destination.view : undefined,
+      target: destination.kind,
+      taskId: task.id,
     });
-  }, [onSelect, task.id, destination]);
+  };
 
   return (
     <CommandItem onSelect={handleSelect} value={`task:${task.id}`}>
@@ -184,24 +181,10 @@ function formatSidebarDateLabel(
   });
 }
 
-export function selectLocalTask(
-  store: ReturnType<typeof useStore>,
-  request: CommandBarTaskOpenRequest,
-  pathname: string,
-  push: (path: "/dashboard") => void
-) {
-  // Only the calendar needs its page mounted. Sidebar rows live in the layout.
-  if (request.target === "calendar" && pathname !== "/dashboard") {
-    push("/dashboard");
-  }
-  store.set(applyCommandBarTaskOpenRequestAtom, request);
-  store.set(commandBarOpenAtom, false);
-}
-
 /** See documents/command-bar.md for search destinations and desktop task opening. */
 export function CommandBarSearchTasks({
+  onPick,
   search,
-  selectionMode,
 }: CommandBarSearchTasksProps) {
   const { data: tasks, isLoading } = useTasksQuery({
     refetchOnMount: "always",
@@ -211,10 +194,6 @@ export function CommandBarSearchTasks({
   const now = useAtomValue(nowZonedDateTimeAtom);
   const timeZone = useAtomValue(timezoneAtom);
 
-  const store = useStore();
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const navigate = useNavigate();
-
   const { todo, done } = useMemo(() => {
     const searchable = (tasks ?? []).filter(
       (task) => task.seriesMasterId === null
@@ -223,25 +202,6 @@ export function CommandBarSearchTasks({
       ? searchTasks(searchable, search)
       : { todo: searchable.filter((task) => task.status !== "done"), done: [] };
   }, [tasks, search]);
-
-  const handleSelectTask = useCallback(
-    async (taskId: string, destination: TaskSearchDestination) => {
-      if (destination.kind === "unmapped") {
-        return;
-      }
-      const request = createCommandBarTaskOpenRequest({ taskId, destination });
-
-      if (selectionMode === "desktop-popup") {
-        await desktopBridge().openTask(
-          serializeCommandBarTaskOpenRequest(request)
-        );
-        return;
-      }
-
-      selectLocalTask(store, request, pathname, (to) => navigate({ to }));
-    },
-    [selectionMode, store, pathname, navigate]
-  );
 
   if (isLoading) {
     return <CommandEmpty>Loading tasks…</CommandEmpty>;
@@ -267,7 +227,7 @@ export function CommandBarSearchTasks({
               deriveTaskPresentation(task, { now, timeZone, today }).destination
             }
             key={task.id}
-            onSelect={handleSelectTask}
+            onPick={onPick}
             search={search}
             task={task}
             today={today}

@@ -1,8 +1,6 @@
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { tagsQueryAtom } from "@kompose/state/atoms/tags";
 import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
-import { deserializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import {
   createFileRoute,
   Navigate,
@@ -21,10 +19,11 @@ import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { useOpenPick } from "@/hooks/use-open-pick";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
 import { createEventRequestedAtom } from "@/state/calendar-navigation";
-import { applyCommandBarTaskOpenRequestAtom } from "@/state/command-bar";
+import type { CommandBarPick } from "@/state/command-bar";
 import {
   dashboardViewportWidthAtom,
   isNarrowViewportAtom,
@@ -48,9 +47,7 @@ function DashboardLayout() {
   const { feedback, isPending, user: sessionUser } = useWorkspaceSession();
   const navigate = useNavigate();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
-  const applyCommandBarTaskOpenRequest = useSetAtom(
-    applyCommandBarTaskOpenRequestAtom
-  );
+  const openPick = useOpenPick();
   useRealtimeSync({ userId: sessionUser?.id });
 
   // Keep a live viewport width so day/sidebar capacity can be derived centrally.
@@ -75,24 +72,20 @@ function DashboardLayout() {
   const showsTaskList = isNarrow && narrowOpen;
   // The calendar or page takes over from that list whenever it's asked for:
   // on leaving the calendar (Settings shows), and on a request to create an
-  // event or open a task on the calendar, since their popovers anchor in it.
-  // Those requests come from the command bar, the "c" key and the desktop
-  // app. Arriving at the calendar keeps the list, which a request for an
-  // Inbox task may just have opened.
+  // event, since its form anchors in it. Arriving at the calendar keeps the
+  // list, which a request for an Inbox task may just have opened.
   const pathname = useLocation({ select: (location) => location.pathname });
   const createEventRequestedAt = useAtomValue(createEventRequestedAtom);
-  const calendarTaskRequested =
-    useAtomValue(commandBarTaskOpenRequestAtom)?.target === "calendar";
   useEffect(() => {
     if (pathname !== "/dashboard") {
       setNarrowOpen(false);
     }
   }, [pathname, setNarrowOpen]);
   useEffect(() => {
-    if (createEventRequestedAt !== null || calendarTaskRequested) {
+    if (createEventRequestedAt !== null) {
       setNarrowOpen(false);
     }
-  }, [calendarTaskRequested, createEventRequestedAt, setNarrowOpen]);
+  }, [createEventRequestedAt, setNarrowOpen]);
   useEffect(() => {
     if (isNarrow) {
       setNarrowOpen(false);
@@ -105,11 +98,10 @@ function DashboardLayout() {
     }
 
     const bridge = desktopBridge();
-    const unsubscribe = bridge.onOpenTask((payload) => {
-      const request = deserializeCommandBarTaskOpenRequest(payload);
-      navigate({ to: "/dashboard" });
-      applyCommandBarTaskOpenRequest(request);
-    });
+    // As the popup sent it: the desktop app doesn't look inside.
+    const unsubscribe = bridge.onOpenTask((pick) =>
+      openPick(pick as CommandBarPick)
+    );
     // The hosted dashboard can load before a desktop update installs.
     const stopDays = bridge.onOpenCalendarDay?.((date) => {
       // Protect drafts and confirmations. Ordinary popovers (like the
@@ -128,7 +120,7 @@ function DashboardLayout() {
       unsubscribe();
       bridge.setTaskListenerReady(false);
     };
-  }, [applyCommandBarTaskOpenRequest, navigate, sessionUser]);
+  }, [navigate, openPick, sessionUser]);
 
   if (feedback) {
     return (
@@ -170,7 +162,7 @@ function DashboardLayout() {
       {/* DndContext wraps both sidebar (drag source) and content (drop target) */}
       <CalendarDndProvider>
         <CalendarHotkeys />
-        <CommandBar />
+        <CommandBar onPick={openPick} />
         <TaskQuestionDialog />
         <RecurringDeleteDialog />
         <TaskParserPreload />
