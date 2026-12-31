@@ -22,8 +22,8 @@ import { FormItem, FormSection } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
-import { useKeptState } from "@/hooks/use-kept-state";
 import type { TaskDraft } from "@/hooks/use-task-editor";
+import { withTypedLink } from "@/hooks/use-task-editor";
 import { spokenDuration } from "@/lib/time-format";
 
 function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
@@ -84,47 +84,30 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
 
 export function TaskLinkRows({
   links,
+  onType,
+  typed,
   updateDraft,
 }: {
   links: LinkMeta[];
+  onType: (text: string) => void;
+  typed: string;
   updateDraft: (updater: (previous: TaskDraft) => TaskDraft) => void;
 }) {
   const { parseLink } = useTaskMutations();
-  // An address is one of the task's links as it's typed, so it's saved, or
-  // asked about, without "Done" on the keyboard.
-  const [typed, setTyped] = useKeptState<{ text: string; url: string | null }>(
-    "link",
-    { text: "", url: null }
-  );
-  const added = links.filter((link) => link.url !== typed.url);
   const placeholderColor = useColor("textMuted");
   const textColor = useColor("text");
 
-  function type(text: string) {
-    const address = webAddress(text);
-    const url = added.some((link) => link.url === address) ? null : address;
-    setTyped({ text, url });
-    updateDraft((current) => {
-      const others = current.links.filter((link) => link.url !== typed.url);
-      const fetchedAt = new Date().toISOString();
-      return {
-        ...current,
-        links: url
-          ? [...others, { fetchedAt, provider: "unknown", url }]
-          : others,
-      };
-    });
-  }
-
-  function addLink() {
-    const { text, url } = typed;
-    if (webAddress(text)) {
-      setTyped({ text: "", url: null });
-    }
+  function addLink(text: string) {
+    const url = webAddress(text);
     if (!url) {
       return;
     }
-    const isFirstLink = added.length === 0;
+    onType("");
+    if (links.some((link) => link.url === url)) {
+      return;
+    }
+    const isFirstLink = links.length === 0;
+    updateDraft((current) => withTypedLink(current, text));
     // mutate()'s onSuccess fires only for the latest call, so a second link
     // would leave the first a placeholder. A failed parse keeps it too.
     parseLink
@@ -146,7 +129,7 @@ export function TaskLinkRows({
 
   return (
     <FormSection>
-      {added.map((meta) => (
+      {links.map((meta) => (
         <LinkRow
           key={meta.url}
           meta={meta}
@@ -170,14 +153,13 @@ export function TaskLinkRows({
           autoCorrect={false}
           className="flex-1 py-3 font-sans text-base"
           keyboardType="url"
-          onBlur={addLink}
-          onChangeText={type}
-          onSubmitEditing={addLink}
+          onChangeText={onType}
+          onEndEditing={(event) => addLink(event.nativeEvent.text)}
           placeholder="Add a link"
           placeholderTextColor={placeholderColor}
           returnKeyType="done"
           style={{ color: textColor }}
-          value={typed.text}
+          value={typed}
         />
       </FormItem>
     </FormSection>
