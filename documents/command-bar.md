@@ -1,60 +1,57 @@
 # Command Bar
 
-Unified command palette (`Cmd+K`, or `Ctrl+K` off the Mac) for quick actions in Kompose.
+One field over tasks, events and what to add (`Cmd+K`, or `Ctrl+K` off the
+Mac), the same in the dashboard's dialog and in the desktop popup.
 
-## Actions
+## The list
 
-| Action | Description |
-| ------ | ----------- |
-| Search tasks | Search titles, notes, checklist items and tags. Select one to go to it and open its editor. |
-| Search events | Search the visible calendars' events. Select one to open its editor on its day in the calendar. |
-| Create task | Quick task creation from free text, read by an on-device model |
-| Create event | Opens the calendar's create popover, like the **c** key (shown as its shortcut); see [hotkeys.md](./hotkeys.md) for where it starts. |
+- **Order.** First, up to four tasks and coming events with every typed word
+  at the start of a word of their title. Then New task, what wasn't saved and
+  New event. Then the other tasks, coming events, done tasks and past events.
+  So Enter opens what was meant, and adds a task when nothing is called that.
+  With nothing typed, or "new event" or "create event", New event is first.
+- **The first rows come only from what is loaded:** the tasks and the next
+  14 days' events. The event search answers later, and a row that lands
+  above the selected one would change what Enter is about to do.
+- **A repeating task or event is listed once,** on its next day, or its days
+  would fill the list.
+- **It keeps one height,** so no row moves while you type.
+- The text stays when the bar is closed without a pick, selected the next
+  time it opens.
+- New event opens its form without the typed words, as the form can't be
+  given a title yet. They stay in the field.
+- cmdk quirk: on a typed letter it selects the first row, but scrolls to the
+  row that was selected before, so the list is scrolled to its top by hand.
+  A screen reader is still told of that earlier row until an arrow key.
 
-Picking Search tasks or Create task with the mouse keeps typing in the
-search field, so the page's shortcuts (such as **c**) don't take the keys.
+## Where a pick opens
 
-## Search Tasks Behavior
-
-- An empty search shows open tasks. Typing also finds completed tasks. Both exclude recurring tasks so a series cannot fill the results.
-- Each result shows where it opens: the calendar (with its date), Today (or
-  Tomorrow, Yesterday, a date), or Inbox.
-- Selecting a task resolves one destination before opening anything
+- A task resolves one destination before anything opens
   (`deriveTaskPresentation`; the rules are in
   [state.md](./state.md#task-presentation-rules)). A task on the calendar
-  navigates to its date and opens only the calendar popover; any other
-  switches the left sidebar to its list and opens only the sidebar popover.
-- The editor scrolls its task into view as it opens and follows it, so a
-  task outside the calendar's visible hours or scrolled out of the list
-  still gets an editor on screen.
+  opens on its day there; any other switches the left sidebar to its list
+  and opens in it.
+- An event opens on its day in the hours. Its editor is held by the event's
+  time in that day, not by its block: that can be behind "+3", or not loaded
+  yet.
+- The editor scrolls its task or time into view as it opens.
 
 ### Narrow windows
 
 Below 768px an open task list fills the view and the calendar behind it is
-inert (see [task-popover.md](./task-popover.md#phone-widths)). "Create
-event", the **c** key, and opening a task or an event on the calendar (from
-search or the desktop popup) fold the list first, so their popovers anchor
-on screen.
-Opening an Inbox or Today task opens that list.
+inert (see [task-popover.md](./task-popover.md#phone-widths)). New event, the
+**c** key, and opening a task or an event on the calendar fold the list
+first, so their popovers anchor on screen. Opening an Inbox or Today task
+opens that list.
 
-## Search Events Behavior
+## Event search
 
-The phone's event search (`packages/state/src/event-search.ts` and
-`hooks/use-event-search.ts`):
-
-- With nothing typed it lists the next 14 days from real today, whatever
-  the calendar shows, including what is under way. Those months are the
-  grid's own queries.
-- Typing searches the titles, places and notes of the visible calendars'
-  events from 12 months before this month to 12 after
-  (`googleCal.events.list` with `query`), after a 250 ms pause. Matches
-  are grouped by the day they start, coming days first, then the past ones
-  under Earlier, latest first.
-- A calendar whose search fails is reported above the results; the other
-  calendars' events still show.
-- A found event opens on its day in the hours. Its editor is held by the
-  event's time in that day, not by its block: that can be behind "+3", or not
-  loaded yet.
+The phone's (`packages/state/src/event-search.ts` and
+`hooks/use-event-search.ts`): the titles, places and notes of the visible
+calendars' events, from 12 months before this month to 12 after
+(`googleCal.events.list` with `query`), after a 500 ms pause. A calendar
+whose search fails is reported under the results; the other calendars'
+events still show.
 
 ## Create Task
 
@@ -122,9 +119,10 @@ The model returns the input's URLs as `links: string[]`. The command bar looks u
 
 | Key | Action |
 | --- | ------ |
-| `↑/↓` | Navigate through items |
-| `↵` | Select item / create task |
-| `Esc` | Go back to root view, or close |
+| `↑/↓` | Move through the rows |
+| `↵` | Open or add the row |
+| `Tab` | Complete a tag |
+| `Esc` | Close |
 
 ## Desktop Global Shortcut (Electron)
 
@@ -139,11 +137,10 @@ The model returns the input's URLs as `links: string[]`. The command bar looks u
   it loaded until the main window loads again. Otherwise the popup would keep
   running an old release that may not understand the new API. A global shortcut
   toggles it, and a click outside hides it.
-- Esc from Search or Create returns to the root list; Esc from the root
-  dismisses the popup. On macOS, dismissal gives focus back to the app that
-  had it before, without showing the main Kompose window.
-- The popup sizes itself to the dialog's content with a `ResizeObserver`,
-  up to 520px tall.
+- On macOS, dismissal gives focus back to the app that had it before,
+  without showing the main Kompose window.
+- The popup's window takes the height of what it shows (the list, or the
+  sign-in note) with a `ResizeObserver`, up to 520px.
 - On the web, the command bar's content ships with the dashboard (about
   6 KB gzipped). Loaded on first open instead, it left the first ⌘K a
   dimmed page without controls for about 300 ms.

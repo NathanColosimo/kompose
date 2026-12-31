@@ -1,15 +1,13 @@
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { DayItem } from "@kompose/state/day-items";
-import { foundBy } from "@kompose/state/event-search";
 import {
   formatTimeRange,
   startOfDayZoned,
 } from "@kompose/state/temporal-utils";
-import { MapPin, TextAlignStart } from "lucide-react";
+import { MapPin } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Temporal } from "temporal-polyfill";
-import { MatchText } from "@/components/match-text";
 import { formatTime, zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { eventColor } from "./events/block-content";
@@ -18,7 +16,7 @@ import { useEventBackground } from "./events/use-event-background";
 export type EventListItem = Extract<DayItem, { type: "allDay" | "event" }>;
 
 /**
- * A line of a calendar list (search results, the agenda): a mark column
+ * A line of a calendar list (the agenda, a month's day): a mark column
  * (a colour bar, or room for a task's checkbox, which the row lays over
  * it), the time if it has one, then the title with its details beside it,
  * or under it in a narrow list.
@@ -76,39 +74,25 @@ export function ListRowBody({
 
 /**
  * An event as a line of a list: its calendar's colour, its time, its title
- * and its place, or with `search`, what it was found by.
+ * and its place.
  */
-export function EventListRow({
-  row: { item, type },
-  search = "",
-}: {
-  row: EventListItem;
-  search?: string;
-}) {
+export function EventListRow({ row: { item, type } }: { row: EventListItem }) {
   const { event } = item.source;
-  const background = useEventBackground(item.source);
-  const found = search ? foundBy(event, search) : null;
-  const place = found ? found.place : event.location?.trim();
-  const notes = found?.notes;
-  const detail = place || notes;
-
+  const place = event.location?.trim();
   return (
     <ListRowBody
-      bar={eventColor(background)}
+      bar={eventColor(useEventBackground(item.source))}
       details={
-        detail ? (
+        place ? (
           <>
-            {place ? <MapPin aria-hidden className="size-3" /> : null}
-            {notes ? <TextAlignStart aria-hidden className="size-3" /> : null}
-            <span className="truncate">
-              <MatchText search={search} text={detail} />
-            </span>
+            <MapPin aria-hidden className="size-3" />
+            <span className="truncate">{place}</span>
           </>
         ) : null
       }
       struck={eventReply(event) === "declined"}
       times={type === "event" ? item : null}
-      title={<MatchText search={search} text={eventTitle(event)} />}
+      title={eventTitle(event)}
     />
   );
 }

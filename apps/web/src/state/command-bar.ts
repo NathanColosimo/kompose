@@ -28,6 +28,9 @@ export type PickedEvent = Omit<
 export type CommandBarPick =
   CommandBarTaskOpenRequest | { event: PickedEvent } | { newEvent: true };
 
+/** What was typed, for the next time the bar opens. */
+export const commandBarTextAtom = atom("");
+
 /** The picked event, while its editor is open on the calendar. */
 export const pickedEventAtom = atom<PickedEvent | null>(null);
 
