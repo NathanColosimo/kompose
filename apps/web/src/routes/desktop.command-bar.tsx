@@ -65,11 +65,13 @@ function DesktopCommandBar() {
       return;
     }
 
+    // TanStack Query sends nothing again for a hidden page, and this one is
+    // hidden most of the time.
+    focusManager.setFocused(true);
     const handleFocus = () => {
-      focusManager.setFocused(true);
+      focusManager.onFocus();
       setTimesOpened((times) => times + 1);
     };
-    const handleBlur = () => focusManager.setFocused(false);
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.isComposing) {
         // Through the main process, which gives the previous app its focus back
@@ -83,13 +85,10 @@ function DesktopCommandBar() {
     };
     handleFocus();
     window.addEventListener("focus", handleFocus);
-    window.addEventListener("blur", handleBlur);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("blur", handleBlur);
       window.removeEventListener("keydown", handleKeyDown);
-      focusManager.setFocused(undefined);
     };
   });
 
@@ -137,6 +136,7 @@ function DesktopCommandBar() {
           className="h-auto"
           // Opened again, it selects its text and its first row.
           key={timesOpened}
+          listsUnsaved
           onPick={(pick) => {
             // The desktop app hands it to the main window without reading it.
             desktopBridge()

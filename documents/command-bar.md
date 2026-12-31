@@ -14,7 +14,7 @@ Mac), the same in the dashboard's dialog and in the desktop popup.
   14 days' events. The event search answers later, and a row that lands
   above the selected one would change what Enter is about to do.
 - With nothing typed, the tasks added since the bar opened are first, so
-  Enter opens the last one. Not until it's saved, as its ID changes then.
+  Enter opens the last one.
 - **A repeating task or event is listed once,** on its next day, or its days
   would fill the list.
 - **It keeps one height,** so no row moves while you type.
@@ -95,8 +95,9 @@ and then, so the rule is applied to its labels (`isTitleNumber` in
   loaded model. If the worker's script can't load, its `error` event fails the
   load, and the command bar creates plain tasks.
 - Enter clears the submitted input immediately and creates the task optimistically. If the model has no parse yet, creation waits for it. Clearing the input blocks a second submit; save completion never clears newer typing.
-- The desktop popup has no toasts, so the "Not saved" list in Create task is
-  the only sign there that a save failed.
+- The desktop popup has no toasts, so there the "Not saved" list in Create task
+  says that a save was refused. Elsewhere the toast does, with "Try again": both
+  at once could add the task twice.
 
 ### On the phone
 

@@ -1,4 +1,4 @@
-import { beforeEach, expect, mock, onTestFinished, test } from "bun:test";
+import { beforeEach, expect, mock, onTestFinished, test, vi } from "bun:test";
 import { googleAccountsDataAtom } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
 import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
@@ -124,7 +124,7 @@ beforeEach(() => {
   onTestFinished(() => notifyManager.setScheduler(defaultScheduler));
 });
 
-test("after expiry the next account never sees old connections or a late task rollback", async () => {
+test("after expiry the next account never sees old connections, and sends nothing of the last one's", async () => {
   const list = {
     repeats: { rules: [], taken: [] },
     tasks: [{ id: "t", title: "A task" }],
@@ -139,13 +139,13 @@ test("after expiry the next account never sees old connections or a late task ro
   await renderAs("A");
   expect(renders.at(-1)).toEqual(["A", "A task"]);
 
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
   await act(async () => deleteTask.mutate({ id: "t", scope: "this" }));
   expect(renders.at(-1)).toEqual(["A"]);
-  const previous = client;
+  await act(async () => deletion.reject(new TypeError("offline")));
   rpc.mockClear();
   await renderAs(null);
-  await act(async () => deletion.reject(new Error("offline")));
-  expect(previous.getQueryData<unknown>(TASKS_QUERY_KEY)).toEqual(list);
   expect(rpc).not.toHaveBeenCalled();
 
   renders.length = 0;
@@ -153,6 +153,12 @@ test("after expiry the next account never sees old connections or a late task ro
   expect(renders.length).toBeGreaterThan(0);
   expect(renders.flat()).toEqual([]);
   expect(client.isFetching({ queryKey: PLUGIN_CONNECTIONS_QUERY_KEY })).toBe(1);
+
+  // When the delete would be sent again.
+  await act(async () => void vi.advanceTimersByTime(1000));
+  expect(rpc.mock.calls.map(([url]) => url)).not.toContain(
+    "https://fixture.invalid/api/rpc/tasks/delete"
+  );
 });
 
 test("both providers are available again after cancelling sign-in", async () => {

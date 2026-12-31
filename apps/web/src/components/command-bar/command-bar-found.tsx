@@ -227,11 +227,7 @@ function TaskRow({
         task.tags.find((tag) => lineWith(tag.name, search))?.name
       }
       mark={<StatusIcon className="text-muted-foreground" />}
-      onSelect={() => {
-        // Its ID changes once it's saved, so nothing would open by this one.
-        if (task.userId === "optimistic") {
-          return;
-        }
+      onSelect={() =>
         onPick({
           date: destination.date?.toString(),
           requestId: crypto.randomUUID(),
@@ -239,8 +235,8 @@ function TaskRow({
             destination.kind === "sidebar" ? destination.view : undefined,
           target: destination.kind,
           taskId: task.id,
-        });
-      }}
+        })
+      }
       search={search}
       title={task.title}
       value={key}

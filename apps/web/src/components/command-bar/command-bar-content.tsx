@@ -28,9 +28,11 @@ const selectText = (input: HTMLInputElement | null) => input?.select();
  */
 export function CommandBarContent({
   className,
+  listsUnsaved = false,
   onPick,
 }: {
   className?: string;
+  listsUnsaved?: boolean;
   onPick: (pick: CommandBarPick) => void;
 }) {
   const [search, setSearch] = useAtom(commandBarTextAtom);
@@ -133,7 +135,11 @@ export function CommandBarContent({
             ))}
           </CommandGroup>
         ) : null}
-        <CommandBarCreateTask onUpdateSearch={setSearch} search={search} />
+        <CommandBarCreateTask
+          listsUnsaved={listsUnsaved}
+          onUpdateSearch={setSearch}
+          search={search}
+        />
         {asksForEvent ? null : (
           <CommandGroup className="pt-0">{newEvent}</CommandGroup>
         )}

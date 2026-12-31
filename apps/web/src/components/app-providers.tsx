@@ -60,11 +60,18 @@ export function AppProviders({
           },
           id: "undo",
         }),
-      notifyError: (error: Error) => {
+      notifyError: (error: Error, tryAgain?: () => void) => {
         if (!suppressToasts) {
           // What it says was done wasn't.
           toast.dismiss("undo");
-          toast.error(errorMessage(error));
+          toast.error(
+            errorMessage(error),
+            tryAgain && {
+              action: { label: "Try again", onClick: tryAgain },
+              closeButton: true,
+              duration: Number.POSITIVE_INFINITY,
+            }
+          );
         }
       },
       orpc,
