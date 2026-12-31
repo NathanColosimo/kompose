@@ -494,7 +494,12 @@ function onceNotRepeat(spans: Span[], text: string) {
         "SUR".includes(span.label) &&
         both.phrase.start &&
         // Nor "return package friday from nov 5", "report friday as of jan 1".
-        (both.phrase.time || STARTS_PATTERN.test(days)) &&
+        (both.phrase.time ||
+          (STARTS_PATTERN.test(days) &&
+            // Nor "buy paint friday for the course starting jan 12".
+            !WORD_PATTERN.test(
+              text.slice(weekly.end, span.start - cue.length)
+            ))) &&
         // Not a note's, nor "starting jan 12, tuesday 4pm".
         spans[i - 1]?.label !== "D" &&
         spans[i + 1] !== weekly &&

@@ -389,6 +389,7 @@ describe("whole days and ranges", () => {
     ["[T:pay rent] [S:friday 3pm], [D:lease] from [S:jan 1]", "15:00:00", null],
     ["[T:gym] [S:friday 2pm] starting [S:monday]", "14:00:00", null],
     ["[T:sales report] [S:friday as of oct 31]", null, null],
+    ["[T:paint] [S:friday] [T:for the class] starting [S:nov 2]", null, null],
     ["[T:rent car] [S:friday from jan 8 to jan 10]", null, null],
   ])("%s happens once", (marked, time, minutes) => {
     const result = fields(marked);
