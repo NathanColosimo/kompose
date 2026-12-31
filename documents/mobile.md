@@ -183,9 +183,9 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
   scroll view per list was tried, and the tab bar stopped shrinking.
 - **A hidden list is out of the window, not only out of sight**
   (`OFF_SCREEN`, with `removeClippedSubviews`). Left see-through in the
-  window, its rows made a pushed page start its slide 50 to 60 ms later.
-  Not displayed (`display: none`), they were taken down, and a chip built
-  them again on each tap.
+  window, its rows made a pushed page start its slide 50 to 60 ms later, so
+  they come back in only under a finger. Not displayed (`display: none`),
+  they were taken down, and a chip built them again on each tap.
 - **All of it needs React Compiler to compile the screen and its lists.**
   It skips a whole component or hook that reads a ref while drawing, tests
   an optional chain in a comparison, uses a name before its declaration,
@@ -196,7 +196,11 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
   calendar's day columns depend on it the same way.
 - Tried and dropped: React's `<Activity mode="hidden">` (showing one lays
   its views out again and restarts its effects, so the rows came 50 to 150
-  ms after the chip), and fading the rows in (it read as a blink).
+  ms after the chip), and fading the rows in (it read as a blink). Building a
+  list only as a finger comes down: with 300 tasks the first tap on a chip
+  took about 100 ms. Showing it from the UI thread, a frame before React: the
+  two disagreed for a moment, and in 22 of 60 taps with 300 tasks the new
+  list came, went and came again.
 
 ### Rows
 
