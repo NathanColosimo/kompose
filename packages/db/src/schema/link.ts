@@ -7,48 +7,55 @@ export const spotifyResourceType = z.enum([
   "album",
 ]);
 
+const description = z.string().optional();
+const durationSeconds = z.number();
+const fetchedAt = z.string();
+const thumbnailUrl = z.url().optional();
+const title = z.string();
+const url = z.url();
+
 const spotifyLinkMeta = z.object({
   artistName: z.string().optional(),
-  description: z.string().optional(),
-  durationSeconds: z.number(),
-  fetchedAt: z.string(),
+  description,
+  durationSeconds,
+  fetchedAt,
   provider: z.literal("spotify"),
   resourceType: spotifyResourceType,
-  thumbnailUrl: z.url().optional(),
-  title: z.string(),
-  url: z.url(),
+  thumbnailUrl,
+  title,
+  url,
 });
 
 const youtubeLinkMeta = z.object({
   channelName: z.string().optional(),
-  description: z.string().optional(),
-  durationSeconds: z.number(),
-  fetchedAt: z.string(),
+  description,
+  durationSeconds,
+  fetchedAt,
   provider: z.literal("youtube"),
-  thumbnailUrl: z.url().optional(),
-  title: z.string(),
-  url: z.url(),
+  thumbnailUrl,
+  title,
+  url,
 });
 
 const substackLinkMeta = z.object({
   authorName: z.string().optional(),
-  description: z.string().optional(),
-  durationSeconds: z.number(),
-  fetchedAt: z.string(),
+  description,
+  durationSeconds,
+  fetchedAt,
   provider: z.literal("substack"),
-  thumbnailUrl: z.url().optional(),
-  title: z.string(),
-  url: z.url(),
+  thumbnailUrl,
+  title,
+  url,
   wordCount: z.number(),
 });
 
 const unknownLinkMeta = z.object({
-  description: z.string().optional(),
-  fetchedAt: z.string(),
+  description,
+  fetchedAt,
   provider: z.literal("unknown"),
-  thumbnailUrl: z.url().optional(),
+  thumbnailUrl,
   title: z.string().optional(),
-  url: z.url(),
+  url,
 });
 
 export const linkMetaSchema = z.discriminatedUnion("provider", [

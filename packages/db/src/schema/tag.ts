@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import {
   index,
   pgTable,
@@ -8,26 +7,22 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema } from "drizzle-orm/zod";
-import { Temporal } from "temporal-polyfill";
 import type { infer as ZodInfer } from "zod";
 import { user } from "./auth";
 import { taskTable } from "./task";
-import { instant, instantSchema } from "./temporal";
+import { createdAtColumn, instantSchema, updatedAtColumn } from "./temporal";
 
 export const tagTable = pgTable(
   "tag",
   {
-    /** Palette key from the tag contract; null draws the tag's tasks plain. */
+    /** Palette key from the tag contract. Null gives this tag no swatch. */
     color: text("color"),
-    createdAt: instant("created_at").notNull().default(sql`now()`),
+    createdAt: createdAtColumn(),
     /** Lucide icon name for the tag */
     icon: text("icon").notNull(),
     id: uuid("id").primaryKey(),
     name: text("name").notNull(),
-    updatedAt: instant("updated_at")
-      .notNull()
-      .default(sql`now()`)
-      .$onUpdate(() => Temporal.Now.instant()),
+    updatedAt: updatedAtColumn(),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

@@ -1,5 +1,4 @@
 import { pluginProviders } from "@kompose/plugins";
-import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -9,10 +8,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { Temporal } from "temporal-polyfill";
 import z from "zod";
 import { account, user } from "./auth";
-import { instant } from "./temporal";
+import { createdAtColumn, instant, updatedAtColumn } from "./temporal";
 
 const googleCalendarEventsWebhookConfigBaseSchema = z
   .object({
@@ -35,19 +33,13 @@ export const webhookSubscriptionConfigBaseSchema = z.discriminatedUnion(
   ]
 );
 
+const resourceId = z.string().min(1);
+
 export const googleCalendarEventsWebhookConfigSchema =
-  googleCalendarEventsWebhookConfigBaseSchema
-    .extend({
-      resourceId: z.string().min(1),
-    })
-    .strict();
+  googleCalendarEventsWebhookConfigBaseSchema.extend({ resourceId });
 
 export const googleCalendarListWebhookConfigSchema =
-  googleCalendarListWebhookConfigBaseSchema
-    .extend({
-      resourceId: z.string().min(1),
-    })
-    .strict();
+  googleCalendarListWebhookConfigBaseSchema.extend({ resourceId });
 
 export const webhookSubscriptionConfigSchema = z.discriminatedUnion("type", [
   googleCalendarEventsWebhookConfigSchema,
@@ -75,16 +67,13 @@ export const webhookSubscriptionTable = pgTable(
       .references(() => account.id, { onDelete: "cascade" }),
     active: boolean("active").notNull().default(true),
     config: jsonb("config").$type<WebhookSubscriptionConfig>().notNull(),
-    createdAt: instant("created_at").notNull().default(sql`now()`),
+    createdAt: createdAtColumn(),
     expiresAt: instant("expires_at"),
     id: uuid("id").notNull().primaryKey(),
     lastNotifiedAt: instant("last_notified_at"),
     provider: text("provider", { enum: pluginProviders }).notNull(),
     providerAccountId: text("provider_account_id").notNull(),
-    updatedAt: instant("updated_at")
-      .notNull()
-      .default(sql`now()`)
-      .$onUpdate(() => Temporal.Now.instant()),
+    updatedAt: updatedAtColumn(),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),

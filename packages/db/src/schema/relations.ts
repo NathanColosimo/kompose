@@ -33,12 +33,10 @@ export const relations = defineRelations(relationalSchema, (r) => ({
     }),
   },
   taskTable: {
-    // A split task's scheduled blocks
     blocks: r.many.taskBlockTable({
       from: r.taskTable.id,
       to: r.taskBlockTable.taskId,
     }),
-    // A task's tags, joined through task_tag
     tags: r.many.tagTable({
       from: r.taskTable.id.through(r.taskTagTable.taskId),
       to: r.tagTable.id.through(r.taskTagTable.tagId),

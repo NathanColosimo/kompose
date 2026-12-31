@@ -1,5 +1,5 @@
 import { pluginIds } from "@kompose/plugins";
-import { isNull, sql } from "drizzle-orm";
+import { isNull } from "drizzle-orm";
 import {
   index,
   pgEnum,
@@ -9,11 +9,17 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { createSelectSchema } from "drizzle-orm/zod";
-import { Temporal } from "temporal-polyfill";
 import { account, user } from "./auth";
-import { instant, instantSchema, plainDate, plainDateSchema } from "./temporal";
+import {
+  createdAtColumn,
+  instant,
+  instantSchema,
+  plainDate,
+  plainDateSchema,
+  updatedAtColumn,
+} from "./temporal";
 
-/** `needs-reauth`: the provider rejected our refresh token; Settings shows Reconnect. */
+/** `needs-reauth` means the user must reconnect the plugin in Settings. */
 export const connectionStatusEnum = pgEnum("connection_status", [
   "active",
   "needs-reauth",
@@ -31,7 +37,7 @@ export const connectionTable = pgTable(
     accountId: text("account_id")
       .unique()
       .references(() => account.id, { onDelete: "cascade" }),
-    createdAt: instant("created_at").notNull().default(sql`now()`),
+    createdAt: createdAtColumn(),
     /**
      * What a plugin that signs in with a password signs in with, encrypted
      * with Better Auth's key. Null for every other plugin. Never sent to a
@@ -39,8 +45,9 @@ export const connectionTable = pgTable(
      */
     credential: text("credential"),
     /**
-     * `email`, `image` and `name` are the provider account's profile, copied
-     * here so listing connections asks no provider. See documents/plugins.md.
+     * Once we store an OAuth account's email, image and name, listing
+     * connections can return them without waiting for a profile refresh.
+     * Password plugins store the email the user entered instead.
      */
     email: text("email"),
     id: uuid("id").primaryKey(),
@@ -52,16 +59,16 @@ export const connectionTable = pgTable(
     profileUpdatedAt: instant("profile_updated_at"),
     status: connectionStatusEnum("status").notNull().default("active"),
     /**
-     * When the plugin last fetched the connection's recent data, for a plugin
-     * that stores data (see "Data tables" in documents/plugins.md).
+     * The server records this when it claims a sync of recent days, even
+     * if the fetch fails. For phone uploads, this is the last write time.
      */
     syncedAt: instant("synced_at"),
-    /** The day the stored history starts; null before the first sync. */
+    /**
+     * First day of continuous history fetched by the server. Null until
+     * the first backfill. Phone uploads never set it.
+     */
     syncedFrom: plainDate("synced_from"),
-    updatedAt: instant("updated_at")
-      .notNull()
-      .default(sql`now()`)
-      .$onUpdate(() => Temporal.Now.instant()),
+    updatedAt: updatedAtColumn(),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
