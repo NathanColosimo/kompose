@@ -84,8 +84,8 @@ navigation and re-renders on every hovered-slot change.
 - A drop that leaves the start and end unchanged saves nothing and asks
   nothing: the payload builders return `null` for it.
 - **A recurring event's occurrence asks for the scope first,** in the
-  shared scope dialog (`eventSaveDisabledScopes`). Updates to the master
-  keep its date and all-day setting. This includes This and following
+  shared scope dialog (`eventSaveDisabledScopes`). A drop never moves the
+  master to another day, or to or from all-day. This includes This and following
   on the first occurrence. Later splits copy the rule and shorten only its
   COUNT, and a day that was deleted alone comes back. So drops can split
   only a single uncounted RRULE that includes the new start.

@@ -100,6 +100,72 @@ export function recurrenceAfterSplit(
   });
 }
 
+type Times = Pick<Event, "end" | "start">;
+
+/**
+ * When a series is, from a save of one of its occurrences. Editors always send
+ * a time. If it's still the occurrence's own, the series keeps its own: that
+ * one may have been moved alone. The entire series moves by as many days as
+ * the occurrence, unless its rule names the days.
+ */
+export function seriesTimes(
+  scope: "all" | "following",
+  master: Event,
+  occurrence: Event,
+  edited: Times
+): Times {
+  const zoned = ({ dateTime }: Event["start"], zone: string) =>
+    Temporal.Instant.from(dateTime ?? "").toZonedDateTimeISO(zone);
+  const dayOf = (time: Event["start"], zone: string) =>
+    time.date
+      ? Temporal.PlainDate.from(time.date)
+      : zoned(time, zone).toPlainDate();
+  const daysMoved = (zone: string) =>
+    dayOf(occurrence.start, zone).until(dayOf(edited.start, zone));
+  // The rule's weekdays are days in the series' own zone. A new time that's on
+  // another day there can be on the same one in the calendar's zone, which the
+  // web sends: then the series goes to that zone, and its weekdays stay right.
+  const own = master.start.timeZone ?? edited.start.timeZone ?? "UTC";
+  const timeZone = daysMoved(own).blank ? own : (edited.start.timeZone ?? own);
+
+  const moment = ({ date, dateTime }: Event["start"]) =>
+    date ?? Date.parse(dateTime ?? "");
+  const isKept =
+    moment(edited.start) === moment(occurrence.start) &&
+    moment(edited.end) === moment(occurrence.end);
+  const { end, start } = isKept ? master : edited;
+  const following = isKept
+    ? (occurrence.originalStartTime ?? occurrence.start)
+    : start;
+  let day = dayOf(scope === "all" ? master.start : following, timeZone);
+  // Off the days its rule names ("BYDAY=MO"), the first event would be left out.
+  if (
+    scope === "all" &&
+    !master.recurrence?.some((line) => line.includes("BY"))
+  ) {
+    day = day.add(daysMoved(timeZone));
+  }
+
+  if (start.date) {
+    const length = Temporal.PlainDate.from(start.date).until(end.date ?? "");
+    return {
+      start: { date: day.toString() },
+      end: { date: day.add(length).toString() },
+    };
+  }
+  const from = day.toZonedDateTime({
+    plainTime: zoned(start, timeZone).toPlainTime(),
+    timeZone,
+  });
+  const at = (time: Temporal.ZonedDateTime) => ({
+    dateTime: time.toString({ timeZoneName: "never" }),
+    timeZone,
+  });
+  // By real hours: a meeting is as long on the day the clocks change.
+  const length = zoned(start, timeZone).until(zoned(end, timeZone));
+  return { start: at(from), end: at(from.add(length)) };
+}
+
 // Strip server-managed fields so create/update inputs stay valid.
 export function sanitizeEventPayload(event: Event): CreateEvent {
   const {

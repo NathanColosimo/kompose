@@ -91,6 +91,7 @@ test("listCalendars returns calendars from every page", async () => {
 
 test("saving an event sends Google's own copy of the settings Kompose doesn't show", async () => {
   const settings = {
+    attendees: [{ additionalGuests: 1, email: "nia@example.com" }],
     guestsCanInviteOthers: false,
     guestsCanModify: true,
     guestsCanSeeOtherGuests: false,
@@ -120,6 +121,7 @@ test("saving an event sends Google's own copy of the settings Kompose doesn't sh
       {
         end: inGoogle.end,
         // An older copy than Google's, and none of the other settings.
+        attendees: [],
         reminders: { useDefault: true },
         start: inGoogle.start,
         summary: "Dentist, moved",
@@ -163,6 +165,137 @@ test("editing from the first occurrence reads and updates the series once", asyn
     recurrence: master.recurrence,
     summary: "Edited",
   });
+});
+
+const newYork = (dateTime: string) => ({
+  dateTime,
+  timeZone: "America/New_York",
+});
+const weeklyEvening = {
+  end: newYork("2026-10-05T21:00:00-04:00"),
+  id: "series",
+  recurrence: ["RRULE:FREQ=WEEKLY"],
+  start: newYork("2026-10-05T20:00:00-04:00"),
+};
+// Moved from 8 to 6 PM alone. Editors send UTC times, edited or not.
+const movedAlone = {
+  end: newYork("2026-12-14T19:00:00-05:00"),
+  id: "moved",
+  originalStartTime: newYork("2026-12-14T20:00:00-05:00"),
+  recurringEventId: "series",
+  start: newYork("2026-12-14T18:00:00-05:00"),
+};
+const unedited = {
+  end: newYork("2026-12-15T00:00:00.000Z"),
+  start: newYork("2026-12-14T23:00:00.000Z"),
+};
+
+test.each([
+  ["a new title keeps the series' time", { ...unedited, summary: "New" }, {}],
+  [
+    "a new time goes on the series' first day",
+    {
+      end: newYork("2026-12-15T02:30:00.000Z"),
+      start: newYork("2026-12-15T01:30:00.000Z"),
+    },
+    {
+      end: newYork("2026-10-05T21:30:00-04:00"),
+      start: newYork("2026-10-05T20:30:00-04:00"),
+    },
+  ],
+  [
+    "no repeat leaves the first event",
+    { ...unedited, recurrence: [] },
+    { recurrence: [] },
+  ],
+])("Entire series: %s", async (_, sent, changed) => {
+  spyOn(Events.prototype, "retrieve").mockResolvedValue(weeklyEvening);
+  const update = spyOn(Events.prototype, "update").mockResolvedValue(
+    weeklyEvening
+  );
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.updateEvent("primary", "moved", sent, "all", movedAlone)
+  );
+
+  const { end, recurrence, start } = weeklyEvening;
+  expect(update.mock.calls[0]).toMatchObject([
+    "series",
+    { end, recurrence, start, ...changed },
+  ]);
+});
+
+test("Entire series: Mondays stay Mondays when the new time is a Tuesday in the series' zone", async () => {
+  const kolkata = (dateTime: string) => ({
+    dateTime,
+    timeZone: "Asia/Kolkata",
+  });
+  const series = {
+    end: kolkata("2026-12-07T23:55:00+05:30"),
+    id: "series",
+    recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO"],
+    start: kolkata("2026-12-07T23:30:00+05:30"),
+  };
+  spyOn(Events.prototype, "retrieve").mockResolvedValue(series);
+  const update = spyOn(Events.prototype, "update").mockResolvedValue(series);
+  const google = makeGoogleCalendarService("test-token");
+
+  // From 1 to 2 PM in New York.
+  await Effect.runPromise(
+    google.updateEvent(
+      "primary",
+      "third",
+      {
+        end: newYork("2026-12-21T19:25:00.000Z"),
+        start: newYork("2026-12-21T19:00:00.000Z"),
+      },
+      "all",
+      {
+        end: kolkata("2026-12-21T23:55:00+05:30"),
+        id: "third",
+        recurringEventId: "series",
+        start: kolkata("2026-12-21T23:30:00+05:30"),
+      }
+    )
+  );
+
+  expect(update.mock.calls[0]).toMatchObject([
+    "series",
+    {
+      end: newYork("2026-12-07T14:25:00-05:00"),
+      recurrence: series.recurrence,
+      start: newYork("2026-12-07T14:00:00-05:00"),
+    },
+  ]);
+});
+
+test("This and following: a new title keeps the series' time", async () => {
+  spyOn(Events.prototype, "retrieve").mockResolvedValue(weeklyEvening);
+  spyOn(Events.prototype, "update").mockResolvedValue(weeklyEvening);
+  const create = spyOn(Events.prototype, "create").mockResolvedValue(
+    weeklyEvening
+  );
+  const google = makeGoogleCalendarService("test-token");
+
+  await Effect.runPromise(
+    google.updateEvent(
+      "primary",
+      "moved",
+      { ...unedited, summary: "New" },
+      "following",
+      movedAlone
+    )
+  );
+
+  expect(create.mock.calls[0]).toMatchObject([
+    "primary",
+    {
+      end: newYork("2026-12-14T21:00:00-05:00"),
+      start: movedAlone.originalStartTime,
+      summary: "New",
+    },
+  ]);
 });
 
 test.each([

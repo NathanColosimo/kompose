@@ -100,7 +100,7 @@ export function eventSaveDescription(changes: EventSaveChanges): string {
     return `Entire series keeps the series' date, so it can't apply a move to another day.${followingNote(changes)}`;
   }
   if (changes.patternChanged) {
-    return "A new repeat applies from this occurrence on, or to the entire series.";
+    return "A new repeat applies from this occurrence on, or to the entire series. If it no longer repeats, only the first of those stays.";
   }
   return changes.othersMeeting
     ? ORGANIZER_ONLY
