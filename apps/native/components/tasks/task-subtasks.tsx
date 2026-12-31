@@ -5,7 +5,6 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { subtaskTotals, subtaskWhen } from "@kompose/state/subtasks";
-import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import type { Href } from "expo-router";
 import { Link } from "expo-router";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
@@ -68,7 +67,7 @@ function SubtaskRow({
 }) {
   const isDone = task.status === "done";
   const title = task.title || "(No title)";
-  const when = subtaskWhen(task, today, getSystemTimeZone());
+  const when = subtaskWhen(task, today);
   return (
     <FormItem className="flex-row items-center gap-3 pl-4">
       <Checkbox

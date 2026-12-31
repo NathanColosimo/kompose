@@ -184,7 +184,8 @@ describe("formatDue", () => {
     ["2026-12-24", "Due tomorrow"],
     ["2026-12-29", "Due Tue"],
     ["2026-12-30", "Due Dec 30"],
-    ["2027-01-04", "Due Jan 4, 2027"],
+    ["2027-01-04", "Due Jan 4"],
+    ["2027-07-04", "Due Jul 4, 2027"],
   ])("%s is %s", (due, label) => {
     expect(formatDue(Temporal.PlainDate.from(due), today, "en-US")).toBe(label);
   });
@@ -229,8 +230,8 @@ describe("formatScheduledAt", () => {
     expect(formatScheduledAt(at("2026-11-02T10:00"), today, "en-US")).toBe(
       "Nov 2, 10:00 AM"
     );
-    expect(formatScheduledAt(at("2027-01-04T10:00"), today, "en-US")).toBe(
-      "Jan 4, 2027, 10:00 AM"
+    expect(formatScheduledAt(at("2027-07-04T10:00"), today, "en-US")).toBe(
+      "Jul 4, 2027, 10:00 AM"
     );
   });
 });

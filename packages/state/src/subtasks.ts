@@ -6,15 +6,13 @@ import {
 } from "@kompose/api/routers/task/subtasks";
 import type { Temporal } from "temporal-polyfill";
 import { blockMinutes } from "./task-blocks";
-import { formatDuration, formatScheduledAt } from "./temporal-utils";
+import { formatDue, formatDuration, formatPlan } from "./temporal-utils";
 
 /**
  * Subtasks as the apps read them from the `tasks.list` cache, and what both
  * apps say about them. The rules are the server's; see "Subtasks" in
  * documents/state.md.
  */
-
-const SHORT_DATE = { day: "numeric", month: "short" } as const;
 
 /**
  * Null when `dates` fit inside `parent`'s, or why not: "Outside English
@@ -48,24 +46,18 @@ export function subtaskTotals(
   return `${formatDuration(done)} of ${formatDuration(total)} done`;
 }
 
-/** "Today 9:00 AM", "Dec 12" or "Due Dec 14": when a subtask is planned. */
+/** "Tomorrow", "Mon 9:00 AM" or "Due Mon": when a subtask is planned. */
 export function subtaskWhen(
-  task: Pick<Task, "dueDate" | "startDate" | "startTime">,
-  today: Temporal.PlainDate,
-  timeZone: string
+  {
+    dueDate,
+    startDate,
+    startTime,
+  }: Pick<Task, "dueDate" | "startDate" | "startTime">,
+  today: Temporal.PlainDate
 ): string | null {
-  if (task.startDate && task.startTime) {
-    return formatScheduledAt(
-      task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone }),
-      today
-    );
-  }
-  if (task.startDate) {
-    return task.startDate.toLocaleString(undefined, SHORT_DATE);
-  }
-  return task.dueDate
-    ? `Due ${task.dueDate.toLocaleString(undefined, SHORT_DATE)}`
-    : null;
+  const plan =
+    startDate && formatPlan({ dueDate, startDate, startTime }, today, false);
+  return plan ?? (dueDate && formatDue(dueDate, today));
 }
 
 /**
