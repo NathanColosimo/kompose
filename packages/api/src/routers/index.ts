@@ -5,6 +5,9 @@ export const appRouter = app.router({
   agents: app.agents.lazy(async () => ({
     default: (await import("./agents/router")).agentsRouter,
   })),
+  crashes: app.crashes.lazy(async () => ({
+    default: (await import("./crashes/router")).crashesRouter,
+  })),
   cronometer: app.cronometer.lazy(async () => ({
     default: (await import("./cronometer/router")).cronometerRouter,
   })),

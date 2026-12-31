@@ -8,6 +8,20 @@ export function getRouter() {
   return createRouter({
     defaultErrorComponent: PageError,
     defaultNotFoundComponent: NotFound,
+    defaultOnCatch: (error, { componentStack }) => {
+      // Loaded only now: public pages don't download the API client. The server
+      // refuses a report from a signed-out window.
+      import("@/utils/orpc")
+        .then(({ orpc }) =>
+          orpc.crashes.report({
+            componentStack,
+            error: String(error),
+            path: window.location.pathname,
+            stack: error instanceof Error ? error.stack : undefined,
+          })
+        )
+        .catch(() => undefined);
+    },
     // The default keeps a page's fallback up for at least 500 ms.
     defaultPendingMinMs: 0,
     defaultPreload: "intent",
