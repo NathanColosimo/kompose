@@ -81,7 +81,7 @@ export function* repeatDays(
 }
 
 /** How many days of a repeat a list shows before today, and from today on. */
-const LISTED_DAYS = 52;
+export const LISTED_DAYS = 52;
 
 /**
  * The ID of a day without a row, which it keeps once it gets one: the

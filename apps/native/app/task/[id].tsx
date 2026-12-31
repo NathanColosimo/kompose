@@ -1,6 +1,8 @@
 import type { Task } from "@kompose/api/routers/task/contract";
+import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
 import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import React from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -14,7 +16,14 @@ export default function EditTaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const tasksQuery = useTasksQuery();
   const tasks = tasksQuery.data ?? [];
-  const found = tasks.find((candidate) => candidate.id === id);
+  const queryClient = useQueryClient();
+  const found =
+    tasks.find((candidate) => candidate.id === id) ??
+    // A day far from today, which only the calendar read.
+    queryClient
+      .getQueriesData<Task[]>({ queryKey: TASKS_QUERY_KEY })
+      .flatMap(([, listed = []]) => listed)
+      .find((candidate) => candidate.id === id);
   // The task as last seen: a delete takes it out of the list while the
   // page is still sliding away, and the editor stays on screen until then.
   const [lastSeen, setLastSeen] = React.useState<Task | undefined>(found);

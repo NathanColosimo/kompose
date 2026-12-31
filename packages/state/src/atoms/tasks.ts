@@ -1,4 +1,5 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
+import type { TaskListParams } from "@kompose/api/routers/task/contract";
 import type { QueryFunctionContext } from "@tanstack/react-query";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
@@ -9,18 +10,24 @@ import { getStateConfig } from "../config";
 export const TASK_WRITE_KEY = ["tasks", "write"] as const;
 export const TASKS_QUERY_KEY = ["tasks", "list"] as const;
 
-/** Tasks query shared by the atom below and `useTasksQuery`. */
-export function tasksQueryOptions(orpc: AppRouterClient) {
+/**
+ * Tasks query shared by the atom below and `useTasksQuery`, and with `days`
+ * the one a calendar far from today reads.
+ */
+export function tasksQueryOptions(
+  orpc: AppRouterClient,
+  days?: Pick<TaskListParams, "startDateMax" | "startDateMin">
+) {
   return {
-    queryFn: async ({ client }: QueryFunctionContext) => {
-      const tasks = await orpc.tasks.list();
+    queryFn: async ({ client, queryKey }: QueryFunctionContext) => {
+      const tasks = await orpc.tasks.list({ params: days });
       // A refetch can finish between queued saves. Keep the pending edits
       // until the last save refreshes the list.
       return client.isMutating({ mutationKey: TASK_WRITE_KEY })
-        ? (client.getQueryData<typeof tasks>(TASKS_QUERY_KEY) ?? tasks)
+        ? (client.getQueryData<typeof tasks>(queryKey) ?? tasks)
         : tasks;
     },
-    queryKey: TASKS_QUERY_KEY,
+    queryKey: days ? [...TASKS_QUERY_KEY, days] : TASKS_QUERY_KEY,
     staleTime: 1000 * 60 * 5,
   };
 }
