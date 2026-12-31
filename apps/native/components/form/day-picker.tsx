@@ -282,6 +282,7 @@ export function DayPicker({
       showMonth(next, false);
     }
   });
+  // oxlint-disable-next-line react/set-state-in-effect -- It also scrolls the grid
   React.useEffect(() => showValueMonth(valueKey), [valueKey]);
 
   function pickDay(day: Temporal.PlainDate) {
@@ -295,7 +296,9 @@ export function DayPicker({
   // The pages keep the first `onPick` they were given, so it reads what a
   // tap does when the tap comes.
   const latestPickDay = React.useRef(pickDay);
-  latestPickDay.current = pickDay;
+  React.useLayoutEffect(() => {
+    latestPickDay.current = pickDay;
+  });
   const onPick = React.useCallback(
     (day: Temporal.PlainDate) => latestPickDay.current(day),
     []

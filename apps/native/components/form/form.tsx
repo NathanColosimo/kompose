@@ -103,50 +103,58 @@ const BuildQueueContext = React.createContext<
   ((build: () => void) => () => void) | null
 >(null);
 
+interface BuildQueue {
+  /** The page has arrived. */
+  isAtRest: boolean;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  waiting: (() => void)[];
+}
+
+function buildNext(queue: BuildQueue) {
+  queue.timer = undefined;
+  const build = queue.waiting.shift();
+  if (build) {
+    build();
+    queue.timer = setTimeout(buildNext, BUILD_GAP_MS, queue);
+  }
+}
+
 /**
  * Builds a form's closed pickers one at a time, once its page has arrived:
  * iOS takes 45 to 65 ms to build a wheel.
  */
 function useBuildQueue() {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
-  const waiting = React.useRef<(() => void)[]>([]);
-  const isAtRest = React.useRef(false);
-  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  const buildNext = React.useCallback(() => {
-    timer.current = undefined;
-    const build = waiting.current.shift();
-    if (build) {
-      build();
-      timer.current = setTimeout(buildNext, BUILD_GAP_MS);
-    }
-  }, []);
+  const queueRef = React.useRef<BuildQueue>({
+    isAtRest: false,
+    timer: undefined,
+    waiting: [],
+  });
 
   React.useEffect(() => {
+    const queue = queueRef.current;
     // Once: the event comes again when a swipe back is let go of.
     const unsubscribe = navigation.addListener("transitionEnd", () => {
       unsubscribe();
-      isAtRest.current = true;
-      buildNext();
+      queue.isAtRest = true;
+      buildNext(queue);
     });
     return () => {
       unsubscribe();
-      clearTimeout(timer.current);
+      clearTimeout(queue.timer);
     };
-  }, [navigation, buildNext]);
+  }, [navigation]);
 
-  return React.useCallback(
-    (build: () => void) => {
-      waiting.current.push(build);
-      if (isAtRest.current && timer.current === undefined) {
-        timer.current = setTimeout(buildNext, BUILD_GAP_MS);
-      }
-      return () => {
-        waiting.current = waiting.current.filter((each) => each !== build);
-      };
-    },
-    [buildNext]
-  );
+  return React.useCallback((build: () => void) => {
+    const queue = queueRef.current;
+    queue.waiting.push(build);
+    if (queue.isAtRest && queue.timer === undefined) {
+      queue.timer = setTimeout(buildNext, BUILD_GAP_MS, queue);
+    }
+    return () => {
+      queue.waiting = queue.waiting.filter((each) => each !== build);
+    };
+  }, []);
 }
 
 /** `heading` draws the page's heading and puts `onTitleLayout` on its title. */
@@ -163,6 +171,7 @@ export function FormScroll({
   rightButtons: number;
   title: string;
 }) {
+  const queueBuild = useBuildQueue();
   const headerHeight = useHeaderHeight();
   const barOverlap = useBarOverlap();
   const insets = useSafeAreaInsets();
@@ -243,7 +252,7 @@ export function FormScroll({
             : undefined
         }
       >
-        <BuildQueueContext value={useBuildQueue()}>
+        <BuildQueueContext value={queueBuild}>
           <RevealContext value={reveal}>
             <ScrollContext value={rowScroll}>
               {heading(titleRoom.onTitleLayout)}

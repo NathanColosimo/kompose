@@ -48,6 +48,7 @@ function CalendarPage() {
       return;
     }
     openLinkedDay([date]);
+    // oxlint-disable-next-line react/set-state-in-effect -- The grid waits for the day
     setShowsGrid(true);
   }, [date, openLinkedDay]);
   // Not before the sign-in is known: signed out, the day goes along to /login.

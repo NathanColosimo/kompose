@@ -69,6 +69,12 @@ function taskPlace(task: Task, timeZone: string, today: Temporal.PlainDate) {
   return date.equals(today) ? "Today" : formatShortDate(date);
 }
 
+const COMMANDS = [
+  { icon: ListTodo, id: "search-tasks", title: "Search tasks" },
+  { icon: CirclePlus, id: "new-task", title: "Create task" },
+  { icon: CalendarPlus, id: "new-event", title: "Create event", trailing: "C" },
+] as const;
+
 /** ⌘K over the workspace: the web's command bar (documents/command-bar.md). */
 export function CommandBar() {
   const [isOpen, setOpen] = useState(false);
@@ -109,30 +115,25 @@ function BarCard({ onClose }: { onClose: () => void }) {
     then();
   };
 
+  const runCommand = (id: (typeof COMMANDS)[number]["id"]) => {
+    if (id === "search-tasks") {
+      show(id);
+      return;
+    }
+    onClose();
+    runShortcut(id);
+  };
+
   let rows: Item[];
   let none: string;
   if (view === "root") {
-    rows = [
-      {
-        icon: ListTodo,
-        key: "search-tasks",
-        run: () => show("search-tasks"),
-        title: "Search tasks",
-      },
-      {
-        icon: CirclePlus,
-        key: "create-task",
-        run: closing(() => runShortcut("new-task")),
-        title: "Create task",
-      },
-      {
-        icon: CalendarPlus,
-        key: "create-event",
-        run: closing(() => runShortcut("new-event")),
-        title: "Create event",
-        trailing: "C",
-      },
-    ].filter(({ title }) => !missingWords([title], query));
+    rows = COMMANDS.filter(({ title }) => !missingWords([title], query)).map(
+      ({ id, ...command }) => ({
+        ...command,
+        key: id,
+        run: () => runCommand(id),
+      })
+    );
     none = "No commands found.";
   } else {
     // A repeating task is on the calendar, as on the web.

@@ -51,10 +51,7 @@ export function useLeaveGuard(hasChanges: boolean) {
           target: navigation.getState()?.key,
         });
       }
-      askDiscard(() => {
-        allow();
-        repeat();
-      });
+      askDiscard(repeat);
     }
   );
   return () => {

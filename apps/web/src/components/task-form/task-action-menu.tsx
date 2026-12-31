@@ -99,7 +99,9 @@ export function TaskActionMenu({
         <ContextMenuContent onCloseAutoFocus={onCloseAutoFocus}>
           {surface === "sidebar" ? null : (
             <ContextMenuItem
-              onSelect={afterClose(() => editorButtonRef.current?.click())}
+              onSelect={() =>
+                afterClose(() => editorButtonRef.current?.click())
+              }
             >
               <SquareArrowOutUpRight />
               Open
@@ -127,7 +129,7 @@ export function TaskActionMenu({
           ) : null}
           {moves ? (
             <ContextMenuItem
-              onSelect={afterClose(() => setIsPickingDate(true))}
+              onSelect={() => afterClose(() => setIsPickingDate(true))}
             >
               <CalendarDays />
               Pick a date…
@@ -143,7 +145,7 @@ export function TaskActionMenu({
           ) : null}
           <ContextMenuSeparator />
           <ContextMenuItem
-            onSelect={afterClose(() => setIsAskingDelete(true))}
+            onSelect={() => afterClose(() => setIsAskingDelete(true))}
             variant="destructive"
           >
             <Trash2 />

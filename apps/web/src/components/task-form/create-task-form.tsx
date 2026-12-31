@@ -11,8 +11,10 @@ import {
 import type { CalendarCreateFormInterop } from "../calendar/event-creation/create-form-shared";
 import { TaskCreateForm } from "./task-edit-popover";
 
+const NO_TAG_IDS: string[] = [];
+
 export function CreateTaskForm({
-  defaultTagIds = [],
+  defaultTagIds = NO_TAG_IDS,
   defaultStartDate,
 }: {
   defaultTagIds?: string[];

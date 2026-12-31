@@ -43,24 +43,28 @@ export function Button({
       );
     }
 
-    scale.value = withSpring(1.05, {
-      damping: 15,
-      stiffness: 400,
-      mass: 0.5,
-    });
+    scale.set(
+      withSpring(1.05, {
+        damping: 15,
+        stiffness: 400,
+        mass: 0.5,
+      })
+    );
 
-    brightness.value = withSpring(1.1, brightnessSpring);
+    brightness.set(withSpring(1.1, brightnessSpring));
   };
 
   const handlePressOut = () => {
-    scale.value = withSpring(1, {
-      damping: 20,
-      stiffness: 400,
-      mass: 0.8,
-      overshootClamping: false,
-    });
+    scale.set(
+      withSpring(1, {
+        damping: 20,
+        stiffness: 400,
+        mass: 0.8,
+        overshootClamping: false,
+      })
+    );
 
-    brightness.value = withSpring(1, brightnessSpring);
+    brightness.set(withSpring(1, brightnessSpring));
   };
 
   const animatedStyle = useAnimatedStyle(() => ({

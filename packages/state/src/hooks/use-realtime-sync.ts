@@ -117,6 +117,14 @@ function refreshSyncQueries(
   }
 }
 
+async function closeIterator(iterator: AsyncIterator<SyncEvent> | undefined) {
+  try {
+    await iterator?.return?.();
+  } catch {
+    // Expo may throw when the server has already closed the ReadableStream.
+  }
+}
+
 export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
   const queryClient = useQueryClient();
   const { orpc } = useStateConfig();
@@ -179,12 +187,14 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
         return;
       }
 
-      backgroundDisconnectTimer ??= setTimeout(() => {
-        backgroundDisconnectTimer = undefined;
-        if (!isForeground()) {
-          disconnect();
-        }
-      }, BACKGROUND_DISCONNECT_DELAY_MS);
+      if (backgroundDisconnectTimer === undefined) {
+        backgroundDisconnectTimer = setTimeout(() => {
+          backgroundDisconnectTimer = undefined;
+          if (!isForeground()) {
+            disconnect();
+          }
+        }, BACKGROUND_DISCONNECT_DELAY_MS);
+      }
     };
 
     const consumeIterator = async (
@@ -228,6 +238,7 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
 
       connection = new AbortController();
       const { signal } = connection;
+      const isWanted = () => !signal.aborted && isForeground();
       const streamId = uuidv7();
       // The host doesn't tell the server when a client leaves.
       signal.addEventListener("abort", () => {
@@ -238,7 +249,7 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
       resetInactivityTimer();
       try {
         iterator = await orpc.sync.events({ streamId }, { signal });
-        if (!signal.aborted && isForeground()) {
+        if (isWanted()) {
           reconnectRequested = await consumeIterator(iterator, signal);
         }
       } catch {
@@ -249,16 +260,11 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
             await orpc.tags.list().then(() => true, isRefusal)
           );
         }
-      } finally {
-        disconnect();
-        try {
-          await iterator?.return?.();
-        } catch {
-          // Expo may throw when the server has already closed the ReadableStream.
-        }
-        connection = undefined;
-        scheduleReconnect(reconnectRequested);
       }
+      disconnect();
+      await closeIterator(iterator);
+      connection = undefined;
+      scheduleReconnect(reconnectRequested);
     };
 
     connect();

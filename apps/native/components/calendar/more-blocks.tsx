@@ -14,7 +14,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { ReactNode } from "react";
-import { createContext, use, useState } from "react";
+import { createContext, use, useCallback, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { MORE_BADGE_PT } from "./block-fit";
@@ -111,8 +111,8 @@ export function MoreMenu({
   };
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const close = useCallback(() => setIsOpen(false), []);
   if (Platform.OS === "android") {
-    const close = () => setIsOpen(false);
     return (
       <>
         <Pressable

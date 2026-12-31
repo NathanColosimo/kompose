@@ -655,6 +655,9 @@ function BlockRest({
   );
 }
 
+/** One array for every block, so a block without details isn't drawn again. */
+const NO_DETAILS: BlockDetail[] = [];
+
 /**
  * Title, then the time once there's room, then details on long blocks, and
  * a task's description in the whole lines left.
@@ -662,7 +665,7 @@ function BlockRest({
 function BlockText({
   carried = false,
   description,
-  details = [],
+  details = NO_DETAILS,
   end,
   minutes,
   room,

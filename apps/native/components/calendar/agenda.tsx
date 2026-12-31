@@ -541,6 +541,7 @@ function StickyHeading({
       }}
       style={style}
     >
+      {/* oxlint-disable-next-line react/no-clone-element -- The list made the cell */}
       {cloneElement(cell, { onCellLayout: undefined })}
     </Animated.View>
   );

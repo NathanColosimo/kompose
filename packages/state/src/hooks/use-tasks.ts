@@ -91,9 +91,12 @@ interface UseTasksQueryOptions<T> {
 /** One for every render, or what's worked out from it would run each time. */
 const NO_TASKS: Task[] = [];
 
+/** `T` is `Task[]` without a `select`, which a default can't tell the type. */
+const everyTask = <T>(tasks: Task[]) => tasks as T;
+
 export function useTasksQuery<T = Task[]>({
-  // `T` is `Task[]` without a `select`, which a default can't tell the type.
-  select = (tasks) => tasks as T,
+  // Not written out here, where it makes React Compiler skip the hook.
+  select = everyTask,
   ...options
 }: UseTasksQueryOptions<T> = {}) {
   const { orpc } = useStateConfig();
@@ -225,10 +228,11 @@ export function useTaskMutations() {
       const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
-      const [startDate = task.startDate ?? null] =
+      const [firstDay] =
         task.recurrence && task.startDate
           ? repeatDays(task.recurrence, task.startDate)
           : [];
+      const startDate = firstDay ?? task.startDate ?? null;
       const optimisticTask: Task = {
         blocks: [],
         checklist: task.checklist ?? [],

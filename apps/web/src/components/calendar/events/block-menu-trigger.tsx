@@ -39,7 +39,9 @@ export function BlockMenuTrigger({
         </PopoverTrigger>
       </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={onCloseAutoFocus}>
-        <ContextMenuItem onSelect={afterClose(() => trigger.current?.click())}>
+        <ContextMenuItem
+          onSelect={() => afterClose(() => trigger.current?.click())}
+        >
           <SquareArrowOutUpRight />
           Open
         </ContextMenuItem>
@@ -51,7 +53,7 @@ export function BlockMenuTrigger({
           </ContextMenuItem>
         ) : null}
         {actions?.event.start.dateTime ? (
-          <ContextMenuItem onSelect={afterClose(actions.resize)}>
+          <ContextMenuItem onSelect={() => afterClose(actions.resize)}>
             <MoveVertical />
             Resize
           </ContextMenuItem>
@@ -60,7 +62,7 @@ export function BlockMenuTrigger({
           <>
             <ContextMenuSeparator />
             <ContextMenuItem
-              onSelect={afterClose(actions.delete)}
+              onSelect={() => afterClose(actions.delete)}
               variant="destructive"
             >
               <Trash2 />

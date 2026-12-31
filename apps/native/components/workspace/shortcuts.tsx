@@ -1,5 +1,12 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import { createContext, use, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { KeyCommands } from "@/modules/key-commands";
 
 /** UIKit's key ("left", "\r", a character), then the modifiers held with it. */
@@ -77,9 +84,10 @@ export function Shortcuts({ children }: { children: ReactNode }) {
         }))
       : []
   );
+  const runShortcut = useCallback((id: string) => run(id, screens), [screens]);
   return (
     <SetScreensContext value={setScreens}>
-      <RunShortcutContext value={(id) => run(id, screens)}>
+      <RunShortcutContext value={runShortcut}>
         <KeyCommands commands={commands} onCommand={(id) => run(id, answering)}>
           {children}
         </KeyCommands>
