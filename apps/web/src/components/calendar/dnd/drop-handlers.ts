@@ -37,9 +37,9 @@ export interface TaskDropUpdate {
 }
 
 /**
- * A drop on the sidebar's list: that day without a time, or no day for any list
- * but Today. A task already there returns null, as a save would still move it to
- * the top of the Inbox.
+ * A drop on the all-day row or the sidebar's list: that day without a time, or
+ * no day for any list but Today. A task already there returns null, as a save
+ * would still move it to the top of the Inbox.
  */
 export function buildTaskUnscheduleUpdate(
   task: Task,
