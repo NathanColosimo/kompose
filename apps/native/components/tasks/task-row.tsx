@@ -8,7 +8,7 @@ import { lineWith } from "@kompose/state/match-parts";
 import { blockState } from "@kompose/state/task-blocks";
 import { taskQuickMoves, taskRowDuration } from "@kompose/state/task-row";
 import { matchedNotes } from "@kompose/state/task-search";
-import { formatDue, formatScheduledAt } from "@kompose/state/temporal-utils";
+import { formatDue, formatPlan } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
 import { atom, useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
@@ -38,11 +38,7 @@ import { useHeldPress } from "@/hooks/use-held-press";
 import { impactHaptic } from "@/lib/haptics";
 import { HOVER, useSurfaceClass, useWorkspaceRole } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
-import {
-  formatPlainTime,
-  formatShortDate,
-  spokenDuration,
-} from "@/lib/time-format";
+import { formatShortDate, spokenDuration } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 import type { BlockMenuHandle, BlockMenuItem } from "@/modules/key-commands";
 import { BlockMenu } from "@/modules/key-commands";
@@ -279,24 +275,26 @@ export function taskStepDetail(task: Task, subtasks: SubtaskFacts | undefined) {
 
 function TaskDetails({
   asked,
-  isPastDue,
+  isDayListed,
+  isDone,
+  isUnderDone,
   onWorked,
   search,
   subtasks,
   tags,
   task,
-  timeZone,
   today,
 }: {
   /** The block to ask about: "Worked today?". */
   asked: TaskBlock | null;
-  isPastDue: boolean;
+  isDayListed: boolean;
+  isDone: boolean;
+  isUnderDone: boolean;
   onWorked: () => void;
   search: string;
   subtasks: SubtaskFacts | undefined;
   tags: Task["tags"];
   task: Task;
-  timeZone: string;
   today: Temporal.PlainDate;
 }) {
   const steps = taskStepDetail(task, subtasks);
@@ -308,6 +306,13 @@ function TaskDetails({
         tags.filter((tag) => lineWith(tag.name, search)).map((tag) => tag.id)
       )
     : undefined;
+  const { dueDate, startDate, startTime } = task;
+  const plan =
+    startDate &&
+    !isUnderDone &&
+    formatPlan({ dueDate, startDate, startTime }, today, isDayListed);
+  const isLate = (day: Temporal.PlainDate) =>
+    !isDone && Temporal.PlainDate.compare(day, today) < 0;
   return (
     <View className="flex-row items-center gap-2.5">
       {asked ? (
@@ -326,22 +331,12 @@ function TaskDetails({
         {matches?.size
           ? tagDetails(tags, size, { ids: matches, search })
           : null}
-        {task.startDate && task.startTime && !asked ? (
-          <TaskDetail>
-            {task.startDate.equals(today)
-              ? formatPlainTime(task.startTime)
-              : formatScheduledAt(
-                  task.startDate.toZonedDateTime({
-                    plainTime: task.startTime,
-                    timeZone,
-                  }),
-                  today
-                )}
-          </TaskDetail>
+        {plan && !asked ? (
+          <TaskDetail danger={isLate(startDate)}>{plan}</TaskDetail>
         ) : null}
-        {task.dueDate ? (
-          <TaskDetail danger={isPastDue}>
-            {formatDue(task.dueDate, today)}
+        {dueDate ? (
+          <TaskDetail danger={isLate(dueDate)}>
+            {formatDue(dueDate, today)}
           </TaskDetail>
         ) : null}
         {duration ? (
@@ -438,11 +433,12 @@ export const TaskRow = React.memo(function TaskRowInner({
   completing,
   hasButtons,
   hiddenTagId,
+  isDayListed = false,
+  isUnderDone = false,
   onShowButtons,
   search,
   selected,
   task,
-  timeZone,
   today,
 }: {
   actions: TaskRowActions;
@@ -452,12 +448,15 @@ export const TaskRow = React.memo(function TaskRowInner({
   hasButtons: boolean;
   /** In a tag's own list, rows don't repeat that tag. */
   hiddenTagId: string | null;
+  /** The list says the day it's planned for. */
+  isDayListed?: boolean;
+  /** Under "Done", where a planned day would read as the day it was finished. */
+  isUnderDone?: boolean;
   onShowButtons: (row: SwipeableMethods) => void;
   search: string;
   /** While tasks are being selected, whether this is one. Otherwise null. */
   selected: boolean | null;
   task: Task;
-  timeZone: string;
   today: Temporal.PlainDate;
 }) {
   const swipeable = React.useRef<SwipeableMethods>(null);
@@ -472,10 +471,6 @@ export const TaskRow = React.memo(function TaskRowInner({
   const surface = useSurfaceClass();
   const size = useRowSize();
   const held = useHeldPress();
-  const isPastDue =
-    !isDone &&
-    task.dueDate !== null &&
-    Temporal.PlainDate.compare(task.dueDate, today) < 0;
 
   const moves = taskQuickMoves(task, today, isDone);
   const { days, quickDay, rest } = rowMenu(task, actions, moves, today);
@@ -615,13 +610,14 @@ export const TaskRow = React.memo(function TaskRowInner({
               <MatchedNotes search={search} task={task} />
               <TaskDetails
                 asked={asked}
-                isPastDue={isPastDue}
+                isDayListed={isDayListed}
+                isDone={isDone}
+                isUnderDone={isUnderDone}
                 onWorked={markWorked}
                 search={search}
                 subtasks={subtasks}
                 tags={tags}
                 task={task}
-                timeZone={timeZone}
                 today={today}
               />
             </Pressable>

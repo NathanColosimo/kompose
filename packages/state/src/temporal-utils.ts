@@ -260,6 +260,22 @@ function formatNearDay(
   return clock ? `${label}, ${clock}` : label;
 }
 
+/** "Today", "Tomorrow", "Sat" or "Nov 21", with a `clock` after it if there is one. */
+function formatPlannedDay(
+  date: Temporal.PlainDate,
+  today: Temporal.PlainDate,
+  locale?: string,
+  clock?: string
+): string {
+  const { days } = today.until(date);
+  if (days === 0 || days === 1) {
+    const word = relativeDayWord(days, locale);
+    const label = `${word.charAt(0).toLocaleUpperCase(locale)}${word.slice(1)}`;
+    return clock ? `${label} ${clock}` : label;
+  }
+  return formatNearDay(date, today, days, locale, clock);
+}
+
 /**
  * When a scheduled task starts, for a list: "Today 10:00 AM", "Tomorrow
  * 10:00 AM", "Sat 10:00 AM" or "Nov 21, 10:00 AM".
@@ -269,19 +285,47 @@ export function formatScheduledAt(
   today: Temporal.PlainDate,
   locale?: string
 ): string {
-  const date = time.toPlainDate();
-  const { days } = today.until(date);
   // Composed from parts: ICU versions join date and time differently
   // ("Nov 21, 10:00 AM" or "Nov 21 at 10:00 AM").
   const clock = time.toLocaleString(locale, {
     hour: "numeric",
     minute: "2-digit",
   });
-  if (days === 0 || days === 1) {
-    const word = relativeDayWord(days, locale);
-    return `${word.charAt(0).toLocaleUpperCase(locale)}${word.slice(1)} ${clock}`;
+  return formatPlannedDay(time.toPlainDate(), today, locale, clock);
+}
+
+/**
+ * When a task is planned, in a list: "Sat", "Sat 10:00 AM", or only the time
+ * where the list says the day (`isDayListed`). A time with no day is today's.
+ * Null also when its due date has passed too: beside that one, the plan would
+ * push the tag off the row.
+ */
+export function formatPlan(
+  {
+    dueDate,
+    startDate,
+    startTime,
+  }: {
+    dueDate: Temporal.PlainDate | null;
+    startDate: Temporal.PlainDate;
+    startTime: Temporal.PlainTime | null;
+  },
+  today: Temporal.PlainDate,
+  isDayListed: boolean
+): string | null {
+  const isPast = (day: Temporal.PlainDate) =>
+    Temporal.PlainDate.compare(day, today) < 0;
+  if (dueDate && isPast(dueDate) && isPast(startDate)) {
+    return null;
   }
-  return formatNearDay(date, today, days, locale, clock);
+  const clock = startTime?.toLocaleString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  if (isDayListed || (clock && startDate.equals(today))) {
+    return clock ?? null;
+  }
+  return formatPlannedDay(startDate, today, undefined, clock);
 }
 
 /** "Due yesterday", "Due today", "Due Mon" or "Due Dec 28". */

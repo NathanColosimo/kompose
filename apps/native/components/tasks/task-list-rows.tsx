@@ -14,13 +14,25 @@ import { TaskSectionHeading } from "./task-section-heading";
 
 interface TaskSection {
   data: Task[];
+  /** The day the section is for. */
+  day?: Temporal.PlainDate;
   title: string;
-  tone?: "overdue";
+  tone?: "done" | "overdue";
 }
 
 export type TaskListItem =
-  | { count: number; title: string; tone?: "overdue"; type: "header" }
-  | { type: "task"; task: Task };
+  | {
+      count: number;
+      title: string;
+      tone?: TaskSection["tone"];
+      type: "header";
+    }
+  | {
+      isDayListed?: boolean;
+      isUnderDone?: boolean;
+      type: "task";
+      task: Task;
+    };
 
 export function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
   const items: TaskListItem[] = [];
@@ -35,7 +47,12 @@ export function buildSectionItems(sections: TaskSection[]): TaskListItem[] {
       type: "header",
     });
     for (const task of section.data) {
-      items.push({ task, type: "task" });
+      items.push({
+        isDayListed: section.day && task.startDate?.equals(section.day),
+        isUnderDone: section.tone === "done",
+        task,
+        type: "task",
+      });
     }
   }
   return items;
@@ -45,7 +62,7 @@ export function tagListItems(tagged: ReturnType<typeof getTagTaskSections>) {
   return buildSectionItems([
     { data: tagged.overdueTasks, title: "Overdue", tone: "overdue" },
     { data: tagged.todoTasks, title: "To do" },
-    { data: tagged.doneTasks, title: "Done" },
+    { data: tagged.doneTasks, title: "Done", tone: "done" },
   ]);
 }
 
@@ -128,20 +145,24 @@ export function TaskRows({
   hasButtons: boolean;
   Wrapper?: React.ComponentType<{ children: React.ReactNode; task: Task }>;
 }) {
-  const timeZone = getSystemTimeZone();
   const moves = animates ? ROW_MOVES : undefined;
   const leaves = animates ? ROW_LEAVES : undefined;
-  const row = (task: Task) => (
+  const row = ({
+    isDayListed,
+    isUnderDone,
+    task,
+  }: Extract<TaskListItem, { type: "task" }>) => (
     <TaskRow
       actions={actions}
       completing={completing.has(task.id)}
       hasButtons={hasButtons}
       hiddenTagId={hiddenTagId}
+      isDayListed={isDayListed}
+      isUnderDone={isUnderDone}
       onShowButtons={onShowButtons}
       search={search}
       selected={selected ? selected.has(task.id) : null}
       task={task}
-      timeZone={timeZone}
       today={today}
     />
   );
@@ -160,9 +181,9 @@ export function TaskRows({
         ) : (
           <Animated.View exiting={leaves} key={item.task.id} layout={moves}>
             {Wrapper ? (
-              <Wrapper task={item.task}>{row(item.task)}</Wrapper>
+              <Wrapper task={item.task}>{row(item)}</Wrapper>
             ) : (
-              row(item.task)
+              row(item)
             )}
           </Animated.View>
         )
