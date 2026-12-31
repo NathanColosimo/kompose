@@ -30,6 +30,7 @@ import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
   cloneElement,
   createContext,
+  startTransition,
   use,
   useCallback,
   useImperativeHandle,
@@ -42,7 +43,14 @@ import type {
   LayoutChangeEvent,
   RefreshControlProps,
 } from "react-native";
-import { FlatList, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
   useAnimatedStyle,
@@ -109,8 +117,9 @@ export function useAgendaDays(start: Temporal.PlainDate, timeZone: string) {
     .subtract({ days: days.earlier })
     .toPlainYearMonth()
     .toString();
+  // Read a page ahead, so the days added to the list come with their events.
   const lastMonth = start
-    .add({ days: days.later - 1 })
+    .add({ days: days.later + AGENDA_PAGE_DAYS - 1 })
     .toPlainYearMonth()
     .toString();
   // The same list while the days stay within the same months, so the
@@ -129,8 +138,11 @@ export function useAgendaDays(start: Temporal.PlainDate, timeZone: string) {
     later: days.later,
     loadEarlier: () =>
       setLoaded({ ...days, earlier: days.earlier + AGENDA_PAGE_DAYS }),
+    // In a transition, so the months are read by the render that adds the days.
     loadLater: () =>
-      setLoaded({ ...days, later: days.later + AGENDA_PAGE_DAYS }),
+      startTransition(() =>
+        setLoaded({ ...days, later: days.later + AGENDA_PAGE_DAYS })
+      ),
     startOver: () => setLoaded(fresh),
     windows,
   };
@@ -197,6 +209,14 @@ export function DayHeading({
   );
 }
 
+/**
+ * Ends the press of a finger that moves sideways. React Native ends it only
+ * once the finger is off the row, which is as wide as the screen.
+ */
+const { panHandlers: SWIPE_IS_NO_PRESS } = PanResponder.create({
+  onMoveShouldSetPanResponderCapture: (_, { dx }) => Math.abs(dx) > 10,
+});
+
 function ItemRow({
   accessibilityLabel,
   color,
@@ -224,7 +244,7 @@ function ItemRow({
   const held = useHeldPress();
   const onWorked = details.find((detail) => detail.onWorked)?.onWorked;
   return (
-    <View className="bg-background">
+    <View className="bg-background" {...SWIPE_IS_NO_PRESS}>
       <Pressable
         accessibilityActions={
           onWorked && [{ label: "Mark worked", name: "worked" }]
@@ -529,6 +549,8 @@ interface AgendaProps {
   earlier: number;
   /** Something couldn't load, so a day with nothing on it may not be free. */
   hasFailed: boolean;
+  /** Events of the days listed, or of the 30 after them, are on their way. */
+  isLoading: boolean;
   items: ItemsByDay;
   /** How many days from `start` on are listed. */
   later: number;
@@ -551,6 +573,7 @@ interface AgendaProps {
 export function Agenda({
   earlier,
   hasFailed,
+  isLoading,
   items,
   later,
   listRef,
@@ -657,18 +680,27 @@ export function Agenda({
         // The end is reached once for each height the list has, and days
         // with nothing on them add none: this lists the days after them.
         ListFooterComponent={
-          <Pressable
-            accessibilityRole="button"
-            className="items-center py-4 active:opacity-60"
-            onPress={onLoadLater}
-          >
-            <Text className="text-muted-foreground text-[15px]">
-              Show later days
-            </Text>
-          </Pressable>
+          isLoading ? (
+            <ActivityIndicator
+              accessibilityLabel="Loading later days"
+              className="py-4"
+            />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              className="items-center py-4 active:opacity-60"
+              onPress={onLoadLater}
+            >
+              <Text className="text-muted-foreground text-[15px]">
+                Show later days
+              </Text>
+            </Pressable>
+          )
         }
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        onEndReached={onLoadLater}
+        // Days listed without their events were scrolled past by the month,
+        // and as they filled up the list was thrown back.
+        onEndReached={isLoading || hasFailed ? undefined : onLoadLater}
         onEndReachedThreshold={1}
         onViewableItemsChanged={followTop}
         ref={listRef}

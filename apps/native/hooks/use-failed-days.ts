@@ -44,8 +44,8 @@ export function useFailedDays({
     );
   }
 
-  // The agenda lists every month it loads. The other views also load months
-  // that aren't on screen, and one of those failing hides nothing.
+  // The agenda lists every month it loads, or is about to. The other views also
+  // load months that aren't on screen, and one of those failing hides nothing.
   let eventsFailed: boolean;
   if (view === "month") {
     eventsFailed = haveEventsFailed(

@@ -652,7 +652,11 @@ export default function CalendarTab() {
       month: monthViewWindows,
     }[view]
   );
-  const { events: googleEvents, failedMonths } = useGoogleEvents({
+  const {
+    events: googleEvents,
+    failedMonths,
+    isLoading,
+  } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
     windows,
   });
@@ -1312,6 +1316,7 @@ export default function CalendarTab() {
         <Agenda
           earlier={agendaDays.earlier}
           hasFailed={hasFailed}
+          isLoading={isLoading}
           items={itemsByDay}
           later={agendaDays.later}
           listRef={agendaRef}
