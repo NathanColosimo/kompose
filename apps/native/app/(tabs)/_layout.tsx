@@ -51,7 +51,11 @@ export default function TabLayout() {
           }}
         />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(calendar)">
+      <NativeTabs.Trigger
+        // The hours have their own, and the tab bar would count twice.
+        disableAutomaticContentInsets
+        name="(calendar)"
+      >
         <NativeTabs.Trigger.Label hidden>Calendar</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="calendar" />
       </NativeTabs.Trigger>
