@@ -32,6 +32,10 @@ import Animated, {
   FadeOut,
   useSharedValue,
 } from "react-native-reanimated";
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { LIFTED_RIM_DARK } from "@/components/calendar/calendar-blocks";
 import {
@@ -137,6 +141,7 @@ function Pane({
   height,
   left,
   pane,
+  right = 0,
   width,
 }: {
   children: ReactNode;
@@ -144,21 +149,29 @@ function Pane({
   /** Where it is in the workspace; in the flow of its parent without. */
   left?: number;
   pane: WorkspacePane;
+  /** How much of its right side is under a Duo's strip of buttons. */
+  right?: number;
   width: number;
 }) {
-  const size = useMemo(() => ({ height, width }), [height, width]);
+  const insets = useSafeAreaInsets();
+  const size = useMemo(
+    () => ({ height, width: width - right }),
+    [height, right, width]
+  );
   return (
     <WorkspacePaneContext value={pane}>
       <WorkspaceRoleContext value={pane.role}>
         <PaneSizeContext value={size}>
-          <View
-            style={[
-              { height, width },
-              left === undefined ? null : { left, position: "absolute" },
-            ]}
-          >
-            {children}
-          </View>
+          <SafeAreaInsetsContext value={{ ...insets, right }}>
+            <View
+              style={[
+                { height, width },
+                left === undefined ? null : { left, position: "absolute" },
+              ]}
+            >
+              {children}
+            </View>
+          </SafeAreaInsetsContext>
         </PaneSizeContext>
       </WorkspaceRoleContext>
     </WorkspacePaneContext>
@@ -493,21 +506,21 @@ function WorkspaceContent({
   const sidebar = useSidebar(window.width, inspectorOpen);
   const buttonsSettled = useButtonsSettled(window.width, listDrawn);
   const besideWidth = sidebar.shown && !sidebar.overlay ? sideWidth : 0;
-  const inspectorWidth = inspectorOpen ? sideWidth : 0;
+  const { right: strip } = useSafeAreaInsets();
+  const inspectorWidth = inspectorOpen ? sideWidth + strip : 0;
   // What the inspector leaves of the calendar; in a narrow window it is
   // drawn over the calendar, which keeps the window's width.
-  const shownWidth = window.width - besideWidth - inspectorWidth;
-  const calendarWidth = isNarrowWindow(window.width)
-    ? window.width
-    : shownWidth;
+  const calendarWidth =
+    window.width -
+    besideWidth -
+    (isNarrowWindow(window.width) ? 0 : inspectorWidth);
+  const covered = Math.max(inspectorWidth, strip);
+  const shownWidth = window.width - besideWidth - covered;
   const sidebarRight = useSharedValue(0);
   useEffect(() => {
     sidebarRight.set(sidebar.shown ? sideWidth : 0);
   }, [sideWidth, sidebar.shown, sidebarRight]);
-  const cardWidth = Math.min(
-    CARD_MAX_WIDTH,
-    window.width - inspectorWidth - 64
-  );
+  const cardWidth = Math.min(CARD_MAX_WIDTH, window.width - covered - 64);
   const cardHeight = Math.min(CARD_MAX_HEIGHT, window.height - 96);
   const noticeWidth = Math.min(NOTICE_MAX_WIDTH, shownWidth);
   useWorkspaceShortcuts(sidebar, {
@@ -549,6 +562,10 @@ function WorkspaceContent({
               height={window.height}
               left={besideWidth}
               pane={panes.main}
+              right={Math.max(
+                besideWidth + calendarWidth + strip - window.width,
+                0
+              )}
               width={calendarWidth}
             >
               {scenes.get(calendarKey)}
@@ -616,7 +633,7 @@ function WorkspaceContent({
             height={cardHeight}
             onClose={closeCard}
             open={focused === "(settings)"}
-            right={inspectorWidth}
+            right={covered}
             width={cardWidth}
           >
             <Pane height={cardHeight} pane={panes.card} width={cardWidth}>

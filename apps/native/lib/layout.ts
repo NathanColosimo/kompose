@@ -1,6 +1,7 @@
 import { atom } from "jotai";
 import { createContext, use } from "react";
 import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
  * From this window width, never by device, the app is a workspace: the task
@@ -22,11 +23,14 @@ export const PaneSizeContext = createContext<PaneSize | null>(null);
 /**
  * The size of the column a screen is drawn in: the window on a phone, its
  * pane in the workspace. Layout that divides the width (the calendar's days,
- * a title's room) reads this, not the window.
+ * a title's room) reads this, not the window. An iPhone Duo's strip of
+ * buttons down its right edge, which iOS tells as the right inset, isn't in
+ * it, and a page ends before it (`useTabStackOptions`).
  */
 export function usePaneSize(): PaneSize {
-  const window = useWindowDimensions();
-  return use(PaneSizeContext) ?? window;
+  const { height, width } = useWindowDimensions();
+  const { right } = useSafeAreaInsets();
+  return use(PaneSizeContext) ?? { height, width: width - right };
 }
 
 /**

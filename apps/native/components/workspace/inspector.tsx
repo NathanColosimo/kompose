@@ -71,7 +71,8 @@ function InspectorContent(
   const { isDarkColorScheme } = useColorScheme();
   const { base, inspected } = splitRoutes(state);
   const page = inspected.routes[0];
-  const width = sidebarWidth(window.width);
+  const pageWidth = sidebarWidth(window.width);
+  const width = pageWidth + insets.right;
   const over = isNarrowWindow(window.width);
   const top = over ? barHeight : 0;
   useShortcuts(state.index > 0 ? { close: () => actions.back() } : {});
@@ -99,7 +100,9 @@ function InspectorContent(
           {/* Another page put in this one's place is drawn afresh, not
               pushed: pushed, its first frames showed the calendar. */}
           <InspectorFirstPageContext key={page.key} value={page.key}>
-            <PaneSizeContext value={{ height: window.height - top, width }}>
+            <PaneSizeContext
+              value={{ height: window.height - top, width: pageWidth }}
+            >
               <SafeAreaInsetsContext
                 value={over ? { ...insets, top: BAR_TOP_PT } : insets}
               >
