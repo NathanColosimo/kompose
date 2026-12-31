@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 enum KomposeAPIError: Error {
   /// No session on this phone, or the server no longer accepts it.
@@ -84,6 +85,9 @@ extension KomposeAPI {
       throw KomposeAPIError.signedOut
     }
     let _: Ignored = try await call("tasks/update", input: Input(id: id, task: change), session: session)
+    // WidgetKit reloads only the widget that was tapped, and the others may
+    // show the same task.
+    WidgetCenter.shared.reloadAllTimelines()
   }
 
   /// Gives a task 15 more minutes. Its length is read from the server first, because the widget's copy can be older than

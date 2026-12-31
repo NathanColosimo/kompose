@@ -15,6 +15,11 @@ extension Agenda {
     "\(time(block.start)) – \(time(block.end))"
   }
 
+  func otherDayTimeRange(_ block: Snapshot.Block) -> String? {
+    guard !isToday(block.start) else { return nil }
+    return "\(weekday(block.start)) \(timeRange(block))"
+  }
+
   /// "Tue"
   func weekday(_ date: Date, wide: Bool = false) -> String {
     var style = Date.FormatStyle.dateTime.weekday(wide ? .wide : .abbreviated)
@@ -41,8 +46,8 @@ extension Agenda {
   }
 
   /// "45 min", "2h", "1h 45m".
-  static func span(_ seconds: TimeInterval) -> String {
-    let minutes = max(1, Int((seconds / 60).rounded(.up)))
+  static func span(_ durationMinutes: Int) -> String {
+    let minutes = max(1, durationMinutes)
     if minutes < 60 {
       return "\(minutes) min"
     }
@@ -50,12 +55,11 @@ extension Agenda {
     return rest == 0 ? "\(minutes / 60)h" : "\(minutes / 60)h \(rest)m"
   }
 
-  /// A task's place in the day: its start time when it has one, else how long
-  /// it takes.
+  /// Show the start time for tasks starting today and the duration otherwise.
   func meta(_ task: Snapshot.TaskItem) -> String {
     if let start = task.start, isToday(start) {
       return time(start)
     }
-    return Self.span(Double(task.durationMinutes) * 60)
+    return Self.span(task.durationMinutes)
   }
 }

@@ -13,7 +13,6 @@ struct KeyCommandRecord: Record {
   @Field var typing: Bool = false
 }
 
-/// An item of a block's menu.
 struct MenuItemRecord: Record {
   @Field var id: String = ""
   @Field var title: String = ""
@@ -22,8 +21,8 @@ struct MenuItemRecord: Record {
   @Field var destructive: Bool = false
 }
 
-/// Where a menu comes from, in the menu view's points: iOS opens it out of
-/// this rectangle, over it, below it where there is room, else above.
+/// A button menu's anchor in the view's points. iOS opens the menu over
+/// this rectangle, below it where there is room, otherwise above.
 struct MenuSourceRecord: Record {
   @Field var x: Double = 0
   @Field var y: Double = 0
@@ -174,7 +173,6 @@ class BlockMenuView: ExpoView, UIEditMenuInteractionDelegate {
     button.onEnd = { [weak self] in self?.ended() }
     button.showsMenuAsPrimaryAction = true
     button.isUserInteractionEnabled = false
-    button.frame = bounds
     addSubview(button)
     let edit = UIEditMenuInteraction(delegate: self)
     addInteraction(edit)
@@ -186,13 +184,14 @@ class BlockMenuView: ExpoView, UIEditMenuInteractionDelegate {
     addGestureRecognizer(click)
   }
 
-  /// A secondary click opens the menu at the pointer, as iPadOS does.
+  /// A secondary click anchors the button menu at the pointer.
   @objc private func clicked(_ recognizer: UITapGestureRecognizer) {
     let at = recognizer.location(in: self)
     present(CGRect(x: at.x, y: at.y, width: 1, height: 1))
   }
 
-  /// Shows the menu out of `from`, in this view's points (all of it when nil).
+  /// `from` anchors the button menu in this view's points (the whole view
+  /// when nil). The earlier edit menu always uses the view's bounds.
   func present(_ from: CGRect?) {
     guard !items.isEmpty else { return }
     chose = false

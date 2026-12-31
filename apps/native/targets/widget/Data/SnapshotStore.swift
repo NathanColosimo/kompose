@@ -5,7 +5,7 @@ import Foundation
 enum SnapshotStore {
   enum Loaded {
     case signedOut
-    /// The fetch failed and nothing saved is from today.
+    /// The fetch failed and there is no readable snapshot on disk.
     case unavailable
     case snapshot(Snapshot)
   }
@@ -17,12 +17,11 @@ enum SnapshotStore {
   }
 
   static func load() async -> Loaded {
-    // Read every time, so signing out empties the widgets at once.
-    guard let session = KomposeSession.load() else {
-      try? FileManager.default.removeItem(at: savedURL)
-      return .signedOut
-    }
     do {
+      // Read every time, so signing out empties the widgets at once.
+      guard let session = KomposeSession.load() else {
+        throw KomposeAPIError.signedOut
+      }
       let snapshot: Snapshot = try await KomposeAPI.call(
         "widgets/snapshot",
         input: Input(timeZone: TimeZone.current.identifier, calendars: session.calendars),
@@ -36,8 +35,7 @@ enum SnapshotStore {
     } catch {
       // Offline or the server is down: the last answer is still mostly right.
       guard let data = try? Data(contentsOf: savedURL),
-        let saved = try? JSONDecoder.kompose.decode(Snapshot.self, from: data),
-        Agenda(snapshot: saved, now: .now) != nil
+        let saved = try? JSONDecoder.kompose.decode(Snapshot.self, from: data)
       else {
         return .unavailable
       }

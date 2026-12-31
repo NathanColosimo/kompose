@@ -59,9 +59,11 @@ struct Theme {
     isAccented ? .white.opacity(0.16) : ink.mix(with: background, by: 0.91, in: .perceptual)
   }
 
-  /// How an event or a colored task is drawn: a tint of its color inside a
-  /// stronger tint's border, with the full color as a bar, the same as the
-  /// app's calendar blocks (`useEventSurface`). No color means a plain card.
+  var accentForeground: Color { isAccented ? ink : background }
+  var accentFill: Color { isAccented ? .white.opacity(0.28) : ink }
+
+  /// Calendar blocks use a tinted fill and a stronger border, as in the app
+  /// (`useEventSurface`). The bar adjusts for contrast. No color means a plain card.
   func surface(_ hex: String?) -> (fill: Color, border: Color, bar: Color) {
     if isAccented {
       return (.white.opacity(0.16), .clear, .white)
@@ -76,7 +78,7 @@ struct Theme {
     )
   }
 
-  /// A tag's color at full strength, readable on the background.
+  /// Tag dots use the same contrast as calendar bars.
   func dot(_ hex: String?) -> Color {
     surface(hex).bar
   }
@@ -97,7 +99,7 @@ extension Color {
     self.init(red: channel(0), green: channel(8), blue: channel(4))
   }
 
-  /// "#rrggbb", or nil for anything else.
+  /// Six hex digits with an optional leading "#".
   init?(hex: String) {
     let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
     guard digits.count == 6, let value = UInt32(digits, radix: 16) else {

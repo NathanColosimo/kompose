@@ -43,6 +43,8 @@ struct Snapshot: Codable {
     /// Tasks only.
     var done: Bool?
     var canExtend: Bool?
+
+    var place: String? { meeting?.label ?? location }
   }
 
   struct TaskItem: Codable, Identifiable {

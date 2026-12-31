@@ -1,5 +1,4 @@
 import AppIntents
-import WidgetKit
 
 /// Ticks a task done, or back to to-do, from a widget's checkbox.
 struct SetTaskDoneIntent: AppIntent {
@@ -18,9 +17,6 @@ struct SetTaskDoneIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     try await KomposeAPI.updateTask(taskID, .init(status: done ? "done" : "todo"))
-    // WidgetKit reloads only the widget that was tapped, and the others may
-    // show the same task.
-    WidgetCenter.shared.reloadAllTimelines()
     return .result()
   }
 }
@@ -40,9 +36,6 @@ struct ExtendTaskIntent: AppIntent {
 
   func perform() async throws -> some IntentResult {
     try await KomposeAPI.extendTask(taskID)
-    // WidgetKit reloads only the widget that was tapped, and the others may
-    // show the same task.
-    WidgetCenter.shared.reloadAllTimelines()
     return .result()
   }
 }

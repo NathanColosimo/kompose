@@ -2,7 +2,6 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The block you are in, how much of it is left, and what to do with it.
 struct NowWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "Now", provider: KomposeProvider()) { entry in
@@ -58,9 +57,7 @@ struct CurrentBlock: View {
           }
         }
       } else if let meeting = block.meeting {
-        Button(intent: OpenLinkIntent(url: meeting.url)) {
-          Pill(title: "Join", symbol: "video.fill", style: .accent, height: 28)
-        }
+        JoinButton(meeting: meeting, height: 28)
       }
     }
     .buttonStyle(.plain)
@@ -73,15 +70,14 @@ struct FreeNow: View {
 
   var body: some View {
     let next = agenda.next.flatMap { agenda.isToday($0.start) ? $0 : nil }
+    let value = next.map { Text(agenda.time($0.start)) } ?? Text("All day")
     VStack(alignment: .leading, spacing: 0) {
+      Eyebrow(text: next == nil ? "Free now" : "Free until", symbol: "clock")
+      value.font(.label(30, semibold: true)).kerning(-0.6).padding(.top, 2)
       if let next {
-        Eyebrow(text: "Free until", symbol: "clock")
-        Text(agenda.time(next.start)).font(.label(30, semibold: true)).kerning(-0.6).padding(.top, 2)
         Text("\(next.title) \(Agenda.relative(to: next.start))")
           .font(.kompose(13)).foregroundStyle(theme.muted).lineLimit(2)
       } else {
-        Eyebrow(text: "Free now", symbol: "clock")
-        Text("All day").font(.label(30, semibold: true)).kerning(-0.6).padding(.top, 2)
         Text("Nothing else on today.").font(.kompose(13)).foregroundStyle(theme.muted)
       }
       Spacer(minLength: 6)

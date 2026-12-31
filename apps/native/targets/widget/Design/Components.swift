@@ -45,14 +45,24 @@ struct Pill: View {
       }
       Text(title).font(.label(height * 0.4, semibold: true)).lineLimit(1)
     }
-    .foregroundStyle(style == .accent && !theme.isAccented ? theme.background : theme.ink)
+    .foregroundStyle(style == .accent ? theme.accentForeground : theme.ink)
     .frame(maxWidth: .infinity)
     .frame(height: height)
-    .background(style == .accent ? AnyShapeStyle(accentFill) : AnyShapeStyle(theme.soft), in: .capsule)
+    .background(style == .accent ? theme.accentFill : theme.soft, in: .capsule)
   }
+}
 
-  private var accentFill: Color {
-    theme.isAccented ? .white.opacity(0.28) : theme.ink
+struct JoinButton: View {
+  let meeting: Snapshot.Block.Meeting
+  let height: CGFloat
+  var width: CGFloat?
+
+  var body: some View {
+    Button(intent: OpenLinkIntent(url: meeting.url)) {
+      Pill(title: "Join", symbol: "video.fill", style: .accent, height: height)
+        .frame(width: width)
+    }
+    .buttonStyle(.plain)
   }
 }
 
@@ -100,7 +110,7 @@ private struct CheckboxStyle: ToggleStyle {
 struct BlockSurface<Content: View>: View {
   @Environment(\.theme) private var theme
   let color: String?
-  var barWidth: CGFloat = 3
+  let barWidth: CGFloat
   var radius: CGFloat = 5
   @ViewBuilder var content: Content
 
@@ -129,7 +139,7 @@ struct ProgressRing: View {
       Circle().stroke(theme.line, lineWidth: lineWidth)
       if value > 0 {
         Circle()
-          .trim(from: 0, to: min(1, value))
+          .trim(from: 0, to: value)
           .stroke(theme.ink, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
           .rotationEffect(.degrees(-90))
           .widgetAccentable()
@@ -142,14 +152,14 @@ struct ProgressRing: View {
 /// The round "+" that opens the new-task sheet.
 struct AddButton: View {
   @Environment(\.theme) private var theme
-  var size: CGFloat = 26
+  let size: CGFloat
 
   var body: some View {
     Image(systemName: "plus")
       .font(.system(size: size * 0.46, weight: .semibold))
-      .foregroundStyle(theme.isAccented ? theme.ink : theme.background)
+      .foregroundStyle(theme.accentForeground)
       .frame(width: size, height: size)
-      .background(theme.isAccented ? Color.white.opacity(0.28) : theme.ink, in: .circle)
+      .background(theme.accentFill, in: .circle)
   }
 }
 
