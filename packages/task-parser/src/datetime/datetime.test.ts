@@ -59,6 +59,8 @@ describe("resolveWhen", () => {
     ["second friday 6pm", "2026-11-13", "18:00"],
     ["13th friday 6pm", "2026-11-13", "18:00"],
     ["last monday", "2026-11-30", null],
+    ["first monday january 9am", "2027-01-04", "09:00"],
+    ["last friday next month", "2026-11-27", null],
     // Clock times
     ["noonish", "2026-10-27", "12:00"],
     ["15:30h", "2026-10-27", "15:30"],

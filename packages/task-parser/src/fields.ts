@@ -481,7 +481,7 @@ function onceNotRepeat(spans: Span[], text: string) {
     readWhen(text).phrase.repeat ||
     REPEATS_PATTERN.test(text) ||
     // "Friday 2pm starting jan 8", not "March review starting friday".
-    readWhen(text.slice(dated[0]?.start)).phrase.start ||
+    readWhen(text.slice(dated[0]?.start, dated.at(-1)?.end)).phrase.start ||
     // "Fri 6pm through sun 6pm" is one stretch, "fri 7am through dec 18" isn't.
     (lastDay
       ? lastDay.type !== day?.type
@@ -711,8 +711,12 @@ export function prepareSpans(original: Span[], text: string) {
       return [span];
     }
     // Not the "9am" of "9am daily standup".
-    const lead = saysIt(span.text.slice(0, often.index), true);
-    const words = span.text.slice(lead.length).replace(OPENING_PATTERN, "");
+    const before = span.text.slice(0, often.index);
+    const lead = saysIt(before, true);
+    // Nor the "and 8pm" of "8am and 8pm daily meds".
+    const from =
+      said(before.slice(lead.length)) === said("") ? lead.length : often.index;
+    const words = span.text.slice(from).replace(OPENING_PATTERN, "");
     return [
       { ...span, label: "T", start: span.end - words.length, text: words },
       { ...span, start: span.end },

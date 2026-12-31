@@ -383,6 +383,7 @@ describe("whole days and ranges", () => {
     ["[T:party] [R:friday till 2pm]", "14:00:00", null],
     ["[T:march sale] starting [R:friday till 2pm]", "14:00:00", null],
     ["[T:repeat blood test] [S:friday 2pm] [R:till 3:30pm]", "14:00:00", 90],
+    ["[S:fri 2pm] [R:till 4pm] [T:start packing for monday]", "14:00:00", 120],
   ])("%s happens once", (marked, time, minutes) => {
     const result = fields(marked);
     expect([
@@ -410,6 +411,7 @@ describe("whole days and ranges", () => {
     ["[R:Weekly] [T:review]", "Weekly review", "WEEKLY"],
     ["[T:Team] [R:daily standup] [R:9am]", "Team daily standup", "DAILY"],
     ["[R:mon wed fri - daily] [T:standup]", "daily standup", "WEEKLY"],
+    ["[R:8am and 8pm daily] [T:meds]", "daily meds", "DAILY"],
     ["[R:NYT daily] [T:crossword]", "NYT daily crossword", "DAILY"],
     ["[R:Monthly]: [T:pay rent]", "pay rent", "MONTHLY"],
   ])("%s is called %s, and repeats", (marked, title, freq) => {

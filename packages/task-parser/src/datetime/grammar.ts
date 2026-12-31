@@ -824,10 +824,11 @@ function nthMonthAt(
   i: number
 ): { length: number; month: MonthRef; repeats: boolean } {
   const lead = is(tokens[i], "of", "in");
-  const modifier = lead ? tokens[i + 1] : undefined;
+  const from = i + Number(lead);
+  const modifier = tokens[from];
   const repeats = is(modifier, "each", "every");
   const months = Number(is(modifier, "next"));
-  const at = skipOptional(tokens, i + 1, [
+  const at = skipOptional(tokens, from, [
     "the",
     "this",
     "each",
@@ -835,12 +836,12 @@ function nthMonthAt(
     "a",
     "next",
   ]);
-  const named = lead && monthOf(tokens[at]);
+  const named = monthOf(tokens[at]);
   if (named) {
     const date = withYear(tokens, i, at + 1, { month: named });
     return { length: date.length, month: date.value, repeats };
   }
-  const length = lead && is(tokens[at], "month") ? at + 1 - i : 0;
+  const length = at > i && is(tokens[at], "month") ? at + 1 - i : 0;
   return { length, month: { months }, repeats };
 }
 
