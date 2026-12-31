@@ -1,12 +1,14 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
 import {
+  byOverdue,
   byStartTime,
   deriveTaskPresentation,
+  sortSection,
 } from "@kompose/api/routers/task/presentation";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import {
   nowZonedDateTimeAtom,
   timezoneAtom,
@@ -43,9 +45,7 @@ export function getTaskSections(
       sections[`${section}Tasks`].push(task);
     }
   }
-  sections.inboxTasks.sort((a, b) =>
-    Temporal.Instant.compare(b.updatedAt, a.updatedAt)
-  );
+  sortSection(sections.overdueTasks, byOverdue);
   sections.plannedTasks.sort(byStartTime);
   return sections;
 }

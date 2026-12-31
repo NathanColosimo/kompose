@@ -363,18 +363,13 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     const tasks = await api.search({});
     expect(
       tasks
-        .filter((task) => task.parentTaskId === parent.id)
-        .sort(
-          (a, b) =>
-            a.subtaskPosition - b.subtaskPosition ||
-            Temporal.Instant.compare(a.createdAt, b.createdAt)
-        )
+        .filter((task) => [task.id, task.parentTaskId].includes(parent.id))
         .map(({ title }) => title)
-    ).toEqual(["Draft", "Outline", "Proofread"]);
+    ).toEqual([parent.title, "Draft", "Outline", "Proofread"]);
     expect(byId(tasks, draft.id).subtaskPosition).toBe(-4);
     expect(byId(tasks, outline.id).subtaskPosition).toBe(-1);
     expect(byId(tasks, other.id).subtaskPosition).toBe(0);
-    // Reordering isn't an edit: the update time orders the Inbox.
+    // Reordering isn't an edit.
     expect(byId(tasks, draft.id).updatedAt).toEqual(draft.updatedAt);
   });
 

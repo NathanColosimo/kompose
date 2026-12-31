@@ -7,7 +7,6 @@ import {
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { useQueryClient } from "@tanstack/react-query";
 import React from "react";
-import type { Temporal } from "temporal-polyfill";
 import { UndoNotice, useUndoNotice } from "@/components/ui/undo-notice";
 
 // Long enough to see the check in its place: with the write and the next
@@ -79,13 +78,9 @@ export function useTaskTicks() {
     return true;
   }
 
-  /**
-   * Undo passes the `updatedAt` the task had before it was completed, so the
-   * Inbox, which lists the newest update first, shows it where it was.
-   */
-  function markTodo(id: string, updatedAt?: Temporal.Instant) {
+  function markTodo(id: string) {
     setIsCompleting(id, false);
-    update({ id, scope: "this", task: { status: "todo", updatedAt } });
+    update({ id, scope: "this", task: { status: "todo" } });
   }
 
   function offerUndoDone(tasks: Task[]) {
@@ -96,7 +91,7 @@ export function useTaskTicks() {
       () => {
         for (const task of tasks) {
           if (!cancelBeat(task.id)) {
-            markTodo(task.id, task.updatedAt);
+            markTodo(task.id);
           }
         }
       }

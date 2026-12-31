@@ -228,11 +228,11 @@ all read it.
   considered. Remaining unfinished dated untimed tasks open their own date.
   Completed untimed tasks open their local completion date, the same date
   used by Done.
-- **Order:** Inbox sorts by newest update, Planned by start time. The other date
-  sections keep query order (newest created first).
-  Tags sort Overdue by the earliest due-date midnight or scheduled start,
-  Todo by due date then start date (nulls last) then newest update, and
-  Done by newest completion.
+- **Order:** `tasks.list` gives it: newest created first, each task's subtasks
+  right under it. Lists keep it, so an edit never moves a row. Overdue sorts by
+  the earliest due-date midnight or scheduled start, Planned by start time, a
+  tag's Todo by due date then start date (nulls last), and its Done by newest
+  completion. In Overdue and Todo a subtask stays under its task.
 
 `bun test` in `packages/state` covers the 64 combinations of start date,
 start time, due date and completion, each across past, today and future

@@ -405,7 +405,7 @@ test("a slow first reorder cannot overwrite the next subtask order", async () =>
   expect(save.mock.calls[1]?.[1]).toEqual(latest);
 });
 
-test("a new subtask stays ahead of the parent when its save answers", async () => {
+test("a new subtask stays under its task when its save answers", async () => {
   const request = Promise.withResolvers<unknown>();
   const client = await setup(mock(() => request.promise));
   const parent = { ...task, title: "Report" };
@@ -415,12 +415,12 @@ test("a new subtask stays ahead of the parent when its save answers", async () =
     mutations.createTask.mutate(input);
   });
   expect(cachedTasks(client)?.map((t) => t.title)).toEqual([
-    "Outline",
     "Report",
+    "Outline",
   ]);
   const saved = { ...task, ...input, id: uuidv7() };
   await act(() => request.resolve([saved]));
-  expect(client.getQueryData(TASKS_QUERY_KEY)).toEqual(listOf([saved, parent]));
+  expect(client.getQueryData(TASKS_QUERY_KEY)).toEqual(listOf([parent, saved]));
 });
 
 test("a list read with no observer cannot mark a pre-save answer fresh", async () => {
@@ -496,6 +496,23 @@ test("a calendar far from today changes its repeating tasks at once, keeps that 
 
   await act(() => failed.reject(new Error("Offline")));
   expect(shown()).toEqual(["done", "todo", "todo"]);
+});
+
+test("a calendar far from today keeps subtasks under their task, as the list does", async () => {
+  const report = { ...repeat, seriesMasterId: null };
+  const steps = ["outline", "draft"].map((id, index) => ({
+    ...report,
+    createdAt: report.createdAt.add({ hours: index + 1 }),
+    id,
+    parentTaskId: taskId,
+  }));
+  const date = todayPlainDate().add({ years: 1 });
+  await setup(answers([report, ...steps]), mock(), <Calendar />, date);
+  expect(Object.keys(statuses).slice(0, 3)).toEqual([
+    taskId,
+    "outline",
+    "draft",
+  ]);
 });
 
 test("paging shows repeating tasks at once, without a read, and keeps a tick that is still saving", async () => {

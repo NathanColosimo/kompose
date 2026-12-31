@@ -172,6 +172,30 @@ export function deriveTaskPresentation(
   };
 }
 
+/**
+ * Sorts a section of the list in place. A subtask stays right under its task
+ * when that's in the section too.
+ */
+export function sortSection(
+  section: Task[],
+  compare: (a: Task, b: Task) => number
+): Task[] {
+  const tasks = new Map(section.map((task) => [task.id, task]));
+  const leader = (task: Task) => tasks.get(task.parentTaskId ?? "") ?? task;
+  return section.sort((a, b) => compare(leader(a), leader(b)));
+}
+
+/** When it became overdue: at the start of its due date, or at its start time. */
+const overdueSince = ({ dueDate, startDate, startTime }: Task): string =>
+  [dueDate, startTime && startDate?.toPlainDateTime(startTime)]
+    .filter(Boolean)
+    .map(String)
+    .sort()[0] ?? "";
+
+/** Overdue's order: the longest overdue first. */
+export const byOverdue = (a: Task, b: Task): number =>
+  overdueSince(a).localeCompare(overdueSince(b));
+
 /** Planned's order. A task with no time comes first. */
 export const byStartTime = (
   a: Pick<Task, "startTime">,

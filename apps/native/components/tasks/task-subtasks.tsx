@@ -4,11 +4,7 @@ import {
   useTaskMutations,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
-import {
-  subtasksOf,
-  subtaskTotals,
-  subtaskWhen,
-} from "@kompose/state/subtasks";
+import { subtaskTotals, subtaskWhen } from "@kompose/state/subtasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import type { Href } from "expo-router";
 import { Link } from "expo-router";
@@ -125,7 +121,9 @@ export function TaskSubtasks({
 }) {
   const tasksQuery = useTasksQuery();
   const { reorderSubtasks, updateTask } = useTaskMutations();
-  const subtasks = subtasksOf(tasksQuery.data ?? [], parent.id);
+  const subtasks = (tasksQuery.data ?? []).filter(
+    (other) => other.parentTaskId === parent.id
+  );
   const done = subtasks.filter((task) => task.status === "done").length;
   const { containerRef, copy, gesture, heldId, onRowLayout, order } =
     useRowDrag({

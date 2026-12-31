@@ -16,18 +16,11 @@ async function update(
 
 // Run with a migrated scratch DATABASE_URL.
 describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
-  test("stamps the update time, unless the update gives one", async () => {
+  test("stamps the update time", async () => {
     const api = await newUser();
     const before = await api.create({ title: "Buy milk" });
     const done = await update(api, before.id, { status: "done" });
     expect(done.updatedAt.equals(before.updatedAt)).toBe(false);
-
-    // Undo: the time the client read comes back exactly as it was stored.
-    const undone = await update(api, before.id, {
-      status: "todo",
-      updatedAt: before.updatedAt,
-    });
-    expect(undone.updatedAt.equals(before.updatedAt)).toBe(true);
   });
 
   test("completedAt follows status changes and nothing else", async () => {

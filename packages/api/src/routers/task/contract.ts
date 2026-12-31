@@ -163,14 +163,12 @@ export const taskContract = {
             createdAt: true,
             id: true,
             subtaskPosition: true,
+            updatedAt: true,
             userId: true,
           })
           .extend({
             checklist: taskUpdateSchema.shape.checklist.describe(CHECKLIST),
             tagIds: z.array(z.uuidv7()).optional(),
-            updatedAt: taskUpdateSchema.shape.updatedAt.describe(
-              "Leave out, so the task counts as updated now. Undoing a change passes the time the task had before it."
-            ),
           }),
         completeOpenSubtasks: z
           .boolean()

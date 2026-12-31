@@ -51,10 +51,10 @@ type TaskInsertInput = Omit<TaskInsert, SystemManagedTaskField | "userId"> & {
   tagIds?: string[];
   updatedAt?: never;
 };
-/** An `updatedAt` given here is written as is; without one the column's `$onUpdate` stamps now. */
-type TaskUpdateInput = Omit<TaskUpdate, "createdAt"> & {
+type TaskUpdateInput = Omit<TaskUpdate, "createdAt" | "updatedAt"> & {
   createdAt?: never;
   tagIds?: string[];
+  updatedAt?: never;
 };
 
 function stripSystemManagedTaskFields<
@@ -83,7 +83,8 @@ export type TaskFilter = RelationsFilter<
 const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
 
 /**
- * The user's stored tasks and rules with their tags, newest first. Params left
+ * The user's stored tasks and rules with their tags, in the order every list
+ * shows them: newest first, each with its subtasks under it. Params left
  * unset don't filter (Drizzle needs `EmptyFilter` there; `undefined` throws).
  * What a rule's days can differ in is left to `listedTasks`. `filter` never
  * leaves out a rule. The second `OR` branch needs its `isNull`: Drizzle drops
@@ -99,7 +100,15 @@ const dbSelect = (
     const text = params.query ? `%${escapeLike(params.query)}%` : null;
     return yield* db.query.taskTable
       .findMany({
-        orderBy: { createdAt: "desc", id: "asc" },
+        orderBy: (task, { desc }) => [
+          desc(
+            sql`coalesce((select parent.created_at from ${taskTable} parent where parent.id = ${task.parentTaskId}), ${task.createdAt})`
+          ),
+          sql`coalesce(${task.parentTaskId}, ${task.id})`,
+          sql`${task.parentTaskId} is not null`,
+          task.subtaskPosition,
+          task.createdAt,
+        ],
         where: {
           AND: [
             {
@@ -741,13 +750,8 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       const task = yield* getTask(userId, taskId);
 
       const now = Temporal.Now.instant();
-      const {
-        createdAt: _createdAt,
-        recurrence,
-        tagIds,
-        updatedAt = now,
-        ...rest
-      } = input;
+      const { recurrence, tagIds, ...rest } =
+        stripSystemManagedTaskFields(input);
       const dbInput = {
         ...rest,
         ...completedAtChange(task.status, rest.status, now),
@@ -789,7 +793,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         return yield* updateFollowing(
           { ...row, originalDate, seriesMasterId },
           edit,
-          updatedAt
+          now
         );
       }
       if (seriesMasterId) {
@@ -798,7 +802,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
         const { row, edit } = seriesEdit();
         const repeating = { ...row, ...edit };
         yield* checkRepeat(recurrence, repeating.startDate);
-        yield* writeSeries(startSeries(repeating, recurrence), updatedAt);
+        yield* writeSeries(startSeries(repeating, recurrence), now);
         return yield* getStoredTasks(userId, [taskId]);
       }
 
@@ -807,7 +811,7 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       // changes.
       yield* dbUpdate(userId, taskId, {
         ...dbInput,
-        updatedAt,
+        updatedAt: now,
         ...(Object.keys(dbInput).length > 0 && { isException: true }),
       });
       if (normalizedTagIds !== undefined) {
