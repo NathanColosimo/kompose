@@ -11,6 +11,7 @@ import {
   commandBarTaskOpenRequestAtom,
 } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { NEW_TAG_KEY } from "@kompose/state/atoms/tags";
 import { savesAtOnce, showWhileSaving } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
@@ -45,6 +46,7 @@ import {
 import { scopeToAsk } from "@kompose/state/task-recurrence";
 import { formatDue, formatDuration } from "@kompose/state/temporal-utils";
 import type { ParsedTask } from "@kompose/task-parser/parser";
+import { useIsMutating } from "@tanstack/react-query";
 import { useAtom, useAtomValue } from "jotai";
 import {
   CalendarCheck,
@@ -370,7 +372,10 @@ function TaskEditForm({
   const datesError = parent
     ? outsideParent({ blocks: task.blocks, dueDate, startDate }, parent)
     : null;
-  const saveBlocked = Boolean(recurrence && !startDate) || datesError !== null;
+  // The save would miss a tag that's still being made.
+  const isMakingTag = useIsMutating({ mutationKey: NEW_TAG_KEY }) > 0;
+  const saveBlocked =
+    Boolean(recurrence && !startDate) || datesError !== null || isMakingTag;
   // One level deep, and a repeating task has no subtasks.
   const canHaveSubtasks = !(task.parentTaskId || isRecurring || recurrence);
 
@@ -690,7 +695,10 @@ export function TaskCreateForm({
   const change = (changed: Partial<TaskFormValues>) =>
     setEdits((current) => ({ ...current, ...changed }));
 
-  const saveBlocked = Boolean(values.recurrence && !values.startDate);
+  // The save would miss a tag that's still being made.
+  const isMakingTag = useIsMutating({ mutationKey: NEW_TAG_KEY }) > 0;
+  const saveBlocked =
+    Boolean(values.recurrence && !values.startDate) || isMakingTag;
   function submit() {
     if (submitted.current || saveBlocked) {
       return;

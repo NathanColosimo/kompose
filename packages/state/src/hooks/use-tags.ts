@@ -5,7 +5,12 @@ import type {
   UpdateTagInput,
 } from "@kompose/api/routers/tag/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { TAG_WRITE_KEY, TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
+import {
+  NEW_TAG_KEY,
+  TAG_WRITE_KEY,
+  TAGS_QUERY_KEY,
+  tagsQueryOptions,
+} from "../atoms/tags";
 import { cachedTasks, changeTasks, TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import { refreshAfterLastWrite } from "./use-tasks";
@@ -52,6 +57,7 @@ export function useTags() {
   }
 
   const createTag = useMutation({
+    mutationKey: NEW_TAG_KEY,
     mutationFn: (input: CreateTagInput) => orpc.tags.create(input),
     onError: (err) => notifyError?.(err),
     onSuccess: addTag,
