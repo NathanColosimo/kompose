@@ -12,7 +12,10 @@ import {
   useCalendarTasks,
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
-import { relativeDayLabel } from "@kompose/state/temporal-utils";
+import {
+  formatDayLabel,
+  relativeDayLabel,
+} from "@kompose/state/temporal-utils";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { Link } from "@tanstack/react-router";
 import type { User } from "better-auth";
@@ -405,7 +408,7 @@ function getSidebarContent({
           emptyMessage="Nothing planned or due after today."
           sections={upcomingDays(upcomingTasks, today).map(
             ({ date, tasks }) => ({
-              label: formatDateSidebarTitle(date, today),
+              label: formatDayLabel(date, today),
               tasks,
             })
           )}

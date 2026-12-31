@@ -12,6 +12,8 @@ const task = (
   rest: { due?: string; status?: "done" | "todo"; time?: string } = {}
 ) => ({
   dueDate: rest.due ? Temporal.PlainDate.from(rest.due) : null,
+  isException: false,
+  seriesMasterId: null,
   startDate: start ? Temporal.PlainDate.from(start) : null,
   startTime: rest.time ? Temporal.PlainTime.from(rest.time) : null,
   status: rest.status ?? ("todo" as const),

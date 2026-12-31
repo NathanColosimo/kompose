@@ -276,6 +276,12 @@ export function useTaskMutations() {
       const updated: Task = {
         ...next,
         ...completedAtChange(before.status, task.status, now),
+        // The server marks a day as changed by any field but these two.
+        isException:
+          before.isException ||
+          Object.keys(task).some(
+            (key) => !["recurrence", "tagIds"].includes(key)
+          ),
         tags:
           task.tagIds === undefined ? before.tags : optimisticTags(task.tagIds),
         updatedAt: now,
