@@ -13,6 +13,8 @@ Mac), the same in the dashboard's dialog and in the desktop popup.
 - **The first rows come only from what is loaded:** the tasks and the next
   14 days' events. The event search answers later, and a row that lands
   above the selected one would change what Enter is about to do.
+- With nothing typed, the tasks added since the bar opened are first, so
+  Enter opens the last one. Not until it's saved, as its ID changes then.
 - **A repeating task or event is listed once,** on its next day, or its days
   would fill the list.
 - **It keeps one height,** so no row moves while you type.
