@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { createORPCClient } from "@orpc/client";
@@ -11,13 +11,11 @@ import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { cachedTasks, TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
+import { setupReactAct } from "./setup-react-act";
 import { useTags } from "./use-tags";
 import { useTaskMutations, useTasksQuery } from "./use-tasks";
 
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
+setupReactAct();
 
 const home: TagSelect = {
   color: null,

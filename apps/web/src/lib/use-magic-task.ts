@@ -30,7 +30,11 @@ function loadParser() {
 const parserQuery = taskParserQuery(loadParser);
 
 /** The model loads on first use: once `isWanted`, for a caller mounted early. */
-export function useMagicTask(text: string, tags: TagOption[], isWanted = true) {
+export function useMagicTask(
+  text: string,
+  tags: TagOption[],
+  isWanted?: boolean
+) {
   return useMagicParse(parserQuery, text, tags, isWanted);
 }
 

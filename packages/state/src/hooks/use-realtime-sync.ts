@@ -27,7 +27,6 @@ const BACKGROUND_DISCONNECT_DELAY_MS = 30_000;
 const INACTIVITY_TIMEOUT_MS = 30_000;
 
 export interface RealtimeSyncOptions {
-  enabled?: boolean;
   foreground?: boolean;
   userId?: string;
 }
@@ -46,7 +45,7 @@ interface RealtimeWindow {
 
 function getReconnectDelayMs(attempt: number): number {
   return Math.min(
-    BASE_RECONNECT_DELAY_MS * 2 ** Math.max(0, attempt),
+    BASE_RECONNECT_DELAY_MS * 2 ** attempt,
     MAX_RECONNECT_DELAY_MS
   );
 }
@@ -113,11 +112,7 @@ function refreshSyncQueries(
   }
 }
 
-export function useRealtimeSync({
-  enabled = true,
-  foreground,
-  userId,
-}: RealtimeSyncOptions) {
+export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
   const queryClient = useQueryClient();
   const { orpc } = useStateConfig();
   const activityHandler = React.useRef<(() => void) | undefined>(undefined);
@@ -126,7 +121,7 @@ export function useRealtimeSync({
   );
 
   React.useEffect(() => {
-    if (!(enabled && userId)) {
+    if (!userId) {
       return;
     }
 
@@ -288,7 +283,7 @@ export function useRealtimeSync({
         realtimeWindow.removeEventListener?.("pagehide", disconnect);
       }
     };
-  }, [enabled, orpc, queryClient, userId]);
+  }, [orpc, queryClient, userId]);
 
   React.useEffect(() => {
     if (foreground !== undefined) {

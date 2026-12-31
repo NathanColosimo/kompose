@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, mock, test, vi } from "bun:test";
+import { afterEach, expect, mock, test, vi } from "bun:test";
 import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "@kompose/api/realtime/events";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { SyncEvent } from "@kompose/api/routers/sync/contract";
@@ -21,6 +21,7 @@ import {
   getGoogleEventMastersByCalendarQueryKey,
   getGoogleEventsQueryKey,
 } from "../google-calendar-query-keys";
+import { setupReactAct } from "./setup-react-act";
 import type { RealtimeSyncOptions } from "./use-realtime-sync";
 import { useRealtimeSync } from "./use-realtime-sync";
 
@@ -32,10 +33,7 @@ const originalDocument = Object.getOwnPropertyDescriptor(
 );
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
+setupReactAct();
 
 afterEach(async () => {
   await act(() => renderer?.unmount());

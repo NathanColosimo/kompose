@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import type { StateConfig } from "../config";
 import { useStateConfig } from "../config";
 import {
@@ -67,6 +68,16 @@ export function useGoogleEventMutations() {
   );
 
   return { createEvent, updateEvent, deleteEvent };
+}
+
+function invalidateAfterWrite(queryClient: QueryClient) {
+  return (
+    _data: unknown,
+    _error: Error | null,
+    calendar: CalendarIdentifier
+  ) => {
+    invalidateGoogleEventQueries(queryClient, [calendar]);
+  };
 }
 
 /**
@@ -210,15 +221,7 @@ export function createGoogleEventMutationOptions(
         );
       }
     },
-    onSettled: (
-      _data: unknown,
-      _error: Error | null,
-      variables: CreateEventInput & HeldSave
-    ) => {
-      invalidateGoogleEventQueries(queryClient, [
-        { accountId: variables.accountId, calendarId: variables.calendarId },
-      ]);
-    },
+    onSettled: invalidateAfterWrite(queryClient),
   };
 }
 
@@ -298,15 +301,7 @@ export function updateGoogleEventMutationOptions(
         events.map((event) => (event.id === saved.id ? saved : event))
       );
     },
-    onSettled: (
-      _data: unknown,
-      _error: Error | null,
-      variables: UpdateGoogleEventVariables
-    ) => {
-      invalidateGoogleEventQueries(queryClient, [
-        { accountId: variables.accountId, calendarId: variables.calendarId },
-      ]);
-    },
+    onSettled: invalidateAfterWrite(queryClient),
   };
 }
 
@@ -358,14 +353,6 @@ export function deleteGoogleEventMutationOptions(
         );
       }
     },
-    onSettled: (
-      _data: unknown,
-      _error: Error | null,
-      variables: DeleteEventInput & HeldSave
-    ) => {
-      invalidateGoogleEventQueries(queryClient, [
-        { accountId: variables.accountId, calendarId: variables.calendarId },
-      ]);
-    },
+    onSettled: invalidateAfterWrite(queryClient),
   };
 }

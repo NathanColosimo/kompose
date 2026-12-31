@@ -3,10 +3,11 @@ import { useAtomValue } from "jotai";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { nowZonedDateTimeAtom } from "../atoms/current-date";
+import { setupReactAct } from "./setup-react-act";
 import type { SubscribeToResume } from "./use-today-tick";
 import { useTodayTick } from "./use-today-tick";
 
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+setupReactAct();
 
 let renderer: ReactTestRenderer | undefined;
 let time: string;
@@ -14,7 +15,6 @@ let time: string;
 afterEach(async () => {
   await act(() => renderer?.unmount());
   jest.useRealTimers();
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 function Clock({ onResume }: { onResume?: SubscribeToResume }) {

@@ -23,23 +23,15 @@ export function useRecurringEventMaster(params: {
 }) {
   const { orpc } = useStateConfig();
 
-  const shouldFetchByDefault =
-    params.event !== null &&
-    !params.event.recurrence?.length &&
-    Boolean(params.event.recurringEventId);
-
   const recurringEventId = params.event?.recurringEventId;
-
   const enabled =
-    params.event !== null &&
-    Boolean(recurringEventId) &&
-    (params.enabled ?? shouldFetchByDefault);
+    !!recurringEventId && (params.enabled ?? !params.event?.recurrence?.length);
 
   const queryKey = enabled
     ? recurringEventMasterQueryKey({
         accountId: params.accountId,
         calendarId: params.calendarId,
-        recurringEventId: recurringEventId ?? "",
+        recurringEventId,
       })
     : ([
         ...getGoogleEventMastersByCalendarQueryKey(params),

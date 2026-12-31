@@ -4,6 +4,7 @@ import type { StateConfig } from "../config";
 import {
   getGoogleEventMastersByCalendarQueryKey,
   getGoogleEventsByCalendarQueryKey,
+  getGoogleEventsQueryKey,
 } from "../google-calendar-query-keys";
 import { moveGoogleEventMutationOptions } from "./use-move-google-event-mutation";
 
@@ -14,30 +15,35 @@ const move = {
   eventId: "event",
   scope: "all" as const,
 };
+const destination = {
+  accountId: move.accountId,
+  calendarId: move.destinationCalendarId,
+};
+const november = {
+  timeMax: "2026-12-01T05:00:00Z",
+  timeMin: "2026-11-01T04:00:00Z",
+};
 
 /**
  * A move the server fails, the errors the app was told about, and the
- * source calendar's list after it, which the realtime sync refreshed while
+ * calendars' lists after it, which the realtime sync refreshed while
  * the move was out.
  */
 async function failedMove(held: { failureMessage?: string }) {
   const told: Error[] = [];
   const sent: unknown[] = [];
   const queryClient = new QueryClient();
-  const queryKey = [
-    ...getGoogleEventsByCalendarQueryKey({
-      accountId: "acct",
-      calendarId: "work",
-    }),
-    "2026-11",
-  ];
-  queryClient.setQueryData(queryKey, [{ id: "event" }]);
+  const work = getGoogleEventsQueryKey(move, november);
+  const home = getGoogleEventsQueryKey(destination, november);
+  queryClient.setQueryData(work, [{ id: "event" }]);
+  queryClient.setQueryData(home, []);
   const orpc = {
     googleCal: {
       events: {
         move: (input: unknown) => {
           sent.push(input);
-          queryClient.setQueryData(queryKey, [{ id: "event" }, { id: "new" }]);
+          queryClient.setQueryData(work, [{ id: "event" }, { id: "new" }]);
+          queryClient.setQueryData(home, [{ id: "other" }]);
           return Promise.reject(new Error("failed"));
         },
       },
@@ -52,7 +58,12 @@ async function failedMove(held: { failureMessage?: string }) {
     })
   );
   await observer.mutate({ ...move, ...held }).catch(() => undefined);
-  return { cached: queryClient.getQueryData(queryKey), sent, told };
+  return {
+    home: queryClient.getQueryData(home),
+    sent,
+    told,
+    work: queryClient.getQueryData(work),
+  };
 }
 
 test("a failed move reports the server error", async () => {
@@ -73,23 +84,22 @@ test("the server gets the move alone, not the editor's options", async () => {
 
 test("a failed move leaves the lists as they've since been refreshed", async () => {
   // Nothing changed them before the move, so nothing is put back.
-  const { cached } = await failedMove({});
-  expect(cached).toEqual([{ id: "event" }, { id: "new" }]);
+  const { work, home } = await failedMove({});
+  expect(work).toEqual([{ id: "event" }, { id: "new" }]);
+  expect(home).toEqual([{ id: "other" }]);
 });
 
 test("a move marks both calendars' events and series stale, moved or failed", async () => {
-  const keys = ["work", "home"].flatMap((calendarId) => [
+  const keys = [move, destination].flatMap((calendar) => [
+    getGoogleEventsQueryKey(calendar, november),
     [
-      ...getGoogleEventsByCalendarQueryKey({ accountId: "acct", calendarId }),
-      "2026-11",
+      ...getGoogleEventsByCalendarQueryKey(calendar),
+      "search",
+      "2025-11-01T04:00:00Z",
+      "2027-12-01T05:00:00Z",
+      "Standup",
     ],
-    [
-      ...getGoogleEventMastersByCalendarQueryKey({
-        accountId: "acct",
-        calendarId,
-      }),
-      "series",
-    ],
+    [...getGoogleEventMastersByCalendarQueryKey(calendar), "series"],
   ]);
   const answers = [
     () => Promise.resolve(null),
@@ -106,16 +116,13 @@ test("a move marks both calendars' events and series stale, moved or failed", as
     } as unknown as StateConfig["orpc"];
     const observer = new MutationObserver(
       queryClient,
-      moveGoogleEventMutationOptions(queryClient, {
-        notifyError: () => undefined,
-        orpc,
-      })
+      moveGoogleEventMutationOptions(queryClient, { orpc })
     );
     await observer.mutate(move).catch(() => undefined);
     return keys.map((key) => queryClient.getQueryState(key)?.isInvalidated);
   });
   expect(await Promise.all(runs)).toEqual([
-    [true, true, true, true],
-    [true, true, true, true],
+    [true, true, true, true, true, true],
+    [true, true, true, true, true, true],
   ]);
 });

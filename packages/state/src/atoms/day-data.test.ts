@@ -62,16 +62,14 @@ function waitForAtom<T>(
   predicate: (value: T) => boolean
 ) {
   return new Promise<void>((resolve) => {
-    const unsubscribe = store.sub(target, () => {
+    function check() {
       if (predicate(store.get(target))) {
         unsubscribe();
         resolve();
       }
-    });
-    if (predicate(store.get(target))) {
-      unsubscribe();
-      resolve();
     }
+    const unsubscribe = store.sub(target, check);
+    check();
   });
 }
 

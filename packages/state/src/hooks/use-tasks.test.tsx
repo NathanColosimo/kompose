@@ -25,6 +25,7 @@ import {
 import { stateConfigAtom } from "../config";
 import { equalSplit } from "../task-blocks";
 import { todayPlainDate } from "../temporal-utils";
+import { setupReactAct } from "./setup-react-act";
 import type { TaskSections } from "./use-task-sections";
 import { useTaskSections } from "./use-task-sections";
 import {
@@ -34,12 +35,11 @@ import {
   useTaskMutations,
 } from "./use-tasks";
 
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+setupReactAct();
 // As both apps do.
 notifyManager.setScheduler(queueMicrotask);
 afterAll(() => {
   notifyManager.setScheduler(defaultScheduler);
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 let renderer: ReactTestRenderer | undefined;
@@ -408,15 +408,19 @@ test("a slow first reorder cannot overwrite the next subtask order", async () =>
 test("a new subtask stays ahead of the parent when its save answers", async () => {
   const request = Promise.withResolvers<unknown>();
   const client = await setup(mock(() => request.promise));
-  client.setQueryData(TASKS_QUERY_KEY, listOf([{ ...task, title: "Report" }]));
+  const parent = { ...task, title: "Report" };
+  client.setQueryData(TASKS_QUERY_KEY, listOf([parent]));
   const input = { title: "Outline", parentTaskId: taskId };
-  const titles = () => cachedTasks(client)?.map((t) => t.title);
   await act(() => {
     mutations.createTask.mutate(input);
   });
-  expect(titles()).toEqual(["Outline", "Report"]);
-  await act(() => request.resolve([{ ...task, ...input, id: uuidv7() }]));
-  expect(titles()).toEqual(["Outline", "Report"]);
+  expect(cachedTasks(client)?.map((t) => t.title)).toEqual([
+    "Outline",
+    "Report",
+  ]);
+  const saved = { ...task, ...input, id: uuidv7() };
+  await act(() => request.resolve([saved]));
+  expect(client.getQueryData(TASKS_QUERY_KEY)).toEqual(listOf([saved, parent]));
 });
 
 test("a list read with no observer cannot mark a pre-save answer fresh", async () => {

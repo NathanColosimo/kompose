@@ -55,7 +55,7 @@ export interface SubtaskFacts {
   total: number;
 }
 
-/** Every task's `SubtaskFacts` by ID. */
+/** Facts by ID for subtasks and their parents. */
 const subtaskFactsAtom = atom((get) => {
   const tasks = get(tasksQueryAtom).data ?? [];
   const titles = new Map(tasks.map((task) => [task.id, task.title]));

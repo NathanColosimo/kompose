@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { createORPCClient } from "@orpc/client";
@@ -11,12 +11,10 @@ import type { CalendarIdentifier } from "../atoms/visible-calendars";
 import { stateConfigAtom } from "../config";
 import type { GoogleEventsWindow } from "../google-calendar-query-keys";
 import { getGoogleEventsQueryKey } from "../google-calendar-query-keys";
+import { setupReactAct } from "./setup-react-act";
 import { useGoogleEvents } from "./use-google-events";
 
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
+setupReactAct();
 
 const CALENDAR = { accountId: "a", calendarId: "c" };
 const NOVEMBER = {
@@ -79,6 +77,7 @@ test("a month loaded in front keeps the events already loaded", async () => {
     renderer = create(tree([DECEMBER]));
   });
   const december = events.map(({ event }) => event);
+  expect(december.map((event) => event.id)).toEqual(["dec-1", "dec-2"]);
 
   await act(() => renderer?.update(tree([NOVEMBER, DECEMBER])));
 

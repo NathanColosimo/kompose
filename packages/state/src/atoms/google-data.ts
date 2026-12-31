@@ -140,14 +140,12 @@ export const resolvedVisibleCalendarIdsAtom = atom<CalendarIdentifier[]>(
     }
 
     const calendars = get(googleCalendarsDataAtom);
-    const allCalendarIds = calendars.map((calendar) => ({
-      accountId: calendar.accountId,
-      calendarId: calendar.calendar.id,
-    }));
-
     const stored = get(visibleCalendarsAtom);
     if (stored === null) {
-      return allCalendarIds;
+      return calendars.map(({ accountId, calendar }) => ({
+        accountId,
+        calendarId: calendar.id,
+      }));
     }
 
     // Drop a saved calendar whose account is gone, or whose account's list

@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { createStore } from "jotai";
 import { Temporal } from "temporal-polyfill";
-import { monthWindows } from "./current-date";
+import {
+  currentDateAtom,
+  eventWindowsAtom,
+  monthWindows,
+  timezoneAtom,
+  visibleDaysCountAtom,
+} from "./current-date";
 
 const timeZone = "America/New_York";
 
@@ -20,24 +27,31 @@ describe("monthWindows", () => {
   });
 
   test("paging one view either way stays inside the loaded months", () => {
-    const months = (start: Temporal.PlainDate, end: Temporal.PlainDate) =>
-      monthWindows(start, end, timeZone).map(({ timeMin }) => timeMin);
+    const store = createStore();
+    store.set(timezoneAtom, timeZone);
     for (let day = 0; day < 366; day += 1) {
       const start = Temporal.PlainDate.from("2026-01-01").add({ days: day });
+      store.set(currentDateAtom, start);
       for (let count = 1; count <= 7; count += 1) {
-        // What eventWindowsAtom loads for this view: the visible days ±7.
-        const loaded = new Set(
-          months(
-            start.subtract({ days: 7 }),
-            start.add({ days: count - 1 + 7 })
-          )
-        );
+        store.set(visibleDaysCountAtom, count);
+        const loaded = store.get(eventWindowsAtom);
         for (const pageStart of [
           start.subtract({ days: count }),
           start.add({ days: count }),
         ]) {
-          const page = months(pageStart, pageStart.add({ days: count - 1 }));
-          expect(page.every((month) => loaded.has(month))).toBe(true);
+          for (let offset = 0; offset < count; offset += 1) {
+            const midnight = pageStart
+              .add({ days: offset })
+              .toZonedDateTime(timeZone)
+              .toInstant();
+            expect(
+              loaded.some(
+                ({ timeMin, timeMax }) =>
+                  Temporal.Instant.compare(timeMin, midnight) <= 0 &&
+                  Temporal.Instant.compare(midnight, timeMax) < 0
+              )
+            ).toBe(true);
+          }
         }
       }
     }
