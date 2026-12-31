@@ -5,7 +5,8 @@ import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { taskSteps } from "@kompose/state/checklist";
 import { lineWith } from "@kompose/state/match-parts";
-import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
+import { blockState } from "@kompose/state/task-blocks";
+import { taskQuickMoves, taskRowDuration } from "@kompose/state/task-row";
 import { matchedNotes } from "@kompose/state/task-search";
 import { formatDue, formatScheduledAt } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
@@ -34,7 +35,6 @@ import { Icon } from "@/components/ui/icon";
 import { MatchText } from "@/components/ui/match-text";
 import { Text } from "@/components/ui/text";
 import { useHeldPress } from "@/hooks/use-held-press";
-import { NEW_TASK_MINUTES } from "@/hooks/use-task-editor";
 import { impactHaptic } from "@/lib/haptics";
 import { HOVER, useSurfaceClass, useWorkspaceRole } from "@/lib/layout";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
@@ -106,14 +106,14 @@ function linkAction(item: MenuAction) {
 function rowMenu(
   task: Task,
   actions: TaskRowActions,
-  canMove: boolean,
+  moves: ReturnType<typeof taskQuickMoves>,
   today: Temporal.PlainDate
 ) {
-  const tomorrow = today.add({ days: 1 });
   const isToday = task.startDate?.equals(today) ?? false;
-  const quickDay = isToday
-    ? { date: tomorrow, icon: Sunrise, label: "Tomorrow" }
-    : { date: today, icon: Sun, label: "Today" };
+  const quickDay =
+    moves && isToday
+      ? { date: moves.tomorrow, icon: Sunrise, label: "Tomorrow" }
+      : { date: today, icon: Sun, label: "Today" };
   const days: MenuAction[] = [];
   const move = (
     id: string,
@@ -121,13 +121,13 @@ function rowMenu(
     icon: MenuAction["icon"],
     day: Temporal.PlainDate | null
   ) => days.push({ icon, id, run: () => actions.onMoveTo(task, day), title });
-  if (canMove && !isToday) {
+  if (moves && !isToday) {
     move("today", "Do today", "sun.max", today);
   }
-  if (canMove && !task.startDate?.equals(tomorrow)) {
-    move("tomorrow", "Do tomorrow", "sunrise", tomorrow);
+  if (moves?.canMoveToTomorrow) {
+    move("tomorrow", "Do tomorrow", "sunrise", moves.tomorrow);
   }
-  if (canMove && task.startDate !== null) {
+  if (moves?.canMoveToInbox) {
     move("inbox", "Move to Inbox", "tray", null);
   }
   const rest: MenuAction[] = [];
@@ -288,6 +288,7 @@ function TaskDetails({
   today: Temporal.PlainDate;
 }) {
   const steps = taskSteps(task, subtasks);
+  const duration = asked ? null : taskRowDuration(task);
   const size = useRowSize();
   const { fontScale } = useWindowDimensions();
   const matches = search
@@ -331,10 +332,7 @@ function TaskDetails({
             {formatDue(task.dueDate, today)}
           </TaskDetail>
         ) : null}
-        {/* The length every new task starts with says nothing about this one. */}
-        {!asked &&
-        (task.blocks.length > 0 ||
-          task.durationMinutes !== NEW_TASK_MINUTES) ? (
+        {duration ? (
           <TaskDetail
             label={
               task.blocks.length
@@ -342,7 +340,7 @@ function TaskDetails({
                 : spokenDuration(task.durationMinutes)
             }
           >
-            {blockTotalLabel(task)}
+            {duration}
           </TaskDetail>
         ) : null}
         {steps ? (
@@ -473,10 +471,8 @@ export const TaskRow = React.memo(function TaskRowInner({
     task.dueDate !== null &&
     Temporal.PlainDate.compare(task.dueDate, today) < 0;
 
-  // A repeating task's day belongs to its series, so it moves from the
-  // editor, where the change can be scoped. One with blocks moves by them.
-  const canMove = !(isDone || task.seriesMasterId || task.blocks.length > 0);
-  const { days, quickDay, rest } = rowMenu(task, actions, canMove, today);
+  const moves = taskQuickMoves(task, today, isDone);
+  const { days, quickDay, rest } = rowMenu(task, actions, moves, today);
   const menuRef = React.use(RowMenuContext);
 
   function run(action: () => void) {
@@ -561,7 +557,7 @@ export const TaskRow = React.memo(function TaskRowInner({
         isBuilt ? (
           <SwipeButtons
             action={
-              canMove
+              moves
                 ? {
                     icon: quickDay.icon,
                     label: quickDay.label,
@@ -574,7 +570,7 @@ export const TaskRow = React.memo(function TaskRowInner({
             opened={opened}
           />
         ) : (
-          <View style={{ width: SWIPE_ACTION_WIDTH * (canMove ? 2 : 1) }} />
+          <View style={{ width: SWIPE_ACTION_WIDTH * (moves ? 2 : 1) }} />
         )
       }
       rightThreshold={BUTTON_THRESHOLD}

@@ -10,7 +10,8 @@ import {
   useTaskBlocks,
   useTaskMutations,
 } from "@kompose/state/hooks/use-tasks";
-import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
+import { blockState } from "@kompose/state/task-blocks";
+import { taskRowDuration } from "@kompose/state/task-row";
 import { formatScheduledAt } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { RefObject } from "react";
@@ -22,7 +23,6 @@ import { formatPlainDate, formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TagGlyph } from "../tags/tag-glyph";
 import { TaskActionMenu } from "../task-form/task-action-menu";
-import { EMPTY_TASK_FORM_VALUES } from "../task-form/task-edit-popover";
 import { DueFact, FactsLine, StepsFact } from "../task-form/task-facts";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -158,10 +158,7 @@ function TaskFacts({
       ? formatTime(start)
       : formatScheduledAt(start, today);
   }
-  // The length every new task starts with says nothing about this one.
-  const hasOwnLength =
-    task.blocks.length > 0 ||
-    task.durationMinutes !== EMPTY_TASK_FORM_VALUES.durationMinutes;
+  const duration = isAsking ? null : taskRowDuration(task);
 
   return (
     <>
@@ -176,9 +173,7 @@ function TaskFacts({
       <FactsLine>
         {when ? <span>{when}</span> : null}
         <DueFact task={task} />
-        {hasOwnLength && !isAsking ? (
-          <span>{blockTotalLabel(task)}</span>
-        ) : null}
+        {duration ? <span>{duration}</span> : null}
         <StepsFact task={task} />
         {tags.map((tag) => (
           <span className="[&+&]:-ml-1" key={tag.id}>

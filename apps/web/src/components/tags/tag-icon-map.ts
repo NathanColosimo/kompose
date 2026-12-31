@@ -23,7 +23,7 @@ import {
   Zap,
 } from "lucide-react";
 
-export type TagIconName = (typeof tagIconNames)[number];
+type TagIconName = (typeof tagIconNames)[number];
 
 export const tagIconMap: Record<TagIconName, LucideIcon> = {
   Bell,

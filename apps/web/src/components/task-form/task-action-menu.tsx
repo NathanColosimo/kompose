@@ -5,6 +5,7 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
+import { taskQuickMoves } from "@kompose/state/task-row";
 import { useAtomValue } from "jotai";
 import {
   CalendarDays,
@@ -85,11 +86,8 @@ export function TaskActionMenu({
   const { afterClose, onCloseAutoFocus } = useContextMenuActions();
 
   const isDone = task.status === "done";
-  // A repeating task moves from its editor, and one with blocks by them.
-  const canMove =
-    surface === "sidebar" &&
-    !(isDone || task.seriesMasterId !== null || task.blocks.length > 0);
-  const tomorrow = today.add({ days: 1 });
+  const moves =
+    surface === "sidebar" ? taskQuickMoves(task, today, isDone) : null;
   const startDate = task.startDate
     ? temporalToPickerDate(task.startDate)
     : undefined;
@@ -115,19 +113,21 @@ export function TaskActionMenu({
             {isDone ? <Undo2 /> : <Check />}
             {isDone ? "Mark as not done" : "Mark as done"}
           </ContextMenuItem>
-          {canMove ? (
+          {moves ? (
             <DoTodayItem
               onSelect={() => update(changesForDay(task, today, timeZone))}
               task={task}
             />
           ) : null}
-          {canMove && !task.startDate?.equals(tomorrow) ? (
-            <ContextMenuItem onSelect={() => update({ startDate: tomorrow })}>
+          {moves?.canMoveToTomorrow ? (
+            <ContextMenuItem
+              onSelect={() => update({ startDate: moves.tomorrow })}
+            >
               <Sunrise />
               Do tomorrow
             </ContextMenuItem>
           ) : null}
-          {canMove ? (
+          {moves ? (
             <ContextMenuItem
               onSelect={afterClose(() => setIsPickingDate(true))}
             >
@@ -135,9 +135,9 @@ export function TaskActionMenu({
               Pick a date…
             </ContextMenuItem>
           ) : null}
-          {canMove && task.startDate !== null ? (
+          {moves?.canMoveToInbox ? (
             <ContextMenuItem
-              onSelect={() => update({ startDate: null, startTime: null })}
+              onSelect={() => update(changesForDay(task, null, timeZone))}
             >
               <Inbox />
               Move to Inbox
@@ -173,7 +173,7 @@ export function TaskActionMenu({
             onSelect={(date) => {
               setIsPickingDate(false);
               const day = pickerDateToTemporal(date);
-              // Any save moves a task up in its tag's list.
+              // A save can break a tie in a tag's To do list.
               if (!task.startDate?.equals(day)) {
                 update(changesForDay(task, day, timeZone));
               }

@@ -38,8 +38,6 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   confirmLabel = "Save",
   confirmVariant,
   pendingLabel = "Saving…",
-  cancelLabel = "Cancel",
-  onCancel,
   onCloseAutoFocus,
   onConfirm,
   onRetry,
@@ -59,8 +57,6 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   confirmVariant?: ComponentProps<typeof Button>["variant"];
   /** The confirm button's words while it runs: "Deleting…". */
   pendingLabel?: string;
-  cancelLabel?: string;
-  onCancel?: () => void;
   onCloseAutoFocus?: (event: Event) => void;
   onConfirm: () => void | Promise<void>;
   /** Set when the series failed to load: the button loads it again. */
@@ -212,26 +208,18 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
           <Button
             aria-disabled={pending || undefined}
             className="aria-disabled:opacity-50"
-            onClick={() => {
-              if (pendingRef.current) {
-                return;
-              }
-              onCancel?.();
-              requestOpenChange(false);
-            }}
+            onClick={() => requestOpenChange(false)}
             type="button"
             variant="ghost"
           >
-            {cancelLabel}
+            Cancel
           </Button>
           {/* Not disabled while it runs or the series loads, which would drop
               focus to the page; `confirm` ignores the press. */}
           <Button
             aria-disabled={pending || chosenOff || undefined}
             className={cn(chosenOff && "opacity-50")}
-            onClick={() => {
-              confirm();
-            }}
+            onClick={confirm}
             type="button"
             variant={confirmVariant}
           >

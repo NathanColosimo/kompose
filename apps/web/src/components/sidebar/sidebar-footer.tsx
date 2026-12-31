@@ -231,8 +231,8 @@ function TagsMenu() {
             {tags.map((tag) => (
               <TagRow
                 key={tag.id}
-                onDelete={(id) => deleteTag.mutateAsync(id)}
-                onUpdate={(input) => updateTag.mutate(input)}
+                onDelete={deleteTag.mutateAsync}
+                onUpdate={updateTag.mutate}
                 tag={tag}
               />
             ))}

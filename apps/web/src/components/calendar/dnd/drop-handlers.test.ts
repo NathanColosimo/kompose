@@ -104,6 +104,7 @@ describe("calendar drops", () => {
     startDate: start.toPlainDate(),
     startTime: start.toPlainTime(),
   } as Task;
+  const drag = { type: "task", task } as const;
 
   test("only a resize changes the duration of following occurrences", () => {
     const moved = buildTaskMoveUpdate(task, start.add({ days: 1, hours: 1 }));
@@ -123,7 +124,8 @@ describe("calendar drops", () => {
 
   test("a drop on the sidebar doesn't send the duration, which may be out of date", () => {
     const day = start.toPlainDate();
-    expect(buildTaskUnscheduleUpdate(task, day)?.task).toEqual({
+    const dateList = { sidebarTargetDate: day };
+    expect(buildTaskUnscheduleUpdate(drag, dateList)?.task).toEqual({
       startDate: day,
       startTime: null,
     });
@@ -150,15 +152,34 @@ describe("calendar drops", () => {
     ).toBeNull();
   });
 
+  test("only the date list keeps a date, even when a tag is named Today", () => {
+    const tag = { activeTab: "Today", sidebarTargetDate: undefined };
+    const inbox = buildTaskUnscheduleUpdate(drag, tag);
+    expect(inbox?.task.startDate).toBeNull();
+    expect(inbox?.task.startTime).toBeNull();
+
+    const dateList = {
+      sidebarTargetDate: start.add({ days: 2 }).toPlainDate(),
+    };
+    const dated = buildTaskUnscheduleUpdate(drag, dateList);
+    expect(dated?.task.startDate?.toString()).toBe("2026-11-12");
+    expect(dated?.task.startTime).toBeNull();
+    expect(
+      buildTaskUnscheduleUpdate({ ...drag, blockId: "block" }, dateList)
+    ).toBeNull();
+  });
+
   test("on the sidebar list the task is already in, build no update", () => {
     // A save would still bump the task to the top of the Inbox.
-    const inboxTask = { ...task, startDate: null, startTime: null };
-    const unplannedTask = { ...task, startTime: null };
-    expect(buildTaskUnscheduleUpdate(inboxTask, null)).toBeNull();
-    expect(
-      buildTaskUnscheduleUpdate(unplannedTask, start.toPlainDate())
-    ).toBeNull();
-    expect(buildTaskUnscheduleUpdate(task, null)?.task.startDate).toBeNull();
+    const inbox = {
+      ...drag,
+      task: { ...task, startDate: null, startTime: null },
+    };
+    const unplanned = { ...drag, task: { ...task, startTime: null } };
+    const dateList = { sidebarTargetDate: start.toPlainDate() };
+    expect(buildTaskUnscheduleUpdate(inbox, {})).toBeNull();
+    expect(buildTaskUnscheduleUpdate(unplanned, dateList)).toBeNull();
+    expect(buildTaskUnscheduleUpdate(drag, {})?.task.startDate).toBeNull();
   });
 });
 

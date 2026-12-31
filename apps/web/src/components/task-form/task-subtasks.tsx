@@ -1,11 +1,5 @@
 import type { DragEndEvent } from "@dnd-kit/core";
-import {
-  closestCenter,
-  DndContext,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { closestCenter, DndContext } from "@dnd-kit/core";
 import {
   arrayMove,
   SortableContext,
@@ -23,6 +17,7 @@ import { useAtomValue } from "jotai";
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
+import { sortableRowStyle, useRowSensors } from "./sortable-rows";
 
 /**
  * A task's subtasks in its editor: tick one, open it, drag it to another
@@ -44,9 +39,7 @@ export function TaskSubtasks({
   const { reorderSubtasks } = useTaskMutations();
   // Its own context, as the checklist's, so a row's drag never reaches the
   // calendar's.
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } })
-  );
+  const sensors = useRowSensors();
   const done = subtasks.filter((task) => task.status === "done").length;
   const ids = subtasks.map(({ id }) => id);
 
@@ -133,12 +126,7 @@ function SubtaskRow({ onOpen, task }: { onOpen: () => void; task: Task }) {
         isDragging && "bg-muted z-10"
       )}
       ref={setNodeRef}
-      style={{
-        transform: transform
-          ? `translate3d(0, ${Math.round(transform.y)}px, 0)`
-          : undefined,
-        transition,
-      }}
+      style={sortableRowStyle(transform, transition)}
     >
       <Checkbox
         aria-label={`Done: ${title}`}

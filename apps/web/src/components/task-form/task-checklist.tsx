@@ -1,11 +1,5 @@
 import type { DragEndEvent, Modifier } from "@dnd-kit/core";
-import {
-  closestCenter,
-  DndContext,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { closestCenter, DndContext } from "@dnd-kit/core";
 import {
   arrayMove,
   SortableContext,
@@ -20,6 +14,7 @@ import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
+import { sortableRowStyle, useRowSensors } from "./sortable-rows";
 
 /** An item's row. Its key stays with it while rows above come and go. */
 interface Row extends ChecklistItem {
@@ -56,6 +51,15 @@ function pasteOneLine(event: ClipboardEvent<HTMLTextAreaElement>) {
   }
 }
 
+function onChecklistEnter(action: () => void) {
+  return (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      action();
+    }
+  };
+}
+
 /** A task's checklist, as rows to tick, edit, remove and drag. */
 export function TaskChecklist({
   items,
@@ -76,9 +80,7 @@ export function TaskChecklist({
   const headingId = useId();
   // Its own context, so a row's drag never reaches the calendar's, which
   // would drag the task the editor belongs to.
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } })
-  );
+  const sensors = useRowSensors();
 
   function change(nextRows: Row[], nextAdding: string, tell = onChange) {
     setRows(nextRows);
@@ -114,11 +116,11 @@ export function TaskChecklist({
     change(text ? [...rows, ...rowsFor([{ done: false, text }])] : rows, "");
   }
 
-  function move(from: number, to: number, tell = onArrange) {
+  function move(from: number, to: number) {
     if (to < 0 || to >= rows.length || from === to) {
       return;
     }
-    change(arrayMove(rows, from, to), adding, tell);
+    change(arrayMove(rows, from, to), adding, onArrange);
   }
 
   function handleDragEnd({ active, over }: DragEndEvent) {
@@ -205,14 +207,8 @@ export function TaskChecklist({
           className={FIELD}
           onBlur={add}
           onChange={(event) => change(rows, oneLine(event.target.value))}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) {
-              return;
-            }
-            // Enter adds the item and leaves the field ready for the next.
-            event.preventDefault();
-            add();
-          }}
+          // Enter adds the item and leaves the field ready for the next.
+          onKeyDown={onChecklistEnter(add)}
           onPaste={pasteOneLine}
           placeholder={rows.length > 0 ? "Add item" : "Add checklist item"}
           ref={addRef}
@@ -273,12 +269,7 @@ function ChecklistRow({
         isDragging && "bg-muted hover:bg-muted focus-within:bg-muted z-10"
       )}
       ref={setNodeRef}
-      style={{
-        transform: transform
-          ? `translate3d(0, ${Math.round(transform.y)}px, 0)`
-          : undefined,
-        transition,
-      }}
+      style={sortableRowStyle(transform, transition)}
     >
       <Checkbox
         aria-label={`Done: ${row.text}`}
@@ -291,13 +282,7 @@ function ChecklistRow({
         className={cn(FIELD, row.done && "text-muted-foreground line-through")}
         onBlur={onBlur}
         onChange={(event) => onText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) {
-            return;
-          }
-          event.preventDefault();
-          onEnter();
-        }}
+        onKeyDown={onChecklistEnter(onEnter)}
         onPaste={pasteOneLine}
         rows={rowsOf(row.text)}
         value={row.text}
