@@ -356,9 +356,16 @@ describe("repeats", () => {
     ["every day starting monday", "2026-11-02", daily()],
     // A start that has just passed is this one, not next year's.
     ["every tuesday starting oct 20", "2026-10-27", weekly(["TU"])],
-    ["every other tuesday starting oct 20", "2026-11-03", weekly(["TU"], 2)],
+    ["every tuesday starting september", "2026-10-27", weekly(["TU"])],
+    [
+      "every other weekend starting oct 10",
+      "2026-11-07",
+      weekly(["SA", "SU"], 2),
+    ],
+    ["every other tue 6am starting oct 13", "2026-11-10", weekly(["TU"], 2)],
     ["every mon and wed starting oct 26", "2026-10-28", weekly(["MO", "WE"])],
-    ["monthly starting oct 1", "2026-11-01", monthly(1)],
+    ["every wed and fri starting oct 29", "2026-10-30", weekly(["WE", "FR"])],
+    ["every other tuesday at 9am", "2026-11-03", weekly(["TU"], 2)],
     ["every tuesday starting jul 20", "2027-07-20", weekly(["TU"])],
     ["every tuesday starting oct 20 2026", "2026-10-20", weekly(["TU"])],
     [
@@ -412,6 +419,15 @@ describe("repeats", () => {
     });
     expect(when?.date.toString()).toBe("2028-02-29");
     expect(when?.recurrence).toEqual({ freq: "YEARLY", interval: 1 });
+  });
+
+  test("a repeat on the 31st stays on it after shorter months", () => {
+    const when = resolveWhen("monthly starting jan 31", {
+      now: zoned("2025-04-05T10:00:00-04:00[America/New_York]"),
+      repeating: true,
+    });
+    expect(when?.date.toString()).toBe("2025-04-30");
+    expect(when?.recurrence).toEqual(monthly(31));
   });
 
   test.each([

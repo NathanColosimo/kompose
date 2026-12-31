@@ -388,6 +388,8 @@ describe("whole days and ranges", () => {
     ["[S:friday 3pm] [T:start january report]", "15:00:00", null],
     ["[T:pay rent] [S:friday 3pm], [D:lease] from [S:jan 1]", "15:00:00", null],
     ["[T:gym] [S:friday 2pm] starting [S:monday]", "14:00:00", null],
+    ["[T:sales report] [S:friday as of oct 31]", null, null],
+    ["[T:rent car] [S:friday from jan 8 to jan 10]", null, null],
   ])("%s happens once", (marked, time, minutes) => {
     const result = fields(marked);
     expect([
@@ -415,7 +417,7 @@ describe("whole days and ranges", () => {
     ["[T:choir] [S:tuesday 4pm], starting [S:jan 4]", "2027-01-05", "WEEKLY"],
     ["[T:choir] [S:sat 9am from saturday jan 9]", "2027-01-09", "WEEKLY"],
     ["[S:tuesday 4pm] [T:choir starts] in [U:jan]", "2027-01-05", "WEEKLY"],
-    ["starting [S:jan 4] [T:choir] [S:tue 4pm]", "2027-01-05", "WEEKLY"],
+    ["starting [S:jan 4] [T:choir] [S:tuesday]", "2027-01-05", "WEEKLY"],
     ["[T:new job] starting [S:jan 12], [S:tuesday 9am]", "2027-01-12", null],
   ])("%s starts on %s", (marked, start, freq) => {
     const { dueDate, recurrence, startDate } = fields(marked);

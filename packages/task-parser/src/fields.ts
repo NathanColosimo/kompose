@@ -464,6 +464,7 @@ const REPEATS_PATTERN =
 
 const START_CUE_PATTERN =
   /\b(?:start(?:s|ing)?|begin(?:s|ning)?|commencing|effective|from|as of)(?: in| of| on)?\s*$/iu;
+const STARTS_PATTERN = /\b(?:start|begin|now on)/iu;
 
 /**
  * A day happens once, unless something says that it repeats: a word ("every
@@ -486,12 +487,14 @@ function onceNotRepeat(spans: Span[], text: string) {
     weekly &&
     spans.find((span, i) => {
       const cue = START_CUE_PATTERN.exec(text.slice(0, span.start))?.[0] ?? "";
-      const both = readWhen(
-        span === weekly ? span.text : `${weekly.text} ${cue}${span.text}`
-      );
+      const days =
+        span === weekly ? span.text : `${weekly.text} ${cue}${span.text}`;
+      const both = readWhen(days);
       return (
         "SUR".includes(span.label) &&
         both.phrase.start &&
+        // Nor "return package friday from nov 5", "report friday as of jan 1".
+        (both.phrase.time || STARTS_PATTERN.test(days)) &&
         // Not a note's, nor "starting jan 12, tuesday 4pm".
         spans[i - 1]?.label !== "D" &&
         spans[i + 1] !== weekly &&

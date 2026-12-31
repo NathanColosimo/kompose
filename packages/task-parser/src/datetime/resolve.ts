@@ -516,11 +516,10 @@ export function resolvePhrase(
   // "Every tuesday starting jan 12", typed on the 14th, began this week. But
   // "starting aug 3", typed in January, is next summer's, and "from jan 5 until
   // jan 9", typed on the 14th, is next year's.
-  if (repeat && phrase.start?.type === "date") {
-    const nearest = resolveDay(phrase.start, today.subtract({ months: 3 }));
+  if (repeat && phrase.start && "year" in phrase.start) {
     const until = repeat.until && resolveDay(repeat.until, today);
-    if (nearest && !(until && before(nearest.add({ years: 1 }), until))) {
-      start = nearest;
+    if (!(start && until && before(start, until))) {
+      start = resolveDay(phrase.start, today.subtract({ months: 3 }));
     }
   }
   const context: Context = { date, end, local, start, time, today };
@@ -596,53 +595,50 @@ function resolveOnce(phrase: Phrase, context: Context): When | null {
   return { date, end: rangeEndAt(date, time, end), recurrence: null, time };
 }
 
-/** First occurrence on or after `from`. A named year anchors an annual repeat. */
+/**
+ * First day from `earliest` on of a repeat counted from `from`. A named year
+ * anchors an annual repeat.
+ */
 function firstOccurrence(
-  rule: RepeatSpec,
+  { byDay, byMonthDay, freq, interval, monthRule }: RepeatSpec,
   from: Temporal.PlainDate,
-  yearly: Temporal.PlainDate | null
+  yearly: Temporal.PlainDate | null,
+  earliest: Temporal.PlainDate
 ) {
-  if (rule.monthRule) {
-    return monthRuleDate(rule.monthRule, from);
+  const since = before(from, earliest) ? earliest : from;
+  if (monthRule) {
+    return monthRuleDate(monthRule, since);
   }
+  let first = from;
   if (yearly) {
-    return calendarDate(
-      { type: "date", day: yearly.day, month: yearly.month, year: null },
-      before(from, yearly) ? yearly : from
-    );
+    first =
+      calendarDate(
+        { type: "date", day: yearly.day, month: yearly.month, year: null },
+        before(from, yearly) ? yearly : from
+      ) ?? from;
+  } else if (freq === "MONTHLY" && byMonthDay !== undefined) {
+    first = from.with({ day: byMonthDay });
+    if (before(first, from)) {
+      first = from.add({ months: 1 }).with({ day: byMonthDay });
+    }
+  } else if (byDay.length) {
+    // "Monthly on friday" starts on a friday, then keeps that date.
+    const days = byDay.map((day) => (day - from.dayOfWeek + 7) % 7);
+    first = from.add({ days: Math.min(...days) });
   }
-  if (rule.freq === "MONTHLY" && rule.byMonthDay !== undefined) {
-    const date = from.with({ day: rule.byMonthDay });
-    return before(date, from)
-      ? from.add({ months: 1 }).with({ day: rule.byMonthDay })
-      : date;
-  }
-  // "Monthly on friday" starts on a friday, then keeps that date.
-  if (rule.byDay.length) {
-    const days = Math.min(
-      ...rule.byDay.map((day) => (day - from.dayOfWeek + 7) % 7)
-    );
-    return from.add({ days });
-  }
-  return from;
-}
-
-/** The next day of a repeat that began on `first`, unless its year is typed. */
-function nextOccurrence(
-  rule: RepeatSpec,
-  first: Temporal.PlainDate | null,
-  start: Phrase["start"],
-  today: Temporal.PlainDate
-) {
-  let next = first;
-  while (next && before(next, today) && start?.type === "date" && !start.year) {
-    next =
-      rule.byDay.length > 1 || rule.monthRule
-        ? firstOccurrence(rule, today, null)
-        : // "P2W": every other week is counted from the first one.
-          next.add(`P${rule.interval || 1}${rule.freq[0]}`);
-  }
-  return next;
+  const step = interval || 1;
+  // "Every other weekend": both its days are in the week it began in.
+  const next = (byDay.length ? byDay : [first.dayOfWeek]).map((day) => {
+    const began = first.add({ days: day - first.dayOfWeek });
+    let date = began;
+    // "P2W". Each from the first: after January 31 and February 28 comes
+    // March 31.
+    for (let n = step; before(date, since); n += step) {
+      date = began.add(`P${n}${freq[0]}`);
+    }
+    return date;
+  });
+  return next.reduce((a, b) => (before(b, a) ? b : a));
 }
 
 function resolveRepeat(
@@ -650,11 +646,16 @@ function resolveRepeat(
   repeat: RepeatSpec,
   context: Context,
   repeatCutoff?: Temporal.PlainTime | null
-): When | null {
+): When {
   const { date, end, local, start, time, today } = context;
   const { day } = phrase;
   const rule = { ...repeat };
-  let from = start ?? today;
+  const cutoff = time ?? repeatCutoff;
+  const earliest =
+    cutoff && Temporal.PlainTime.compare(cutoff, local.toPlainTime()) < 0
+      ? today.add({ days: 1 })
+      : today;
+  let from = start ?? earliest;
   const yearly = rule.freq === "YEARLY" ? (date ?? start) : null;
   if (
     rule.freq === "MONTHLY" &&
@@ -673,32 +674,20 @@ function resolveRepeat(
   } else if (date && !start && !yearly) {
     from = date;
   }
-  if (rule.freq === "MONTHLY" && phrase.start?.type === "monthDay") {
-    rule.byMonthDay ??= phrase.start.day;
+  if (rule.freq === "MONTHLY" && !rule.byDay.length) {
+    rule.byMonthDay ??= from.day;
   }
-  let first = nextOccurrence(
-    rule,
-    firstOccurrence(rule, from, yearly),
-    phrase.start,
-    today
-  );
-  const cutoff = time ?? repeatCutoff;
-  if (
-    first?.equals(today) &&
-    cutoff &&
-    Temporal.PlainTime.compare(cutoff, local.toPlainTime()) < 0
-  ) {
-    first = firstOccurrence(rule, today.add({ days: 1 }), yearly);
-  }
-  return (
-    first && {
-      date: first,
-      // "every 2 hours from 10 to 4" is a window, not each one's length.
-      end: rule.unsupported ? null : rangeEndAt(first, time, end),
-      recurrence: toRecurrence(rule, first, today),
-      time,
-    }
-  );
+  const named = phrase.start ?? day;
+  // A day in the past stays when its year is typed.
+  const stays = named && "year" in named && named.year;
+  const first = firstOccurrence(rule, from, yearly, stays ? from : earliest);
+  return {
+    date: first,
+    // "every 2 hours from 10 to 4" is a window, not each one's length.
+    end: rule.unsupported ? null : rangeEndAt(first, time, end),
+    recurrence: toRecurrence(rule, first, today),
+    time,
+  };
 }
 
 /** Converts a time given in another zone back to the user's. */
