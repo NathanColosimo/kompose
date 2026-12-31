@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { createURL } from "expo-linking";
-import { AlertCircle } from "lucide-react-native";
+import AlertCircle from "lucide-react-native/icons/circle-exclamation-point";
 import { View } from "react-native";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

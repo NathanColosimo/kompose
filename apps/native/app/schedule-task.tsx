@@ -12,7 +12,7 @@ import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
-import { CalendarClock } from "lucide-react-native";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import { useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { useAnimatedRef } from "react-native-reanimated";

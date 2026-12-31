@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react-native";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import React from "react";
 import { Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
@@ -182,20 +182,13 @@ function NoticeCard({
           {message}
         </Text>
         {detail ? (
-          <Text
-            className="text-muted-foreground text-[13px]"
-            numberOfLines={1}
-          >
+          <Text className="text-muted-foreground text-[13px]" numberOfLines={1}>
             {detail}
           </Text>
         ) : null}
       </View>
       {onOpen ? (
-        <Icon
-          as={ChevronRight}
-          className="text-muted-foreground"
-          size={15}
-        />
+        <Icon as={ChevronRight} className="text-muted-foreground" size={15} />
       ) : null}
     </>
   );

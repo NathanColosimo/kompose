@@ -11,13 +11,11 @@ import { searchTasks } from "@kompose/state/task-search";
 import { useRouter } from "expo-router";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import {
-  CalendarPlus,
-  Circle,
-  CirclePlus,
-  ListTodo,
-  Search,
-} from "lucide-react-native";
+import CalendarPlus from "lucide-react-native/icons/calendar-plus";
+import Circle from "lucide-react-native/icons/circle";
+import CirclePlus from "lucide-react-native/icons/circle-plus";
+import ListTodo from "lucide-react-native/icons/list-todo";
+import Search from "lucide-react-native/icons/search";
 import { use, useRef, useState } from "react";
 import type { ScrollViewInstance } from "react-native";
 import {

@@ -1,7 +1,9 @@
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useAtom } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import { CalendarClock, CalendarDays, Inbox } from "lucide-react-native";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
+import Inbox from "lucide-react-native/icons/inbox";
 import type { ReactNode } from "react";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";

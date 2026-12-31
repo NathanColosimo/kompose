@@ -9,7 +9,8 @@ import {
   webAddress,
 } from "@kompose/state/link-meta-utils";
 import { Image } from "expo-image";
-import { Link2, X } from "lucide-react-native";
+import Link2 from "lucide-react-native/icons/link-horizontal";
+import X from "lucide-react-native/icons/x";
 import {
   ActivityIndicator,
   Linking,

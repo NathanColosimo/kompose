@@ -173,8 +173,8 @@ export function useTitleRoom() {
       height - headerHeight - insets.bottom + titleBottom - contentHeight,
       0
     ),
-    onContentSizeChange: (_width: number, contentHeight: number) =>
-      setContentHeight(contentHeight),
+    onContentSizeChange: (_width: number, newHeight: number) =>
+      setContentHeight(newHeight),
     onTitleLayout: (event: LayoutChangeEvent) => {
       const { layout } = event.nativeEvent;
       setTitleBottom(layout.y + layout.height);

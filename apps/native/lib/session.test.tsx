@@ -82,7 +82,9 @@ mock.module("expo-status-bar", () => ({ StatusBar: () => null }));
 mock.module("@/components/composer", () => ({ pageSlid: mock() }));
 const Button = mock((_props: ComponentProps<typeof NativeButton>) => null);
 mock.module("expo-linking", () => ({ createURL: (path: string) => path }));
-mock.module("lucide-react-native", () => ({ AlertCircle: null }));
+mock.module("lucide-react-native/icons/circle-exclamation-point", () => ({
+  default: null,
+}));
 mock.module("@/components/ui/button", () => ({ Button }));
 mock.module("expo-image", () => ({ Image: mock() }));
 mock.module("@/components/ui/alert", () => ({

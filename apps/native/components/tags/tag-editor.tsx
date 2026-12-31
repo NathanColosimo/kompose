@@ -4,7 +4,7 @@ import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { useRouter } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { Alert, Pressable, View } from "react-native";
 import {
   EditorBar,

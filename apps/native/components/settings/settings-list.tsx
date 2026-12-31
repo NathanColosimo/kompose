@@ -1,7 +1,9 @@
 import type { Href } from "expo-router";
 import { router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
-import { Check, ChevronRight, TriangleAlert } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import TriangleAlert from "lucide-react-native/icons/triangle-exclamation-point";
 import type { ReactNode } from "react";
 import {
   Image,

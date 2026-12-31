@@ -3,17 +3,15 @@ import { dayMetricGroups } from "@kompose/state/day-metrics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
-import {
-  Activity,
-  Beef,
-  Droplet,
-  Flame,
-  Footprints,
-  Moon,
-  Timer,
-  Utensils,
-  Wheat,
-} from "lucide-react-native";
+import Activity from "lucide-react-native/icons/activity";
+import Beef from "lucide-react-native/icons/beef";
+import Droplet from "lucide-react-native/icons/droplet";
+import Flame from "lucide-react-native/icons/flame";
+import Footprints from "lucide-react-native/icons/footprints";
+import Moon from "lucide-react-native/icons/moon";
+import Timer from "lucide-react-native/icons/timer";
+import Utensils from "lucide-react-native/icons/utensils";
+import Wheat from "lucide-react-native/icons/wheat";
 import { ScrollView, View } from "react-native";
 import { recoveryColor } from "@/components/calendar/day-column";
 import { FormItem, FormSection } from "@/components/form/form";

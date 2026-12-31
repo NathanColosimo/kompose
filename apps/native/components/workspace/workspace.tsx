@@ -9,7 +9,7 @@ import {
 import { TabActions } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue, useSetAtom } from "jotai";
-import { Settings } from "lucide-react-native";
+import Settings from "lucide-react-native/icons/settings";
 import type { ReactElement, ReactNode } from "react";
 import {
   createContext,

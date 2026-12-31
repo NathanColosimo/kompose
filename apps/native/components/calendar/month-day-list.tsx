@@ -7,7 +7,8 @@ import type {
   TaskSegment,
 } from "@kompose/state/day-items";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
-import { ChevronRight, Plus } from "lucide-react-native";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import Plus from "lucide-react-native/icons/plus";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { PanGesture } from "react-native-gesture-handler";
 import { GestureDetector } from "react-native-gesture-handler";

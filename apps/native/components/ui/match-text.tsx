@@ -1,5 +1,5 @@
-import { Text } from "react-native";
 import { matchParts } from "@kompose/state/match-parts";
+import { Text } from "react-native";
 
 /** Goes inside a `Text`, which gives it its face, its size and its colour. */
 export function MatchText({ search, text }: { search: string; text: string }) {

@@ -11,15 +11,13 @@ import { formatDue, formatScheduledAt } from "@kompose/state/temporal-utils";
 import { Link } from "expo-router";
 import { atom, useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import {
-  Check,
-  ListChecks,
-  Repeat,
-  Sun,
-  Sunrise,
-  Trash2,
-  Undo2,
-} from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
+import ListChecks from "lucide-react-native/icons/list-checks";
+import Repeat from "lucide-react-native/icons/repeat";
+import Sun from "lucide-react-native/icons/sun";
+import Sunrise from "lucide-react-native/icons/sunrise";
+import Trash2 from "lucide-react-native/icons/trash";
+import Undo2 from "lucide-react-native/icons/undo-2";
 import React from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";

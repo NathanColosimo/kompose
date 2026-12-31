@@ -10,16 +10,14 @@ import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { atom, useAtom, useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import {
-  CalendarClock,
-  CalendarDays,
-  ChevronRight,
-  CircleCheck,
-  Clock,
-  Link2,
-  Text as NoteIcon,
-  Repeat,
-} from "lucide-react-native";
+import CalendarClock from "lucide-react-native/icons/calendar-clock";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import CircleCheck from "lucide-react-native/icons/circle-check";
+import Clock from "lucide-react-native/icons/clock";
+import Link2 from "lucide-react-native/icons/link-horizontal";
+import Repeat from "lucide-react-native/icons/repeat";
+import NoteIcon from "lucide-react-native/icons/text-align-start";
 import React from "react";
 import { Pressable, View } from "react-native";
 import type { Temporal } from "temporal-polyfill";

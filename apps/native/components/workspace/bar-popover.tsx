@@ -4,7 +4,7 @@ import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import { calendarSelectionAtom } from "@kompose/state/atoms/google-data";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
-import { Check } from "lucide-react-native";
+import Check from "lucide-react-native/icons/check";
 import { useRef } from "react";
 import type { ViewInstance } from "react-native";
 import {

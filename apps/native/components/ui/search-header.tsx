@@ -1,7 +1,8 @@
 import { Stack } from "expo-router/stack";
 import type { PrimitiveAtom } from "jotai";
 import { useSetAtom, useStore } from "jotai";
-import { Search, X } from "lucide-react-native";
+import Search from "lucide-react-native/icons/search";
+import X from "lucide-react-native/icons/x";
 import { memo, useRef, useState } from "react";
 import type { TextInputInstance } from "react-native";
 import {

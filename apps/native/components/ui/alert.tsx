@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import type React from "react";
-import { type TextStyle, View, type ViewStyle } from "react-native";
+import type { TextStyle, ViewStyle } from "react-native";
+import { View } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
@@ -10,9 +11,9 @@ type AlertVariant = "default" | "destructive";
 
 interface AlertProps {
   children: React.ReactNode;
-  variant?: AlertVariant;
   icon?: LucideIcon;
   style?: ViewStyle;
+  variant?: AlertVariant;
 }
 
 export function Alert({

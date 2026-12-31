@@ -3,7 +3,10 @@ import { createURL } from "expo-linking";
 import type { Atom } from "jotai";
 import { atom } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import { Activity, CalendarDays, Heart, Utensils } from "lucide-react-native";
+import Activity from "lucide-react-native/icons/activity";
+import CalendarDays from "lucide-react-native/icons/calendar-days";
+import Heart from "lucide-react-native/icons/heart";
+import Utensils from "lucide-react-native/icons/utensils";
 import {
   appleHealthSyncProblemAtom,
   hasAppleHealth,

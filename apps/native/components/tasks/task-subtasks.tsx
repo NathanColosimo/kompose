@@ -12,7 +12,10 @@ import {
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import type { Href } from "expo-router";
 import { Link } from "expo-router";
-import { ChevronRight, CornerDownRight, Menu, Plus } from "lucide-react-native";
+import ChevronRight from "lucide-react-native/icons/chevron-right";
+import CornerDownRight from "lucide-react-native/icons/corner-down-right";
+import Menu from "lucide-react-native/icons/menu";
+import Plus from "lucide-react-native/icons/plus";
 import { Pressable, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
