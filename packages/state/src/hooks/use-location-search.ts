@@ -1,9 +1,9 @@
 import type { LocationSuggestion } from "@kompose/api/routers/maps/contract";
+import { MIN_QUERY_LENGTH } from "@kompose/api/routers/maps/search";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useStateConfig } from "../config";
 
-const MIN_QUERY_LENGTH = 2;
 const DEBOUNCE_MS = 250;
 
 export function useLocationSearch(query: string) {

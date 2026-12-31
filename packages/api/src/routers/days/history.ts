@@ -1,8 +1,19 @@
 import { Database } from "@kompose/db";
 import { connectionTable } from "@kompose/db/schema/connection";
+import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import type { SQL } from "drizzle-orm";
-import { and, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import {
+  and,
+  between,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import { Effect } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { publishToUser } from "../../realtime/sync";
@@ -15,6 +26,53 @@ export interface SyncedConnection {
   id: string;
   /** The first day stored, or null before the connection's first read. */
   syncedFrom: Temporal.PlainDate | null;
+}
+
+type Transaction = Parameters<
+  Parameters<typeof Database.Service.transaction>[0]
+>[0];
+
+/** A provider replaces whole days, even when the last reading was deleted. */
+export function deleteDayMetrics(
+  tx: Transaction,
+  {
+    connectionId,
+    startDate,
+    endDate,
+  }: {
+    connectionId: string;
+    startDate: Temporal.PlainDate;
+    endDate: Temporal.PlainDate;
+  }
+) {
+  return tx
+    .delete(dayMetricTable)
+    .where(
+      and(
+        eq(dayMetricTable.connectionId, connectionId),
+        between(dayMetricTable.date, startDate, endDate)
+      )
+    );
+}
+
+export function upsertDayMetrics(
+  tx: Transaction,
+  metrics: (typeof dayMetricTable.$inferInsert)[]
+) {
+  if (metrics.length === 0) {
+    return Effect.void;
+  }
+  return tx
+    .insert(dayMetricTable)
+    .values(metrics)
+    .onConflictDoUpdate({
+      set: { value: sql`excluded.value` },
+      target: [
+        dayMetricTable.connectionId,
+        dayMetricTable.date,
+        dayMetricTable.metric,
+      ],
+    });
 }
 
 /**
@@ -38,8 +96,8 @@ export function makeDaySync<Connection extends SyncedConnection, E>(provider: {
   /**
    * Stores the days of a read that a connection has never synced.
    *
-   * A connection's first read stores the last `backfillDays` days. After that,
-   * a read that starts before `syncedFrom` fetches its own days, and never the
+   * History starts `backfillDays` before today in UTC. After that, a read
+   * that starts before `syncedFrom` fetches its own days, and never the
    * whole gap up to `syncedFrom`: a jump years back would otherwise fetch years
    * of records in one request. `syncedFrom` moves back only when the read's
    * days reach it, so days that were jumped to are fetched on each read until

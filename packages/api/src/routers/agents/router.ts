@@ -16,17 +16,22 @@ export const agentsRouter = {
   list: os.list.effect(function* ({ context }) {
     const db = yield* Database;
     const rows = yield* db
-      .select({ client: oauthClient, consent: oauthConsent })
+      .select({
+        clientId: oauthClient.clientId,
+        createdAt: oauthConsent.createdAt,
+        icon: oauthClient.icon,
+        name: oauthClient.name,
+      })
       .from(oauthConsent)
       .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
       .where(eq(oauthConsent.userId, context.user.id))
       .orderBy(desc(oauthConsent.createdAt))
       .pipe(Effect.orDie);
-    return rows.map(({ client, consent }) => ({
-      clientId: client.clientId,
-      connectedAt: consent.createdAt.toISOString(),
-      icon: client.icon,
-      name: client.name ?? clientHost(client.clientId) ?? client.clientId,
+    return rows.map(({ clientId, createdAt, icon, name }) => ({
+      clientId,
+      connectedAt: createdAt.toISOString(),
+      icon,
+      name: name ?? clientHost(clientId) ?? clientId,
     }));
   }),
 

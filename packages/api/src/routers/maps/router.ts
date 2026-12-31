@@ -5,9 +5,9 @@ import { authed } from "../..";
 import { sendAs } from "../../errors";
 import { mapsRateLimit } from "../../ratelimit";
 import { GoogleMapsError } from "./errors";
+import { MIN_QUERY_LENGTH } from "./search";
 
 const AUTOCOMPLETE_URL = "https://places.googleapis.com/v1/places:autocomplete";
-const MIN_QUERY_LENGTH = 2;
 
 const PlacesAutocompleteResponseSchema = z.object({
   error: z.object({ message: z.string().optional() }).optional(),
@@ -38,9 +38,10 @@ const PlacesAutocompleteResponseSchema = z.object({
 const mapSuggestions = Effect.fnUntraced(function* (
   data: z.infer<typeof PlacesAutocompleteResponseSchema>
 ) {
-  if (data.error?.message || data.message) {
+  const message = data.error?.message || data.message;
+  if (message) {
     return yield* new GoogleMapsError({
-      message: data.error?.message ?? data.message ?? "Places API error",
+      message: data.error?.message ?? message,
     });
   }
 

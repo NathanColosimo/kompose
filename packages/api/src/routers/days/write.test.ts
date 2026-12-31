@@ -1,30 +1,24 @@
 import { describe, expect, mock, test } from "bun:test";
+import {
+  allowRequest,
+  recordPublications,
+  unexpectedSubscription,
+} from "../redis-fixture.test";
 import { createTestUser } from "../user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Redis and Better Auth are faked.
 describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
   test("connects without an account, stores the days the phone sends, and deletes them on disconnect", async () => {
-    const published: string[] = [];
+    const { publish, published } = recordPublications();
     mock.module("@kompose/redis", () => ({
-      createSubscriber: () => {
-        throw new Error("Unexpected subscription");
-      },
-      redis: {
-        eval: () => Promise.resolve([1, 60_000]),
-        publish: (_channel: string, message: string) => {
-          published.push(message);
-          return Promise.resolve(1);
-        },
-      },
+      createSubscriber: unexpectedSubscription,
+      redis: { eval: allowRequest, publish },
     }));
+    const accountInfo = mock(() => {
+      throw new Error("A connection without an account has no profile");
+    });
     mock.module("@kompose/auth", () => ({
-      auth: {
-        api: {
-          accountInfo: () => {
-            throw new Error("A connection without an account has no profile");
-          },
-        },
-      },
+      auth: { api: { accountInfo } },
     }));
     const { dayMetricTable } = await import("@kompose/db/schema/day-metric");
     const { eq } = await import("drizzle-orm");
@@ -36,12 +30,9 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
     const owner = await createTestUser();
     const other = await createTestUser();
     const pluginId = "apple-health" as const;
+    const november = { endDate: "2026-11-30", startDate: "2026-11-01" };
     const numbers = (context: typeof owner.context) =>
-      call(
-        daysRouter.list,
-        { endDate: "2026-11-30", startDate: "2026-11-01" },
-        { context }
-      ).then(({ metrics }) =>
+      call(daysRouter.list, november, { context }).then(({ metrics }) =>
         metrics.map((metric) => ({ ...metric, date: metric.date.toString() }))
       );
     const write = (
@@ -55,7 +46,6 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
     ) => call(daysRouter.write, { ...range, metrics, pluginId }, { context });
 
     // Nothing is stored for a plugin the user hasn't connected.
-    const november = { endDate: "2026-11-30", startDate: "2026-11-01" };
     const notConnected = await write(owner.context, november, []).catch(
       (error: unknown) => error
     );
@@ -103,6 +93,7 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
       undefined,
       owner
     );
+    expect(accountInfo).not.toHaveBeenCalled();
     expect(rest).toEqual([]);
     expect(connection).toMatchObject({
       pluginId,
@@ -120,9 +111,16 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
       )
     ).toMatchObject({ code: "BAD_REQUEST" });
 
+    published.length = 0;
     await write(owner.context, november, [
       { date: "2026-11-27", metric: "protein_g", value: 140 },
       { date: "2026-11-28", metric: "protein_g", value: 152.5 },
+    ]);
+    expect(published).toEqual([
+      {
+        channel: `user:${owner.id}`,
+        message: JSON.stringify({ payload: {}, type: "days" }),
+      },
     ]);
     await write(other.context, november, [
       { date: "2026-11-28", metric: "protein_g", value: 90 },
@@ -131,7 +129,6 @@ describe.skipIf(!process.env.DATABASE_URL)("a plugin the phone feeds", () => {
       { date: "2026-11-27", metric: "protein_g", pluginId, value: 140 },
       { date: "2026-11-28", metric: "protein_g", pluginId, value: 152.5 },
     ]);
-    expect(published).toContain(JSON.stringify({ payload: {}, type: "days" }));
     const [written] = await call(pluginsRouter.connections, undefined, owner);
     expect(written?.syncedAt?.epochMilliseconds).toBeGreaterThan(
       now.getTime() - 60_000

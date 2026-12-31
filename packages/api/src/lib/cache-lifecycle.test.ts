@@ -1,5 +1,9 @@
 import { describe, expect, mock, test } from "bun:test";
 import { Effect } from "effect";
+import {
+  allowRequest,
+  unexpectedSubscription,
+} from "../routers/redis-fixture.test";
 import { createTestUser } from "../routers/user-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Only Redis and provider calls are faked.
@@ -9,11 +13,9 @@ describe.skipIf(!process.env.DATABASE_URL)("linked account caches", () => {
     let cacheReads = 0;
     let providerReads = 0;
     mock.module("@kompose/redis", () => ({
-      createSubscriber: () => {
-        throw new Error("Unexpected subscription");
-      },
+      createSubscriber: unexpectedSubscription,
       redis: {
-        eval: () => Promise.resolve([1, 60_000]),
+        eval: allowRequest,
         get: (key: string) => {
           cacheReads += 1;
           return Promise.resolve(values.get(key) ?? null);

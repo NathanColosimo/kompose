@@ -16,13 +16,30 @@ const os = authed.plugins;
 /** A stored profile older than this is fetched again, after the reply. */
 const PROFILE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+const connectionColumns = {
+  accountId: connectionTable.accountId,
+  email: connectionTable.email,
+  id: connectionTable.id,
+  image: connectionTable.image,
+  name: connectionTable.name,
+  pluginId: connectionTable.pluginId,
+  profileUpdatedAt: connectionTable.profileUpdatedAt,
+  status: connectionTable.status,
+  syncedAt: connectionTable.syncedAt,
+  userId: connectionTable.userId,
+};
+type ListedConnection = Pick<
+  typeof connectionTable.$inferSelect,
+  keyof typeof connectionColumns
+>;
+
 /**
  * Asks the provider for the account's profile and stores it on the
  * connection. Returns the row as it is afterwards. A failed lookup keeps
  * what is stored.
  */
 const refreshProfile = Effect.fn("Plugins.refreshProfile")(function* (
-  connection: typeof connectionTable.$inferSelect & { accountId: string }
+  connection: ListedConnection & { accountId: string }
 ) {
   yield* Effect.annotateCurrentSpan("connectionId", connection.id);
   const db = yield* Database;
@@ -45,12 +62,12 @@ const refreshProfile = Effect.fn("Plugins.refreshProfile")(function* (
           profileUpdatedAt: Temporal.Now.instant(),
         })
         .where(thisConnection)
-        .returning()
+        .returning(connectionColumns)
         .pipe(Effect.orDie)
     : // A lookup that finds the grant revoked marks the connection
       // `needs-reauth`; read it so Settings offers Reconnect right away.
       yield* db
-        .select()
+        .select(connectionColumns)
         .from(connectionTable)
         .where(thisConnection)
         .pipe(Effect.orDie);
@@ -83,7 +100,7 @@ export const pluginsRouter = {
     const db = yield* Database;
     const stored = yield* db
       .select({
-        connection: connectionTable,
+        connection: connectionColumns,
         providerAccountId: account.accountId,
       })
       .from(connectionTable)
@@ -92,10 +109,8 @@ export const pluginsRouter = {
       .orderBy(asc(connectionTable.createdAt))
       .pipe(Effect.orDie);
 
-    // A connection listed for the first time has no profile yet. Fetch it
-    // now, once; every later read answers from the row. Only an `active`
-    // connection is asked: a `needs-reauth` one has no usable token until
-    // the user reconnects it.
+    // Reads of an active account wait for its first successful profile lookup.
+    // A `needs-reauth` account has no usable token until the user reconnects it.
     const connections = yield* Effect.forEach(
       stored,
       ({ connection, providerAccountId }) =>

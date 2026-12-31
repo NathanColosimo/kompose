@@ -1,5 +1,10 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
 import { Temporal } from "temporal-polyfill";
+import {
+  allowRequest,
+  recordPublications,
+  unexpectedSubscription,
+} from "../redis-fixture.test";
 import { createTestUser } from "../user-fixture.test";
 
 /** The parts of a request that the fake Cronometer reads. */
@@ -29,6 +34,7 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
       diary: new Map([
         [cronometerDay(day), ["oats", "pasta"]],
         [cronometerDay(emptiedDay), ["oats"]],
+        [cronometerDay(daysAgo(30)), ["pasta"]],
       ]),
       password: "correct horse",
       servings: new Map([
@@ -41,6 +47,8 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
     const email = `cronometer-${crypto.randomUUID()}@example.com`;
     const requests: string[] = [];
     const refused = (error: string) => Response.json({ error, result: "FAIL" });
+    const waitingFor = new Set<string>();
+    const bothExpired = Promise.withResolvers<void>();
     const answer = (pathname: string, body: CronometerRequest) => {
       requests.push(pathname);
       if (pathname === "/api/v2/login") {
@@ -57,6 +65,15 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
         body.auth.userId !== 42 ||
         !cronometer.sessions.has(body.auth.token ?? "")
       ) {
+        if (body.day && waitingFor.size > 0) {
+          waitingFor.delete(body.day);
+          if (waitingFor.size === 0) {
+            bothExpired.resolve();
+          }
+          return bothExpired.promise.then(() =>
+            refused("Authentication Failed")
+          );
+        }
         return refused("Authentication Failed");
       }
       if (pathname === "/api/v2/get_diary") {
@@ -100,19 +117,10 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
     const signIns = () =>
       requests.filter((path) => path === "/api/v2/login").length;
 
-    const published: { channel: string; message: string }[] = [];
+    const { publish, published } = recordPublications();
     mock.module("@kompose/redis", () => ({
-      createSubscriber: () => {
-        throw new Error("Unexpected subscription");
-      },
-      redis: {
-        // The rate limiter's script: allowed.
-        eval: () => Promise.resolve([1, 60_000]),
-        publish: (channel: string, message: string) => {
-          published.push({ channel, message });
-          return Promise.resolve(1);
-        },
-      },
+      createSubscriber: unexpectedSubscription,
+      redis: { eval: allowRequest, publish },
     }));
     const { appRuntime, context, db, id: userId } = await createTestUser();
     const { connectionTable } = await import("@kompose/db/schema/connection");
@@ -183,10 +191,14 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
           syncedAt: null,
         },
       ]);
-      expect(published).toHaveLength(1);
+      const daysChanged = {
+        channel: `user:${userId}`,
+        message: JSON.stringify({ payload: {}, type: "days" }),
+      };
+      expect(published).toEqual([daysChanged]);
 
-      // The first read stores 30 days of history, with the session the
-      // connection signed in with.
+      // The first read starts 30 days ago, with the session the connection
+      // signed in with.
       expect(await numbers(day)).toEqual({
         carbohydrates_g: 150,
         carbohydrates_target_g: 250,
@@ -202,6 +214,9 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
 
       // Every later read of those days answers from the stored rows.
       requests.length = 0;
+      expect(await numbers(daysAgo(30))).toMatchObject({
+        energy_eaten_kcal: 520,
+      });
       expect(await numbers(emptiedDay)).toMatchObject({
         energy_eaten_kcal: 380,
       });
@@ -218,10 +233,12 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
         service.syncRecent(userId)
       );
       await appRuntime.runPromise(syncRecent);
-      await appRuntime.runPromise(syncRecent);
+      expect(published).toEqual([daysChanged, daysChanged]);
       expect(signIns()).toBe(1);
-      expect(published).toHaveLength(2);
       requests.length = 0;
+      await appRuntime.runPromise(syncRecent);
+      expect(requests).toEqual([]);
+      expect(published).toEqual([daysChanged, daysChanged]);
       expect(await numbers(day)).toMatchObject({ energy_eaten_kcal: 380 });
       expect(await numbers(emptiedDay)).toEqual({});
       expect(requests).toEqual([]);
@@ -254,10 +271,29 @@ describe.skipIf(!process.env.DATABASE_URL)("Cronometer sync", () => {
       // run at once. One signs in; the other uses the session it stored.
       cronometer.sessions.clear();
       requests.length = 0;
-      await Promise.all([
-        readRange(daysAgo(300), daysAgo(299)),
-        readRange(daysAgo(400), daysAgo(399)),
+      const oatsDay = daysAgo(300);
+      const pastaDay = daysAgo(400);
+      cronometer.diary.set(cronometerDay(oatsDay), ["oats"]);
+      cronometer.diary.set(cronometerDay(pastaDay), ["pasta"]);
+      // Neither read may renew until both have used the expired session.
+      waitingFor.add(cronometerDay(oatsDay));
+      waitingFor.add(cronometerDay(pastaDay));
+      const [oats, pasta] = await Promise.all([
+        readRange(oatsDay, daysAgo(299)),
+        readRange(pastaDay, daysAgo(399)),
       ]);
+      expect(oats.metrics).toContainEqual(
+        expect.objectContaining({
+          metric: "energy_eaten_kcal",
+          value: 380,
+        })
+      );
+      expect(pasta.metrics).toContainEqual(
+        expect.objectContaining({
+          metric: "energy_eaten_kcal",
+          value: 520,
+        })
+      );
       expect(signIns()).toBe(1);
       expect((await stored())?.status).toBe("active");
 

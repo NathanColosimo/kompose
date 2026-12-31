@@ -9,7 +9,7 @@ import {
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 
-/** Every procedure calls Google with the user's linked account. */
+/** Shared errors for linked account lookups and calls to Google. */
 export const googleErrors = {
   BAD_GATEWAY: { message: "Google Calendar request failed. Try again." },
   PRECONDITION_FAILED: {},
@@ -20,45 +20,39 @@ const google = oc.errors(googleErrors);
 export const googleEventEditErrors = { ...googleErrors, BAD_REQUEST: {} };
 const googleEventEdit = oc.errors(googleEventEditErrors);
 
+const accountKey = z.object({ accountId: z.string() });
+const calendarKey = accountKey.extend({ calendarId: z.string() });
+const eventKey = calendarKey.extend({ eventId: z.string() });
+const scopedEvent = eventKey.extend({ scope: RecurrenceScopeSchema });
+
 // --- Calendars ---
-export const ListCalendarsInputSchema = z.object({
-  accountId: z.string(),
-});
+export const ListCalendarsInputSchema = accountKey;
 
 export const listCalendars = google
   .input(ListCalendarsInputSchema)
   .output(z.array(CalendarSchema));
 
-export const GetCalendarInputSchema = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
-});
+export const GetCalendarInputSchema = calendarKey;
 export const getCalendar = google
   .input(GetCalendarInputSchema)
   .output(CalendarSchema);
 
-export const CreateCalendarInputSchemaFull = z.object({
-  accountId: z.string(),
+export const CreateCalendarInputSchemaFull = accountKey.extend({
   calendar: CreateCalendarInputSchema,
 });
 export const createCalendar = google
   .input(CreateCalendarInputSchemaFull)
   .output(CalendarSchema);
 
-export const UpdateCalendarInputSchema = z.object({
-  accountId: z.string(),
+export const UpdateCalendarInputSchema = calendarKey.extend({
   calendar: CreateCalendarInputSchema,
-  calendarId: z.string(),
 });
 
 export const updateCalendar = google
   .input(UpdateCalendarInputSchema)
   .output(CalendarSchema);
 
-export const DeleteCalendarInputSchema = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
-});
+export const DeleteCalendarInputSchema = calendarKey;
 
 export const deleteCalendar = google
   .input(DeleteCalendarInputSchema)
@@ -81,9 +75,7 @@ export const listEventsParamsSchema = z.object({
     .describe("Start of time window (ISO datetime with offset)."),
 });
 
-export const ListEventsInputSchema = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
+export const ListEventsInputSchema = calendarKey.extend({
   params: listEventsParamsSchema,
 });
 
@@ -91,17 +83,11 @@ export const listEvents = google
   .input(ListEventsInputSchema)
   .output(z.array(EventSchema));
 
-export const GetEventInputSchema = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
-  eventId: z.string(),
-});
+export const GetEventInputSchema = eventKey;
 
 export const getEvent = google.input(GetEventInputSchema).output(EventSchema);
 
-export const CreateEventInputSchemaFull = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
+export const CreateEventInputSchemaFull = calendarKey.extend({
   event: CreateEventInputSchema,
 });
 
@@ -109,36 +95,23 @@ export const createEvent = google
   .input(CreateEventInputSchemaFull)
   .output(EventSchema);
 
-export const UpdateEventInputSchema = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
+export const UpdateEventInputSchema = scopedEvent.extend({
   event: CreateEventInputSchema,
-  eventId: z.string(),
-  scope: RecurrenceScopeSchema,
 });
 
 export const updateEvent = googleEventEdit
   .input(UpdateEventInputSchema)
   .output(EventSchema);
 
-export const MoveEventInputSchema = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
+export const MoveEventInputSchema = scopedEvent.extend({
   destinationCalendarId: z.string(),
-  eventId: z.string(),
-  scope: RecurrenceScopeSchema,
 });
 
 export const moveEvent = googleEventEdit
   .input(MoveEventInputSchema)
   .output(EventSchema);
 
-export const DeleteEventInputSchema = z.object({
-  accountId: z.string(),
-  calendarId: z.string(),
-  eventId: z.string(),
-  scope: RecurrenceScopeSchema,
-});
+export const DeleteEventInputSchema = scopedEvent;
 export type CreateEventInput = z.infer<typeof CreateEventInputSchemaFull>;
 export type MoveEventInput = z.infer<typeof MoveEventInputSchema>;
 export type DeleteEventInput = z.infer<typeof DeleteEventInputSchema>;
@@ -149,9 +122,7 @@ export const deleteEvent = googleEventEdit
 
 // --- Colors ---
 
-export const listColors = google
-  .input(z.object({ accountId: z.string() }))
-  .output(ColorsSchema);
+export const listColors = google.input(accountKey).output(ColorsSchema);
 
 export const googleCalContract = {
   calendars: {
