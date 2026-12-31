@@ -85,7 +85,7 @@ its state is a file in `.sandbox/`, kept as long as the database.
 - **The build knows nothing about its sandbox.** The address, the database and
   Redis are read when the server starts, so checkouts with the same code and
   the same `.env` files share one entry in Turbo's cache. (`.env` files count
-  because Vercel's build reads them, though a sandbox's doesn't.)
+  because every other local build reads them.)
 
 ## Addresses and Portless
 
