@@ -1,3 +1,4 @@
+import { missingWords } from "@kompose/api/lib/text-search";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import type {
@@ -46,12 +47,10 @@ export function foundBy(
   event: Pick<GoogleEvent, "description" | "location" | "summary">,
   query: string
 ): { notes: string | null; place: string | null } {
-  if (lineWith(event.summary, query)) {
-    return { notes: null, place: null };
-  }
-  const place = lineWith(event.location, query);
+  const missing = missingWords([event.summary], query);
+  const place = lineWith(event.location, missing);
   return {
-    notes: place ? null : lineWith(event.description, query),
+    notes: place ? null : lineWith(event.description, missing),
     place,
   };
 }

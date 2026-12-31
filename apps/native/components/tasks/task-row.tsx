@@ -384,12 +384,9 @@ function TaskDetails({
   );
 }
 
-/** The checklist and notes from where a search matched, unless the title has a match. */
+/** The checklist and notes from where they have what the title lacks. */
 function MatchedNotes({ search, task }: { search: string; task: Task }) {
   const size = useRowSize();
-  if (!search || lineWith(task.title, search)) {
-    return null;
-  }
   const notes = matchedNotes(task, search);
   return notes ? (
     <Text

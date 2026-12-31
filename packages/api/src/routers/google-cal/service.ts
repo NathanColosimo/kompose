@@ -9,6 +9,7 @@ import {
   getLinkedAccessToken,
   getLinkedAccount,
 } from "../../lib/linked-account";
+import { missingWords } from "../../lib/text-search";
 import { publishToUser } from "../../realtime/sync";
 import { GoogleCalendarCacheService } from "./cache";
 import type { googleCalContract } from "./contract";
@@ -27,19 +28,6 @@ const getGoogleCalendar = Effect.fn("getGoogleCalendar")(function* (
   const accessToken = yield* getLinkedAccessToken(link);
   return makeGoogleCalendarService(accessToken);
 });
-
-function includesSearchText(value: string | undefined, query: string): boolean {
-  return value?.toLowerCase().includes(query) ?? false;
-}
-
-function filterEventsBySearch(events: Event[], query: string) {
-  return events.filter(
-    (event) =>
-      includesSearchText(event.summary, query) ||
-      includesSearchText(event.description, query) ||
-      includesSearchText(event.location, query)
-  );
-}
 
 const publishCalendarChange = (link: LinkedAccount, calendarId: string) =>
   publishToUser(link.userId, {
@@ -245,7 +233,12 @@ export const listEvents = Effect.fnUntraced(function* (
     ),
     cache.events(link, input.calendarId, timeMin, timeMax)
   );
-  return query ? filterEventsBySearch(events, query.toLowerCase()) : events;
+  return query
+    ? events.filter(
+        ({ description, location, summary }) =>
+          !missingWords([summary, location, description], query)
+      )
+    : events;
 });
 
 export const moveEvent = Effect.fnUntraced(function* (

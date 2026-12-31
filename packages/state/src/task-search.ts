@@ -1,5 +1,6 @@
+import { fold, missingWords, taskTexts } from "@kompose/api/lib/text-search";
 import type { Task } from "@kompose/api/routers/task/contract";
-import { fold, lineWith } from "./match-parts";
+import { lineWith } from "./match-parts";
 
 type SearchableTask = Pick<
   Task,
@@ -8,36 +9,41 @@ type SearchableTask = Pick<
   tags: readonly { name: string }[];
 };
 
+/**
+ * The tasks with every word of `text`: first those with it in the title as
+ * typed, then those with all its words there.
+ */
 export function searchTasks<T extends SearchableTask>(
   tasks: readonly T[],
   text: string
 ): { done: T[]; todo: T[] } {
-  const wanted = fold(text.trim());
-  const found: { done: T[]; todo: T[] } = { done: [], todo: [] };
-  if (!wanted) {
-    return found;
-  }
-  for (const task of tasks) {
-    const texts = [
-      task.title,
-      task.description ?? "",
-      ...task.checklist.map((item) => item.text),
-      ...task.tags.map((tag) => tag.name),
-    ];
-    if (texts.some((each) => fold(each).includes(wanted))) {
-      found[task.status === "done" ? "done" : "todo"].push(task);
+  const typed = fold(text.trim());
+  const asTyped: T[] = [];
+  const inTitle: T[] = [];
+  const elsewhere: T[] = [];
+  for (const task of typed ? tasks : []) {
+    if (fold(task.title).includes(typed)) {
+      asTyped.push(task);
+    } else if (!missingWords([task.title], text)) {
+      inTitle.push(task);
+    } else if (!missingWords(taskTexts(task), text)) {
+      elsewhere.push(task);
     }
   }
-  return found;
+  const found = [...asTyped, ...inTitle, ...elsewhere];
+  return {
+    done: found.filter((task) => task.status === "done"),
+    todo: found.filter((task) => task.status !== "done"),
+  };
 }
 
-/** The checklist and notes as one line, from just before what matched. */
+/** The checklist and notes as one line, from just before what the title lacks. */
 export function matchedNotes(
-  { checklist, description }: Pick<Task, "checklist" | "description">,
+  task: Pick<Task, "checklist" | "description" | "title">,
   text: string
 ): string | null {
   return lineWith(
-    [...checklist.map((item) => item.text), description].join(" "),
-    text
+    [...task.checklist.map((item) => item.text), task.description].join(" "),
+    missingWords([task.title], text)
   );
 }

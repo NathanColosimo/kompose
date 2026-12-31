@@ -100,7 +100,7 @@ export const taskContract = {
                 .string()
                 .trim()
                 .describe(
-                  "Case-insensitive text to match in the title, description or a checklist item."
+                  "Words to find, in any order, in the title, description, checklist or tags. Case and accents don't matter."
                 )
                 .nullish(),
               startDateMax: plainDateSchema

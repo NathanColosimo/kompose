@@ -15,6 +15,7 @@ import { and, EmptyFilter, eq, inArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { missingWords, taskTexts } from "../../lib/text-search";
 import { blockSchedule, planBlockWrite } from "./blocks";
 import { completedAtChange } from "./completion";
 import type {
@@ -79,9 +80,6 @@ export type TaskFilter = RelationsFilter<
   typeof relations
 >;
 
-/** Escape LIKE wildcards so a search for "50%" matches literally. */
-const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
-
 /**
  * The user's stored tasks and rules with their tags, in the order every list
  * shows them: newest first, each with its subtasks under it. Params left
@@ -97,7 +95,6 @@ const dbSelect = (
 ) =>
   Effect.gen(function* () {
     const db = yield* Database;
-    const text = params.query ? `%${escapeLike(params.query)}%` : null;
     return yield* db.query.taskTable
       .findMany({
         orderBy: (task, { desc }) => [
@@ -110,42 +107,28 @@ const dbSelect = (
           task.createdAt,
         ],
         where: {
-          AND: [
+          OR: [
+            { recurrence: { isNotNull: true } },
             {
-              OR: [
-                { recurrence: { isNotNull: true } },
-                {
-                  AND: [filter ?? EmptyFilter],
-                  completedAt: {
-                    gte: params.completedAtMin ?? EmptyFilter,
-                    lte: params.completedAtMax ?? EmptyFilter,
-                  },
-                  dueDate: {
-                    gte: params.dueDateMin ?? EmptyFilter,
-                    lte: params.dueDateMax ?? EmptyFilter,
-                  },
-                  recurrence: { isNull: true },
-                  startDate: {
-                    gte: params.startDateMin ?? EmptyFilter,
-                    lte: params.startDateMax ?? EmptyFilter,
-                  },
-                  status: params.status?.length
-                    ? { in: params.status }
-                    : EmptyFilter,
-                },
-              ],
+              AND: [filter ?? EmptyFilter],
+              completedAt: {
+                gte: params.completedAtMin ?? EmptyFilter,
+                lte: params.completedAtMax ?? EmptyFilter,
+              },
+              dueDate: {
+                gte: params.dueDateMin ?? EmptyFilter,
+                lte: params.dueDateMax ?? EmptyFilter,
+              },
+              recurrence: { isNull: true },
+              startDate: {
+                gte: params.startDateMin ?? EmptyFilter,
+                lte: params.startDateMax ?? EmptyFilter,
+              },
+              status: params.status?.length
+                ? { in: params.status }
+                : EmptyFilter,
             },
           ],
-          OR: text
-            ? [
-                { title: { ilike: text } },
-                { description: { ilike: text } },
-                {
-                  RAW: (task) =>
-                    sql`exists (select 1 from jsonb_array_elements(${task.checklist}) item where item->>'text' ilike ${text})`,
-                },
-              ]
-            : EmptyFilter,
           parentTaskId: params.parentTaskId ?? EmptyFilter,
           skipped: false,
           // Tasks with any of the given tags
@@ -221,7 +204,9 @@ const listTasks = Effect.fn("TaskService.listTasks")(function* (
       }
     }
   }
-  const tasks = rows.flatMap((row) => listedTasks(row, params, taken, today));
+  const tasks = rows
+    .filter((row) => !missingWords(taskTexts(row), params.query ?? ""))
+    .flatMap((row) => listedTasks(row, params, taken, today));
   const limited = params.limit == null ? tasks : tasks.slice(0, params.limit);
   return {
     repeats: {

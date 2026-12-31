@@ -1,19 +1,17 @@
+import { fold } from "@kompose/api/lib/text-search";
+
 export interface TextPart {
   isMatch: boolean;
   text: string;
 }
 
-const COMBINING_MARKS = /[̀-ͯ]/gu;
-
-/** Lower case and without accents, so "Café" and "cafe" are the same text. */
-export function fold(text: string): string {
-  return text.normalize("NFD").replace(COMBINING_MARKS, "").toLowerCase();
-}
-
-/** The parts join back into `text`. */
+/**
+ * Marks `search` where the text has it as typed, else each of its words but
+ * the shortest: "e" is in most words. The parts join back into `text`.
+ */
 export function matchParts(text: string, search: string): TextPart[] {
-  const wanted = fold(search.trim());
-  if (!wanted) {
+  const typed = fold(search.trim());
+  if (!typed) {
     return [{ isMatch: false, text }];
   }
   // Folding can drop a character (an accent written on its own) or add one,
@@ -31,18 +29,24 @@ export function matchParts(text: string, search: string): TextPart[] {
   }
   from.push(text.length);
 
+  const wanted = folded.includes(typed)
+    ? [typed]
+    : typed.split(SPACES).filter((word) => word.length > 2);
   const parts: TextPart[] = [];
   let end = 0;
-  let at = folded.indexOf(wanted);
-  while (at !== -1) {
+  for (let at = 0; at < folded.length; at += 1) {
+    const word = wanted.find((each) => folded.startsWith(each, at));
+    if (!word) {
+      continue;
+    }
     const start = from[at] ?? text.length;
-    const next = from[at + wanted.length] ?? text.length;
+    const next = from[at + word.length] ?? text.length;
     if (start > end) {
       parts.push({ isMatch: false, text: text.slice(end, start) });
     }
     parts.push({ isMatch: true, text: text.slice(start, next) });
     end = next;
-    at = folded.indexOf(wanted, at + wanted.length);
+    at += word.length - 1;
   }
   if (end < text.length || parts.length === 0) {
     parts.push({ isMatch: false, text: text.slice(end) });

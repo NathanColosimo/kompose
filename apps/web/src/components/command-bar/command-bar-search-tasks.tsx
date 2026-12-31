@@ -10,7 +10,7 @@ import {
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { taskSteps } from "@kompose/state/checklist";
 import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
-import { fold, matchParts } from "@kompose/state/match-parts";
+import { lineWith, matchParts } from "@kompose/state/match-parts";
 import { matchedNotes, searchTasks } from "@kompose/state/task-search";
 import type { CommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import {
@@ -125,11 +125,8 @@ function TaskSearchResult({
   task: Task;
   today: Temporal.PlainDate;
 }) {
-  const wanted = fold(search.trim());
-  const tag =
-    wanted && task.tags.find((each) => fold(each.name).includes(wanted));
-  const notes =
-    wanted && !fold(task.title).includes(wanted) && matchedNotes(task, search);
+  const tag = task.tags.find((each) => lineWith(each.name, search));
+  const notes = matchedNotes(task, search);
   const subtaskFacts = useAtomValue(subtaskFactsAtomFamily(task.id));
   const progress = taskSteps(task, subtaskFacts);
   const StatusIcon = getStatusIcon(task.status);
