@@ -9,17 +9,17 @@ import { View } from "react-native";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
+  useAnimatedProps,
   useAnimatedStyle,
+  useDerivedValue,
   useScrollOffset,
   useSharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
-/** How far the grid is scrolled, in points from midnight, on the UI thread. */
-export const GridScrollTopContext = createContext<SharedValue<number> | null>(
-  null
-);
+/** The first of the hours on screen, in points from midnight, on the UI thread. */
+export const HoursTopContext = createContext<SharedValue<number> | null>(null);
 
 /** Until midnight is above the tab bar, which covers the viewport's last `tabBarHeight` points. */
 export function furthestScrollTop(
@@ -42,6 +42,9 @@ interface Zoom {
 }
 
 /**
+ * The rows over the hours cover the grid's top, so a row that grows covers
+ * more of it and moves no hour.
+ *
  * A pinch only transforms the laid-out grid. On release the screen has to
  * draw a new `TimeGrid` (a new `key`) at `onZoom`'s height and scroll, and
  * leave `scrollTop` alone until it has.
@@ -53,6 +56,7 @@ export function TimeGrid({
   onScroll,
   onZoom,
   refreshControl,
+  rowsHeight,
   scrollEnabled,
   scrollRef,
   scrollTop,
@@ -67,6 +71,8 @@ export function TimeGrid({
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   onZoom: (hourHeight: number, scrollTop: number) => void;
   refreshControl: ReactElement<RefreshControlProps>;
+  /** How much of the grid's top the rows cover. */
+  rowsHeight: SharedValue<number>;
   scrollEnabled: boolean;
   scrollRef: AnimatedRef<Animated.ScrollView>;
   /** Set to how far the grid is scrolled, in points from midnight. */
@@ -80,6 +86,10 @@ export function TimeGrid({
   // Kept as it was first given: a new `contentOffset` would scroll the grid.
   const [contentOffset] = useState(() => ({ x: 0, y: initialScrollTop() }));
   useScrollOffset(scrollRef, scrollTop);
+  const hoursTop = useDerivedValue(() => scrollTop.get() + rowsHeight.get());
+  const animatedProps = useAnimatedProps(() => ({
+    contentInset: { bottom: tabBarHeight, top: rowsHeight.get() },
+  }));
   const hasScrolled = useRef(false);
   // `scrollTop` follows scroll events only. Set here, once this grid has
   // replaced the last one: set sooner, the outgoing grid read the new
@@ -119,7 +129,7 @@ export function TimeGrid({
       zoom.set({
         hourHeight: height,
         scrollTop: Math.min(
-          Math.max(anchorHour.get() * height - event.focalY, 0),
+          Math.max(anchorHour.get() * height - event.focalY, -rowsHeight.get()),
           furthestScrollTop(height, viewportHeight.get(), tabBarHeight)
         ),
       });
@@ -149,14 +159,14 @@ export function TimeGrid({
   return (
     <GestureDetector gesture={pinch}>
       <View
-        className="flex-1"
+        className="absolute inset-0"
         onLayout={(event) =>
           viewportHeight.set(event.nativeEvent.layout.height)
         }
       >
         <Animated.ScrollView
+          animatedProps={animatedProps}
           className="flex-1"
-          contentInset={{ bottom: tabBarHeight }}
           contentOffset={contentOffset}
           keyboardShouldPersistTaps="handled"
           onScroll={(event) => {
@@ -184,9 +194,7 @@ export function TimeGrid({
           scrollsToTop={false}
         >
           <Animated.View className="flex-row" style={zoomStyle}>
-            <GridScrollTopContext value={scrollTop}>
-              {children}
-            </GridScrollTopContext>
+            <HoursTopContext value={hoursTop}>{children}</HoursTopContext>
           </Animated.View>
         </Animated.ScrollView>
       </View>

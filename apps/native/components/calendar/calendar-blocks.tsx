@@ -61,7 +61,7 @@ import type { Carry, CarryEnd } from "./carry";
 import { useCarryGesture } from "./carry";
 import type { Grab } from "./drag-session";
 import { useGridDrag } from "./drag-session";
-import { GridScrollTopContext } from "./time-grid";
+import { HoursTopContext } from "./time-grid";
 import type { Span } from "./title-pin";
 import { pinnedTextRoom, pinnedTextTop } from "./title-pin";
 
@@ -884,9 +884,9 @@ function PinnedTextView({
   spans: Span[];
   top: number;
 }) {
-  const scrollTop = use(GridScrollTopContext);
+  const hoursTop = use(HoursTopContext);
   const pinnedTop = useDerivedValue(() =>
-    scrollTop ? pinnedTextTop(scrollTop.get() - top, spans, PINNED_TEXT_PT) : 0
+    hoursTop ? pinnedTextTop(hoursTop.get() - top, spans, PINNED_TEXT_PT) : 0
   );
   const room = useDerivedValue(() => pinnedTextRoom(pinnedTop.get(), spans));
   const style = useAnimatedStyle(() => ({
