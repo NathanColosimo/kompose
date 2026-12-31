@@ -15,7 +15,7 @@ import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 const DELETE_FAILURE_MESSAGE = "Couldn't delete it. Try again.";
 
 /** A recurring event's delete, waiting for its scope. */
-export interface RecurringDelete {
+interface RecurringDelete {
   accountId: string;
   calendarId: string;
   defaultScope: RecurrenceScope;

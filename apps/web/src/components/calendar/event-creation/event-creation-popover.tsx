@@ -11,10 +11,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { zonedDateTimeToDate } from "@/lib/temporal-utils";
+import { formatTimeString, zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { isNarrowViewportAtom } from "@/state/sidebar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
-import type { CloseSaveRequest } from "../events/event-edit-popover";
+import type { CreateRequest } from "../events/event-edit-popover";
 import { EventEditForm } from "../events/event-edit-popover";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
 import { taskStartFromSharedFields } from "./create-form-shared";
@@ -23,22 +23,6 @@ import { useEventCreation } from "./use-event-creation";
 
 type CreationMode = "event" | "task";
 const PICK = "pick";
-function buildInitialSharedFields(start: Date, end: Date) {
-  const durationMinutes = Math.max(
-    15,
-    Math.round((end.getTime() - start.getTime()) / 60_000)
-  );
-
-  return {
-    description: "",
-    durationMinutes,
-    startDate: start,
-    startTime: `${String(start.getHours()).padStart(2, "0")}:${String(
-      start.getMinutes()
-    ).padStart(2, "0")}`,
-    title: "",
-  };
-}
 
 /** See documents/event-popover.md for shared fields and tab-switch behavior. */
 export function EventCreationPopover() {
@@ -83,9 +67,7 @@ function CreationChooser({
   // Picking an existing task isn't remembered as the last choice, and
   // leaves both drafts as they are.
   const [isPicking, setIsPicking] = useState(false);
-  const eventCloseSaveRequestRef = useRef<(() => CloseSaveRequest) | null>(
-    null
-  );
+  const eventCloseSaveRequestRef = useRef<(() => CreateRequest) | null>(null);
   const taskSubmitRef = useRef<(() => boolean) | null>(null);
   const eventInteropRef = useRef<CalendarCreateFormInterop | null>(null);
   const taskInteropRef = useRef<CalendarCreateFormInterop | null>(null);
@@ -100,23 +82,17 @@ function CreationChooser({
     [popoverTimes]
   );
 
-  const initialSharedFields = useMemo(
-    () => buildInitialSharedFields(startDate, endDate),
-    [endDate, startDate]
-  );
-
   const initialTaskValues = useMemo<Partial<TaskFormValues>>(
     () => ({
-      description: initialSharedFields.description,
-      dueDate: null,
-      durationMinutes: initialSharedFields.durationMinutes,
-      links: [],
-      recurrence: null,
-      ...taskStartFromSharedFields(initialSharedFields),
-      tagIds: [],
-      title: initialSharedFields.title,
+      durationMinutes: Math.round(
+        (endDate.getTime() - startDate.getTime()) / 60_000
+      ),
+      ...taskStartFromSharedFields({
+        startDate,
+        startTime: formatTimeString(startDate),
+      }),
     }),
-    [initialSharedFields]
+    [endDate, startDate]
   );
 
   const handleModeChange = (nextMode: string) => {
@@ -270,7 +246,6 @@ function CreationChooser({
             onValueChange={handleModeChange}
             value={isPicking ? PICK : shownMode}
           >
-            {/* Wraps the buttons under the choices on a phone. */}
             <div className="flex flex-wrap items-center gap-2">
               {/* A click focuses its tab, after the panel's own focus. */}
               <TabsList onClick={focusFirstField}>
@@ -315,9 +290,7 @@ function CreationChooser({
                   end={endDate}
                   isSaving={isSaving}
                   mode="create"
-                  onDelete={() => undefined}
                   onSave={handleSave}
-                  open
                   start={startDate}
                 />
               ) : (

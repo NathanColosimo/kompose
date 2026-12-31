@@ -19,7 +19,7 @@ export interface CalendarCreateFormInterop {
 export function taskStartFromSharedFields({
   startDate,
   startTime,
-}: CalendarCreateSharedFields) {
+}: Pick<CalendarCreateSharedFields, "startDate" | "startTime">) {
   return {
     startDate: startDate ? pickerDateToTemporal(startDate) : null,
     startTime: startTime ? Temporal.PlainTime.from(startTime) : null,

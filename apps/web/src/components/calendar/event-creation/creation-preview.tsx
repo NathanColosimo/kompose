@@ -17,7 +17,8 @@ export const CreationPreview = memo(function CreationPreviewComponent({
   columnDate,
 }: CreationPreviewProps) {
   const { state, actions, popoverTimes } = useEventCreation();
-  const { isCreating, hoverDateTime, startDateTime, endDateTime } = state;
+  const { hoverDateTime, startDateTime, endDateTime } = state;
+  const isCreating = state.dragOrigin !== null;
   const previewRef = useRef<HTMLDivElement>(null);
 
   const previewData = useMemo(() => {

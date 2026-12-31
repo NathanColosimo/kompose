@@ -1,12 +1,15 @@
 import { monthlyDayOptions } from "@kompose/state/event-recurrence-words";
 import type { EventRecurrenceFrequency } from "@kompose/state/google-event-recurrence";
 import {
-  GOOGLE_EVENT_WEEKDAYS,
+  DEFAULT_OCCURRENCES,
+  MAX_OCCURRENCES,
+  MAX_REPEAT_INTERVAL,
   pickRecurrenceFrequency,
   recurrenceEndDay,
   recurrenceUntilValue,
   untilDefaultDay,
-  weekdayCodeOf,
+  WORKWEEK,
+  weeklySelection,
   weekOrdered,
 } from "@kompose/state/google-event-recurrence";
 import { recurrenceIntervalUnit } from "@kompose/state/recurrence-interval";
@@ -45,12 +48,8 @@ const END_OPTIONS = [
   ...REPEAT_ENDS,
 ] as const;
 
-const WORKWEEK = GOOGLE_EVENT_WEEKDAYS.slice(0, 5).map(
-  (weekday) => weekday.value
-);
-
-/** How many times a repeat can end after, as in Google Calendar: 1 to 730. */
-const COUNT_OPTIONS = Array.from({ length: 730 }, (_, index) => ({
+/** The occurrence counts offered by Google Calendar. */
+const COUNT_OPTIONS = Array.from({ length: MAX_OCCURRENCES }, (_, index) => ({
   label: String(index + 1),
   value: String(index + 1),
 }));
@@ -107,7 +106,7 @@ function RepeatEndsRow({
               if (type === "none") {
                 repeat.update({ end: { type } });
               } else if (type === "count") {
-                repeat.update({ end: { count: 10, type } });
+                repeat.update({ end: { count: DEFAULT_OCCURRENCES, type } });
               } else {
                 setUntil(untilDefaultDay(endFrom, timeZone));
               }
@@ -228,9 +227,7 @@ export function EventRepeatRows(props: RepeatRowsProps) {
     return repeatRow;
   }
 
-  // With no days picked, a weekly series repeats on the start's weekday.
-  const weekdays =
-    pattern.byDay.length > 0 ? pattern.byDay : [weekdayCodeOf(repeat.day)];
+  const { days: weekdays, toggle } = weeklySelection(pattern.byDay, repeat.day);
   const weekdaysOnly = weekOrdered(weekdays).join() === WORKWEEK.join();
   const monthlyOptions = monthlyDayOptions(pattern, repeat.rule, repeat.day);
   return (
@@ -242,7 +239,7 @@ export function EventRepeatRows(props: RepeatRowsProps) {
           <>
             <FormStepper
               accessibilityLabel="Repeat every"
-              max={99}
+              max={MAX_REPEAT_INTERVAL}
               onChange={(interval) => repeat.update({ interval })}
               value={pattern.interval}
             />
@@ -266,13 +263,7 @@ export function EventRepeatRows(props: RepeatRowsProps) {
           }
         >
           <FormWeekdays
-            onToggle={(day) =>
-              repeat.update({
-                byDay: weekdays.includes(day)
-                  ? weekdays.filter((value) => value !== day)
-                  : weekOrdered([...weekdays, day]),
-              })
-            }
+            onToggle={(day) => repeat.update({ byDay: toggle(day) })}
             selected={weekdays}
           />
         </FormRow>

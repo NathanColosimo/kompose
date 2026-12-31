@@ -163,7 +163,6 @@ export function CommandBarSearchEvents({
                     }
                   }}
                   open={openKey === row.key}
-                  readOnly={readOnlyReason !== null}
                   readOnlyReason={readOnlyReason}
                   {...editorTimes(row, timeZone)}
                 >

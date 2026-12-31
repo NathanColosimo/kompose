@@ -1,9 +1,10 @@
 import { memo, useCallback } from "react";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 import { cn } from "@/lib/utils";
-import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
+import { SLOT_HEIGHT } from "../constants";
 import { MINUTES_STEP } from "../dnd/helpers";
 import type { useEventCreation } from "../event-creation/use-event-creation";
+import { minutesAtPointer, slotDateTime } from "./slot-utils";
 
 /** Pixels, not rem, so the grid matches PIXELS_PER_HOUR at any font size. */
 const slotStyle = { height: SLOT_HEIGHT };
@@ -40,25 +41,17 @@ export const TimeSlot = memo(function TimeSlotInner({
       const column = event.currentTarget.closest(
         "[data-day-column]"
       ) as HTMLElement;
-      const rect = column.getBoundingClientRect();
-      const offsetY = Math.min(
-        Math.max(event.clientY - rect.top, 0),
-        rect.height
+      const minutesFromTop = minutesAtPointer(
+        event.clientY,
+        column.getBoundingClientRect()
       );
-      const minutesFromTop = (offsetY / PIXELS_PER_HOUR) * 60;
       // The 15-minute slot under the pointer, so a click starts where it lands.
       const snappedMinutes =
         Math.floor(minutesFromTop / MINUTES_STEP) * MINUTES_STEP;
-      const clampedMinutes = Math.min(snappedMinutes, 24 * 60 - MINUTES_STEP);
-      const snappedHour = Math.floor(clampedMinutes / 60);
-      const snappedMinute = clampedMinutes % 60;
-      return Temporal.ZonedDateTime.from({
-        day: date.day,
-        hour: snappedHour,
-        minute: snappedMinute,
-        month: date.month,
+      return slotDateTime({
+        date,
+        minutes: Math.min(snappedMinutes, 24 * 60 - MINUTES_STEP),
         timeZone,
-        year: date.year,
       });
     },
     [date, timeZone]

@@ -119,7 +119,6 @@ function EventItem({
       accountId={source.accountId}
       calendarId={source.calendarId}
       event={source.event}
-      readOnly={readOnlyReason !== null}
       readOnlyReason={readOnlyReason}
       {...editorTimes(row, timeZone)}
     >

@@ -1,4 +1,3 @@
-import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { itemKey } from "@kompose/state/agenda-rows";
@@ -8,7 +7,6 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { GoogleEventSource, ItemsByDay } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
 import type { WeekBar } from "@kompose/state/month-grid";
@@ -36,6 +34,7 @@ import { DayRows, useOpenRows } from "./day-rows";
 import { barEnds } from "./event-position";
 import { eventColor } from "./events/block-content";
 import { taskMarkSwatch } from "./events/task-event";
+import { useEventBackground } from "./events/use-event-background";
 import { useDayItems } from "./use-day-items";
 
 /** In rem, to grow with the text: the day number's row, then its bars. */
@@ -353,17 +352,6 @@ function WeekRow({
       })}
     </tr>
   );
-}
-
-function useEventBackground(source: GoogleEventSource) {
-  const palette = useAtomValue(
-    normalizedGoogleColorsAtomFamily(source.accountId)
-  );
-  return resolveGoogleEventColors({
-    calendarBackgroundColor: source.calendarBackgroundColor,
-    colorId: source.event.colorId,
-    palette: palette?.event,
-  }).background;
 }
 
 const BAR_CLASS =

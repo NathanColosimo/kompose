@@ -20,8 +20,8 @@ import {
 } from "react";
 import { Temporal } from "temporal-polyfill";
 import { isSameDay } from "@/lib/temporal-utils";
-import { PIXELS_PER_HOUR } from "../constants";
 import { MINUTES_STEP } from "../dnd/helpers";
+import { minutesAtPointer, slotDateTime } from "../time-grid/slot-utils";
 
 export const DEFAULT_EVENT_DURATION_MINUTES = 30;
 
@@ -30,9 +30,10 @@ type CreateAtResult = "created" | "waiting";
 interface EventCreationState {
   accountId: string | null;
   calendarId: string | null;
+  /** The pressed slot stays fixed even when the range grows backwards. */
+  dragOrigin: Temporal.ZonedDateTime | null;
   endDateTime: Temporal.ZonedDateTime | null;
   hoverDateTime: Temporal.ZonedDateTime | null;
-  isCreating: boolean;
   popover: "slot" | "event" | null;
   /** Reference to the preview element for popover positioning */
   previewElement: HTMLDivElement | null;
@@ -62,7 +63,6 @@ interface EventCreationContextValue {
   eventUnavailableReason: string | null;
   /** The form's event is being saved, and it stays open until that works. */
   isSaving: boolean;
-  /** Computed start/end for popover (with minimum duration applied) */
   popoverTimes: {
     start: Temporal.ZonedDateTime;
     end: Temporal.ZonedDateTime;
@@ -76,7 +76,7 @@ const initialState: EventCreationState = {
   calendarId: null,
   endDateTime: null,
   hoverDateTime: null,
-  isCreating: false,
+  dragOrigin: null,
   previewElement: null,
   popover: null,
   startDateTime: null,
@@ -147,7 +147,7 @@ export function useEventCreationState(): EventCreationContextValue {
       setState((prev) => {
         // Don't update hover if we're in creation mode. Mouse moves within the
         // same 15-minute slot snap to the same time; keep state so nothing re-renders.
-        if (prev.isCreating || prev.hoverDateTime?.equals(dateTime)) {
+        if (prev.dragOrigin || prev.hoverDateTime?.equals(dateTime)) {
           return prev;
         }
         return { ...prev, hoverDateTime: dateTime };
@@ -158,7 +158,7 @@ export function useEventCreationState(): EventCreationContextValue {
 
   const onSlotLeave = useCallback(() => {
     setState((prev) => {
-      if (prev.isCreating) {
+      if (prev.dragOrigin) {
         return prev;
       }
       return { ...prev, hoverDateTime: null };
@@ -166,18 +166,14 @@ export function useEventCreationState(): EventCreationContextValue {
   }, []);
 
   // Document listeners keep creation dragging across events that cover slot elements.
-  const startDateTimeRef = useRef<Temporal.ZonedDateTime | null>(null);
   const documentListenerCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => documentListenerCleanupRef.current?.(), []);
 
   const onSlotDragMove = useCallback((dateTime: Temporal.ZonedDateTime) => {
     setState((prev) => {
-      if (!(prev.isCreating && prev.startDateTime)) {
-        return prev;
-      }
-      const dragStartDateTime = startDateTimeRef.current ?? prev.startDateTime;
-      if (!isSameDay(dragStartDateTime, dateTime)) {
+      const dragStartDateTime = prev.dragOrigin;
+      if (!(dragStartDateTime && isSameDay(dragStartDateTime, dateTime))) {
         return prev;
       }
 
@@ -211,12 +207,12 @@ export function useEventCreationState(): EventCreationContextValue {
   const onSlotMouseUp = useCallback(() => {
     documentListenerCleanupRef.current?.();
     setState((prev) => {
-      if (!prev.isCreating) {
+      if (!prev.dragOrigin) {
         return prev;
       }
       return {
         ...prev,
-        isCreating: false,
+        dragOrigin: null,
         popover: "slot",
       };
     });
@@ -227,6 +223,23 @@ export function useEventCreationState(): EventCreationContextValue {
     setState(initialState);
   }, []);
 
+  const startCreation = useCallback(
+    (start: Temporal.ZonedDateTime, popover: "event" | null) => {
+      documentListenerCleanupRef.current?.();
+      setState((prev) => ({
+        ...prev,
+        accountId: defaultCalendar?.accountId ?? null,
+        calendarId: defaultCalendar?.calendarId ?? null,
+        dragOrigin: popover ? null : start,
+        endDateTime: start.add({ minutes: DEFAULT_EVENT_DURATION_MINUTES }),
+        hoverDateTime: null,
+        popover,
+        startDateTime: start,
+      }));
+    },
+    [defaultCalendar]
+  );
+
   // Start at the pressed slot. The move and up listeners go on the document
   // so the drag continues while the cursor crosses existing events.
   const onSlotMouseDown = useCallback(
@@ -234,48 +247,22 @@ export function useEventCreationState(): EventCreationContextValue {
       if (isWaiting) {
         return;
       }
-      documentListenerCleanupRef.current?.();
-
-      startDateTimeRef.current = dateTime;
-
-      setState((prev) => ({
-        ...prev,
-        accountId: defaultCalendar?.accountId ?? null,
-        calendarId: defaultCalendar?.calendarId ?? null,
-        endDateTime: dateTime.add({
-          minutes: DEFAULT_EVENT_DURATION_MINUTES,
-        }),
-        hoverDateTime: null,
-        isCreating: true,
-        popover: null,
-        startDateTime: dateTime,
-      }));
+      startCreation(dateTime, null);
 
       const handleDocumentMouseMove = (e: MouseEvent) => {
-        const start = startDateTimeRef.current;
-        if (!start) {
-          return;
-        }
-
         // `closest()` walks up the DOM tree, so it finds the day column even
         // when the topmost element is an existing event sitting inside it.
-        const target = document.elementFromPoint(
-          e.clientX,
-          e.clientY
-        ) as HTMLElement | null;
-        const column = target?.closest(
-          "[data-day-column]"
-        ) as HTMLElement | null;
+        const column = document
+          .elementFromPoint(e.clientX, e.clientY)
+          ?.closest("[data-day-column]");
         if (!column) {
           return;
         }
 
-        const rect = column.getBoundingClientRect();
-        const offsetY = Math.min(
-          Math.max(e.clientY - rect.top, 0),
-          rect.height
+        const minutesFromTop = minutesAtPointer(
+          e.clientY,
+          column.getBoundingClientRect()
         );
-        const minutesFromTop = (offsetY / PIXELS_PER_HOUR) * 60;
         const snappedMinutes =
           Math.floor(minutesFromTop / MINUTES_STEP) * MINUTES_STEP;
         const clampedMinutes = Math.min(
@@ -283,16 +270,13 @@ export function useEventCreationState(): EventCreationContextValue {
           24 * 60 - MINUTES_STEP
         );
 
-        const snapped = Temporal.ZonedDateTime.from({
-          day: start.day,
-          hour: Math.floor(clampedMinutes / 60),
-          minute: clampedMinutes % 60,
-          month: start.month,
-          timeZone: start.timeZoneId,
-          year: start.year,
-        });
-
-        onSlotDragMove(snapped);
+        onSlotDragMove(
+          slotDateTime({
+            date: dateTime,
+            minutes: clampedMinutes,
+            timeZone: dateTime.timeZoneId,
+          })
+        );
       };
 
       const handleDocumentMouseUp = (e: MouseEvent) => {
@@ -323,7 +307,7 @@ export function useEventCreationState(): EventCreationContextValue {
         documentListenerCleanupRef.current = null;
       };
     },
-    [closePopover, defaultCalendar, isWaiting, onSlotDragMove, onSlotMouseUp]
+    [closePopover, isWaiting, onSlotDragMove, onSlotMouseUp, startCreation]
   );
 
   const createAt = useCallback(
@@ -331,21 +315,10 @@ export function useEventCreationState(): EventCreationContextValue {
       if (isWaiting) {
         return "waiting";
       }
-      documentListenerCleanupRef.current?.();
-      startDateTimeRef.current = start;
-      setState((prev) => ({
-        ...prev,
-        accountId: defaultCalendar?.accountId ?? null,
-        calendarId: defaultCalendar?.calendarId ?? null,
-        endDateTime: start.add({ minutes: DEFAULT_EVENT_DURATION_MINUTES }),
-        hoverDateTime: null,
-        isCreating: false,
-        popover: "event",
-        startDateTime: start,
-      }));
+      startCreation(start, "event");
       return "created";
     },
-    [defaultCalendar, isWaiting]
+    [isWaiting, startCreation]
   );
 
   const setPreviewElement = useCallback((element: HTMLDivElement | null) => {
@@ -379,15 +352,7 @@ export function useEventCreationState(): EventCreationContextValue {
     if (!(state.startDateTime && state.endDateTime)) {
       return null;
     }
-    const start = state.startDateTime;
-    let end = state.endDateTime;
-
-    const duration = end.since(start).total({ unit: "minutes" });
-    if (duration < MINUTES_STEP) {
-      end = start.add({ minutes: DEFAULT_EVENT_DURATION_MINUTES });
-    }
-
-    return { end, start };
+    return { end: state.endDateTime, start: state.startDateTime };
   }, [state.startDateTime, state.endDateTime]);
 
   // Why the chooser can't make an event (it can still make a task).
