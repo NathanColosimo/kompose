@@ -50,7 +50,7 @@ const formats = new Map<string, Intl.DateTimeFormat>();
  * A shared Intl.DateTimeFormat for these options. Making one takes about
  * 0.2 ms in Hermes, and a calendar page turn formats over a hundred times.
  */
-function dateTimeFormat(
+export function dateTimeFormat(
   locale: string | undefined,
   options: Intl.DateTimeFormatOptions
 ): Intl.DateTimeFormat {

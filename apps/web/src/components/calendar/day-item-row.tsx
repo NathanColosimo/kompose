@@ -14,7 +14,6 @@ import { workoutBlockStats } from "@kompose/state/workout-stats";
 import { useAtomValue } from "jotai";
 import type { KeyboardEvent } from "react";
 import { useId, useRef } from "react";
-import { tagInk } from "@/components/tags/tag-glyph";
 import { TaskActionMenu } from "@/components/task-form/task-action-menu";
 import {
   DueFact,
@@ -28,11 +27,7 @@ import type { EventListItem } from "./event-list-row";
 import { EventListRow, editorTimes, ListRowBody } from "./event-list-row";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
-import {
-  BlockStatus,
-  opensFromSearch,
-  taskMarkSwatch,
-} from "./events/task-event";
+import { BlockStatus, opensFromSearch, taskInk } from "./events/task-event";
 import {
   WORKOUT_COLOR,
   WORKOUT_STAT_ICONS,
@@ -147,7 +142,7 @@ function TaskItem({
   const now = useAtomValue(nowZonedDateTimeAtom);
   const block = segment?.block ?? null;
   const isDone = task.status === "done";
-  const ink = tagInk(taskMarkSwatch(task));
+  const ink = taskInk(task);
   const toggle = () =>
     updateTaskOrAsk({
       id: task.id,

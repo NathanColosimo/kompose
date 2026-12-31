@@ -1,5 +1,5 @@
 import { useDraggable } from "@dnd-kit/core";
-import { tagColors, taskTagSwatch } from "@kompose/api/routers/tag/colors";
+import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import { mirroredBlock } from "@kompose/api/routers/task/blocks";
 import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
 import {
@@ -20,6 +20,7 @@ import type { RefObject } from "react";
 import { memo, useCallback, useRef } from "react";
 
 import { cn } from "@/lib/utils";
+import { tagInk } from "../../tags/tag-glyph";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
 import { useBlockFeedback } from "../../task-form/use-block-feedback";
 import { Button } from "../../ui/button";
@@ -32,8 +33,10 @@ import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
 import { GRIP_PROPS } from "../event-position";
 import { BlockContent, eventColor } from "./block-content";
 
-export function taskMarkSwatch(task: Task) {
-  return taskTagSwatch(task.tags) ?? tagColors.sky.swatch;
+/** The color of a task's checkbox or dot: grey without a tag. */
+export function taskInk(task: Task) {
+  const swatch = taskTagSwatch(task.tags);
+  return swatch ? tagInk(swatch) : "var(--muted-foreground)";
 }
 
 /**

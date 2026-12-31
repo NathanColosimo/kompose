@@ -6,7 +6,6 @@ import { weekOf } from "./temporal-utils";
 
 /** Every month is drawn as six weeks, so each month is the same height. */
 export const MONTH_WEEKS = 6;
-const MAX_DAY_BARS = 3;
 const MAX_DAY_DOTS = 3;
 
 export function monthGridWeeks(
@@ -150,7 +149,6 @@ export function weekBars(
   const visible = byColumn.slice(0, week.length);
   const placed = weekLines(visible);
 
-  const room = Math.min(MAX_DAY_BARS, lines);
   const bars: WeekBar[] = [];
   const days: WeekDay[] = visible.map((itemsOnDay, column) => {
     const lineCount = Math.max(
@@ -164,7 +162,7 @@ export function weekBars(
       dots: [...itemsOnDay.values()].slice(0, MAX_DAY_DOTS),
       more: 0,
       moreLine: 0,
-      shownLines: lineCount <= room ? room : Math.min(room, lines - 1),
+      shownLines: lineCount <= lines ? lines : lines - 1,
     };
   });
   for (const { bar, first, key, last, line } of placed) {

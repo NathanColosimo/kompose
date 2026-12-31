@@ -1,4 +1,4 @@
-import { startOfDayZoned } from "@kompose/state/temporal-utils";
+import { dateTimeFormat, startOfDayZoned } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 
 const TIMEZONE_OFFSET_PATTERN = /[+-]\d{2}:\d{2}$/u;
@@ -28,10 +28,11 @@ export function formatPlainDate(
 }
 
 export function formatTime(zdt: Temporal.ZonedDateTime) {
-  return zdt.toLocaleString(undefined, {
+  return dateTimeFormat(undefined, {
     hour: "numeric",
     minute: "2-digit",
-  });
+    timeZone: zdt.timeZoneId,
+  }).format(zdt.epochMilliseconds);
 }
 
 export function isSameDay(

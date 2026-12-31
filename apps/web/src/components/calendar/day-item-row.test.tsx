@@ -49,8 +49,8 @@ function renderTask(tags: Task["tags"]) {
   );
 }
 
-test("a task's checkbox is blue without a tag color", () => {
-  expect(renderTask([])).toContain(tagColors.sky.swatch);
+test("a task's checkbox is grey without a tag color", () => {
+  expect(renderTask([])).toContain("border-color:var(--muted-foreground)");
 });
 
 test("the checkbox uses the tag color when available", () => {
@@ -67,5 +67,4 @@ test("the checkbox uses the tag color when available", () => {
     },
   ]);
   expect(html).toContain(tagColors.sage.swatch);
-  expect(html).not.toContain(tagColors.sky.swatch);
 });

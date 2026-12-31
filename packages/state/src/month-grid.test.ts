@@ -174,7 +174,7 @@ test("a bar is cut where the month ends, and its part outside is dimmed", () => 
   ).toEqual(["trip Mon line 0> dimmed", "<trip Tue line 0"]);
 });
 
-test("more than three become three bars and a count of the rest", () => {
+test("a day with more than its cell has room for ends in a count of the rest", () => {
   expect(
     row(
       "2026-12-06",

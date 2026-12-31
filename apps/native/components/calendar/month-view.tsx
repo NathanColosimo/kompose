@@ -305,7 +305,8 @@ const WeekRow = memo(function WeekRowInner({
   const month = Temporal.PlainYearMonth.from(monthKey);
   const first = Temporal.PlainDate.from(weekKey);
   const week = Array.from({ length: 7 }, (_, day) => first.add({ days: day }));
-  const { bars, days } = weekBars(week, items, lines, month);
+  // Four lines at most, however tall the week is.
+  const { bars, days } = weekBars(week, items, Math.min(lines, 4), month);
   const barHeight = BAR_PT * scale;
   const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>
