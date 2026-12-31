@@ -90,7 +90,7 @@ function InspectorContent(
   if (!page && slideIn) {
     setSlideIn(null);
   }
-  useShortcuts(page ? { close: () => actions.back() } : {});
+  useShortcuts(state.index > 0 ? { close: () => actions.back() } : {});
   return (
     <>
       <InspectorOpenContext value={slideIn !== null}>

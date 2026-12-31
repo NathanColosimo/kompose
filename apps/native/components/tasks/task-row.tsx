@@ -9,7 +9,7 @@ import { blockState } from "@kompose/state/task-blocks";
 import { taskQuickMoves, taskRowDuration } from "@kompose/state/task-row";
 import { matchedNotes } from "@kompose/state/task-search";
 import { formatDue, formatPlan } from "@kompose/state/temporal-utils";
-import { Link } from "expo-router";
+import { Link, router } from "expo-router";
 import { atom, useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import ListChecks from "lucide-react-native/icons/list-checks";
@@ -122,6 +122,15 @@ function rowMenu(
   }
   if (moves?.canMoveToTomorrow) {
     move("tomorrow", "Do tomorrow", "sunrise", moves.tomorrow);
+  }
+  if (moves) {
+    days.push({
+      icon: "calendar.badge.plus",
+      id: "pick-date",
+      run: () =>
+        router.push({ params: { id: task.id }, pathname: "/pick-date" }),
+      title: "Pick a date…",
+    });
   }
   if (moves?.canMoveToInbox) {
     move("inbox", "Move to Inbox", "tray", null);

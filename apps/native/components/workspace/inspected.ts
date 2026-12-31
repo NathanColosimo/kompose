@@ -35,18 +35,14 @@ function isInspected(name: string) {
 }
 
 /**
- * The root stack split between the workspace and the inspector. A page
- * built ahead of a press goes in the inspector only where it would open
- * over the inspector's top page; elsewhere it isn't built, as its push
- * draws it afresh in another place.
+ * The root stack split between the workspace, which has the sheets, and the
+ * inspector. A page built ahead of a press goes in the inspector only where
+ * it would open over the inspector's top page; elsewhere it isn't built, as
+ * its push draws it afresh in another place.
  */
 export function splitRoutes<R extends Route>({ index, routes }: Stack<R>) {
   const open = routes.slice(0, index + 1);
   const built = routes.slice(index + 1);
-  let first = open.findIndex((route) => isInspected(route.name));
-  if (first === -1) {
-    first = open.length;
-  }
   const opensOver = INSPECTED[open.at(-1)?.name ?? ""] ?? [];
   const stack = (shown: R[], builtShown: R[]) => ({
     index: shown.length - 1,
@@ -54,11 +50,11 @@ export function splitRoutes<R extends Route>({ index, routes }: Stack<R>) {
   });
   return {
     base: stack(
-      open.slice(0, first),
+      open.filter((route) => !isInspected(route.name)),
       built.filter((route) => !isInspected(route.name))
     ),
     inspected: stack(
-      open.slice(first),
+      open.filter((route) => isInspected(route.name)),
       built.filter((route) => opensOver.includes(route.name))
     ),
   };

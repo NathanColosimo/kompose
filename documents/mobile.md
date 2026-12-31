@@ -130,8 +130,8 @@ from its route params and clears them:
   for it, the phone's round button shows in the calendar's corner.
 - **Inspector.** Root pages open in a column at the right.
   - Every new root page must be listed in `INSPECTED`, or it covers the
-    workspace. A page opened while one is open takes its place, unless the
-    open page opens it itself; then it stacks.
+    workspace, as a sheet should. A page opened while one is open takes its
+    place, unless the open page opens it itself; then it stacks.
   - "Discard changes?" goes through `usePreventRemove`, in the inspector
     only: on a phone it would take over iOS's own Back, which slides back
     without waiting for JavaScript. A dev build runs its callback twice
