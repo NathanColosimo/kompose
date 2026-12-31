@@ -1169,9 +1169,15 @@ function useBlockDrag(
           (edge): ResizeHandleProps => ({
             blockHeight: height,
             edge,
-            onGrab: (at) => {
+            onGrab: (at, blockLeft) => {
               "worklet";
-              if (session.grab({ ...taken, by: carried.by, part: edge }, at)) {
+              if (
+                session.grab(
+                  { ...taken, by: carried.by, part: edge },
+                  at,
+                  blockLeft - placement.left
+                )
+              ) {
                 scheduleOnRN(holdHandle);
               }
             },
@@ -1665,14 +1671,20 @@ export function TimeTag({
   /** Points from midnight. An all-day bar always has its tag below. */
   top?: number;
 }) {
-  const { tagTop } = useGridDrag();
-  const style = useAnimatedStyle(() => ({ top: tagTop(top, blockHeight) }));
+  const { tagRoom, tagTop } = useGridDrag();
+  const style = useAnimatedStyle(() => ({
+    top: tagTop(top, blockHeight),
+    width: DRAG_TIME_TAG_WIDTH_PT + tagRoom.get(),
+  }));
   return (
     <Animated.View
-      className="absolute left-0 items-start"
+      className="absolute flex-row"
       pointerEvents="none"
-      style={[{ width: DRAG_TIME_TAG_WIDTH_PT }, style]}
+      style={[{ left: -DRAG_TIME_TAG_WIDTH_PT }, style]}
     >
+      {/* Up to the block's start. It gives way to a tag that would run off the
+          last day. */}
+      <View className="shrink" style={{ width: DRAG_TIME_TAG_WIDTH_PT }} />
       <View className="bg-foreground rounded px-1">
         <Text
           className="text-background text-[11px]"
@@ -1710,8 +1722,8 @@ function LiftedParts({
 interface ResizeHandleProps {
   blockHeight: number;
   edge: BlockEdge;
-  /** A finger took the handle at `at`, in window points; a worklet. */
-  onGrab: (at: { x: number; y: number }) => void;
+  /** A finger took the handle at `at`; both in window points. A worklet. */
+  onGrab: (at: { x: number; y: number }, blockLeft: number) => void;
 }
 
 function ResizeHandle({ blockHeight, edge, onGrab }: ResizeHandleProps) {
@@ -1723,7 +1735,10 @@ function ResizeHandle({ blockHeight, edge, onGrab }: ResizeHandleProps) {
     maxPointers: 1,
     onActivate: (event) => {
       "worklet";
-      onGrab({ x: event.absoluteX, y: event.absoluteY });
+      onGrab(
+        { x: event.absoluteX, y: event.absoluteY },
+        event.absoluteX - event.x
+      );
     },
     onDeactivate: (event) => {
       "worklet";
