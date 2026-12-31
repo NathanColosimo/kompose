@@ -14,7 +14,7 @@ import { blockState } from "@kompose/state/task-blocks";
 import { taskRowDuration } from "@kompose/state/task-row";
 import { formatScheduledAt } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
-import type { RefObject } from "react";
+import type { ContextType, MouseEvent, RefObject } from "react";
 import { memo, useContext, useId, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
@@ -27,6 +27,31 @@ import { DueFact, FactsLine, StepsFact } from "../task-form/task-facts";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { PopoverTrigger } from "../ui/popover";
+
+/**
+ * Keeps a row where it is until the pointer or focus is outside its list, so
+ * that no other row moves under them.
+ */
+function pinUntilOutside(
+  pinRow: ContextType<typeof GridEditContext>,
+  control: HTMLElement
+) {
+  const unpinRow = pinRow?.();
+  const list = control.closest("[data-slot=sidebar-group-content]");
+  const pinned = new AbortController();
+  const unpinOutside = ({ target }: Event) => {
+    if (!list?.contains(target as Node)) {
+      pinned.abort();
+      unpinRow?.();
+    }
+  };
+  document.addEventListener("pointerover", unpinOutside, {
+    signal: pinned.signal,
+  });
+  document.addEventListener("focusin", unpinOutside, {
+    signal: pinned.signal,
+  });
+}
 
 interface TaskItemProps {
   /** A tag not to show, because the list is already that tag's. */
@@ -51,8 +76,10 @@ export const TaskItem = memo(function TaskItemInner({
 
   const { updateTaskOrAsk } = useTaskMutations();
   const editorButtonRef = useRef<HTMLButtonElement>(null);
+  const pinRow = useContext(GridEditContext);
 
-  function handleStatusToggle() {
+  function handleStatusToggle({ currentTarget }: MouseEvent<HTMLElement>) {
+    pinUntilOutside(pinRow, currentTarget);
     const newStatus = task.status === "done" ? "todo" : "done";
     updateTaskOrAsk({
       id: task.id,
@@ -209,23 +236,8 @@ function WorkedQuestion({
       className="text-foreground border-foreground/20 dark:border-foreground/30 relative z-10 px-1 text-xs pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
       onClick={({ currentTarget }) => {
         // The task's next block can be on another day, which takes its row
-        // elsewhere. It stays until the pointer or focus is outside the list,
-        // so that no other row moves under them.
-        const unpinRow = pinRow?.();
-        const list = currentTarget.closest("[data-slot=sidebar-group-content]");
-        const pinned = new AbortController();
-        const unpinOutside = ({ target }: Event) => {
-          if (!list?.contains(target as Node)) {
-            pinned.abort();
-            unpinRow?.();
-          }
-        };
-        document.addEventListener("pointerover", unpinOutside, {
-          signal: pinned.signal,
-        });
-        document.addEventListener("focusin", unpinOutside, {
-          signal: pinned.signal,
-        });
+        // elsewhere.
+        pinUntilOutside(pinRow, currentTarget);
         // The button goes with the question.
         editorButtonRef.current?.focus({ preventScroll: true });
         updateBlock.mutate({
