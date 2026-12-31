@@ -11,7 +11,7 @@ if (!process.env.DATABASE_URL) {
 
 export default defineConfig({
   dbCredentials: {
-    // biome-ignore lint/style/noNonNullAssertion: Ensure DB
+    // oxlint-disable-next-line typescript/no-non-null-assertion -- Ensure DB
     url: process.env.DATABASE_URL!,
   },
   dialect: "postgresql",

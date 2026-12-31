@@ -11,9 +11,6 @@
     "transit": {
       "dependsOn": ["^transit"]
     },
-    "lint": {
-      "dependsOn": ["transit"]
-    },
     // `bun check` comes with Bun, whose version is in the root package.json.
     // Turbo leaves that out of the hash, so an upgrade would replay old results.
     "type-check": {

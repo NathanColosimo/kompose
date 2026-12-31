@@ -97,7 +97,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   const details = useMemo(() => eventDetails(event), [event]);
 
   const eventCard = (
-    // biome-ignore lint/a11y/useSemanticElements: a button can't hold the lock tooltip (see openOnEnterOrSpace)
+    // Not a <button>, which can't hold the lock tooltip (see openOnEnterOrSpace).
     <div
       className={cn(
         "group pointer-events-auto relative rounded-md pt-px",

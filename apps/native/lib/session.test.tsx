@@ -143,7 +143,9 @@ test("after expiry the next account never sees old connections, and sends nothin
   expect(renders.at(-1)).toEqual(["A", "A task"]);
 
   vi.useFakeTimers();
-  onTestFinished(() => void vi.useRealTimers());
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   await act(async () => deleteTask.mutate({ id: "t", scope: "this" }));
   expect(renders.at(-1)).toEqual(["A"]);
   await act(async () => deletion.reject(new TypeError("offline")));
@@ -158,7 +160,9 @@ test("after expiry the next account never sees old connections, and sends nothin
   expect(client.isFetching({ queryKey: PLUGIN_CONNECTIONS_QUERY_KEY })).toBe(1);
 
   // When the delete would be sent again.
-  await act(async () => void vi.advanceTimersByTime(1000));
+  await act(async () => {
+    vi.advanceTimersByTime(1000);
+  });
   expect(rpc.mock.calls.map(([url]) => url)).not.toContain(
     "https://fixture.invalid/api/rpc/tasks/delete"
   );

@@ -431,7 +431,7 @@ test("empty streams are retried less often, but never given up on", async () => 
   });
   await act(() => streams[0]?.close());
   for (let i = 0; i < 12; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: each retry schedules the next timer after EOF.
+    // oxlint-disable-next-line no-await-in-loop -- each retry schedules the next timer after EOF.
     await act(() => {
       vi.advanceTimersToNextTimer();
     });

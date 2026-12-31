@@ -14,6 +14,7 @@ interface TestRoot {
 /** React DOM needs only an event target because no host views are drawn. */
 export function createTestRoot(): TestRoot {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  // oxlint-disable-next-line typescript/no-extraneous-class -- a stand-in, never used
   Reflect.set(globalThis, "window", { HTMLIFrameElement: class {} });
   const root: TestRoot = require("react-dom/client").createRoot({
     nodeType: 9,

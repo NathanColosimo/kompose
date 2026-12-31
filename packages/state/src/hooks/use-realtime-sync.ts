@@ -194,7 +194,7 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
       let firstEvent = true;
 
       while (true) {
-        // biome-ignore lint/performance/noAwaitInLoops: sequential async iterator
+        // oxlint-disable-next-line no-await-in-loop -- sequential async iterator
         const next = await iterator.next();
         signal.throwIfAborted();
         if (next.done) {

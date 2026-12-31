@@ -6,7 +6,7 @@ import type { z } from "zod";
 async function deleteKeysWithPrefix(prefix: string) {
   let cursor = "0";
   do {
-    // biome-ignore lint/performance/noAwaitInLoops: SCAN is cursor-dependent
+    // oxlint-disable-next-line no-await-in-loop -- SCAN is cursor-dependent
     const [nextCursor, keys] = await redis.scan(
       cursor,
       "MATCH",
@@ -16,6 +16,7 @@ async function deleteKeysWithPrefix(prefix: string) {
     );
     cursor = nextCursor;
     if (keys.length > 0) {
+      // oxlint-disable-next-line no-await-in-loop -- one page at a time
       await redis.del(...keys);
     }
   } while (cursor !== "0");
@@ -73,7 +74,7 @@ export const redisJsonCache = {
           await redis.del(...keys);
         }
         for (const prefix of prefixes) {
-          // biome-ignore lint/performance/noAwaitInLoops: one prefix at a time
+          // oxlint-disable-next-line no-await-in-loop -- one prefix at a time
           await deleteKeysWithPrefix(prefix);
         }
       },

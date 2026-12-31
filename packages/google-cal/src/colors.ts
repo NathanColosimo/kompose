@@ -57,15 +57,11 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
 }
 
 function rgbToHex({ r, g, b }: { r: number; g: number; b: number }): string {
-  return (
-    "#" +
-    [r, g, b]
-      .map((v) => {
-        const clamped = Math.max(0, Math.min(255, Math.round(v)));
-        return clamped.toString(16).padStart(2, "0");
-      })
-      .join("")
-  );
+  const digits = [r, g, b].map((v) => {
+    const clamped = Math.max(0, Math.min(255, Math.round(v)));
+    return clamped.toString(16).padStart(2, "0");
+  });
+  return `#${digits.join("")}`;
 }
 
 function rgbToHsl({ r, g, b }: { r: number; g: number; b: number }) {

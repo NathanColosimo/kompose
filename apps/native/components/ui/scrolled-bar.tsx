@@ -68,7 +68,7 @@ export function ScrolledBar({
   /** Points under the bar that hold a pinned line, drawn after this. */
   pinned?: number;
   rightButtons?: number;
-  // biome-ignore lint/suspicious/noExplicitAny: any scrollable; Reanimated's own hook takes the same.
+  // oxlint-disable-next-line typescript/no-explicit-any -- any scrollable; Reanimated's own hook takes the same.
   scrollRef: AnimatedRef<any>;
   title?: string;
   titleBottom?: number;

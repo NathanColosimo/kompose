@@ -276,7 +276,6 @@ function useButtonsSettled(windowWidth: number, contentDrawn: boolean) {
   useEffect(() => {
     drawnAfterResize = true;
   }, []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each change of width starts the wait again
   useEffect(() => {
     if (settled || !contentDrawn) {
       return;
@@ -295,6 +294,7 @@ function useButtonsSettled(windowWidth: number, contentDrawn: boolean) {
       isCancelled = true;
       clearTimeout(timer);
     };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- each change of width starts the wait again
   }, [contentDrawn, settled, windowWidth]);
   return settled;
 }

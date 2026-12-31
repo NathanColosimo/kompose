@@ -5,7 +5,7 @@ import { Text } from "react-native";
 export function MatchText({ search, text }: { search: string; text: string }) {
   return matchParts(text, search).map((part, index) =>
     part.isMatch ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: parts have no identity but their place
+      // oxlint-disable-next-line react/no-array-index-key -- parts have no identity but their place
       <Text className="bg-foreground/15 text-foreground" key={index}>
         {part.text}
       </Text>

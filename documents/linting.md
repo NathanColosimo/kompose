@@ -1,44 +1,48 @@
 # Linting
 
-Biome lints with Ultracite's core, React, and TanStack presets, and `bun fmt`
-formats with Ultracite's Oxfmt preset. `biome.json` and `oxfmt.config.ts` are
-the source of truth for rules, exclusions, and scoped exceptions.
-Versions live in the root `package.json`; upgrade Biome and Ultracite together.
+`bun lint` lints with Ultracite's core, React, and TanStack Oxlint presets, and
+`bun fmt` formats with its Oxfmt preset. `oxlint.config.ts` and
+`oxfmt.config.ts` are the source of truth for rules, exclusions, and scoped
+exceptions. Both tools come with Bun, so a Bun upgrade can change what they
+report. Bun reads Oxlint's config, so moving to Oxlint itself takes the
+`oxlint` and `oxfmt` packages and a change of import in those two files.
 
 ## Commands
 
-- `bunx biome ci .` checks lint and `bun fmt --check` checks formatting, matching CI.
+- `bun lint --max-warnings 0` checks lint and `bun fmt --check` checks formatting, matching CI.
 - `bun run fix` applies safe autofixes, then formats.
+- `bun lint --explain <rule>` prints a rule's documentation and options.
 
 ## Important configuration choices
 
-- **Mutation option order matters for type inference.** When upgrading
-  Ultracite, check that its core preset still disables `useSortedKeys`.
+- **A preset rule that our code doesn't follow is off,** unless Biome, which
+  we used before, enforced the same thing and Bun's version gets our code
+  right. The list is at the end of `oxlint.config.ts`, and each rule on it can
+  be turned on by itself.
+- **`unicorn/no-array-sort` must stay off.** It asks for `toSorted`, which
+  closes the phone app. Our own ban on `toSorted` is in the same file.
 - **Related Effect classes:** keep cohesive error and service declarations
-  together. Six exact modules are exempt from `noExcessiveClassesPerFile`;
-  the rule stays enabled elsewhere. The module list lives in `biome.json`.
+  together. Six exact modules are exempt from `max-classes-per-file`; the rule
+  stays enabled elsewhere.
 - **Instance contracts:** required instance overrides use TypeScript's
   `override` modifier and `ignoreOverrideMethods`.
-- **Native labels:** native tab labels are not HTML form labels. The native
-  override removes Ultracite's custom `Label` mapping while keeping
-  `noLabelWithoutControl` enabled. Web form labels must target their controls.
-- **Native CSS:** the scoped duplicate-selector suppression in
-  `apps/native/global.css` preserves separate Uniwind platform media blocks.
-  Global CSS also permits duplicate custom properties for theme definitions.
-- **Training code:** only `packages/task-parser/training/**` permits bitwise
-  operations, awaits in loops, and higher cognitive complexity. Elsewhere,
-  cognitive complexity remains a warning and the other checks retain their defaults.
-
+- **Effect and React's `use`:** `rules-of-hooks` takes `Service.use(...)` for
+  a hook, so it is off in `packages/api`.
+- **Type-aware rules** (`no-floating-promises` and others) are in the preset
+  but need `typeAware`, which is off.
+- **CSS isn't linted.** `bun lint` reads only JavaScript and TypeScript.
 - **Markdown:** `oxfmt.config.ts` skips it. The formatter pads every table
   column to its widest cell, so one edit would rewrite the whole table.
 - **Imports:** Ultracite puts a blank line between groups of imports. We turn
   that off, because it would change over 500 files.
-- **Editors:** `bun fmt` has no editor extension, so `.vscode/settings.json`
-  turns format on save off. Otherwise VS Code would use its own formatter.
-- **Agent skills:** `.claude/skills/*` are symlinks into `.agents/`, which is
-  excluded. Biome follows the symlinks, so `.claude` is excluded too.
-- **Type imports:** type-only names go in their own `import type` statement
-  (Ultracite's `separatedType` style); `bun run fix` rewrites them.
+- **Desktop:** `apps/electron/src/main.ts` has its exception in the config. An
+  inline comment would change the desktop fingerprint and ship a release.
+- **Editors:** Bun has no language server for either tool, so
+  `.vscode/settings.json` turns format on save off. Otherwise VS Code would
+  use its own formatter. The Oxc extension reads the same two config files,
+  but needs the `oxlint` and `oxfmt` packages.
+- **Type imports:** type-only names go in their own `import type` statement;
+  `bun run fix` rewrites them.
 
 ## Routine fixes
 
