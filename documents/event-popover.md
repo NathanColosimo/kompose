@@ -54,8 +54,8 @@ The differences here:
 
 ## Create mode
 
-- The popover has `Event` and `Task` tabs with Save and Cancel in its
-  header; the forms have no buttons of their own. A slot click opens on
+- The popover has `Event` and `Task` tabs. The task's form has its own Cancel
+  and Add; the event's are the popover's. A slot click opens on
   `Event` the first time, and after that on whichever the user last chose.
   Explicit event requests open on `Event`.
 - A third tab, **Pick a task**, lists the tasks still to do with no time, in

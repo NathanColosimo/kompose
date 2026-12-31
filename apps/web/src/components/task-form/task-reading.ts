@@ -5,11 +5,9 @@ import { Temporal } from "temporal-polyfill";
 
 // Clearing a suggestion puts the words back in the title. Replacing its
 // value keeps the new value without putting the old one in the title.
-// `day` is where a time with no day of its own lands (`readingWithout`).
 export function taskReadingAfterEdits(
   parsed: ParsedTask,
-  edits: Partial<TaskFormValues>,
-  day?: Temporal.PlainDate
+  edits: Partial<TaskFormValues>
 ) {
   const without = new Set<string>();
   if (edits.startDate === null) {
@@ -32,5 +30,5 @@ export function taskReadingAfterEdits(
       without.add(tag.id);
     }
   }
-  return readingWithout(parsed, without, Temporal.Now.zonedDateTimeISO(), day);
+  return readingWithout(parsed, without, Temporal.Now.zonedDateTimeISO());
 }

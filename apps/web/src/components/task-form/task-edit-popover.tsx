@@ -1,18 +1,20 @@
 import type {
   ChecklistItem,
-  DeleteScope,
   LinkMeta,
   Task,
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { changedFields } from "@kompose/api/routers/task/series";
-import { clampSubtaskDate } from "@kompose/api/routers/task/subtasks";
 import {
   commandBarOpenAtom,
   commandBarTaskOpenRequestAtom,
 } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import { savesAtOnce, showWhileSaving } from "@kompose/state/checklist";
+import {
+  oneLine,
+  savesAtOnce,
+  showWhileSaving,
+} from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
   useAddTime,
@@ -44,25 +46,27 @@ import {
   withReading,
 } from "@kompose/state/task-reading";
 import { scopeToAsk } from "@kompose/state/task-recurrence";
+import { formatDue, formatDuration } from "@kompose/state/temporal-utils";
 import type { ParsedTask } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue } from "jotai";
 import {
   CalendarCheck,
   CalendarClock,
-  Check,
+  ChevronLeft,
+  CircleDashed,
   Link2,
   Loader2,
+  Plus,
+  Repeat,
+  Tag,
   Trash2,
-  Undo2,
   X,
-  XCircle,
 } from "lucide-react";
 import type { ComponentProps, ReactNode, RefObject } from "react";
 import {
-  useCallback,
+  useEffectEvent,
   useId,
   useImperativeHandle,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -70,34 +74,30 @@ import { flushSync } from "react-dom";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Temporal } from "temporal-polyfill";
 import { useKeepGridLayout } from "@/components/calendar/time-grid/grid-edit";
+import {
+  EDITOR_BODY,
+  EDITOR_FIELD,
+  EditorFooter,
+  EditorLine,
+  EditorValue,
+  HUNG,
+  rowsOf,
+} from "@/components/editor-line";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
 import { TagPicker } from "@/components/tags/tag-picker";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { DurationPicker } from "@/components/ui/duration-picker";
-import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DatePicker } from "@/components/ui/date-picker";
 import {
   Popover,
   PopoverAnchor,
   PopoverContent,
-  PopoverTrigger,
 } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
-import { TimePicker } from "@/components/ui/time-picker";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { holdTop, useEditorPlace } from "@/hooks/use-editor-place";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
-import {
-  formatPlainDate,
-  pickerDateToTemporal,
-  temporalToPickerDate,
-} from "@/lib/temporal-utils";
+import { temporalToPickerDate } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
@@ -109,13 +109,11 @@ import {
   taskStartFromSharedFields,
   useShowNewItem,
 } from "../calendar/event-creation/create-form-shared";
-import { Label } from "../ui/label";
 import { RecurrenceEditor } from "./recurrence-editor";
-import { TaskChecklist } from "./task-checklist";
 import { TaskDeleteQuestion } from "./task-delete-question";
 import { taskReadingAfterEdits } from "./task-reading";
-import { SubtaskParentLink, TaskSubtasks } from "./task-subtasks";
-import { TaskTimeSection } from "./task-time-section";
+import { pasteOneLine, TaskSteps } from "./task-steps";
+import { TaskTime, WhenPicker } from "./task-time-section";
 
 interface TaskEditPopoverProps {
   /** Holds the `PopoverTrigger`. */
@@ -148,10 +146,7 @@ function getSharedFieldsFromTaskValues(
 ): CalendarCreateSharedFields {
   return {
     description: values.description,
-    durationMinutes:
-      Number.isFinite(values.durationMinutes) && values.durationMinutes > 0
-        ? Math.round(values.durationMinutes)
-        : NEW_TASK_MINUTES,
+    durationMinutes: values.durationMinutes,
     startDate: values.startDate ? temporalToPickerDate(values.startDate) : null,
     startTime: values.startTime?.toString({ smallestUnit: "minute" }) ?? "",
     title: values.title,
@@ -165,7 +160,8 @@ export function TaskEditPopover({
   surface,
   triggerRef,
 }: TaskEditPopoverProps) {
-  // Where its row or block was when it opened, which holds the open editor.
+  // Where its row or block was when it opened. That can move under the open
+  // editor, as when one of its subtasks is ticked.
   const [openedAt, setOpenedAt] = useState<DOMRect | null>(null);
   const [openRequest, setOpenRequest] = useAtom(commandBarTaskOpenRequestAtom);
   const matchesOpenRequest =
@@ -175,40 +171,26 @@ export function TaskEditPopover({
   // The task's parent or one of its subtasks, opened from this editor and
   // shown over the task's own form, which keeps its unsaved edits underneath.
   const [overId, setOverId] = useState<string | null>(null);
-  const [isAddingSubtask, setIsAddingSubtask] = useState(false);
   // Every row and block has an editor, so a closed one reads no more of the
   // list than this: it would be drawn again whenever any task changed.
   const { data: over } = useTasksQuery({
     select: (tasks) => tasks.find((other) => other.id === overId),
   });
-  const today = useAtomValue(todayPlainDateAtom);
-  const shown = over ?? task;
 
   const close = () => {
     setOpenedAt(null);
     setOverId(null);
-    setIsAddingSubtask(false);
   };
   const contentRef = useRef<HTMLDivElement>(null);
-  /** Before another form takes the place of the one that's shown. */
-  const keepTop = () =>
-    setOpenedAt((rect) => rect && holdTop(rect, contentRef.current));
   // When one form takes another's place, the focus would go with the old one,
   // and the next letters would be the calendar's shortcuts.
   const showTask = (id: string) => {
     contentRef.current?.focus();
-    keepTop();
+    setOpenedAt((rect) => rect && holdTop(rect, contentRef.current));
     setOverId(id === task.id ? null : id);
   };
-  const showNewSubtask = (isShown: boolean) => {
-    keepTop();
-    flushSync(() => setIsAddingSubtask(isShown));
-    contentRef.current
-      ?.querySelector<HTMLElement>(
-        `form:not([hidden]) ${isShown ? "input" : "[data-add-subtask]"}`
-      )
-      ?.focus();
-  };
+  const shownForm = () =>
+    contentRef.current?.querySelector<HTMLFormElement>("form:not([hidden])");
   const place = useEditorPlace(open, triggerRef);
 
   return (
@@ -232,30 +214,23 @@ export function TaskEditPopover({
       ) : null}
       <PopoverContent
         align="start"
-        className={cn(
-          "max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-16px)] gap-0 p-0",
-          isAddingSubtask && "gap-3 overflow-y-auto p-4"
-        )}
+        aria-label={(over ?? task).title || "Task"}
+        className="max-h-(--radix-popover-content-available-height) w-[400px] max-w-[calc(100vw-16px)] gap-0 p-0"
         collisionPadding={8}
         data-editor=""
         onCloseAutoFocus={(e) => returnFocus(e, triggerRef.current)}
         onEscapeKeyDown={(e) => {
           e.preventDefault();
-          // Back to the form underneath, if any.
-          if (isAddingSubtask) {
-            showNewSubtask(false);
-          } else if (over) {
-            showTask(task.id);
-          } else {
-            close();
-          }
+          // Leaving its field adds a link that's only typed.
+          flushSync(() => contentRef.current?.focus());
+          shownForm()?.requestSubmit();
         }}
         onInteractOutside={(e) => {
           e.preventDefault();
           // A question about the save of a form shown over the task's own
           // takes the focus. The words in the form underneath stay.
           if (!(e.target as Element).closest('[role="alertdialog"]')) {
-            close();
+            shownForm()?.requestSubmit();
           }
         }}
         onOpenAutoFocus={(event) => {
@@ -278,113 +253,33 @@ export function TaskEditPopover({
       >
         <TaskEditForm
           editorRef={contentRef}
-          hidden={over !== undefined || isAddingSubtask}
+          hidden={over !== undefined}
           key={task.id}
-          onAddSubtask={() => showNewSubtask(true)}
           onClose={() => {
             close();
             // A question about the save gives the focus back to what has it.
-            triggerRef.current?.focus({ preventScroll: true });
+            // Not after a press on another task, whose editor has it by now.
+            if (contentRef.current?.contains(document.activeElement)) {
+              triggerRef.current?.focus({ preventScroll: true });
+            }
           }}
           onShowTask={showTask}
-          open={open && !over && !isAddingSubtask}
+          open={open && !over}
           task={task}
         />
         {over ? (
           <TaskEditForm
             editorRef={contentRef}
-            hidden={isAddingSubtask}
+            hidden={false}
             key={over.id}
-            onAddSubtask={() => showNewSubtask(true)}
             onClose={() => showTask(task.id)}
             onShowTask={showTask}
-            open={open && !isAddingSubtask}
+            open={open}
             task={over}
           />
         ) : null}
-        {isAddingSubtask ? (
-          <>
-            <SubtaskParentLink
-              onOpen={() => showNewSubtask(false)}
-              parent={shown}
-            />
-            <TaskCreateForm
-              // Starts today, or on the nearest day inside the parent's dates.
-              initialValues={{
-                startDate: clampSubtaskDate(today, shown),
-              }}
-              onCreated={() => showNewSubtask(false)}
-              parent={shown}
-            />
-          </>
-        ) : null}
       </PopoverContent>
     </Popover>
-  );
-}
-
-/**
- * A button under a form. Leaving "Add a link" or "Add item" adds a row with
- * what's typed there. On the way down, a press would push the button away and
- * miss it, so it takes the focus as it's let go.
- */
-function FooterButton(props: ComponentProps<typeof Button>) {
-  return (
-    <Button
-      onClickCapture={({ currentTarget }) =>
-        flushSync(() => currentTarget.focus())
-      }
-      onMouseDown={(event) => event.preventDefault()}
-      type="button"
-      {...props}
-    />
-  );
-}
-
-/** Cancel and Save. */
-function TaskEditorCloseActions({
-  onCancel,
-  onSave,
-  saveBlocked,
-}: {
-  onCancel: () => void;
-  onSave: () => void;
-  /** The form can't be saved as is; the form says why. */
-  saveBlocked: boolean;
-}) {
-  return (
-    <div className="ml-auto flex gap-2">
-      <FooterButton onClick={onCancel} size="sm" variant="ghost">
-        Cancel
-      </FooterButton>
-      <FooterButton disabled={saveBlocked} onClick={onSave} size="sm">
-        Save
-      </FooterButton>
-    </div>
-  );
-}
-
-/** Done / Not done; narrow calendar blocks hide their checkbox, so it's here too. */
-function TaskDoneButton({
-  disabled,
-  isDone,
-  onClick,
-}: {
-  /** The repeat can't save. */
-  disabled: boolean;
-  isDone: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <FooterButton
-      disabled={disabled}
-      onClick={onClick}
-      size="sm"
-      variant="outline"
-    >
-      {isDone ? <Undo2 className="size-3.5" /> : <Check className="size-3.5" />}
-      {isDone ? "Mark not done" : "Mark done"}
-    </FooterButton>
   );
 }
 
@@ -393,7 +288,6 @@ function TaskEditForm({
   editorRef,
   hidden,
   task: initialTask,
-  onAddSubtask,
   onClose,
   onShowTask,
   open,
@@ -401,8 +295,6 @@ function TaskEditForm({
   task: Task;
   /** Another form is shown over it. */
   hidden: boolean;
-  /** Show the form for a new subtask of this task. */
-  onAddSubtask: () => void;
   onClose: () => void;
   /** Show a subtask, or the parent, in the editor. */
   onShowTask: (taskId: string) => void;
@@ -416,12 +308,8 @@ function TaskEditForm({
     useTaskMutations();
   // The grid pins the trigger's layout while editing. Checklist saves and
   // schedule changes still need the latest task.
-  const task = useMemo(
-    () =>
-      tasksQuery.data?.find((item) => item.id === initialTask.id) ??
-      initialTask,
-    [initialTask, tasksQuery.data]
-  );
+  const task =
+    tasksQuery.data?.find(({ id }) => id === initialTask.id) ?? initialTask;
   const parent = tasksQuery.data?.find(
     (other) => other.id === task.parentTaskId
   );
@@ -435,12 +323,13 @@ function TaskEditForm({
   useKeepGridLayout(onClose, hidden || Object.keys(edits).length > 0);
   const values = { ...draftFromTask(task), ...edits };
   const { dueDate, durationMinutes, recurrence, startDate, startTime } = values;
+  const hasBlocks = task.blocks.length > 0;
   // With the time and repeat shown, saved or not.
-  const shown =
-    task.blocks.length > 0
-      ? task
-      : { ...task, durationMinutes, recurrence, startDate, startTime };
+  const shown = hasBlocks
+    ? task
+    : { ...task, durationMinutes, recurrence, startDate, startTime };
   const adding = useAddTime(shown, parent);
+  const formRef = useRef<HTMLFormElement>(null);
   const shortcutsEnabled =
     open &&
     !showTagScopeDialog &&
@@ -455,25 +344,17 @@ function TaskEditForm({
   /** The delete question came from Backspace, not from the trash icon. */
   const deleteFromKeyRef = useRef(false);
 
-  const confirmDelete = useCallback(
-    (scope: DeleteScope) => {
-      if (committed.current) {
-        return;
-      }
-      committed.current = true;
-      onClose();
-      deleteTask.mutate({ id: task.id, scope });
-    },
-    [deleteTask, onClose, task]
-  );
-
   // Delete hotkey - only active when popover is open, skips text inputs
   // Uses "backspace" for Mac compatibility (Mac's delete key = backspace)
   useHotkeys(
     "backspace, delete",
     (e) => {
       const target = e.target as HTMLElement;
-      if (target.closest("[data-checklist]")) {
+      if (
+        // One that can't be saved stays open under the next.
+        !editorRef.current?.contains(target) ||
+        target.closest("[data-steps]")
+      ) {
         return;
       }
       e.preventDefault();
@@ -530,15 +411,29 @@ function TaskEditForm({
     commitUpdate("this");
   };
 
-  function setField<K extends keyof TaskFormValues>(
-    name: K,
-    value: TaskFormValues[K]
-  ) {
-    // A value put back as it was is an edit no more.
+  // Radix tells of a press outside once the pressed button has done its work.
+  // Another list in the sidebar has taken the row away by then, and this too.
+  const saveUnsaved = useEffectEvent(() => {
+    const changes = editedFields(task, values);
+    if (
+      !(committed.current || saveBlocked) &&
+      changes.title !== "" &&
+      Object.keys(changes).length > 0
+    ) {
+      updateTaskOrAsk({
+        id: task.id,
+        scope: scopeToAsk(task, changes) ?? "this",
+        task: changes,
+      });
+    }
+  });
+  useMountEffect(() => () => saveUnsaved());
+
+  // Put back as it was, a field is no edit.
+  const change = (changed: Partial<TaskFormValues>) =>
     setEdits((current) =>
-      changedFields(draftFromTask(task), { ...current, [name]: value })
+      changedFields(draftFromTask(task), { ...current, ...changed })
     );
-  }
 
   const arrangeChecklist = (checklist: ChecklistItem[]) => {
     if (savesAtOnce(task, values.checklist, checklist)) {
@@ -551,7 +446,7 @@ function TaskEditForm({
         }),
       });
     } else {
-      setField("checklist", checklist);
+      change({ checklist });
     }
   };
 
@@ -559,7 +454,7 @@ function TaskEditForm({
     "mod+enter",
     (e) => {
       e.preventDefault();
-      save();
+      formRef.current?.requestSubmit();
     },
     // Not behind a dialog over the editor, where it would re-ask and drop
     // the choice made in it.
@@ -567,7 +462,7 @@ function TaskEditForm({
       enabled: shortcutsEnabled,
       enableOnFormTags: true,
     },
-    [save, shortcutsEnabled]
+    [shortcutsEnabled]
   );
 
   return (
@@ -578,20 +473,44 @@ function TaskEditForm({
         e.preventDefault();
         save();
       }}
+      ref={formRef}
     >
-      <div className="space-y-3 overflow-y-auto p-4">
+      <div className={EDITOR_BODY}>
         {parent ? (
-          <SubtaskParentLink onOpen={onShowTask} parent={parent} />
+          <EditorLine icon={<ChevronLeft />}>
+            <EditorValue
+              className="text-muted-foreground truncate"
+              onClick={() => onShowTask(parent.id)}
+            >
+              In {parent.title || "(No title)"}
+            </EditorValue>
+          </EditorLine>
         ) : null}
         <TaskFields
-          canRepeat={
-            !task.parentTaskId &&
-            subtasks.length === 0 &&
-            task.blocks.length === 0
+          canRepeat={!(task.parentTaskId || hasBlocks) && subtasks.length === 0}
+          circle={
+            <Checkbox
+              aria-label="Done"
+              checked={task.status === "done"}
+              className="absolute top-1 -left-7 rounded-full after:-inset-1.5"
+              disabled={saveBlocked}
+              onCheckedChange={(checked) => {
+                if (formRef.current?.reportValidity()) {
+                  save(checked ? "done" : "todo");
+                }
+              }}
+              title={
+                task.status === "done"
+                  ? "Mark not done and close"
+                  : "Mark done and close"
+              }
+            />
           }
           datesError={datesError}
-          hasBlocks={task.blocks.length > 0}
-          onArrangeChecklist={arrangeChecklist}
+          hasSteps={values.checklist.length + subtasks.length > 0}
+          isDone={task.status === "done"}
+          needsTitle={"title" in edits}
+          onChange={change}
           onLinkRead={(url, meta, isFirstLink) =>
             setEdits((current) => ({
               ...current,
@@ -604,71 +523,74 @@ function TaskEditForm({
               }),
             }))
           }
-          onMakeSubtask={
-            canHaveSubtasks
-              ? (item, checklist) => {
-                  showWhileSaving(setEdits, {
-                    before: edits.checklist,
-                    item,
-                    sent: checklist,
-                    write: createTask.mutateAsync({
-                      parentChecklist: checklist,
-                      parentTaskId: task.id,
-                      status: item.done ? "done" : "todo",
-                      title: item.text,
-                    }),
-                  });
-                  // The item's row goes, and the focus with it.
-                  editorRef.current?.focus();
-                }
-              : undefined
+          steps={
+            <TaskSteps
+              items={values.checklist}
+              onArrange={arrangeChecklist}
+              onChange={(checklist) => change({ checklist })}
+              onMakeSubtask={
+                canHaveSubtasks
+                  ? (item, day, checklist) =>
+                      showWhileSaving(setEdits, {
+                        before: edits.checklist,
+                        item,
+                        sent: checklist,
+                        write: createTask.mutateAsync({
+                          parentChecklist: checklist,
+                          parentTaskId: task.id,
+                          startDate: day,
+                          status: item.done ? "done" : "todo",
+                          title: item.text,
+                        }),
+                      })
+                  : undefined
+              }
+              onOpen={onShowTask}
+              parent={task}
+              subtasks={subtasks}
+            />
           }
-          setField={setField}
-          subtasks={
-            canHaveSubtasks ? (
-              <TaskSubtasks
-                onAdd={onAddSubtask}
-                onOpen={onShowTask}
-                parent={task}
-                subtasks={subtasks}
-              />
-            ) : null
-          }
-          timeSection={
-            <TaskTimeSection adding={adding} parent={parent} task={shown} />
+          time={
+            <TaskTime
+              adding={adding}
+              parent={parent}
+              task={shown}
+              when={<TaskWhen onChange={change} values={values} />}
+            />
           }
           values={values}
         />
       </div>
-      {/* Wraps rather than clipping Save if the labels grow (larger text). */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t px-4 py-3">
+      <EditorFooter
+        onCancel={() => {
+          // The focus goes back to the row, and leaving saves.
+          committed.current = true;
+          onClose();
+        }}
+        saveDisabled={saveBlocked}
+        saveLabel="Save"
+      >
         <AlertDialog
           onOpenChange={setShowDeleteConfirm}
           open={showDeleteConfirm}
         >
-          {/* An icon, so Delete, Mark done, Cancel and Save fit one row
-                in the 360px editor. */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <AlertDialogTrigger asChild>
-                <FooterButton
-                  aria-label="Delete task"
-                  className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                  size="icon-sm"
-                  variant="outline"
-                >
-                  <Trash2 className="size-3.5" />
-                </FooterButton>
-              </AlertDialogTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Delete</TooltipContent>
-          </Tooltip>
+          <AlertDialogTrigger asChild>
+            <Button
+              aria-label="Delete task"
+              className="text-muted-foreground hover:text-destructive -ml-1.5"
+              size="icon"
+              title="Delete"
+              type="button"
+              variant="ghost"
+            >
+              <Trash2 />
+            </Button>
+          </AlertDialogTrigger>
           <TaskDeleteQuestion
             isRecurring={isRecurring}
             // Opened with Backspace, focus goes back to the editor it came
-            // from. (Radix would send it to the trash icon, whose tooltip
-            // would then take the next Escape.) Opened from the icon, it
-            // returns to the icon, as a dialog should.
+            // from. Opened from the icon, it returns to the icon, as a dialog
+            // should.
             onCloseAutoFocus={(e) => {
               if (!deleteFromKeyRef.current) {
                 return;
@@ -677,21 +599,17 @@ function TaskEditForm({
               deleteFromKeyRef.current = false;
               editorRef.current?.focus();
             }}
-            onDelete={confirmDelete}
+            onDelete={(scope) => {
+              if (!committed.current) {
+                committed.current = true;
+                onClose();
+                deleteTask.mutate({ id: task.id, scope });
+              }
+            }}
             taskId={task.id}
           />
         </AlertDialog>
-        <TaskDoneButton
-          disabled={saveBlocked}
-          isDone={task.status === "done"}
-          onClick={() => save(task.status === "done" ? "todo" : "done")}
-        />
-        <TaskEditorCloseActions
-          onCancel={onClose}
-          onSave={() => save()}
-          saveBlocked={saveBlocked}
-        />
-      </div>
+      </EditorFooter>
 
       <RecurrenceScopeDialog
         description={SCOPE_DIALOG_COPY.saveTask.description}
@@ -707,21 +625,18 @@ function TaskEditForm({
   );
 }
 
+/** A new task, in the dialog or in the calendar's create popover. */
 export function TaskCreateForm({
   createInteropRef,
   initialValues,
-  submitRef,
-  onCreated,
-  parent,
+  onClose,
   showsNewItem,
 }: {
   createInteropRef?: React.Ref<CalendarCreateFormInterop>;
   initialValues: Partial<TaskFormValues>;
-  submitRef?: React.Ref<() => boolean>;
-  onCreated?: () => void;
-  /** Makes the task a subtask of this one, inside its dates. */
-  parent?: Task;
-  /** Draws the task it would make in the days. */
+  /** On Cancel, and once it's added. */
+  onClose: () => void;
+  /** Draws the task it would make in the days. False behind another tab. */
   showsNewItem?: boolean;
 }) {
   const submitted = useRef(false);
@@ -742,17 +657,7 @@ export function TaskCreateForm({
   );
 
   function resolveDraft(parsed: ParsedTask | null) {
-    // A subtask can't repeat, so "daily" stays in its title, and "at 3pm"
-    // is on its start day inside the parent's dates, not today.
-    const read =
-      parsed &&
-      (parent
-        ? taskReadingAfterEdits(
-            parsed,
-            { ...edits, recurrence: null },
-            edits.startDate ?? initial.startDate ?? undefined
-          )
-        : taskReadingAfterEdits(parsed, edits));
+    const read = parsed && taskReadingAfterEdits(parsed, edits);
     const values = { ...withReading(initial, read, linkMetaMap), ...edits };
     if (edits.links) {
       values.links = edits.links.map((link) => linkMetaMap[link.url] ?? link);
@@ -771,16 +676,20 @@ export function TaskCreateForm({
     ...getSharedFieldsFromTaskValues(values),
     title,
   });
-  const datesError = parent
-    ? outsideParent({ ...values, blocks: [] }, parent)
-    : null;
-  const blocked =
-    Boolean(values.recurrence && !values.startDate) || datesError !== null;
-  const canCreate = Boolean(text || values.links.length) && !blocked;
+  const savedTitle =
+    magic.parse.status === "reading" &&
+    magic.parse.task?.title === magic.parse.task?.text
+      ? text
+      : title;
+  const titleNoteId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const change = (changed: Partial<TaskFormValues>) =>
+    setEdits((current) => ({ ...current, ...changed }));
 
+  const saveBlocked = Boolean(values.recurrence && !values.startDate);
   function submit() {
-    if (!canCreate || submitted.current) {
-      return !blocked;
+    if (submitted.current || saveBlocked) {
+      return;
     }
     submitted.current = true;
     function create(parsed: ParsedTask | null) {
@@ -788,7 +697,6 @@ export function TaskCreateForm({
       createTask.mutate({
         ...final.values,
         description: final.values.description.trim() || null,
-        parentTaskId: parent?.id,
         title: final.title,
       });
     }
@@ -797,21 +705,19 @@ export function TaskCreateForm({
     } else {
       magic.resolve().then(create);
     }
-    onCreated?.();
-    return true;
+    onClose();
   }
 
   useHotkeys(
     "mod+enter",
     (e) => {
       e.preventDefault();
-      submit();
+      formRef.current?.requestSubmit();
     },
     // Not behind the command bar, where the key is meant for what's in it.
-    { enabled: Boolean(onCreated) && !isBarOpen, enableOnFormTags: true },
-    [isBarOpen, submit]
+    { enabled: showsNewItem !== false && !isBarOpen, enableOnFormTags: true },
+    [isBarOpen, showsNewItem]
   );
-  useImperativeHandle(submitRef, () => submit);
   useImperativeHandle(createInteropRef, () => ({
     applySharedFields(fields: CalendarCreateSharedFields) {
       setInitial(
@@ -827,449 +733,470 @@ export function TaskCreateForm({
       setEdits({});
     },
     getSharedFields: () => getSharedFieldsFromTaskValues(values),
+    leave() {
+      // Leaving its field adds a link that's only typed. After a press on
+      // another item, the focus is in that one's editor and stays there.
+      flushSync(() =>
+        formRef.current?.querySelector<HTMLElement>(":focus")?.blur()
+      );
+      if (formRef.current?.querySelector("textarea:invalid")) {
+        onClose();
+      } else {
+        formRef.current?.requestSubmit();
+      }
+    },
   }));
 
   return (
     <form
-      className="space-y-3"
+      className="flex min-h-0 flex-col"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
+      ref={formRef}
     >
-      <TaskFields
-        canRepeat={!parent}
-        datesError={datesError}
-        loadingLinks={linkQueries.some((query) => query.isPending)}
-        savedTitle={
-          magic.parse.status === "reading" &&
-          magic.parse.task?.title === magic.parse.task?.text
-            ? text
-            : title
-        }
-        setField={(name, value) =>
-          setEdits((current) => ({ ...current, [name]: value }))
-        }
-        values={values}
-      />
-      {onCreated && (
-        <div className="flex justify-end">
-          <FooterButton disabled={!canCreate} type="submit">
-            Create
-          </FooterButton>
-        </div>
-      )}
+      <div className={EDITOR_BODY}>
+        <TaskFields
+          circle={
+            <span aria-hidden className={cn(HUNG, "h-6")}>
+              <CircleDashed />
+            </span>
+          }
+          hasSteps={values.checklist.length > 0}
+          isReadingLinks={linkQueries.some((query) => query.isPending)}
+          onChange={change}
+          steps={
+            <TaskSteps
+              items={values.checklist}
+              onChange={(checklist) => change({ checklist })}
+            />
+          }
+          time={
+            <EditorLine icon={<CalendarClock />}>
+              <TaskWhen onChange={change} values={values} />
+            </EditorLine>
+          }
+          titleNoteId={titleNoteId}
+          values={values}
+        />
+      </div>
+      <EditorFooter
+        onCancel={onClose}
+        saveDisabled={saveBlocked}
+        saveLabel="Add"
+      >
+        <p
+          className="text-muted-foreground min-w-0 flex-1 truncate text-xs"
+          id={titleNoteId}
+          title={savedTitle}
+        >
+          {savedTitle === text ? null : (
+            <>
+              Saves as <span className="text-foreground">“{savedTitle}”</span>
+            </>
+          )}
+        </p>
+      </EditorFooter>
     </form>
   );
 }
 
-/** Under a new task's title, as on the phone. */
-function titleNote(typed: string, saved: string): ReactNode {
-  if (!(typed || saved)) {
-    return `Try “${TASK_TITLE_EXAMPLE}”`;
-  }
-  return saved === typed ? null : (
-    <>
-      Saves as <span className="text-foreground">“{saved}”</span>
-    </>
-  );
-}
-
+/** What both forms show, from the title to the words for what isn't set. */
 function TaskFields({
-  canRepeat,
+  canRepeat = true,
+  circle,
   datesError,
-  hasBlocks = false,
-  onArrangeChecklist,
-  onMakeSubtask,
-  values,
-  setField,
-  savedTitle,
-  loadingLinks,
+  hasSteps,
+  isDone,
+  isReadingLinks,
+  needsTitle = true,
+  onChange,
   onLinkRead,
-  subtasks,
-  timeSection,
+  steps,
+  time,
+  titleNoteId,
+  values,
 }: {
   /** False for a subtask, and a task with subtasks or blocks: none may repeat. */
-  canRepeat: boolean;
+  canRepeat?: boolean;
+  /** In the margin before the title. */
+  circle: ReactNode;
   /** Why the dates can't be saved, under them. */
-  datesError: string | null;
-  /** The task is scheduled by its blocks: no start or length of its own. */
-  hasBlocks?: boolean;
-  values: TaskFormValues;
-  setField: <K extends keyof TaskFormValues>(
-    name: K,
-    value: TaskFormValues[K]
-  ) => void;
-  onArrangeChecklist?: (checklist: ChecklistItem[]) => void;
-  /** Make a subtask titled as an item, which leaves the list: `items` stay. */
-  onMakeSubtask?: (item: ChecklistItem, items: ChecklistItem[]) => void;
-  savedTitle?: string;
-  loadingLinks?: boolean;
+  datesError?: string | null;
+  /** Without any, they're a word until it's pressed. */
+  hasSteps: boolean;
+  isDone?: boolean;
+  /** A link was added to a new task, and its page isn't read yet. */
+  isReadingLinks?: boolean;
+  /** False for a task that was saved without a title. */
+  needsTitle?: boolean;
+  onChange: (changed: Partial<TaskFormValues>) => void;
   /** What's behind an added link. A new task's links are read by its form. */
   onLinkRead?: (url: string, meta: LinkMeta, isFirstLink: boolean) => void;
-  /** The task's subtasks, under its notes. */
-  subtasks?: ReactNode;
-  timeSection?: ReactNode;
+  steps: ReactNode;
+  time: ReactNode;
+  /** What says how a new task's typed title is saved. */
+  titleNoteId?: string;
+  values: TaskFormValues;
 }) {
   const { parseLink } = useTaskMutations();
-  const titleNoteId = useId();
-  const setChecklist = (next: ChecklistItem[]) => setField("checklist", next);
-  const { startDate, startTime, dueDate, durationMinutes, links, recurrence } =
-    values;
+  const today = useAtomValue(todayPlainDateAtom);
+  const { dueDate, links, recurrence, startDate } = values;
+  // Once shown, they stay, with the last one removed too.
+  const [showsSteps, setShowsSteps] = useState(hasSteps);
+  const [isAddingLink, setIsAddingLink] = useState(false);
+  // While the list of tags is open, they stay where it was opened from.
+  const [hadTags, setHadTags] = useState<boolean | null>(null);
+
+  function addLink(url: string) {
+    if (links.some((link) => link.url === url)) {
+      return;
+    }
+    // Insert an unknown placeholder immediately so the link
+    // is persisted even if the user saves before parse completes.
+    const placeholder: LinkMeta = {
+      fetchedAt: new Date().toISOString(),
+      provider: "unknown",
+      url,
+    };
+    onChange({ links: dedupeLinks([...links, placeholder]) });
+    if (onLinkRead) {
+      // mutate()'s onSuccess fires only for the latest call, so a second link
+      // would leave the first a placeholder. A failed parse keeps it too.
+      parseLink
+        .mutateAsync(url)
+        .then((meta) => onLinkRead(url, meta, links.length === 0))
+        .catch(() => undefined);
+    }
+  }
+
+  // A line once it's set, and until then a word after the lines. One array,
+  // so that what's pressed is still there when its word becomes a line.
+  const fields = [
+    {
+      field: (
+        <DatePicker
+          noneLabel={dueDate ? "No due date" : undefined}
+          onChange={(day) => onChange({ dueDate: day })}
+          value={dueDate}
+        >
+          <EditorValue
+            className={cn(
+              !dueDate && "text-muted-foreground",
+              dueDate &&
+                !isDone &&
+                Temporal.PlainDate.compare(dueDate, today) < 0 &&
+                "text-destructive"
+            )}
+          >
+            {dueDate ? formatDue(dueDate, today) : "Due date"}
+          </EditorValue>
+        </DatePicker>
+      ),
+      icon: <CalendarCheck />,
+      isSet: dueDate !== null,
+      key: "due",
+    },
+    {
+      field:
+        showsSteps || hasSteps ? (
+          <div className="w-full py-2">{steps}</div>
+        ) : (
+          <EditorValue
+            className="text-muted-foreground"
+            onClick={() => setShowsSteps(true)}
+          >
+            Steps
+          </EditorValue>
+        ),
+      isSet: showsSteps || hasSteps,
+      key: "steps",
+    },
+    ...(canRepeat
+      ? [
+          {
+            field: (
+              <RecurrenceEditor
+                onChange={(value) => onChange({ recurrence: value })}
+                referenceDate={startDate}
+                value={recurrence}
+              />
+            ),
+            icon: <Repeat />,
+            isSet: recurrence !== null,
+            key: "repeat",
+          },
+        ]
+      : []),
+    {
+      field: (
+        <TagPicker
+          onChange={(tagIds) => onChange({ tagIds })}
+          onOpenChange={(isOpen) =>
+            setHadTags(isOpen ? values.tagIds.length > 0 : null)
+          }
+          value={values.tagIds}
+        />
+      ),
+      icon: <Tag />,
+      isSet: hadTags ?? values.tagIds.length > 0,
+      key: "tags",
+    },
+  ];
+
   return (
     <>
-      <div>
-        <Input
-          aria-describedby={savedTitle === undefined ? undefined : titleNoteId}
-          onChange={(e) => setField("title", e.target.value)}
-          placeholder="Task title"
+      <div className="relative">
+        {circle}
+        <textarea
+          aria-describedby={titleNoteId}
+          aria-label="Title"
+          className={cn(EDITOR_FIELD, "text-lg/6 font-medium")}
+          onChange={(e) => onChange({ title: oneLine(e.target.value) })}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              // With Cmd or Ctrl, the form's own key saves.
+              if (!(e.metaKey || e.ctrlKey)) {
+                e.currentTarget.form?.requestSubmit();
+              }
+            }
+          }}
+          onPaste={pasteOneLine}
+          placeholder={titleNoteId ? `Try “${TASK_TITLE_EXAMPLE}”` : "Title"}
+          // A link can name it.
+          required={needsTitle && links.length === 0}
+          rows={rowsOf(values.title)}
           // It would underline "monday" and "8am" in a new task, which are read
           // as its time.
-          spellCheck={savedTitle === undefined ? undefined : false}
+          spellCheck={titleNoteId ? false : undefined}
           value={values.title}
         />
-        {savedTitle !== undefined && (
-          <p
-            className="text-muted-foreground h-5 truncate pt-1 text-xs"
-            id={titleNoteId}
-            title={savedTitle}
-          >
-            {titleNote(values.title.trim(), savedTitle)}
+        <textarea
+          aria-label="Notes"
+          className={cn(EDITOR_FIELD, "mt-1 max-h-48 py-1")}
+          onChange={(e) => onChange({ description: e.target.value })}
+          placeholder="Notes"
+          rows={rowsOf(values.description)}
+          value={values.description}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3">
+        {time}
+        {recurrence && !startDate ? (
+          <p className="text-destructive w-full pb-1.5 text-xs">
+            Pick a start date to repeat this task.
           </p>
-        )}
-      </div>
-      <TaskChecklist
-        items={values.checklist}
-        onArrange={onArrangeChecklist ?? setChecklist}
-        onChange={setChecklist}
-        onMakeSubtask={onMakeSubtask}
-      />
-
-      <Textarea
-        aria-label="Notes"
-        onChange={(e) => setField("description", e.target.value)}
-        placeholder="Add details..."
-        value={values.description}
-      />
-      {subtasks}
-
-      <Separator />
-
-      {/* Row 1: Start date, time, duration (calendar scheduling) */}
-      <div
-        className={cn(
-          "grid grid-cols-[2fr_1fr_1fr] gap-2",
-          hasBlocks && "hidden"
-        )}
-      >
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              className={cn(
-                "justify-start gap-2 text-left text-xs font-medium",
-                !startDate && "text-muted-foreground"
-              )}
-              variant="outline"
-            >
-              <CalendarClock className="size-4 shrink-0" />
-              <span className="truncate">
-                {startDate
-                  ? `Start: ${formatPlainDate(startDate, {
-                      day: "numeric",
-                      month: "short",
-                    })}`
-                  : "Schedule"}
-              </span>
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="single"
-              onSelect={(date) => {
-                const start = date ? pickerDateToTemporal(date) : null;
-                setField("startDate", start);
-                if (!start) {
-                  setField("startTime", null);
-                }
-                if (
-                  start &&
-                  recurrence?.until &&
-                  Temporal.PlainDate.compare(
-                    start,
-                    Temporal.PlainDate.from(recurrence.until)
-                  ) > 0
-                ) {
-                  setField("recurrence", {
-                    ...recurrence,
-                    until: start.toString(),
-                  });
-                }
-              }}
-              selected={startDate ? temporalToPickerDate(startDate) : undefined}
-            />
-            {startDate && (
-              <div className="border-t p-2">
-                <Button
-                  className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
-                  onClick={() => {
-                    setField("startDate", null);
-                    setField("startTime", null);
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X className="size-4" />
-                  Clear date
-                </Button>
-              </div>
-            )}
-          </PopoverContent>
-        </Popover>
-
-        <TimePicker
-          onChange={(time) =>
-            setField("startTime", Temporal.PlainTime.from(time))
-          }
-          value={startTime?.toString({ smallestUnit: "minute" }) ?? ""}
-        />
-        <DurationPicker
-          onChange={(minutes) => setField("durationMinutes", minutes)}
-          value={durationMinutes}
-        />
-      </div>
-
-      {timeSection}
-      <div className={cn("grid gap-2", canRepeat && "grid-cols-2")}>
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button
-              className={cn(
-                "justify-start gap-2 text-left text-xs font-medium",
-                !dueDate && "text-muted-foreground"
-              )}
-              variant="outline"
-            >
-              <CalendarCheck className="size-4 shrink-0" />
-              {dueDate
-                ? `Due: ${formatPlainDate(dueDate, {
-                    day: "numeric",
-                    month: "short",
-                  })}`
-                : "Due date"}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="single"
-              onSelect={(date) =>
-                setField("dueDate", date ? pickerDateToTemporal(date) : null)
-              }
-              selected={dueDate ? temporalToPickerDate(dueDate) : undefined}
-            />
-            {dueDate && (
-              <div className="border-t p-2">
-                <Button
-                  className="hover:bg-accent hover:text-accent-foreground w-full gap-2"
-                  onClick={() => setField("dueDate", null)}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  <X className="size-4" />
-                  Clear date
-                </Button>
-              </div>
-            )}
-          </PopoverContent>
-        </Popover>
-
-        {canRepeat ? (
-          <RecurrenceEditor
-            onChange={(value) => setField("recurrence", value)}
-            referenceDate={startDate}
-            value={recurrence}
-          />
         ) : null}
+        {datesError ? (
+          <p className="text-destructive w-full pb-1.5 text-xs" role="alert">
+            {datesError}
+          </p>
+        ) : null}
+        {[
+          ...fields
+            .filter(({ isSet }) => isSet)
+            .map(({ field, icon, key }) => (
+              <EditorLine icon={icon} key={key}>
+                {field}
+              </EditorLine>
+            )),
+          ...links.map((link) => (
+            <LinkLine
+              isReading={
+                link.provider === "unknown" &&
+                !link.title &&
+                (isReadingLinks ?? parseLink.isPending)
+              }
+              key={link.url}
+              link={link}
+              onRemove={() =>
+                onChange({
+                  links: links.filter(({ url }) => url !== link.url),
+                })
+              }
+            />
+          )),
+          isAddingLink ? (
+            <EditorLine icon={<Link2 />} key="new-link">
+              <LinkField
+                onAdd={(url, isLeaving) => {
+                  addLink(url);
+                  setIsAddingLink(!isLeaving);
+                }}
+              />
+            </EditorLine>
+          ) : null,
+          // The words start a line of their own, under it.
+          <EditorLine className="h-0" icon={<Plus />} key="plus" />,
+          ...fields
+            .filter(({ isSet }) => !isSet)
+            .map(({ field, key }) => (
+              <EditorLine className="w-auto" key={key}>
+                {field}
+              </EditorLine>
+            )),
+          <EditorValue
+            className="text-muted-foreground"
+            key="link"
+            onClick={() => setIsAddingLink(true)}
+          >
+            Link
+          </EditorValue>,
+        ]}
       </div>
-      {recurrence && !startDate ? (
-        <p className="text-destructive text-xs">
-          Pick a start date to repeat this task.
-        </p>
-      ) : null}
-      {datesError ? (
-        <p className="text-destructive text-xs" role="alert">
-          {datesError}
-        </p>
-      ) : null}
-
-      <Separator />
-
-      <LinkListEditor
-        isParsing={loadingLinks ?? parseLink.isPending}
-        links={links}
-        onAddLink={(url) => {
-          // Insert an unknown placeholder immediately so the link
-          // is persisted even if the user saves before parse completes.
-          const placeholder: LinkMeta = {
-            fetchedAt: new Date().toISOString(),
-            provider: "unknown",
-            url,
-          };
-          const isFirstLink = links.length === 0;
-          setField("links", dedupeLinks([...links, placeholder]));
-
-          if (!onLinkRead) {
-            return;
-          }
-          // mutate()'s onSuccess fires only for the latest call, so a second link
-          // would leave the first a placeholder. A failed parse keeps it too.
-          parseLink
-            .mutateAsync(url)
-            .then((meta) => onLinkRead(url, meta, isFirstLink))
-            .catch(() => undefined);
-        }}
-        onRemoveLink={(index) =>
-          setField(
-            "links",
-            links.filter((_, i) => i !== index)
-          )
-        }
-      />
-      <TagPicker
-        onChange={(ids) => setField("tagIds", ids)}
-        value={values.tagIds}
-      />
     </>
   );
 }
 
-function LinkMetaPreview({
-  meta,
-  onRemove,
-}: {
-  meta: LinkMeta;
-  onRemove: () => void;
-}) {
-  const title = getLinkTitle(meta);
-  const label = getProviderLabel(meta.provider);
-  const durationMinutes = getLinkDurationMinutes(meta);
-  const wordCount = getLinkWordCount(meta);
-
+function TaskWhen({
+  onChange,
+  values: { durationMinutes, recurrence, startDate, startTime },
+}: Pick<ComponentProps<typeof TaskFields>, "onChange" | "values">) {
   return (
-    <div className="group bg-muted/50 flex items-start gap-2 rounded-md border p-2">
-      {meta.thumbnailUrl && (
-        <img
-          alt=""
-          className="size-10 shrink-0 rounded object-cover"
-          height={40}
-          loading="lazy"
-          src={meta.thumbnailUrl}
-          width={40}
-        />
-      )}
-      <button
-        className="min-w-0 flex-1 cursor-pointer space-y-0.5 text-left"
-        onClick={() => window.open(meta.url, "_blank", "noopener,noreferrer")}
-        type="button"
-      >
-        <p className="truncate text-xs font-medium">{title}</p>
-        <div className="text-muted-foreground flex items-center gap-2 text-xs">
-          <span>{label}</span>
-          {durationMinutes !== null && <span>{durationMinutes}m</span>}
-          {wordCount !== null && (
-            <span>{wordCount.toLocaleString()} words</span>
-          )}
-        </div>
-      </button>
-      <button
-        aria-label={`Remove ${title}`}
-        className="text-muted-foreground hover:text-foreground shrink-0 rounded p-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-        onClick={onRemove}
-        type="button"
-      >
-        <XCircle className="size-4" />
-      </button>
-    </div>
+    <WhenPicker
+      canBeEmpty
+      durationMinutes={durationMinutes}
+      onChange={(changed) =>
+        onChange({
+          ...changed,
+          // A repeat can't end before it starts.
+          ...(changed.startDate &&
+            recurrence?.until &&
+            Temporal.PlainDate.compare(changed.startDate, recurrence.until) >
+              0 && {
+              recurrence: {
+                ...recurrence,
+                until: changed.startDate.toString(),
+              },
+            }),
+        })
+      }
+      startDate={startDate}
+      startTime={startTime}
+    />
   );
 }
 
-function LinkListEditor({
-  links,
-  isParsing,
-  onAddLink,
-  onRemoveLink,
+/** A link, to press for its page: "Lunch spots · YouTube · 12m". */
+function LinkLine({
+  isReading,
+  link,
+  onRemove,
 }: {
-  isParsing: boolean;
-  links: LinkMeta[];
-  onAddLink: (url: string) => void;
-  onRemoveLink: (index: number) => void;
+  isReading: boolean;
+  link: LinkMeta;
+  onRemove: () => void;
 }) {
-  const linkInputId = useId();
-  const [linkInput, setLinkInput] = useState("");
-
-  const submitUrl = (typed: string) => {
-    const url = webAddress(typed);
-    if (!url) {
-      return;
-    }
-    if (links.every((link) => link.url !== url)) {
-      onAddLink(url);
-    }
-    setLinkInput("");
-  };
-
+  const title = getLinkTitle(link);
+  const minutes = getLinkDurationMinutes(link);
+  const words = getLinkWordCount(link);
+  const LinkIcon = isReading ? Loader2 : Link2;
   return (
-    <div className="space-y-2">
-      <Label
-        className="text-muted-foreground text-xs font-medium"
-        htmlFor={linkInputId}
+    <EditorLine
+      className="group/link flex-nowrap"
+      icon={
+        link.thumbnailUrl ? (
+          <img
+            alt=""
+            className="size-5 max-w-none rounded-sm object-cover"
+            height={20}
+            loading="lazy"
+            src={link.thumbnailUrl}
+            width={20}
+          />
+        ) : (
+          <LinkIcon className={cn(isReading && "animate-spin")} />
+        )
+      }
+    >
+      <a
+        className="hover:bg-muted focus-visible:ring-ring/60 -ml-1.5 flex min-h-7 min-w-0 items-center gap-2 rounded-md px-1.5 outline-none focus-visible:ring-2"
+        href={link.url}
+        rel="noopener noreferrer"
+        target="_blank"
       >
-        Links
-      </Label>
-
-      {links.map((meta, index) => (
-        <LinkMetaPreview
-          key={meta.url}
-          meta={meta}
-          onRemove={() => onRemoveLink(index)}
-        />
-      ))}
-
-      <div className="relative">
-        <span
-          aria-hidden
-          className="text-muted-foreground absolute top-1/2 left-2 -translate-y-1/2 rounded p-0.5"
-        >
-          <Link2 className="size-4" />
+        <span className="truncate">{title}</span>
+        {/* Gives way first. */}
+        <span className="text-muted-foreground shrink-999 truncate text-xs">
+          {[
+            // A page's title doesn't say where it is.
+            link.provider === "unknown"
+              ? link.title &&
+                getLinkTitle({ ...link, title: undefined }).split("/", 1)[0]
+              : getProviderLabel(link.provider),
+            minutes !== null && formatDuration(minutes),
+            words !== null && `${words.toLocaleString()} words`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
-        <Input
-          className="pl-8"
-          id={linkInputId}
-          onBlur={() => submitUrl(linkInput)}
-          onChange={(e) => setLinkInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              submitUrl(linkInput);
-            }
-          }}
-          onPaste={(e) => {
-            const pasted = e.clipboardData.getData("text/plain");
-            // A whole one: "page.html" can be the rest of what's typed.
-            if (webAddress(pasted) === pasted.trim()) {
-              e.preventDefault();
-              submitUrl(pasted);
-            }
-          }}
-          placeholder="https://..."
-          type="url"
-          value={linkInput}
-        />
-        {isParsing && (
-          <Loader2 className="text-muted-foreground absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin" />
-        )}
-      </div>
-    </div>
+      </a>
+      <button
+        aria-label={`Remove ${title}`}
+        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 ml-auto flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-0 outline-none group-hover/link:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
+        onClick={onRemove}
+        title="Remove"
+        type="button"
+      >
+        <X className="size-3.5" />
+      </button>
+    </EditorLine>
+  );
+}
+
+function LinkField({
+  onAdd,
+}: {
+  /** `isLeaving` when it's added by a press elsewhere. */
+  onAdd: (url: string, isLeaving: boolean) => void;
+}) {
+  const [typed, setTyped] = useState("");
+  /** Leaves the field ready for the next, as a step does. */
+  const add = (url: string, field: HTMLInputElement) => {
+    flushSync(() => {
+      onAdd(url, false);
+      setTyped("");
+    });
+    field.scrollIntoView({ block: "nearest" });
+  };
+  return (
+    <input
+      aria-label="Link"
+      autoFocus
+      className={cn(EDITOR_FIELD, "h-7")}
+      onBlur={() => {
+        const url = webAddress(typed);
+        if (url) {
+          onAdd(url, true);
+        }
+      }}
+      onChange={(e) => setTyped(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") {
+          return;
+        }
+        const url = webAddress(typed);
+        if (url) {
+          e.preventDefault();
+          add(url, e.currentTarget);
+        } else if (typed) {
+          e.preventDefault();
+          e.currentTarget.reportValidity();
+        }
+      }}
+      onPaste={(e) => {
+        const pasted = e.clipboardData.getData("text/plain");
+        // A whole one: "page.html" can be the rest of what's typed.
+        if (webAddress(pasted) === pasted.trim()) {
+          e.preventDefault();
+          add(pasted.trim(), e.currentTarget);
+        }
+      }}
+      placeholder="Paste or type a link"
+      type="url"
+      value={typed}
+    />
   );
 }

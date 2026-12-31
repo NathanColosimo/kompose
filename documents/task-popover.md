@@ -4,16 +4,26 @@ The inline task editor, opened from a sidebar row or a calendar task block,
 and the task side of the calendar's create popover. It is
 `apps/web/src/components/task-form/task-edit-popover.tsx`.
 
-- `TaskEditPopover` always has a task. The only task it creates is a
-  subtask of it, in a `TaskCreateForm` with the parent set; any other create
-  goes through the create popover.
-- `TaskCreateForm` also runs in the sidebar dialog. In the Task tab of
-  `EventCreationPopover` it has no
-  buttons of its own: the create popover's Save calls it through
-  `submitRef`, and the two tabs swap title, description, date, time and
-  duration through `createInteropRef`. See
+- `TaskEditPopover` always has a task. The only tasks it creates are
+  subtasks of it, from a checklist item or what's typed in "Add step".
+- `TaskCreateForm` runs in the sidebar dialog and in the Task tab of
+  `EventCreationPopover`, where the two tabs swap title, description, date,
+  time and duration through `createInteropRef`. See
   [event-popover.md](./event-popover.md).
 - `TaskFields` is what both forms share.
+
+## Nothing moves under the pointer
+
+- What's done is folded by how it was when the editor opened. A step ticked
+  now, or a block marked as worked, stays in its place until the next opening.
+- An editor is held by where its row was, not by the row, which can move
+  when one of its subtasks is ticked. Near the window's bottom the popover
+  library would also move it up or down as its height changes: `EditorFold`
+  and `holdTop` keep its top where it is.
+- Nothing is added or removed as a field loses focus, except a typed link,
+  whose line is as high as its field. A press on Save would otherwise miss it.
+- A field's word ("Due date") becomes a line when it's set. Both are the same
+  element, or the focus would be lost as its picker closes.
 
 ## Fields
 
@@ -26,6 +36,9 @@ and the task side of the calendar's create popover. It is
 
 - Save, Mark done and task creation close the editor at once. The shared
   task mutations are optimistic ([state.md](./state.md#saving-a-task)).
+- Escape and a press outside do what Save or Add does, and only Cancel drops
+  what was typed. A new task without a title just closes. From a subtask they
+  go back to its task. If the row goes with the press, both are saved.
 - Repeated submits commit once per editor opening. The standalone Create
   Task dialog also closes on submit, so an old save can't reset a reopened
   draft.

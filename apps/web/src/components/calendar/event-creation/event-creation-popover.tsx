@@ -1,9 +1,15 @@
 import { EVENT_CREATE_FAILURE_MESSAGE } from "@kompose/state/held-save";
 import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useHotkeys } from "react-hotkeys-hook";
-import { Button } from "@/components/ui/button";
+import { EditorFooter } from "@/components/editor-line";
 import {
   Popover,
   PopoverAnchor,
@@ -22,6 +28,7 @@ import { useEventCreation } from "./use-event-creation";
 
 type CreationMode = "event" | "task";
 const PICK = "pick";
+const PANEL = "mt-0 flex min-h-0 flex-col data-[state=inactive]:hidden";
 
 /** See documents/event-popover.md for shared fields and tab-switch behavior. */
 export function EventCreationPopover() {
@@ -58,8 +65,14 @@ function CreationChooser({
   slot: HTMLDivElement;
   start: Temporal.ZonedDateTime;
 }) {
-  const { state, actions, eventUnavailableReason, isSaving, startSaving } =
-    useEventCreation();
+  const {
+    state,
+    actions,
+    eventUnavailableReason,
+    isSaving,
+    leaveRef,
+    startSaving,
+  } = useEventCreation();
   const { createEvent } = useGoogleEventMutations();
   // The form stays where it opened, so it's held by the slot's place then.
   const [slotRect, setSlotRect] = useState(() => slot.getBoundingClientRect());
@@ -76,7 +89,6 @@ function CreationChooser({
   const [isPicking, setIsPicking] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
   const eventCloseSaveRequestRef = useRef<(() => CreateRequest) | null>(null);
-  const taskSubmitRef = useRef<(() => boolean) | null>(null);
   const eventInteropRef = useRef<CalendarCreateFormInterop | null>(null);
   const taskInteropRef = useRef<CalendarCreateFormInterop | null>(null);
 
@@ -133,15 +145,8 @@ function CreationChooser({
 
   const handleSave = useCallback(() => {
     // Cmd+Enter too: the blocked Event tab has nothing to save, and closing
-    // would drop the draft. Picking a task saves it on the pick.
-    if (isSaving || eventBlocked || isPicking) {
-      return;
-    }
-    if (shownMode === "task") {
-      const result = taskSubmitRef.current?.() ?? true;
-      if (result === true) {
-        actions.closePopover();
-      }
+    // would drop the draft.
+    if (isSaving || eventBlocked) {
       return;
     }
 
@@ -172,21 +177,19 @@ function CreationChooser({
         actions.closePopover();
       }
     });
-  }, [
-    actions,
-    createEvent,
-    eventBlocked,
-    isPicking,
-    isSaving,
-    shownMode,
-    startSaving,
-  ]);
+  }, [actions, createEvent, eventBlocked, isSaving, startSaving]);
+
+  const leave = () =>
+    shownMode === "task" && !isPicking
+      ? taskInteropRef.current?.leave?.()
+      : handleCancel();
+  useImperativeHandle(leaveRef, () => leave);
 
   // Typing goes to the title, or the search, the first thing to fill in.
   const focusFirstField = () =>
     contentRef.current
-      ?.querySelector<HTMLInputElement>(
-        '[role="tabpanel"][data-state="active"] input'
+      ?.querySelector<HTMLElement>(
+        '[role="tabpanel"][data-state="active"] :is(input, textarea)'
       )
       // On open, Popper hasn't placed the content yet; scrolling to it then
       // would jump the page.
@@ -198,8 +201,9 @@ function CreationChooser({
       e.preventDefault();
       handleSave();
     },
-    { enableOnFormTags: true },
-    [handleSave]
+    // The task's form has its own, and picking a task saves it on the pick.
+    { enabled: shownMode === "event" && !isPicking, enableOnFormTags: true },
+    [handleSave, isPicking, shownMode]
   );
 
   return (
@@ -211,16 +215,16 @@ function CreationChooser({
         align="start"
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
-        className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] overflow-y-auto p-4"
+        className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] gap-0 p-0"
         collisionPadding={8}
         data-editor=""
         onEscapeKeyDown={(e) => {
           e.preventDefault();
-          handleCancel();
+          leave();
         }}
         onInteractOutside={(e) => {
           e.preventDefault();
-          handleCancel();
+          leave();
         }}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
@@ -231,82 +235,63 @@ function CreationChooser({
       >
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}
-        <fieldset className="min-w-0" disabled={isSaving}>
+        <fieldset className="flex min-h-0 min-w-0 flex-col" disabled={isSaving}>
           <Tabs
-            className="gap-3"
+            className="min-h-0 gap-0"
             onValueChange={handleModeChange}
             value={isPicking ? PICK : shownMode}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              {/* A click focuses its tab, after the panel's own focus. */}
-              <TabsList onClick={focusFirstField}>
-                <TabsTrigger value="event">Event</TabsTrigger>
-                <TabsTrigger value="task">Task</TabsTrigger>
-                <TabsTrigger value={PICK}>Pick a task</TabsTrigger>
-              </TabsList>
-              <div className="ml-auto flex gap-2">
-                <Button
-                  onClick={handleCancel}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Cancel
-                </Button>
-                {isPicking ? null : (
-                  <Button
-                    disabled={eventBlocked}
-                    onClick={handleSave}
-                    size="sm"
-                    type="button"
-                  >
-                    {isSaving ? "Saving…" : "Save"}
-                  </Button>
-                )}
-              </div>
-            </div>
+            {/* A click focuses its tab, after the panel's own focus. */}
+            <TabsList className="mx-4 mt-3" onClick={focusFirstField}>
+              <TabsTrigger value="event">Event</TabsTrigger>
+              <TabsTrigger value="task">Task</TabsTrigger>
+              <TabsTrigger value={PICK}>Pick a task</TabsTrigger>
+            </TabsList>
 
             {/* Keep both forms mounted so tab switches can transfer values in-place. */}
-            <TabsContent
-              className="mt-0 data-[state=inactive]:hidden"
-              forceMount
-              value="event"
-            >
-              {state.accountId && state.calendarId ? (
-                <EventEditForm
-                  accountId={state.accountId}
-                  calendarId={state.calendarId}
-                  closeSaveRequestRef={eventCloseSaveRequestRef}
-                  createInteropRef={eventInteropRef}
-                  end={endDate}
-                  isSaving={isSaving}
-                  mode="create"
-                  onSave={handleSave}
-                  showsNewItem={shownMode === "event" && !isPicking}
-                  start={startDate}
-                />
-              ) : (
-                <p className="text-muted-foreground py-6 text-center text-sm">
-                  {eventUnavailableReason}
-                </p>
-              )}
-            </TabsContent>
-
-            <TabsContent
-              className="mt-0 data-[state=inactive]:hidden"
-              forceMount
-              value="task"
-            >
-              <TaskCreateForm
-                createInteropRef={taskInteropRef}
-                initialValues={initialTaskValues}
-                showsNewItem={shownMode === "task" && !isPicking}
-                submitRef={taskSubmitRef}
+            <TabsContent className={PANEL} forceMount value="event">
+              <div className="min-h-0 overflow-y-auto p-4">
+                {state.accountId && state.calendarId ? (
+                  <EventEditForm
+                    accountId={state.accountId}
+                    calendarId={state.calendarId}
+                    closeSaveRequestRef={eventCloseSaveRequestRef}
+                    createInteropRef={eventInteropRef}
+                    end={endDate}
+                    isSaving={isSaving}
+                    mode="create"
+                    onSave={handleSave}
+                    showsNewItem={shownMode === "event" && !isPicking}
+                    start={startDate}
+                  />
+                ) : (
+                  <p className="text-muted-foreground py-6 text-center text-sm">
+                    {eventUnavailableReason}
+                  </p>
+                )}
+              </div>
+              <EditorFooter
+                onCancel={handleCancel}
+                onSave={handleSave}
+                saveDisabled={eventBlocked}
+                saveLabel={isSaving ? "Saving…" : "Add"}
               />
             </TabsContent>
 
-            <TabsContent className="mt-0" value={PICK}>
-              <SlotTaskPicker onPicked={actions.closePopover} start={start} />
+            <TabsContent className={PANEL} forceMount value="task">
+              <TaskCreateForm
+                createInteropRef={taskInteropRef}
+                initialValues={initialTaskValues}
+                onClose={actions.closePopover}
+                showsNewItem={shownMode === "task" && !isPicking}
+              />
+            </TabsContent>
+
+            <TabsContent className={PANEL} value={PICK}>
+              <div className="min-h-0 overflow-y-auto p-4">
+                <SlotTaskPicker onPicked={actions.closePopover} start={start} />
+              </div>
+              <EditorFooter onCancel={handleCancel} />
             </TabsContent>
           </Tabs>
         </fieldset>

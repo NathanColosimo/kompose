@@ -2,7 +2,6 @@ import type { Task } from "@kompose/api/routers/task/contract";
 import type { MouseEvent } from "react";
 import { useLayoutEffect, useRef } from "react";
 
-const INDICATOR = '[data-slot="progress-indicator"]';
 const ITEMS = "li, [data-worked-icon]";
 
 /**
@@ -14,7 +13,6 @@ export function useBlockFeedback(blocks: Task["blocks"]) {
   const before = useRef<{
     root: HTMLElement;
     items: Set<Element>;
-    transform: string;
   } | null>(null);
 
   useLayoutEffect(() => {
@@ -23,7 +21,7 @@ export function useBlockFeedback(blocks: Task["blocks"]) {
     if (!(previous && blocks.length)) {
       return;
     }
-    const { root, items, transform } = previous;
+    const { root, items } = previous;
     for (const item of root.querySelectorAll(ITEMS)) {
       if (items.has(item)) {
         continue;
@@ -46,16 +44,6 @@ export function useBlockFeedback(blocks: Task["blocks"]) {
         );
       }
     }
-    const indicator = root.querySelector<HTMLElement>(INDICATOR);
-    if (indicator && indicator.style.transform !== transform) {
-      indicator.animate(
-        [{ transform }, { transform: indicator.style.transform }],
-        {
-          duration: 200,
-          easing: "cubic-bezier(0.77, 0, 0.175, 1)",
-        }
-      );
-    }
   }, [blocks]);
 
   return ({ currentTarget: root, detail }: MouseEvent<HTMLElement>) => {
@@ -65,9 +53,6 @@ export function useBlockFeedback(blocks: Task["blocks"]) {
         ? {
             root,
             items: new Set(root.querySelectorAll(ITEMS)),
-            transform:
-              root.querySelector<HTMLElement>(INDICATOR)?.style.transform ??
-              "translateX(-100%)",
           }
         : null;
   };
