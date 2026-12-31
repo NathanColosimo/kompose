@@ -9,9 +9,9 @@ command bar.
 
 ## Saving (edit mode)
 
-- **Save only submits if the user edited something.** "Edited" means any
-  interaction, even a value changed and changed back. Opening and closing
-  without edits calls nothing.
+- **Save only submits if something differs from the event.** A field put back
+  as it was is no edit, and the ones not edited follow the event if it changes
+  meanwhile.
 - **The editor stays open until the save succeeds** ("Saving…", fields
   read-only). A failure keeps it open with the edits and shows an error
   toast. If the edits saved but the move to another calendar that followed
@@ -19,9 +19,9 @@ command bar.
   side of this is `HeldSave`; see [state.md](./state.md#events).
 - **Cancel, Escape and a click outside discard the edits.**
 - **A form whose times can't be saved is stopped on every path** (Save,
-  Cmd+Enter, Add Google Meet, the create popover's Save): the request is
-  `invalid`, and the form says why. The check and its words are shared with
-  the iPhone app (`eventSaveBlockedReason`).
+  Cmd+Enter, Add Google Meet, the create popover's Save), and says why. The
+  check and its words are shared with the iPhone app
+  (`eventSaveBlockedReason`).
 - **Add Google Meet saves the event,** since Google creates the meeting on
   save ([meeting-links.md](./meeting-links.md)).
 - Failed saves, creates, moves and deletes use the app's normal error

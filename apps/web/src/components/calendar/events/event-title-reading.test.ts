@@ -9,12 +9,12 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
-import { moveEventFormStart } from "./event-edit-utils";
-import type { WhenEdits, WhenValues } from "./event-title-reading";
+import { endDateFor, moveEventFormStart } from "./event-edit-utils";
+import type { WhenValues } from "./event-title-reading";
 import {
+  changedFields,
   editsAfterTaskTab,
   readEventForm,
-  whenChanged,
 } from "./event-title-reading";
 
 // A Wednesday.
@@ -37,16 +37,15 @@ const slot: WhenValues = {
 };
 
 function shown(values: WhenValues) {
-  const date = (value: Date | null) => value && pickerDateToTemporal(value);
   return {
     allDay: values.allDay,
-    end: `${date(values.endDate)} ${values.endTime}`,
+    end: `${pickerDateToTemporal(values.endDate)} ${values.endTime}`,
     repeat: values.recurrence,
-    start: `${date(values.startDate)} ${values.startTime}`,
+    start: `${pickerDateToTemporal(values.startDate)} ${values.startTime}`,
   };
 }
 
-function reading(marked: string, edits: WhenEdits = {}) {
+function reading(marked: string, edits: Partial<WhenValues> = {}) {
   const { spans, text } = parseMarkup(marked);
   const { title, values } = readEventForm({
     base: slot,
@@ -109,7 +108,7 @@ describe("readEventForm", () => {
     );
     const edits = mergeEventEdits(
       {},
-      whenChanged(initial, { ...initial, ...picked })
+      changedFields(initial, { ...initial, ...picked })
     );
     expect(reading("[T:Maintenance] [S:10pm-1am]", edits)).toMatchObject({
       start: "2026-12-23 22:30",
@@ -172,6 +171,59 @@ describe("readEventForm", () => {
   });
 });
 
+describe("an end picked by hand", () => {
+  // Friday 7 to 9 PM, and each pick over what the form shows by then.
+  const dinner: WhenValues = {
+    ...slot,
+    endDate: day("2026-12-04"),
+    endMoment: undefined,
+    endTime: "21:00",
+    startDate: day("2026-12-04"),
+    startMoment: undefined,
+    startTime: "19:00",
+  };
+  const afterPicks = (
+    ...picks: ((form: WhenValues) => Partial<WhenValues>)[]
+  ) => {
+    let edits: Partial<WhenValues> = {};
+    const values = () =>
+      readEventForm({ base: dinner, edits, now, read: null }).values;
+    for (const pick of picks) {
+      const form = values();
+      edits = mergeEventEdits(
+        edits,
+        changedFields(form, { ...form, ...pick(form) })
+      );
+    }
+    return shown(values());
+  };
+  const endAt = (endTime: string) => (form: WhenValues) => ({
+    endDate: endDateFor(form, endTime),
+    endTime,
+  });
+
+  test("keeps its day when the start moved in between", () => {
+    expect(
+      afterPicks(
+        endAt("23:00"),
+        (form) =>
+          moveEventFormStart(
+            form,
+            { time: Temporal.PlainTime.from("21:00") },
+            now.timeZoneId
+          ),
+        endAt("23:30")
+      )
+    ).toMatchObject({ end: "2026-12-04 23:30", start: "2026-12-04 21:00" });
+  });
+
+  test("goes to the day picked for it after its time", () => {
+    expect(
+      afterPicks(endAt("23:00"), () => ({ endDate: day("2026-12-06") }))
+    ).toMatchObject({ end: "2026-12-06 23:00", start: "2026-12-04 19:00" });
+  });
+});
+
 describe("editsAfterTaskTab", () => {
   const shownHere: WhenValues = {
     ...slot,
@@ -208,10 +260,10 @@ describe("editsAfterTaskTab", () => {
   });
 });
 
-describe("whenChanged", () => {
+describe("changedFields", () => {
   test("keeps only the fields that differ, comparing days and rules by value", () => {
     expect(
-      whenChanged(slot, {
+      changedFields(slot, {
         ...slot,
         endTime: "16:00",
         recurrence: [],
@@ -220,9 +272,20 @@ describe("whenChanged", () => {
     ).toEqual({ endTime: "16:00" });
   });
 
+  test("leaves out the times of a day that's all day before and after", () => {
+    const allDay = { ...slot, allDay: true };
+    expect(changedFields(allDay, { ...allDay, startTime: "16:00" })).toEqual(
+      {}
+    );
+    expect(changedFields(slot, { ...allDay, startTime: "16:00" })).toEqual({
+      allDay: true,
+      startTime: "16:00",
+    });
+  });
+
   test("compares days by the day, as a slot's date holds its time", () => {
-    const later = new Date(slot.startDate?.getTime() ?? 0);
+    const later = new Date(slot.startDate);
     later.setHours(1, 45);
-    expect(whenChanged(slot, { ...slot, startDate: later })).toEqual({});
+    expect(changedFields(slot, { ...slot, startDate: later })).toEqual({});
   });
 });

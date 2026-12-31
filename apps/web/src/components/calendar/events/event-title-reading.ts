@@ -6,7 +6,7 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
-import type { EventFormValues } from "./event-edit-utils";
+import type { TemporalFormValues } from "./event-edit-utils";
 import {
   endDateFor,
   eventFormRange,
@@ -14,21 +14,9 @@ import {
 } from "./event-edit-utils";
 
 /** The only fields a title reading can write to the form. */
-export const WHEN_FIELDS = [
-  "allDay",
-  "endDate",
-  "endMoment",
-  "endTime",
-  "recurrence",
-  "startDate",
-  "startMoment",
-  "startTime",
-] as const satisfies readonly (keyof EventFormValues)[];
+export type WhenValues = TemporalFormValues & { recurrence: string[] };
 
-export type WhenValues = Pick<EventFormValues, (typeof WHEN_FIELDS)[number]>;
-export type WhenEdits = Partial<WhenValues>;
-
-function sameValue(a: WhenValues[keyof WhenValues], b: typeof a) {
+function sameValue(a: unknown, b: unknown) {
   // A slot's date holds its time ("1:45 AM"), a picked one midnight.
   if (a instanceof Date && b instanceof Date) {
     return pickerDateToTemporal(a).equals(pickerDateToTemporal(b));
@@ -39,14 +27,26 @@ function sameValue(a: WhenValues[keyof WhenValues], b: typeof a) {
   return a === b;
 }
 
-/** The fields that differ in `after`, with its values. */
-export function whenChanged(before: WhenValues, after: WhenValues): WhenEdits {
+/**
+ * The fields that differ in `after`, with its values. An all-day event's
+ * times aren't shown or saved, so they don't count.
+ */
+export function changedFields<T extends TemporalFormValues>(
+  before: T,
+  after: T
+): Partial<T> {
   return Object.fromEntries(
-    WHEN_FIELDS.filter((field) => !sameValue(before[field], after[field])).map(
-      (field) => [field, after[field]]
+    Object.entries(after).filter(
+      ([field, value]) =>
+        !(
+          sameValue(before[field as keyof T], value) ||
+          (before.allDay && after.allDay && TIME_OR_MOMENT.test(field))
+        )
     )
-  );
+  ) as Partial<T>;
 }
+
+const TIME_OR_MOMENT = /(?:Time|Moment)$/u;
 
 const TIME_FIELDS = [
   "endDate",
@@ -62,11 +62,11 @@ const TIME_FIELDS = [
  * doesn't keep) the title reads again.
  */
 export function editsAfterTaskTab(
-  edits: WhenEdits,
+  edits: Partial<WhenValues>,
   shown: WhenValues,
   values: WhenValues
-): WhenEdits {
-  const changed = whenChanged(shown, values);
+): Partial<WhenValues> {
+  const changed = changedFields(shown, values);
   return Object.fromEntries(
     TIME_FIELDS.filter(
       (field) =>
@@ -91,7 +91,7 @@ function valuesOf(times: EventTimes, base: WhenValues): WhenValues {
     startDate: temporalToPickerDate(times.startDate),
     startTime: time(times.startTime, base.startTime),
   };
-  const moved = whenChanged(base, values);
+  const moved = changedFields(base, values);
   return {
     ...values,
     endMoment:
@@ -104,45 +104,24 @@ function valuesOf(times: EventTimes, base: WhenValues): WhenValues {
 }
 
 /**
- * An end the user set by hand keeps its time when the title moves the start
- * to another day, and goes to that day. An end before the start that day is
- * the user's to fix: the form says so.
+ * What an event's form shows: `base` (the event, or the slot for a new one)
+ * with what a new event's title reads, then the user's own `edits`. `title` is
+ * the title without the words read, or null when nothing was.
  */
-function withEndAfterStart(values: WhenValues): WhenValues {
-  if (!(values.startDate && values.endDate)) {
-    return values;
-  }
-  const start = pickerDateToTemporal(values.startDate);
-  if (
-    Temporal.PlainDate.compare(pickerDateToTemporal(values.endDate), start) >= 0
-  ) {
-    return values;
-  }
-  return { ...values, endDate: values.startDate, endMoment: undefined };
-}
-
-/**
- * When a new event happens: `base` (the slot's times) with what its title
- * reads, then the user's own `edits`. `title` is the title without the
- * words read, or null when nothing was.
- */
-export function readEventForm({
+export function readEventForm<T extends WhenValues>({
   base,
   edits,
   now,
   read,
 }: {
-  base: WhenValues;
-  edits: WhenEdits;
+  base: T;
+  edits: Partial<T>;
   /** In the app's time zone. */
   now: Temporal.ZonedDateTime;
   read: ParsedTask | null;
-}): { title: string | null; values: WhenValues } {
-  if (!base.startDate) {
-    return { title: null, values: { ...base, ...edits } };
-  }
+}): { title: string | null; values: T } {
   const times = {
-    ...eventFormRange(base, base.startDate),
+    ...eventFormRange(base),
     allDay: base.allDay,
     recurrence: base.recurrence,
   };
@@ -151,33 +130,40 @@ export function readEventForm({
     read && readOnDay(read, times, now),
     now.timeZoneId
   );
-  const fromTitle = title ? valuesOf(draft, base) : base;
-  const moved =
-    edits.startDate || edits.startTime
-      ? moveEventFormStart(
-          fromTitle,
-          {
-            date: edits.startDate
-              ? pickerDateToTemporal(edits.startDate)
+  const fromTitle = { ...base, ...(title && valuesOf(draft, base)) };
+  const allDay = edits.allDay ?? fromTitle.allDay;
+  const range = {
+    ...fromTitle,
+    ...((edits.startDate || edits.startTime) &&
+      moveEventFormStart(
+        { ...fromTitle, allDay },
+        {
+          date: edits.startDate && pickerDateToTemporal(edits.startDate),
+          time:
+            !allDay && edits.startTime
+              ? Temporal.PlainTime.from(edits.startTime)
               : undefined,
-            time:
-              !fromTitle.allDay && edits.startTime
-                ? Temporal.PlainTime.from(edits.startTime)
-                : undefined,
-          },
-          now.timeZoneId
-        )
-      : null;
-  const range = { ...fromTitle, ...moved };
+        },
+        now.timeZoneId
+      )),
+  };
   const values = { ...range, ...edits };
-  if (edits.endTime && !values.allDay) {
+  // An end picked on another day than the one it had is stored with its day.
+  if (edits.endTime && !(edits.endDate || allDay)) {
     const { endTime } = range;
     values.endDate = endDateFor({ ...values, endTime }, edits.endTime);
   }
-  return {
-    title,
-    values: whenChanged(base, fromTitle).startDate
-      ? withEndAfterStart(values)
-      : values,
-  };
+  // An end the user set by hand keeps its time when the title moves the start
+  // to another day, and goes to that day. An end before the start that day is
+  // the user's to fix: the form says so.
+  if (
+    changedFields<WhenValues>(base, fromTitle).startDate &&
+    values.endDate < values.startDate
+  ) {
+    return {
+      title,
+      values: { ...values, endDate: values.startDate, endMoment: undefined },
+    };
+  }
+  return { title, values };
 }

@@ -46,14 +46,16 @@ export function columnsForDay(width: number) {
 export function layoutBlocks(
   rows: TimedRow[],
   maxColumns: number,
-  current?: ItemsByDay["timed"]
+  current?: Pick<ItemsByDay, "allDay" | "timed">
 ) {
-  // A sync can move an open event to another day. Pin its segment, not its schedule.
-  const live = new Map<string, PositionedGoogleEvent>();
-  for (const events of current?.values() ?? []) {
-    for (const event of events) {
-      live.set(eventKey(event.source), event);
-    }
+  // A sync can move an open event to another day, or make it all day. Pin its
+  // segment, not its schedule.
+  const live = new Map<string, Partial<PositionedGoogleEvent>>();
+  for (const { source } of [...(current?.allDay.values() ?? [])].flat()) {
+    live.set(eventKey(source), { source });
+  }
+  for (const event of [...(current?.timed.values() ?? [])].flat()) {
+    live.set(eventKey(event.source), event);
   }
 
   const blocks = rows.map((row): PositionedItem & { row: TimedRow } => {
@@ -62,7 +64,10 @@ export function layoutBlocks(
     const { segmentStart, segmentEnd } = row.item;
     return {
       row: event
-        ? { type: "event", item: { ...event, segmentStart, segmentEnd } }
+        ? {
+            type: "event",
+            item: { ...row.item, ...event, segmentStart, segmentEnd },
+          }
         : row,
       id,
       startMinutes: minutesFromMidnight(segmentStart),

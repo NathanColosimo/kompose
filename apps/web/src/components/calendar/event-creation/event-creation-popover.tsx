@@ -1,14 +1,5 @@
-import { EVENT_CREATE_FAILURE_MESSAGE } from "@kompose/state/held-save";
-import { useGoogleEventMutations } from "@kompose/state/hooks/use-google-event-mutations";
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import {
-  useCallback,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { useHotkeys } from "react-hotkeys-hook";
+import { useImperativeHandle, useMemo, useRef, useState } from "react";
 import { EditorFooter } from "@/components/editor-line";
 import {
   Popover,
@@ -19,8 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { holdTop, useEditorPlace } from "@/hooks/use-editor-place";
 import { formatTimeString, zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
-import type { CreateRequest } from "../events/event-edit-popover";
-import { EventEditForm } from "../events/event-edit-popover";
+import { EventCreateForm } from "../events/event-edit-popover";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
 import { taskStartFromSharedFields } from "./create-form-shared";
 import { SlotTaskPicker } from "./slot-task-picker";
@@ -65,15 +55,8 @@ function CreationChooser({
   slot: HTMLDivElement;
   start: Temporal.ZonedDateTime;
 }) {
-  const {
-    state,
-    actions,
-    eventUnavailableReason,
-    isSaving,
-    leaveRef,
-    startSaving,
-  } = useEventCreation();
-  const { createEvent } = useGoogleEventMutations();
+  const { state, actions, eventUnavailableReason, isSaving, leaveRef } =
+    useEventCreation();
   // The form stays where it opened, so it's held by the slot's place then.
   const [slotRect, setSlotRect] = useState(() => slot.getBoundingClientRect());
   // On the left, the later days stay in view.
@@ -88,7 +71,6 @@ function CreationChooser({
   // leaves both drafts as they are.
   const [isPicking, setIsPicking] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  const eventCloseSaveRequestRef = useRef<(() => CreateRequest) | null>(null);
   const eventInteropRef = useRef<CalendarCreateFormInterop | null>(null);
   const taskInteropRef = useRef<CalendarCreateFormInterop | null>(null);
 
@@ -135,49 +117,11 @@ function CreationChooser({
 
   // The popover stays open ("Saving…") until the create succeeds, so a
   // failed one keeps the draft. Escape and outside clicks wait too.
-  const eventBlocked = shownMode === "event" && eventUnavailableReason !== null;
-
-  const handleCancel = useCallback(() => {
+  const handleCancel = () => {
     if (!isSaving) {
       actions.closePopover();
     }
-  }, [actions, isSaving]);
-
-  const handleSave = useCallback(() => {
-    // Cmd+Enter too: the blocked Event tab has nothing to save, and closing
-    // would drop the draft.
-    if (isSaving || eventBlocked) {
-      return;
-    }
-
-    startSaving(async () => {
-      // Save can beat the reading of the title just typed.
-      await eventInteropRef.current?.settle?.();
-      const request = eventCloseSaveRequestRef.current?.() ?? {
-        type: "none",
-      };
-      if (request.type === "invalid") {
-        // The form says why.
-        return;
-      }
-      if (request.type !== "create") {
-        actions.closePopover();
-        return;
-      }
-      const saved = await createEvent
-        .mutateAsync({
-          ...request.payload,
-          failureMessage: EVENT_CREATE_FAILURE_MESSAGE,
-        })
-        .then(
-          () => true,
-          () => false
-        );
-      if (saved) {
-        actions.closePopover();
-      }
-    });
-  }, [actions, createEvent, eventBlocked, isSaving, startSaving]);
+  };
 
   const leave = () =>
     shownMode === "task" && !isPicking
@@ -194,17 +138,6 @@ function CreationChooser({
       // On open, Popper hasn't placed the content yet; scrolling to it then
       // would jump the page.
       ?.focus({ preventScroll: true });
-
-  useHotkeys(
-    "mod+enter",
-    (e) => {
-      e.preventDefault();
-      handleSave();
-    },
-    // The task's form has its own, and picking a task saves it on the pick.
-    { enabled: shownMode === "event" && !isPicking, enableOnFormTags: true },
-    [handleSave, isPicking, shownMode]
-  );
 
   return (
     <Popover open>
@@ -250,32 +183,28 @@ function CreationChooser({
 
             {/* Keep both forms mounted so tab switches can transfer values in-place. */}
             <TabsContent className={PANEL} forceMount value="event">
-              <div className="min-h-0 overflow-y-auto p-4">
-                {state.accountId && state.calendarId ? (
-                  <EventEditForm
-                    accountId={state.accountId}
-                    calendarId={state.calendarId}
-                    closeSaveRequestRef={eventCloseSaveRequestRef}
-                    createInteropRef={eventInteropRef}
-                    end={endDate}
-                    isSaving={isSaving}
-                    mode="create"
-                    onSave={handleSave}
-                    showsNewItem={shownMode === "event" && !isPicking}
-                    start={startDate}
-                  />
-                ) : (
-                  <p className="text-muted-foreground py-6 text-center text-sm">
+              {state.accountId && state.calendarId ? (
+                <EventCreateForm
+                  accountId={state.accountId}
+                  calendarId={state.calendarId}
+                  createInteropRef={eventInteropRef}
+                  end={endDate}
+                  onCancel={handleCancel}
+                  showsNewItem={shownMode === "event" && !isPicking}
+                  start={startDate}
+                />
+              ) : (
+                <>
+                  <p className="text-muted-foreground px-4 py-10 text-center text-sm">
                     {eventUnavailableReason}
                   </p>
-                )}
-              </div>
-              <EditorFooter
-                onCancel={handleCancel}
-                onSave={handleSave}
-                saveDisabled={eventBlocked}
-                saveLabel={isSaving ? "Saving…" : "Add"}
-              />
+                  <EditorFooter
+                    onCancel={handleCancel}
+                    saveDisabled
+                    saveLabel="Add"
+                  />
+                </>
+              )}
             </TabsContent>
 
             <TabsContent className={PANEL} forceMount value="task">
