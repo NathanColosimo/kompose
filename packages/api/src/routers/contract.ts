@@ -1,4 +1,5 @@
 import { agentsContract } from "./agents/contract";
+import { crashesContract } from "./crashes/contract";
 import { cronometerContract } from "./cronometer/contract";
 import { daysContract } from "./days/contract";
 import { googleCalContract } from "./google-cal/contract";
@@ -12,6 +13,7 @@ import { widgetsContract } from "./widgets/contract";
 /** Every procedure the apps can call. */
 export const appContract = {
   agents: agentsContract,
+  crashes: crashesContract,
   cronometer: cronometerContract,
   days: daysContract,
   googleCal: googleCalContract,

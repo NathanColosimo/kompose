@@ -71,6 +71,10 @@ can't import `@kompose/api`.
   so it is its own root span, `Webhook.work`, of kind `CONSUMER`.
   `CONSUMER` rather than `SERVER` keeps it out of the dashboards, which
   count `server` spans as requests.
+- **A crash screen** in a signed-in web or desktop window reports itself with
+  `crashes.report`. The error, both stacks, the page and the browser are in the
+  `events` of a span named `APP_CRASH`:
+  `['kompose-api-prod'] | where name == 'APP_CRASH' | project _time, events`.
 
 ## Network latency without a client SDK
 
