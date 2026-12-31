@@ -32,14 +32,14 @@ and the task side of the calendar's create popover. It is
   draft.
 - Mark done includes unsaved edits in the same write, after choosing scope
   when needed.
-- Moving or resizing the task while its editor is open updates its date,
-  time and duration and keeps the other unsaved edits.
+- Save sends only the fields changed in the editor. The others may be
+  different by now, on another device or on a later day of the series.
 
 ## Repeating tasks
 
 - Editing an occurrence of a series asks **Only this occurrence** or **This
   and following** when the edit could apply beyond it. The question and its
-  default come from `getTaskUpdateScopeDecision` in
+  default come from `scopeToAsk` in
   `packages/state/src/task-recurrence.ts`, shared with iOS.
 - **Mark done** with unsaved edits on a series follows the same rules, then
   saves the edits and the status in one write; the status applies to this

@@ -1,5 +1,6 @@
 import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTask } from "@kompose/state/hooks/use-tasks";
+import { draftFromTask } from "@kompose/state/task-reading";
 import { useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 import { LeaveButton } from "@/components/form/form";
@@ -7,7 +8,6 @@ import { TaskEditor } from "@/components/tasks/task-editor";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { Text } from "@/components/ui/text";
 import { useLastSeen } from "@/hooks/use-last-seen";
-import { draftFromTask } from "@/hooks/use-task-editor";
 
 export default function EditTaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

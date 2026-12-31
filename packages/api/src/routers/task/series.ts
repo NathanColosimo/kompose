@@ -211,10 +211,10 @@ export function repeatingTasks(
 }
 
 /** The fields of `edit` that `task` has another value for. */
-export function changedFields(
-  task: SeriesRow,
-  edit: Partial<SeriesRow>
-): Partial<SeriesRow> {
+export function changedFields<Fields extends object>(
+  task: Fields,
+  edit: Partial<Fields>
+): Partial<Fields> {
   // Postgres returns jsonb keys in its own order, and toggling a weekday in an
   // editor reorders `byDay`.
   const text = (value: unknown) =>
@@ -232,10 +232,9 @@ export function changedFields(
   return Object.fromEntries(
     Object.entries(edit).filter(
       ([key, value]) =>
-        value !== undefined &&
-        text(value) !== text(task[key as keyof SeriesRow])
+        value !== undefined && text(value) !== text(task[key as keyof Fields])
     )
-  );
+  ) as Partial<Fields>;
 }
 
 /** Progress belongs to one occurrence, so later days start unticked. */

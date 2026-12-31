@@ -180,8 +180,9 @@ What the rest of the code can count on:
   rule's first 52 days even when they are far off, so with an older or newer
   set of rules, days would be missing or show twice.
 - **This and following** changes only the fields that differ from the edited
-  day, since the editors send all of them. A new pattern replaces the later
-  days but keeps those changed on their own (`isException`).
+  day, since an app that hasn't updated yet sends all of them. A new pattern
+  replaces the later days but keeps those changed on their own
+  (`isException`).
 
 ## Checklists on repeating tasks
 

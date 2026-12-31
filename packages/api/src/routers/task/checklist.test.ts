@@ -104,7 +104,7 @@ describe.skipIf(!process.env.DATABASE_URL)("checklists", () => {
       scope: "this",
       task: { checklist: [done("Stretch"), open("Shower")] },
     });
-    // The editors send every field, changed or not.
+    // An app that hasn't updated sends every field, changed or not.
     await api.update({
       id: first.id,
       scope: "following",

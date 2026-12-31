@@ -46,7 +46,7 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     const later = await on("2026-12-17");
     await update({ id: edited, scope: "this", task: { status: "done" } });
     const { completedAt } = await get({ id: edited });
-    // The editors send the pattern with every edit.
+    // An app that hasn't updated sends the pattern with every edit.
     await update({
       id: later,
       scope: "this",
@@ -365,7 +365,7 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     });
     const { completedAt } = await get({ id: later });
     const all = await get({ id: edited });
-    // The editors send every field, changed or not.
+    // An app that hasn't updated sends every field, changed or not.
     await update({
       id: edited,
       scope: "following",

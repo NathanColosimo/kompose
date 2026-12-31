@@ -1,5 +1,11 @@
 import type { ChecklistItem } from "@kompose/api/routers/task/contract";
-import { oneLine, sameItems, writtenItems } from "@kompose/state/checklist";
+import type { ItemRow } from "@kompose/state/checklist";
+import {
+  oneLine,
+  rowsFor,
+  sameItems,
+  writtenItems,
+} from "@kompose/state/checklist";
 import ListTree from "lucide-react-native/icons/list-tree";
 import Plus from "lucide-react-native/icons/plus";
 import React from "react";
@@ -37,32 +43,7 @@ import { useColor } from "@/hooks/use-color";
 import { impactHaptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 
-/** An item's row. Its key stays with it while rows above come and go. */
-interface Row extends ChecklistItem {
-  key: string;
-}
-
-let lastKey = 0;
-/** An item that was in `before` keeps its key there. */
-function rowsFor(items: ChecklistItem[], before: Row[] = []): Row[] {
-  const count = (list: ChecklistItem[], text: string) =>
-    list.filter((item) => item.text === text).length;
-  // Only their order tells items with the same words apart, so when one of
-  // them came or went, none is known to be the one it was.
-  const known = before.filter(
-    ({ text }) => count(before, text) === count(items, text)
-  );
-  return items.map((item) => {
-    const index = known.findIndex(({ text }) => text === item.text);
-    if (index >= 0) {
-      const [row] = known.splice(index, 1);
-      return { ...item, key: row.key };
-    }
-    lastKey += 1;
-    return { ...item, key: String(lastKey) };
-  });
-}
-const keyOf = (row: Row) => row.key;
+const keyOf = (row: ItemRow) => row.key;
 
 /**
  * Swipe right to tick or untick. Swipe left to delete, or to show Subtask
@@ -154,7 +135,7 @@ export function TaskChecklist({
   // another device while its page was open.
   const isOutdated = !sameItems(items, writtenItems(rows, adding));
 
-  function change(nextRows: Row[], nextAdding: string, tell = onChange) {
+  function change(nextRows: ItemRow[], nextAdding: string, tell = onChange) {
     setIsClosingUp(false);
     setRows(nextRows);
     setAdding(nextAdding);
@@ -215,7 +196,7 @@ export function TaskChecklist({
   const drawn = order ? inDragOrder(rows, order, keyOf) : rows;
   const held = rows.find((row) => row.key === heldId);
 
-  function remove(row: Row) {
+  function remove(row: ItemRow) {
     change(
       rows.filter((each) => each.key !== row.key),
       adding,
@@ -224,7 +205,7 @@ export function TaskChecklist({
     setIsClosingUp(true);
   }
 
-  function itemRow(row: Row) {
+  function itemRow(row: ItemRow) {
     return (
       <FormItem className="flex-row items-start gap-3 pl-4">
         <Checkbox

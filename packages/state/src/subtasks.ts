@@ -76,8 +76,8 @@ export interface TaskQuestion {
   flag: "completeOpenSubtasks" | "moveSubtasksInside";
   message: string;
   /**
-   * What Cancel still saves: the words of an editor, which has closed by
-   * now, without the change it refuses. Null when no words would be lost.
+   * What Cancel still saves: what else was changed in an editor, which has
+   * closed by now. Null when that's nothing, as after a tick or a move.
    */
   rest: UpdateTaskInput | null;
   title: string;
@@ -100,19 +100,17 @@ export function questionBeforeUpdate(
   if (!task) {
     return null;
   }
-  // Only an editor saves a title: of a tick or a move, Cancel leaves nothing.
-  const isEditor = update.task.title !== undefined;
   const open = subtasks.filter((subtask) => subtask.status !== "done").length;
   if (
     update.task.status === "done" &&
     update.completeOpenSubtasks === undefined &&
     open > 0
   ) {
-    const { status: _status, ...rest } = update.task;
+    const { status: _, ...rest } = update.task;
     return {
       flag: "completeOpenSubtasks",
       message: "Otherwise only this task is marked done.",
-      rest: isEditor ? { ...update, task: rest } : null,
+      rest: Object.keys(rest).length > 0 ? { ...update, task: rest } : null,
       title: `Also finish ${open} open ${open === 1 ? "subtask" : "subtasks"}?`,
       update,
     };
@@ -123,27 +121,18 @@ export function questionBeforeUpdate(
     (subtask) => !isSubtaskInsideParent(subtask, next)
   );
   if (update.moveSubtasksInside === undefined && outside.length > 0) {
-    const {
-      dueDate: _dueDate,
-      startDate: _startDate,
-      startTime,
-      ...rest
-    } = update.task;
+    const { dueDate: _, startDate: __, startTime, ...others } = update.task;
     // A new time goes with the day it was picked for.
     const sameDay = String(startDate) === String(task.startDate);
+    const rest =
+      sameDay && startTime !== undefined ? { ...others, startTime } : others;
     return {
       flag: "moveSubtasksInside",
       message: `The new dates leave these outside them: ${outside.map(({ title }) => title).join(", ")}.`,
-      rest: isEditor
-        ? {
-            ...update,
-            moveSubtasksInside: false,
-            task:
-              sameDay && startTime !== undefined
-                ? { ...rest, startTime }
-                : rest,
-          }
-        : null,
+      rest:
+        Object.keys(rest).length > 0
+          ? { ...update, moveSubtasksInside: false, task: rest }
+          : null,
       title: "Move subtasks inside the new dates?",
       update,
     };

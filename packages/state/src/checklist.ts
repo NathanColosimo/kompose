@@ -19,6 +19,35 @@ export function taskSteps(
   };
 }
 
+/** An item's row. Its key stays with it while rows above come and go. */
+export interface ItemRow extends ChecklistItem {
+  key: string;
+}
+
+let lastKey = 0;
+/** An item that was in `before` keeps its key there. */
+export function rowsFor(
+  items: ChecklistItem[],
+  before: ItemRow[] = []
+): ItemRow[] {
+  const count = (list: ChecklistItem[], text: string) =>
+    list.filter((item) => item.text === text).length;
+  // Only their order tells items with the same words apart, so when one of
+  // them came or went, none is known to be the one it was.
+  const known = before.filter(
+    ({ text }) => count(before, text) === count(items, text)
+  );
+  return items.map((item) => {
+    const row = known.find(({ text }) => text === item.text);
+    if (row) {
+      known.splice(known.indexOf(row), 1);
+      return { ...item, key: row.key };
+    }
+    lastKey += 1;
+    return { ...item, key: String(lastKey) };
+  });
+}
+
 /** An item is one line: pasted line breaks become spaces. */
 export function oneLine(text: string): string {
   return text.replace(/\s*\n\s*/gu, " ").trimStart();
