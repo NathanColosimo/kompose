@@ -381,6 +381,7 @@ describe("whole days and ranges", () => {
     ["[T:hackathon] [S:fri 6pm] - [U:sun 6pm]", "18:00:00", 2880],
     ["[T:party] [S:fri 9pm-12]", "21:00:00", 180],
     ["[T:party] [R:friday till 2pm]", "14:00:00", null],
+    ["[T:march sale] starting [R:friday till 2pm]", "14:00:00", null],
     ["[T:repeat blood test] [S:friday 2pm] [R:till 3:30pm]", "14:00:00", 90],
   ])("%s happens once", (marked, time, minutes) => {
     const result = fields(marked);
@@ -396,7 +397,7 @@ describe("whole days and ranges", () => {
     "[T:our weekly sync] [R:friday till 2pm]",
     "[T:gym repeats] [R:friday till 2pm]",
     "[T:gym] [R:friday till 2pm all summer]",
-    "[T:gym] [R:friday till 2pm] starting [S:next week]",
+    "[T:gym] [R:friday 2pm] starting [S:jan 8]",
     "[T:gym] [R:friday mornings from 7 till 8]",
     "[T:gym] [R:fri 7am through dec 18]",
     "[T:gym] [S:fri 7-8am] [R:for 6 weeks]",
@@ -408,6 +409,8 @@ describe("whole days and ranges", () => {
   test.each([
     ["[R:Weekly] [T:review]", "Weekly review", "WEEKLY"],
     ["[T:Team] [R:daily standup] [R:9am]", "Team daily standup", "DAILY"],
+    ["[R:mon wed fri - daily] [T:standup]", "daily standup", "WEEKLY"],
+    ["[R:NYT daily] [T:crossword]", "NYT daily crossword", "DAILY"],
     ["[R:Monthly]: [T:pay rent]", "pay rent", "MONTHLY"],
   ])("%s is called %s, and repeats", (marked, title, freq) => {
     const result = fields(marked);

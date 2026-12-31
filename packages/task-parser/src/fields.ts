@@ -469,10 +469,8 @@ const REPEATS_PATTERN =
  * "friday till 2pm", "[S:friday 10pm] [R:till 1am]".
  */
 function onceNotRepeat(spans: Span[], text: string) {
-  const words = spans
-    .filter(({ label }) => label === "S" || label === "R")
-    .map((span) => span.text)
-    .join(" ");
+  const dated = spans.filter(({ label }) => label === "S" || label === "R");
+  const words = dated.map((span) => span.text).join(" ");
   const { phrase, tokens } = readWhen(words);
   const { day, lastDay } = phrase;
   const { repeat, unread } = parsePhrase(tokens, true);
@@ -482,7 +480,8 @@ function onceNotRepeat(spans: Span[], text: string) {
     PLURAL_DAY_PATTERN.test(words) ||
     readWhen(text).phrase.repeat ||
     REPEATS_PATTERN.test(text) ||
-    FROM_WEEK_PATTERN.test(text) ||
+    // "Friday 2pm starting jan 8", not "March review starting friday".
+    readWhen(text.slice(dated[0]?.start)).phrase.start ||
     // "Fri 6pm through sun 6pm" is one stretch, "fri 7am through dec 18" isn't.
     (lastDay
       ? lastDay.type !== day?.type
@@ -700,16 +699,24 @@ export function prepareSpans(original: Span[], text: string) {
   }
   return spans.flatMap((span, i): Span[] => {
     const next = spans[i + 1];
-    return span.label === "R" &&
+    const often =
+      span.label === "R" &&
       span.start < span.end &&
-      HOW_OFTEN_PATTERN.test(span.text) &&
-      next?.label === "T" &&
-      SAME_LINE_PATTERN.test(text.slice(span.end, next.start))
-      ? [
-          { ...span, label: "T" },
-          { ...span, start: span.end },
-        ]
-      : [span];
+      HOW_OFTEN_PATTERN.exec(span.text);
+    if (
+      !often ||
+      next?.label !== "T" ||
+      !SAME_LINE_PATTERN.test(text.slice(span.end, next.start))
+    ) {
+      return [span];
+    }
+    // Not the "9am" of "9am daily standup".
+    const lead = saysIt(span.text.slice(0, often.index), true);
+    const words = span.text.slice(lead.length).replace(OPENING_PATTERN, "");
+    return [
+      { ...span, label: "T", start: span.end - words.length, text: words },
+      { ...span, start: span.end },
+    ];
   });
 }
 

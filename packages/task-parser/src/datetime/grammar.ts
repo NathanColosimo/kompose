@@ -847,8 +847,8 @@ function nthMonthAt(
 /**
  * Days by position in a month: "the first monday of next month", "last
  * friday of the month", "the last day of october", "2nd and 4th wednesday",
- * "first business day of each month". `requireMonth`: only with "of …
- * month" (outside monthly repeats "the 1st" is a plain day).
+ * "first business day of each month". `requireMonth`: only "first friday" and
+ * with "of … month" (outside monthly repeats "the 1st" is a plain day).
  */
 function readNthOfMonth(
   tokens: Token[],
@@ -872,9 +872,12 @@ function readNthOfMonth(
   const { length, month, repeats } = implicit
     ? { length: 2, month: { months: 0 }, repeats: true }
     : nthMonthAt(tokens, at);
-  // A single bare ordinal is a plain day ("the 15th"), read elsewhere.
+  // A single bare ordinal is a plain day ("the 15th", "13th friday"), read
+  // elsewhere.
   if (
-    (requireMonth && length === 0) ||
+    (requireMonth &&
+      length === 0 &&
+      (typeof day !== "number" || nths.some((nth) => nth > 4))) ||
     (!(implicit || kind) && (nths.length === 1 || nths.some((nth) => nth < 1)))
   ) {
     return null;
