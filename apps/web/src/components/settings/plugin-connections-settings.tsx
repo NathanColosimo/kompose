@@ -122,26 +122,25 @@ export function PluginConnectionsSettings({
           </SettingsEmpty>
         ) : null}
         {connections.map((connection) => {
-          const { detail, name } = describeConnection(plugin, connection);
-          const label = connection.email || name;
-          const needsReauth = connection.status === "needs-reauth";
+          const row = describeConnection(plugin, connection, { link, unlink });
+          const { reconnect } = row;
           return (
             <SettingsRow
               action={
                 <>
-                  {plugin.link === "oauth" && needsReauth ? (
+                  {reconnect ? (
                     <Button
                       disabled={link.isPending}
-                      onClick={() => linkPlugin(plugin)}
+                      onClick={() => linkPlugin(reconnect)}
                       size="sm"
                       type="button"
                       variant="outline"
                     >
                       Reconnect
-                      <span className="sr-only"> {label}</span>
+                      <span className="sr-only"> {row.label}</span>
                     </Button>
                   ) : null}
-                  {plugin.id === "cronometer" && needsReauth ? (
+                  {row.reconnectCronometer ? (
                     <CronometerConnectDialog
                       connect={connectCronometer}
                       email={connection.email}
@@ -154,10 +153,10 @@ export function PluginConnectionsSettings({
                     />
                   ) : null}
                   <RemoveButton
-                    description={`Kompose stops syncing ${plugin.name} from it.`}
-                    disabled={unlink.isPending || link.isPending}
+                    description={row.unlinkDescription}
+                    disabled={row.unlinkDisabled}
                     label="Unlink"
-                    name={label}
+                    name={row.label}
                     onConfirm={() =>
                       unlink.mutate(connection, {
                         onError: (error) => toast.error(error.message),
@@ -165,19 +164,15 @@ export function PluginConnectionsSettings({
                           toast.success(`${plugin.name} unlinked.`),
                       })
                     }
-                    pendingLabel={
-                      unlink.isPending && unlink.variables.id === connection.id
-                        ? "Unlinking…"
-                        : null
-                    }
+                    pendingLabel={row.unlinkPendingLabel}
                   />
                 </>
               }
-              detail={detail || "Email unavailable"}
+              detail={row.detail || "Email unavailable"}
               icon={PLUGIN_ICONS[plugin.id]}
               image={connection.image}
               key={connection.id}
-              name={name}
+              name={row.name}
             />
           );
         })}

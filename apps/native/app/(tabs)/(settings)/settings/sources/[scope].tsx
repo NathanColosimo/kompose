@@ -10,7 +10,11 @@ import ArrowDown from "lucide-react-native/icons/arrow-down";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
 import { Pressable, View } from "react-native";
 import { FormSection } from "@/components/form/form";
-import { SettingsPage, SettingsRow } from "@/components/settings/settings-list";
+import {
+  SettingsPage,
+  SettingsRow,
+  SourceStatus,
+} from "@/components/settings/settings-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 
@@ -86,15 +90,7 @@ export default function SourceScreen() {
   const scope = query.data?.find((choice) => choice.id === id);
   return (
     <SettingsPage>
-      {query.isPending ? (
-        <SettingsRow title="Loading sources…" tone="muted" />
-      ) : null}
-      {query.isError ? (
-        <SettingsRow
-          onPress={() => query.refetch()}
-          title="Couldn't load sources. Tap to retry."
-        />
-      ) : null}
+      <SourceStatus query={query} />
       {query.data && !scope ? (
         <SettingsRow
           title="These metrics no longer have multiple sources."

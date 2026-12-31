@@ -1,4 +1,4 @@
-import { formatDuration } from "@kompose/state/temporal-utils";
+import { formatDue, formatDuration } from "@kompose/state/temporal-utils";
 import { Temporal } from "temporal-polyfill";
 
 // Kept, because making one takes about 0.2 ms in Hermes, and opening Month
@@ -13,6 +13,13 @@ const longDayFormat = new Intl.DateTimeFormat(undefined, {
 /** "Nov 8": the short date the task rows and the editor's chips show. */
 export function formatShortDate(date: Temporal.PlainDate): string {
   return date.toLocaleString(undefined, { day: "numeric", month: "short" });
+}
+
+export function dueDetail(due: Temporal.PlainDate, today: Temporal.PlainDate) {
+  return {
+    isLate: Temporal.PlainDate.compare(due, today) < 0,
+    label: formatDue(due, today),
+  };
 }
 
 /** "Wednesday, December 9". */

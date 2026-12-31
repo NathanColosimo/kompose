@@ -7,29 +7,26 @@ import {
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import { View } from "react-native";
 import { DayPicker } from "@/components/form/day-picker";
-import { selectedTaskIdsAtom } from "@/components/tasks/task-selection";
+import { useSelectedTasks } from "@/components/tasks/task-selection";
+import { plural } from "@/lib/time-format";
 
 export default function PickDateScreen() {
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
-  const [selected, setSelected] = useAtom(selectedTaskIdsAtom);
   const tasksQuery = useTasksQuery();
   const { updateTask } = useTaskMutations();
-  const tasks = (tasksQuery.data ?? []).filter((task) =>
-    selected?.has(task.id)
+  const { selectedTasks: tasks, setSelected } = useSelectedTasks(
+    tasksQuery.data
   );
 
   return (
     <View className="pb-2">
       <Stack.Screen
         options={{
-          title:
-            tasks.length === 1
-              ? "Schedule 1 task"
-              : `Schedule ${tasks.length} tasks`,
+          title: `Schedule ${plural(tasks.length, "task")}`,
         }}
       />
       <Stack.Toolbar placement="left">

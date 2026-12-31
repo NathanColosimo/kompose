@@ -1,3 +1,4 @@
+import type { useSourcePriorities } from "@kompose/state/hooks/use-source-priorities";
 import { settingsInitials } from "@kompose/state/initials";
 import type { Href } from "expo-router";
 import { router } from "expo-router";
@@ -133,6 +134,22 @@ export function SettingsRow({
       {content}
     </Pressable>
   );
+}
+
+export function SourceStatus({
+  query,
+}: {
+  query: ReturnType<typeof useSourcePriorities>;
+}) {
+  if (query.isPending) {
+    return <SettingsRow title="Loading sources…" tone="muted" />;
+  }
+  return query.isError ? (
+    <SettingsRow
+      onPress={() => query.refetch()}
+      title="Couldn't load sources. Tap to retry."
+    />
+  ) : null;
 }
 
 export function SettingsLink({

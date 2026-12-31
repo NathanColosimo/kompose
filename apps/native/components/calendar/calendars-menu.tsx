@@ -8,11 +8,14 @@ import { useAtom } from "jotai";
  * when a tick changes, which closes it, even for an item that asks to keep
  * it open.
  */
-export function useCalendarsMenu() {
+export function useCalendarsMenu(enabled: boolean) {
   const [
     { accounts, allShown, calendarsOf, emptyText, hasCalendars, isLoading },
     toggle,
   ] = useAtom(calendarSelectionAtom);
+  if (!enabled) {
+    return null;
+  }
 
   return (
     <Stack.Toolbar.Menu icon="calendar.badge.checkmark" title="Calendars">

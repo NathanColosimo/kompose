@@ -1,26 +1,18 @@
-import type { Task } from "@kompose/api/routers/task/contract";
 import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTask } from "@kompose/state/hooks/use-tasks";
 import { useLocalSearchParams } from "expo-router";
-import React from "react";
 import { ActivityIndicator, View } from "react-native";
 import { LeaveButton } from "@/components/form/form";
 import { TaskEditor } from "@/components/tasks/task-editor";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { Text } from "@/components/ui/text";
+import { useLastSeen } from "@/hooks/use-last-seen";
 import { draftFromTask } from "@/hooks/use-task-editor";
 
 export default function EditTaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const taskQuery = useTask(id);
-  const found = taskQuery.data;
-  // The task as last seen: a delete takes it out of the list while the
-  // page is still sliding away, and the editor stays on screen until then.
-  const [lastSeen, setLastSeen] = React.useState<Task | undefined>(found);
-  if (found && found !== lastSeen) {
-    setLastSeen(found);
-  }
-  const task = found ?? lastSeen;
+  const task = useLastSeen(taskQuery.data);
 
   if (!task && hasFailedToLoad(taskQuery)) {
     return (
@@ -47,8 +39,6 @@ export default function EditTaskScreen() {
     );
   }
 
-  // A page built for one task and pushed for another (see `prefetchPage`)
-  // starts again from the other's draft.
   return (
     <TaskEditor initialDraft={draftFromTask(task)} key={task.id} task={task} />
   );

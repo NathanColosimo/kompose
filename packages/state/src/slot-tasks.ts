@@ -1,5 +1,6 @@
 import type { Task } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
+import { searchTasks } from "./task-search";
 
 type SlotTask = Pick<
   Task,
@@ -14,6 +15,13 @@ export interface SlotTasks<T> {
   inbox: T[];
   /** Dated after today, the soonest first. */
   later: T[];
+}
+
+export function searchSlotTasks(
+  { due, inbox, later }: SlotTasks<Task>,
+  query: string
+) {
+  return searchTasks([...due, ...inbox, ...later], query).todo;
 }
 
 /** The day a task is wanted by: its date, or its due date when that is sooner. */

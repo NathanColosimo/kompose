@@ -25,17 +25,20 @@ export function scheduleDays(today: Temporal.PlainDate) {
   ] as const;
 }
 
+export const OTHER_DAY_START_MINUTES = 9 * 60;
+
+/** The latest half-hour default is 23:30. A tap can still pick 23:45. */
+export function ceilHalfHourMinutes(minutes: number): number {
+  return Math.min(Math.ceil(minutes / 30) * 30, 23 * 60 + 30);
+}
+
 export function defaultStartTime(
   day: Temporal.PlainDate,
   now: Temporal.PlainDateTime
 ): Temporal.PlainTime {
-  if (!day.equals(now.toPlainDate())) {
-    return Temporal.PlainTime.from("09:00");
-  }
-  const minutes = Math.min(
-    Math.ceil((now.hour * 60 + now.minute + 1) / 30) * 30,
-    23 * 60 + 30
-  );
+  const minutes = day.equals(now.toPlainDate())
+    ? ceilHalfHourMinutes(now.hour * 60 + now.minute + 1)
+    : OTHER_DAY_START_MINUTES;
   return Temporal.PlainTime.from({
     hour: Math.floor(minutes / 60),
     minute: minutes % 60,

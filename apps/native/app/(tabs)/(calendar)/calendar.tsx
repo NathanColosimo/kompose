@@ -114,6 +114,7 @@ import {
   HourGutter,
   HourLines,
   hasDayStats,
+  timeTop,
 } from "@/components/calendar/day-column";
 import { eventDays } from "@/components/calendar/day-paging";
 import {
@@ -145,6 +146,10 @@ import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
 import { visibleMonthsTitle } from "@/components/calendar/visible-months";
 import { TabTitle, useTitleFit } from "@/components/tab-title";
+import {
+  ceilHalfHourMinutes,
+  OTHER_DAY_START_MINUTES,
+} from "@/components/tasks/schedule-days";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_ROOM } from "@/components/ui/undo-notice";
 import { useCalendarsPopover } from "@/components/workspace/bar-popover";
@@ -210,13 +215,9 @@ function formatSlot(
     });
 }
 
-/** In minutes from midnight; 11:30 PM at the latest, the day's last slot. */
 function nextHalfHourMinutes(timeZone: string): number {
   const now = Temporal.Now.zonedDateTimeISO(timeZone);
-  return Math.min(
-    Math.ceil((now.hour * 60 + now.minute) / 30) * 30,
-    23 * 60 + 30
-  );
+  return ceilHalfHourMinutes(now.hour * 60 + now.minute);
 }
 
 /** Scrolls only if the block isn't whole in view above the grid's bottom `covered` points. */
@@ -233,11 +234,9 @@ function scrollToShow(
   if (!(event.startTime && event.endTime)) {
     return;
   }
-  const at = (time: Temporal.PlainTime) =>
-    (time.hour + time.minute / 60) * grid.hourHeight;
-  const top = at(event.startTime);
+  const top = timeTop(event.startTime, grid.hourHeight);
   const bottom = event.endDate.equals(event.startDate)
-    ? at(event.endTime)
+    ? timeTop(event.endTime, grid.hourHeight)
     : 24 * grid.hourHeight;
   if (
     top < grid.scrollTop ||
@@ -300,7 +299,7 @@ function wayToToday({
 }
 
 function useGridDays(
-  view: "days" | "agenda" | "month",
+  view: CalendarView,
   day: Temporal.PlainDate
 ): "around" | "page" | "none" {
   const dayKey = day.toString();
@@ -340,10 +339,7 @@ function stripRowHeights({
   const allDayHeights: Record<number, number> = {};
   for (const day of days) {
     headerHeights[day.slot] = dayHeaderRowHeight(hasStats(day.key), textScale);
-    allDayHeights[day.slot] = allDayRowHeight(
-      allDayRows[day.slot] ?? 0,
-      textScale
-    );
+    allDayHeights[day.slot] = allDayRowHeight(allDayRows[day.slot], textScale);
   }
   return { allDayHeights, headerHeights };
 }
@@ -436,7 +432,7 @@ function CalendarButtons({
 }) {
   const router = useRouter();
   const isWorkspaceMain = useWorkspaceRole() === "main";
-  const calendarsMenu = useCalendarsMenu();
+  const calendarsMenu = useCalendarsMenu(!isWorkspaceMain);
   const isWaiting = useWorkspacePane()?.buttonsSettled === false;
   // An array: the toolbar reads a menu's own children, not a fragment's.
   const views = [
@@ -502,7 +498,7 @@ function CalendarButtons({
         >
           Go to date…
         </Stack.Toolbar.MenuAction>
-        {isWorkspaceMain ? null : calendarsMenu}
+        {calendarsMenu}
       </Stack.Toolbar.Menu>
       <Stack.Toolbar.Button
         accessibilityLabel="New event"
@@ -799,7 +795,6 @@ export default function CalendarTab() {
 
   const openCreateChooserAt = useCallback(
     (day: Temporal.PlainDate, minutes: number) => {
-      const slot = nearestSlotMinutes(minutes);
       ActionSheetIOS.showActionSheetWithOptions(
         {
           cancelButtonIndex: 3,
@@ -809,13 +804,13 @@ export default function CalendarTab() {
           message: eventBlockedReason ?? undefined,
           options: ["New event", "New task", "Pick a task", "Cancel"],
           tintColor: textColor,
-          title: formatSlot(day, slot, timeZone),
+          title: formatSlot(day, minutes, timeZone),
           userInterfaceStyle: colorScheme,
         },
         (choice) =>
           [openCreateEventAt, openCreateTaskAt, openScheduleTaskAt][choice]?.(
             day,
-            slot
+            minutes
           )
       );
     },
@@ -1227,7 +1222,7 @@ export default function CalendarTab() {
     },
     month: () => {
       setChosenSlot(null);
-      // This month opens on today, with its list.
+      // This month opens on today.
       if (pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())) {
         setCurrentDate(today);
       }
@@ -1555,7 +1550,7 @@ export default function CalendarTab() {
               day,
               day.equals(todayPlainDate(timeZone))
                 ? nextHalfHourMinutes(timeZone)
-                : 9 * 60
+                : OTHER_DAY_START_MINUTES
             )
           }
           onOpenDay={openDay}
@@ -1570,8 +1565,6 @@ export default function CalendarTab() {
       <TodayButton
         day={today.day}
         onPress={goToToday}
-        // Not over a block that is held, or the chooser on a slot; nor where
-        // the bar has Today.
         way={lifted || chosenSlot || bar.hasToday ? null : todayWay}
       />
       <CalendarLoadFailed

@@ -1,6 +1,6 @@
-import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
+import { useConnectedAgentsQuery } from "@kompose/state/hooks/use-connected-agents";
 import type { PluginSection } from "@kompose/state/hooks/use-plugin-connections";
-import { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
+import { usePluginSections } from "@kompose/state/hooks/use-plugin-connections";
 import { useSourcePriorities } from "@kompose/state/hooks/use-source-priorities";
 import { sourceHelp } from "@kompose/state/source-priorities";
 import { Stack } from "expo-router/stack";
@@ -9,15 +9,13 @@ import Bot from "lucide-react-native/icons/bot";
 import SunMoon from "lucide-react-native/icons/sun-moon";
 import { Alert, Pressable } from "react-native";
 import { FormItem, FormSection } from "@/components/form/form";
-import {
-  linkAccount,
-  pluginSettings,
-} from "@/components/settings/plugin-settings";
+import { pluginSettings } from "@/components/settings/plugin-settings";
 import {
   Avatar,
   SettingsLink,
   SettingsPage,
   SettingsRow,
+  SourceStatus,
 } from "@/components/settings/settings-list";
 import { TabTitle } from "@/components/tab-title";
 import { Icon } from "@/components/ui/icon";
@@ -26,6 +24,7 @@ import { useWorkspacePane } from "@/components/workspace/workspace";
 import { authClient } from "@/lib/auth-client";
 import { colorSchemeOptions, useColorScheme } from "@/lib/color-scheme-context";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
+import { plural } from "@/lib/time-format";
 
 function confirmSignOut() {
   Alert.alert("Sign out of Kompose?", undefined, [
@@ -64,8 +63,7 @@ function ConnectionLink({
   } else if (connected && syncProblem) {
     value = "Not syncing";
   } else if (connected && plugin.link === "oauth" && plugin.multipleAccounts) {
-    value =
-      connections.length === 1 ? "1 account" : `${connections.length} accounts`;
+    value = plural(connections.length, "account");
   } else if (connected) {
     value = "Connected";
   } else if (loaded) {
@@ -90,15 +88,7 @@ function MetricSources() {
   }
   return (
     <FormSection footer={sourceHelp} title="Metric sources">
-      {query.isPending ? (
-        <SettingsRow title="Loading sources…" tone="muted" />
-      ) : null}
-      {query.isError ? (
-        <SettingsRow
-          onPress={() => query.refetch()}
-          title="Couldn't load sources. Tap to retry."
-        />
-      ) : null}
+      <SourceStatus query={query} />
       {query.data?.map((scope) => (
         <SettingsLink
           detail={scope.summary}
@@ -117,8 +107,8 @@ function MetricSources() {
 export default function SettingsScreen() {
   const user = authClient.useSession().data?.user;
   const { userPreference } = useColorScheme();
-  const { connectionsQuery, sections } = usePluginConnections(linkAccount);
-  const agents = useConnectedAgents().agentsQuery.data;
+  const { connectionsQuery, sections } = usePluginSections();
+  const agents = useConnectedAgentsQuery().data;
   // In the workspace Settings is a card over the calendar, closed by Done.
   const pane = useWorkspacePane();
 

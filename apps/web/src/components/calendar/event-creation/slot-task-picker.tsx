@@ -8,8 +8,7 @@ import {
   SCOPE_DIALOG_COPY,
   TASK_UPDATE_SCOPE_OPTIONS,
 } from "@kompose/state/recurrence-scope-options";
-import { slotTasks } from "@kompose/state/slot-tasks";
-import { searchTasks } from "@kompose/state/task-search";
+import { searchSlotTasks, slotTasks } from "@kompose/state/slot-tasks";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CalendarDays, Clock, Repeat } from "lucide-react";
@@ -155,13 +154,7 @@ export function SlotTaskPicker({
         <CommandList className="mt-1">
           <CommandEmpty>{empty}</CommandEmpty>
           {query ? (
-            choices(
-              undefined,
-              searchTasks(
-                [...offered.due, ...offered.inbox, ...offered.later],
-                query
-              ).todo
-            )
+            choices(undefined, searchSlotTasks(offered, query))
           ) : (
             <>
               {choices("Overdue and today", offered.due)}
