@@ -78,6 +78,47 @@ export function sameItems(
   );
 }
 
+interface ChecklistEdit {
+  checklist?: ChecklistItem[];
+}
+
+/**
+ * Keeps `sent`, the checklist that `write` saves, among an editor's edits
+ * until that's answered: on the phone the task has it a render later. Then
+ * it's no edit, and the list follows the task again. Refused, the list is as
+ * it was `before`, with all that was typed. What's typed meanwhile stays, and
+ * the `item` that was to leave comes back after it.
+ *
+ * Not in `mutate`'s own callbacks: a page built again meanwhile would never
+ * get those.
+ */
+export function showWhileSaving(
+  setEdits: (update: (edits: ChecklistEdit) => ChecklistEdit) => void,
+  {
+    before,
+    item,
+    sent,
+    write,
+  }: {
+    /** The edit it takes the place of. */
+    before?: ChecklistItem[];
+    item?: ChecklistItem;
+    sent: ChecklistItem[];
+    write: Promise<unknown>;
+  }
+) {
+  setEdits((edits) => ({ ...edits, checklist: sent }));
+  const answer = (untouched?: ChecklistItem[], back: ChecklistItem[] = []) =>
+    setEdits(({ checklist: shown = sent, ...rest }) => {
+      const next = sameItems(shown, sent) ? untouched : [...shown, ...back];
+      return next ? { ...rest, checklist: next } : rest;
+    });
+  write.then(
+    () => answer(),
+    () => answer(before, item && [item])
+  );
+}
+
 /**
  * Whether a tick or a move saves at once, as a task's own checkbox does. Over
  * unsaved items it waits for Save with them, and so does a move on a

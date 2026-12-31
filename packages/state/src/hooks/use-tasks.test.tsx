@@ -432,6 +432,34 @@ test("a task added without a connection is sent again as the same one, before wh
   expect(notify).not.toHaveBeenCalled();
 });
 
+test("an item made a subtask leaves the checklist at once, and comes back if it's refused", async () => {
+  const request = Promise.withResolvers<unknown>();
+  const client = await setup(mock(() => request.promise));
+  const checklist = [
+    { done: true, text: "Outline" },
+    { done: false, text: "Draft" },
+  ];
+  client.setQueryData(
+    TASKS_QUERY_KEY,
+    listOf([{ ...task, checklist, title: "Report" }])
+  );
+  const shown = () =>
+    cachedTasks(client)?.map((t) => [t.title, t.checklist.length]);
+  await act(() =>
+    mutations.createTask.mutate({
+      parentChecklist: checklist.slice(1),
+      parentTaskId: taskId,
+      title: "Outline",
+    })
+  );
+  expect(shown()).toEqual([
+    ["Report", 1],
+    ["Outline", 0],
+  ]);
+  await act(() => request.reject(new ORPCError("BAD_REQUEST")));
+  expect(shown()).toEqual([["Report", 2]]);
+});
+
 test("a new subtask stays under its task when its save answers", async () => {
   const request = Promise.withResolvers<unknown>();
   const client = await setup(mock(() => request.promise));

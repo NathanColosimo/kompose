@@ -148,6 +148,9 @@ export const taskContract = {
             .uuidv7()
             .optional()
             .describe("Leave out to let the server assign it."),
+          parentChecklist: taskUpdateSchema.shape.checklist.describe(
+            "For a subtask made of an item on its parent's checklist: that checklist without the item. Both are saved, or neither is."
+          ),
           tagIds: z.array(z.uuidv7()).optional(),
         })
     )

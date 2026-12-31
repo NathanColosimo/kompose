@@ -12,7 +12,7 @@ import {
   commandBarTaskOpenRequestAtom,
 } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
-import { savesAtOnce } from "@kompose/state/checklist";
+import { savesAtOnce, showWhileSaving } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import {
   useAddTime,
@@ -529,8 +529,14 @@ function TaskEditForm({
 
   const arrangeChecklist = (checklist: ChecklistItem[]) => {
     if (savesAtOnce(task, values.checklist, checklist)) {
-      updateTask.mutate({ id: task.id, scope: "this", task: { checklist } });
-      setEdits(({ checklist: _, ...rest }) => rest);
+      showWhileSaving(setEdits, {
+        sent: checklist,
+        write: updateTask.mutateAsync({
+          id: task.id,
+          scope: "this",
+          task: { checklist },
+        }),
+      });
     } else {
       setField("checklist", checklist);
     }
@@ -587,11 +593,17 @@ function TaskEditForm({
           }
           onMakeSubtask={
             canHaveSubtasks
-              ? (item) => {
-                  createTask.mutate({
-                    parentTaskId: task.id,
-                    status: item.done ? "done" : "todo",
-                    title: item.text,
+              ? (item, checklist) => {
+                  showWhileSaving(setEdits, {
+                    before: edits.checklist,
+                    item,
+                    sent: checklist,
+                    write: createTask.mutateAsync({
+                      parentChecklist: checklist,
+                      parentTaskId: task.id,
+                      status: item.done ? "done" : "todo",
+                      title: item.text,
+                    }),
                   });
                   // The item's row goes, and the focus with it.
                   editorRef.current?.focus();
@@ -878,8 +890,8 @@ function TaskFields({
     value: TaskFormValues[K]
   ) => void;
   onArrangeChecklist?: (checklist: ChecklistItem[]) => void;
-  /** Make a subtask titled as a checklist item, which leaves the list. */
-  onMakeSubtask?: (item: ChecklistItem) => void;
+  /** Make a subtask titled as an item, which leaves the list: `items` stay. */
+  onMakeSubtask?: (item: ChecklistItem, items: ChecklistItem[]) => void;
   savedTitle?: string;
   loadingLinks?: boolean;
   /** What's behind an added link. A new task's links are read by its form. */

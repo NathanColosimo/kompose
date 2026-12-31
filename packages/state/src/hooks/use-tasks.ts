@@ -266,7 +266,11 @@ export function useTaskMutations() {
           ...tasks.slice(0, index),
           optimisticTask,
           ...tasks.slice(index),
-        ];
+        ].map((other) =>
+          other.id === parentId && task.parentChecklist
+            ? { ...other, checklist: task.parentChecklist, updatedAt: now }
+            : other
+        );
       });
 
       return { previous };
