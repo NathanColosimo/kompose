@@ -5,6 +5,7 @@ import {
   isWholeWeek,
   parsePhrase,
 } from "./datetime/grammar";
+import { OFFSET_TAIL } from "./datetime/lexicon";
 import { crossesMidnight } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
@@ -372,11 +373,13 @@ function joinRanges(spans: Span[], text: string) {
   const joined: Span[] = [];
   for (const span of spans) {
     const previous = joined.at(-1);
-    const gap = previous && text.slice(previous.end, span.start);
-    const range = previous && text.slice(previous.start, span.end);
+    if (previous?.label !== "S") {
+      joined.push(span);
+      continue;
+    }
+    const gap = text.slice(previous.end, span.start);
+    const range = text.slice(previous.start, span.end);
     if (
-      previous?.label === "S" &&
-      gap !== undefined &&
       ((span.label === "U" && RANGE_GAP_PATTERN.test(gap)) ||
         (span.label === "S" && RANGE_JOINER_PATTERN.test(gap))) &&
       range &&
@@ -480,7 +483,7 @@ export function prepareSpans(original: Span[], text: string) {
   )
     ? [...original].sort((a, b) => a.start - b.start)
     : original;
-  // joinRanges owns the array. Replacing a span here leaves the model output intact.
+  // Replace spans in flatMap's new array to leave the model output intact.
   const spans = joinRanges(onceNotRepeat(ordered), text).flatMap(
     (span, index, all) =>
       splitMeal(
@@ -548,7 +551,7 @@ const ELAPSED_LEAD_PATTERN = new RegExp(
 );
 const ELAPSED_SUFFIX_PATTERN = new RegExp(`^\\s+(?:${OFFSET_SUFFIX})\\b`, "iu");
 const ELAPSED_CUE = new RegExp(
-  `(?<![\\p{L}\\p{M}])(?:${OFFSET_LEAD}|later|from)(?![\\p{L}\\p{M}])`,
+  `(?<![\\p{L}\\p{M}])(?:${OFFSET_LEAD}|${OFFSET_TAIL.single}|${OFFSET_TAIL.preposition})(?![\\p{L}\\p{M}])`,
   "iu"
 );
 const ELAPSED_JOINER = /^\s*(?:(?:to|and|of)\s+|[-–—]\s*)?$/iu;
@@ -739,7 +742,7 @@ function lunchUntil(spans: Span[], now: Temporal.ZonedDateTime, text: string) {
   if (
     // Not "until friday at 1", nor "fridays until march at 1".
     !readWhen(range).phrase.end ||
-    parsePhrase(readWhen(until).tokens, true).repeat?.until ||
+    parsePhrase(tokenize(until), true).repeat?.until ||
     (resolveWhen(end, { now })?.time?.toString() ?? "") <= "12:00:00" ||
     words.some(
       (each) => readWhen(each.replace(LUNCH_END_PATTERN, "")).phrase.time
@@ -956,8 +959,7 @@ export function resolveFields({
   return {
     allDay: takesWholeDays(anchor),
     dueDate: due?.date ?? anchor?.lastDay ?? null,
-    durationMinutes:
-      parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor ?? null),
+    durationMinutes: parseDuration(cleanField(prose.M)) ?? rangeMinutes(anchor),
     links,
     recurrence: anchor?.recurrence ?? null,
     startDate: anchor?.date ?? null,

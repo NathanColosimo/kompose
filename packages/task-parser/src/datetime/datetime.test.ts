@@ -83,11 +83,9 @@ describe("resolveWhen", () => {
     ["10 to 4", "2026-10-27", "15:50"],
     ["five to six pm", "2026-10-27", "17:00", "18:00"],
     ["between 12 and 1:30", "2026-10-27", "12:00", "13:30"],
-    // Days can't count down, so these are hours. "9-12" are days.
+    // Days can't count down, so these are hours.
     ["9-5 nov 11", "2026-11-11", "09:00", "17:00"],
     ["9am to 5 november 11", "2026-11-11", "09:00", "17:00"],
-    ["9-12 nov 11", "2026-11-09", "11:00"],
-    ["dec 28 to 3 jan 27", "2026-12-28", null],
     // Offsets and periods
     ["in a fortnight", "2026-11-10", null],
     ["a week from friday", "2026-11-06", null],
@@ -119,6 +117,7 @@ describe("resolveWhen", () => {
     ["Cinco de Mayo", "2027-05-05", null],
     // Typos, plurals and possessives, "st"/"jr", a year, a Thursday's weekend
     ["thanksgivng", "2026-11-26", null],
+    ["thanksgiving weekend", "2026-11-28", null],
     ["halloweeen", "2026-10-31", null],
     ["memorial dya", "2027-05-31", null],
     ["mothers day", "2027-05-09", null],
@@ -183,7 +182,6 @@ describe("resolveWhen", () => {
       ["november", "2026-11-01", null],
       ["this summer", "2027-06-21", null],
       ["this week", "2026-10-23", null],
-      ["tomorrow through friday", "2026-10-24", null],
       ["by the twenty-first", "2026-11-21", null],
       ["the fifth of next month", "2026-11-05", null],
       // Holidays
@@ -268,6 +266,18 @@ describe("resolveWhen", () => {
   );
   test.each(rows)("%p", (text, date, time, end, reference) => {
     expect(read(text, reference)).toEqual([date, time, end]);
+  });
+
+  test.each([
+    ["9-12 nov 11", now, "2026-11-09", "2026-11-12", "11:00:00"],
+    ["dec 28 to 3 jan 27", now, "2026-12-28", "2027-01-03", null],
+    ["tomorrow through friday", friday, "2026-10-24", "2026-10-30", null],
+  ])("%p spans several days", (text, reference, start, last, time) => {
+    const when = resolveWhen(text, { now: reference });
+    expect(when?.date.toString()).toBe(start);
+    expect(when?.lastDay?.toString()).toBe(last);
+    expect(when?.time?.toString() ?? null).toBe(time);
+    expect(when?.end).toBeNull();
   });
 
   test.each([

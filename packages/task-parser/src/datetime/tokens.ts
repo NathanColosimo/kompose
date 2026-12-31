@@ -5,11 +5,15 @@
  */
 import {
   ALIASES,
+  APPROXIMATE_CLOCK_CUES,
+  CLOCK_CUES,
   CORRECTABLE,
   DAY_PARTS,
   lookup,
   MONTHS,
   NUMBER_WORDS,
+  OFFSET_LEADS,
+  OFFSET_TAIL,
   ORDINAL_WORDS,
   UNIT_WORD_PATTERN,
   VULGAR_FRACTION,
@@ -78,8 +82,8 @@ const DIGIT_ALIASES = new RegExp(
   "uy"
 );
 const MERIDIEM = String.raw`\s*(a|p)\.?(?:m\b\.?)?(?![\p{L}])(?!\s+(?:day|week|month|year|time|few|couple|bit)\b)`;
-export const APPROXIMATE_CLOCK_CUE = "around|about";
-export const CLOCK_CUE = `at|${APPROXIMATE_CLOCK_CUE}|by|before|after|from|between|@`;
+export const APPROXIMATE_CLOCK_CUE = APPROXIMATE_CLOCK_CUES.join("|");
+export const CLOCK_CUE = CLOCK_CUES.join("|");
 const CLOCK_LEAD_BEFORE_DOT = new RegExp(
   `(?:^|[\\s,])(?:${CLOCK_CUE})\\s*$`,
   "u"
@@ -88,8 +92,8 @@ const CLOCK_BEFORE_DOT = /\d(?::\d{2}|\s*[ap]m|h(?:\d{2})?)\s+(?:at\s+)?$/u;
 const CLOCK_AFTER_DOT =
   /^\s+(?:(?:at|around|about|after|before)\s+)?\d{1,2}(?::\d{2}|\s*[ap]m| *h(?:\d{2})?)(?![\p{L}\d])/u;
 const CUED_HOUR_AFTER_DOT = /^\s+at\s+\d{1,2}(?=\s|$)/u;
-export const OFFSET_LEAD = "in|within|after";
-export const OFFSET_SUFFIX = "later|(?:from|after) (?:now|today)";
+export const OFFSET_LEAD = OFFSET_LEADS.join("|");
+export const OFFSET_SUFFIX = `${OFFSET_TAIL.single}|(?:${OFFSET_TAIL.preposition}) (?:${OFFSET_TAIL.anchor})`;
 const AMOUNT_WORD = `(?:\\d+(?:[.,]\\d+)?${VULGAR_FRACTION}?|${VULGAR_FRACTION}|half|quarter|${Object.keys(NUMBER_WORDS).join("|")})`;
 const RANGE_SEPARATOR = " *(?:[-–—]| to ) *";
 const AMOUNT_LEAD = new RegExp(
@@ -178,7 +182,8 @@ const NUMERIC_LEXEMES: Lexeme[] = [
     /(?<year>\d{4})[-/.](?<month>\d{1,2})[-/.](?<day>\d{1,2})(?![\d])/uy,
     (m) => dateToken(Number(m[3]), Number(m[2]), Number(m[1])),
   ],
-  // 11/28/2026, 28.11.26, 11-28-2026: US month first unless impossible.
+  // Prefer day first with dots and month first with slashes or dashes.
+  // Swap the order if the preferred month is impossible.
   [
     /(?<first>\d{1,2})(?<separator>[-/.])(?<second>\d{1,2})\2(?<year>\d{4}|\d{2})(?![\d:])/uy,
     (m) => {
@@ -404,7 +409,7 @@ export function tokenize(text: string): Token[] {
       pattern.lastIndex = index;
       const match = pattern.exec(normalized);
       const token = match && build(match);
-      if (!(token && match)) {
+      if (!token) {
         continue;
       }
       if (Array.isArray(token)) {
