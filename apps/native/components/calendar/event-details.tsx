@@ -47,7 +47,7 @@ export function EventDetails({
   const repeats = describeEventRecurrence({
     eventType: source?.eventType,
     recurringEventId: source?.recurringEventId,
-    rules: repeat.shown.rules,
+    rules: repeat.shown,
     start: repeat.day,
     timeZone: repeat.timeZone,
   });

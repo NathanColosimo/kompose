@@ -76,7 +76,6 @@ describe("buildGoogleEventRecurrenceRule", () => {
   });
 
   test("writes the days in week order, Monday first", () => {
-    // Thursday added after Monday, Wednesday and Friday.
     expect(
       edit("RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR", (pattern) => ({
         ...pattern,
@@ -140,11 +139,11 @@ describe("buildGoogleEventRecurrenceRule", () => {
       "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=4TH",
       "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE",
     ]) {
-      expect(
-        parseGoogleEventRecurrenceRule(
-          pick(rule, parseGoogleEventRecurrenceRule(rule).freq) ?? undefined
-        )
-      ).toEqual(parseGoogleEventRecurrenceRule(rule));
+      const picked = pick(rule, parseGoogleEventRecurrenceRule(rule).freq);
+      expect(picked).toStartWith("RRULE:");
+      expect(picked?.slice(6).split(";").sort()).toEqual(
+        rule.slice(6).split(";").sort()
+      );
     }
     // "2nd Tuesday" means nothing weekly; it repeats on the start's weekday.
     expect(pick("RRULE:FREQ=MONTHLY;BYDAY=2TU", "WEEKLY")).toBe(
@@ -216,7 +215,7 @@ describe("occurrenceRepeatShown", () => {
         seriesRecurrence: ["RRULE:FREQ=DAILY"],
         unusable: false,
       })
-    ).toEqual({ loading: false, rules: weekly });
+    ).toEqual(weekly);
   });
 
   test("a reopened editor shows the series' cached rule while it can't be used", () => {
@@ -227,10 +226,10 @@ describe("occurrenceRepeatShown", () => {
         seriesRecurrence: weekly,
         unusable: true,
       })
-    ).toEqual({ loading: true, rules: weekly });
+    ).toEqual(weekly);
   });
 
-  test("with nothing cached it's loading, not 'doesn't repeat'", () => {
+  test("with nothing cached there is no rule to show", () => {
     expect(
       occurrenceRepeatShown({
         edited: false,
@@ -238,7 +237,7 @@ describe("occurrenceRepeatShown", () => {
         seriesRecurrence: undefined,
         unusable: true,
       })
-    ).toEqual({ loading: true, rules: [] });
+    ).toEqual([]);
   });
 
   test("a repeat the user turned off stays off while the series refreshes", () => {
@@ -249,7 +248,7 @@ describe("occurrenceRepeatShown", () => {
         seriesRecurrence: weekly,
         unusable: true,
       })
-    ).toEqual({ loading: false, rules: [] });
+    ).toEqual([]);
   });
 });
 

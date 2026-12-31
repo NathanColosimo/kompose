@@ -76,14 +76,15 @@ function allDay(id: string, start: string, end = start) {
 
 /** These events and tasks by day, as the calendar holds them. */
 function itemsOf(events: ReturnType<typeof allDay>[], tasks: Task[]) {
+  const groupedTasks = tasksByDay(tasks, TIME_ZONE);
   return {
     ...googleEventsByDay(
       events as Parameters<typeof googleEventsByDay>[0],
       [],
       TIME_ZONE
     ),
-    allDayTasks: tasksByDay(tasks, TIME_ZONE).allDay,
-    tasks: tasksByDay(tasks, TIME_ZONE).timed,
+    allDayTasks: groupedTasks.allDay,
+    tasks: groupedTasks.timed,
     workouts: new Map(),
   };
 }

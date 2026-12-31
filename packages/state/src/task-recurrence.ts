@@ -5,16 +5,9 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
+import { RECURRENCE_DAYS } from "./recurrence-days";
 
-export const TASK_RECURRENCE_DAYS = [
-  { label: "Mon", shortLabel: "M", value: "MO" },
-  { label: "Tue", shortLabel: "T", value: "TU" },
-  { label: "Wed", shortLabel: "W", value: "WE" },
-  { label: "Thu", shortLabel: "T", value: "TH" },
-  { label: "Fri", shortLabel: "F", value: "FR" },
-  { label: "Sat", shortLabel: "S", value: "SA" },
-  { label: "Sun", shortLabel: "S", value: "SU" },
-] as const;
+export const TASK_RECURRENCE_DAYS = RECURRENCE_DAYS;
 
 export type TaskRecurrenceDayCode =
   (typeof TASK_RECURRENCE_DAYS)[number]["value"];

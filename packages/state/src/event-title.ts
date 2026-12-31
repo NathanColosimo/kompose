@@ -9,7 +9,7 @@ const REQUEST_PATTERN =
   /^(?:please|pls|plz|kindly|remind me(?: to)?|add(?: this)? to (?:my )?calendar|schedule|book|block(?: to)?|can you|i need to)$/iu;
 /** A word that led into the date cut out after it: "Lunch on", "Call at". */
 const LEADING_CUE_PATTERN =
-  /(?:(?:^|\s)(?:at|on|from|starts?|starting|beginning|by|due|before|until|'?till?|'?til|through|thru|for|between|around|about|approx(?:imately)?|lasting|once|end|ending|ends)\b|\s*@)+\s*$/iu;
+  /(?:(?:^|\s)(?:at|on|from|starts?|starting|beginning|by|due|before|until|'?till?|through|thru|for|between|around|about|approx(?:imately)?|lasting|once|end|ending|ends)\b|\s*@)+\s*$/iu;
 const EMPTY_BRACKETS_PATTERN = /\(\s*\)|\[\s*\]|\{\s*\}/gu;
 const SPACE_BEFORE_PUNCTUATION_PATTERN = /\s+(?<mark>[,.;:!?)\]])/gu;
 const OPEN_BRACKET_SPACE_PATTERN = /(?<bracket>[([{])\s+/gu;

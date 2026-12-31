@@ -25,12 +25,13 @@ function week(
   today = start
 ) {
   const { allDay, timed } = googleEventsByDay(events, [], TIME_ZONE);
+  const groupedTasks = tasksByDay(tasks, TIME_ZONE);
   return agendaRows({
     earlier: 0,
     items: {
       allDay,
-      allDayTasks: tasksByDay(tasks, TIME_ZONE).allDay,
-      tasks: tasksByDay(tasks, TIME_ZONE).timed,
+      allDayTasks: groupedTasks.allDay,
+      tasks: groupedTasks.timed,
       timed,
       workouts: new Map(),
     },

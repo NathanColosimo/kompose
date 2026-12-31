@@ -43,6 +43,8 @@ export interface TaskSegment extends DaySegment {
 
 export interface AllDayGoogleEvent {
   date: Temporal.PlainDate;
+  /** The day after the event's last day. */
+  end: Temporal.PlainDate;
   source: GoogleEventSource;
 }
 
@@ -214,10 +216,11 @@ interface PlacedEvent {
 const placedEvents = new WeakMap<GoogleEvent, PlacedEvent>();
 
 function placeEvent(
-  { accountId, calendarId, event }: GoogleEventWithSource,
+  listed: GoogleEventWithSource,
   calendar: CalendarWithSource["calendar"] | undefined,
   timeZone: string
 ): PlacedEvent {
+  const { event } = listed;
   const cached = placedEvents.get(event);
   if (cached && cached.calendar === calendar && cached.timeZone === timeZone) {
     return cached;
@@ -229,7 +232,7 @@ function placeEvent(
     timeZone,
   };
   placedEvents.set(event, placed);
-  const source = eventSource({ accountId, calendarId, event }, calendar);
+  const source = eventSource(listed, calendar);
   const span = googleEventSpan(event, timeZone);
   if (span?.allDay) {
     for (
@@ -237,7 +240,7 @@ function placeEvent(
       Temporal.PlainDate.compare(day, span.end) < 0;
       day = day.add({ days: 1 })
     ) {
-      addToDay(placed.allDay, day, { date: span.start, source });
+      addToDay(placed.allDay, day, { date: span.start, end: span.end, source });
     }
   } else if (span) {
     addSegments(
@@ -286,10 +289,10 @@ export function taskSlots({
   startTime,
 }: Pick<Task, "blocks" | "durationMinutes" | "startDate" | "startTime">) {
   if (blocks.length > 0) {
-    return blocks.map((block) => ({ ...block, block }));
+    return blocks;
   }
   return startDate && startTime
-    ? [{ block: null, durationMinutes, startDate, startTime }]
+    ? [{ durationMinutes, startDate, startTime }]
     : [];
 }
 
@@ -323,7 +326,8 @@ export function tasksByDay(
       continue;
     }
     const timed: ByDay<TaskSegment> = new Map();
-    for (const { block, ...slot } of taskSlots(task)) {
+    for (const slot of taskSlots(task)) {
+      const block = "id" in slot ? slot : null;
       const start = slot.startDate.toZonedDateTime({
         plainTime: slot.startTime,
         timeZone,

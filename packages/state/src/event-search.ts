@@ -22,6 +22,26 @@ export type SearchRow = {
 
 const NO_ITEMS: ByDay<never> = new Map();
 
+function eventItems(events: Pick<ItemsByDay, "allDay" | "timed">): ItemsByDay {
+  return {
+    ...events,
+    allDayTasks: NO_ITEMS,
+    tasks: NO_ITEMS,
+    workouts: NO_ITEMS,
+  };
+}
+
+function daySection(
+  day: Temporal.PlainDate,
+  period: "coming" | "earlier",
+  events: FoundEvent[]
+): SearchRow[] {
+  return [
+    { day, key: `${period}-${day}`, type: "day" },
+    ...events.map((row) => ({ ...row, key: eventKey(row.item.source) })),
+  ];
+}
+
 export function foundBy(
   event: Pick<GoogleEvent, "description" | "location" | "summary">,
   query: string
@@ -46,11 +66,7 @@ function isOver(
   timeZone: string
 ): boolean {
   if (type === "allDay") {
-    // An all-day event's end date is the day after its last.
-    const end = item.source.event.end.date
-      ? Temporal.PlainDate.from(item.source.event.end.date)
-      : item.date.add({ days: 1 });
-    return Temporal.PlainDate.compare(end, today) <= 0;
+    return Temporal.PlainDate.compare(item.end, today) <= 0;
   }
   return (
     Temporal.ZonedDateTime.compare(
@@ -71,15 +87,9 @@ export function searchRows({
   timeZone: string;
   today: Temporal.PlainDate;
 }): SearchRow[] {
-  const byDay = googleEventsByDay(events, calendars, timeZone);
-  const items = {
-    ...byDay,
-    allDayTasks: NO_ITEMS,
-    tasks: NO_ITEMS,
-    workouts: NO_ITEMS,
-  };
+  const items = eventItems(googleEventsByDay(events, calendars, timeZone));
   const dayKeys = [
-    ...new Set([...byDay.allDay.keys(), ...byDay.timed.keys()]),
+    ...new Set([...items.allDay.keys(), ...items.timed.keys()]),
   ].sort();
 
   const coming: SearchRow[] = [];
@@ -92,19 +102,11 @@ export function searchRows({
     const started = found.filter((row) => startsOn(row, day));
     const over = started.filter((row) => isOver(row, today, timeZone));
     const rest = started.filter((row) => !over.includes(row));
-    const keyed = (rows: FoundEvent[]) =>
-      rows.map((row) => ({ ...row, key: eventKey(row.item.source) }));
     if (rest.length > 0) {
-      coming.push(
-        { day, key: `coming-${dayKey}`, type: "day" },
-        ...keyed(rest)
-      );
+      coming.push(...daySection(day, "coming", rest));
     }
     if (over.length > 0) {
-      earlier.push([
-        { day, key: `earlier-${dayKey}`, type: "day" },
-        ...keyed(over),
-      ]);
+      earlier.push(daySection(day, "earlier", over));
     }
   }
   return earlier.length > 0
@@ -131,13 +133,7 @@ export function comingRows({
   now: Temporal.ZonedDateTime;
   today: Temporal.PlainDate;
 }): SearchRow[] {
-  const items = {
-    allDay,
-    allDayTasks: NO_ITEMS,
-    tasks: NO_ITEMS,
-    timed,
-    workouts: NO_ITEMS,
-  };
+  const items = eventItems({ allDay, timed });
   const rows: SearchRow[] = [];
   for (let offset = 0; offset < COMING_DAYS; offset += 1) {
     const day = today.add({ days: offset });
@@ -153,10 +149,7 @@ export function comingRows({
       }
     );
     if (shown.length > 0) {
-      rows.push(
-        { day, key: `coming-${dayKey}`, type: "day" },
-        ...shown.map((row) => ({ ...row, key: eventKey(row.item.source) }))
-      );
+      rows.push(...daySection(day, "coming", shown));
     }
   }
   return rows;

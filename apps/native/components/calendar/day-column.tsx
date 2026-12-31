@@ -861,11 +861,10 @@ export const DayColumn = memo(function DayColumnInner({
     blocks.map((block) => [block.id, blockTitle(block)])
   );
   const layouts = calculateCollisionLayout(
-    blocks.map(({ id, segment, type }) => ({
+    blocks.map(({ id, segment }) => ({
       endMinutes: segmentEndMinutes(segment),
       id,
       startMinutes: minutesFromMidnight(segment.segmentStart),
-      type,
     })),
     {
       laneFits: (id, lanes, rails) =>

@@ -101,28 +101,21 @@ function dayBars(
 function weekLines(byColumn: Map<string, MonthBar>[]) {
   const found = new Map<
     string,
-    { bar: MonthBar; first: number; last: number; order: number }
+    { bar: MonthBar; first: number; last: number }
   >();
   byColumn.forEach((dayItems, column) => {
-    let order = 0;
     for (const [key, bar] of dayItems) {
       const item = found.get(key);
       if (item) {
         item.last = column;
       } else {
-        found.set(key, { bar, first: column, last: column, order });
+        found.set(key, { bar, first: column, last: column });
       }
-      order += 1;
     }
   });
   const placed = [...found.entries()]
     .map(([key, item]) => ({ ...item, key, line: 0 }))
-    .sort(
-      (a, b) =>
-        a.first - b.first ||
-        b.last - b.first - (a.last - a.first) ||
-        a.order - b.order
-    );
+    .sort((a, b) => a.first - b.first || b.last - a.last);
 
   /** The column after the last one taken on each line. */
   const freeFrom: number[] = [];
@@ -154,11 +147,12 @@ export function weekBars(
   byColumn.push(
     saturday ? dayBars(saturday.add({ days: 1 }), items) : new Map()
   );
-  const placed = weekLines(byColumn.slice(0, week.length));
+  const visible = byColumn.slice(0, week.length);
+  const placed = weekLines(visible);
 
   const room = Math.min(MAX_DAY_BARS, lines);
   const bars: WeekBar[] = [];
-  const days: WeekDay[] = week.map((_, column) => {
+  const days: WeekDay[] = visible.map((itemsOnDay, column) => {
     const lineCount = Math.max(
       0,
       ...placed
@@ -167,7 +161,7 @@ export function weekBars(
     );
     return {
       count: 0,
-      dots: [...(byColumn[column]?.values() ?? [])].slice(0, MAX_DAY_DOTS),
+      dots: [...itemsOnDay.values()].slice(0, MAX_DAY_DOTS),
       more: 0,
       moreLine: 0,
       shownLines: lineCount <= room ? room : Math.min(room, lines - 1),

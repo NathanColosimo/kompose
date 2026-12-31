@@ -1,6 +1,7 @@
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { RRuleTemporal } from "rrule-temporal";
 import { Temporal } from "temporal-polyfill";
+import { RECURRENCE_DAYS } from "./recurrence-days";
 
 export type EventRecurrenceFrequency =
   "none" | "custom" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
@@ -10,15 +11,8 @@ type EventRecurrenceEnd =
   | { type: "until"; date: string }
   | { type: "count"; count: number };
 
-export const GOOGLE_EVENT_WEEKDAYS: Array<{ value: string; label: string }> = [
-  { label: "Mon", value: "MO" },
-  { label: "Tue", value: "TU" },
-  { label: "Wed", value: "WE" },
-  { label: "Thu", value: "TH" },
-  { label: "Fri", value: "FR" },
-  { label: "Sat", value: "SA" },
-  { label: "Sun", value: "SU" },
-];
+export const GOOGLE_EVENT_WEEKDAYS: Array<{ value: string; label: string }> =
+  RECURRENCE_DAYS.map(({ label, value }) => ({ label, value }));
 
 const RULE_REFERENCE =
   Temporal.PlainDate.from("2000-01-01").toZonedDateTime("UTC");
@@ -181,9 +175,8 @@ export const WEEKDAY_CODES = GOOGLE_EVENT_WEEKDAYS.map(
 );
 
 /**
- * BYDAY days in week order, Monday first as the app's weeks are, however
- * they were picked ("TH,MO" is "MO,TH"); a weekday of the month by its
- * weekday ("1FR" after "3MO").
+ * BYDAY codes in Monday-first order ("TH,MO" becomes "MO,TH").
+ * A weekday of the month sorts by its weekday ("1FR" after "3MO").
  */
 export function weekOrdered(days: string[]): string[] {
   const rank = (code: string) => WEEKDAY_CODES.indexOf(code.slice(-2));
@@ -310,19 +303,11 @@ export function occurrenceRepeatShown(params: {
   seriesRecurrence: string[] | undefined;
   /** The series' rule can't be used yet. */
   unusable: boolean;
-}): {
-  /** It repeats, but how isn't known yet: no rule to show. */
-  loading: boolean;
-  rules: string[];
-} {
-  if (!params.unusable || params.edited) {
-    return { loading: false, rules: params.recurrence };
+}): string[] {
+  if (!params.unusable || params.edited || params.recurrence.length > 0) {
+    return params.recurrence;
   }
-  const rules =
-    params.recurrence.length > 0
-      ? params.recurrence
-      : (params.seriesRecurrence ?? []);
-  return { loading: true, rules };
+  return params.seriesRecurrence ?? [];
 }
 
 /**

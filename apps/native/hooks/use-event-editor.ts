@@ -662,7 +662,7 @@ export function useEventEditor({
           )
         ),
       words: describeEventRecurrence({
-        rules: repeatShown.rules,
+        rules: repeatShown,
         start: repeatDay,
         timeZone: seriesTimeZone,
       }),

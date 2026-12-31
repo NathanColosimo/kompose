@@ -97,7 +97,7 @@ function pageBars<T extends AllDayItem>({
 export function allDayLayout<T extends AllDayItem>(
   strip: Strip<T>
 ): AllDayLayout<T> {
-  const taken = new Map<number, Set<number>>();
+  const freeFrom: number[] = [];
   const hidden: Record<number, number> = {};
   const rows: Record<number, number> = {};
   for (const day of strip.days) {
@@ -111,12 +111,13 @@ export function allDayLayout<T extends AllDayItem>(
     (a, b) => a.slot - b.slot || reach(b) - reach(a)
   );
   for (const bar of bars) {
-    const slots = Array.from({ length: bar.days }, (_, day) => bar.slot + day);
-    while (slots.some((slot) => taken.get(slot)?.has(bar.lane))) {
+    // In start order, a lane free on the first day is free for the whole bar.
+    while ((freeFrom[bar.lane] ?? Number.NEGATIVE_INFINITY) > bar.slot) {
       bar.lane += 1;
     }
-    for (const slot of slots) {
-      taken.set(slot, (taken.get(slot) ?? new Set()).add(bar.lane));
+    const end = bar.slot + bar.days;
+    freeFrom[bar.lane] = end;
+    for (let slot = bar.slot; slot < end; slot += 1) {
       if (bar.lane >= MAX_ALL_DAY_LANES) {
         hidden[slot] = (hidden[slot] ?? 0) + 1;
       }
