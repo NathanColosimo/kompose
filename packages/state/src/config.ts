@@ -8,20 +8,19 @@ export interface StateConfig {
 
 export const stateConfigAtom = atom<StateConfig | null>(null);
 
-export function getStateConfig(
-  get: (atom: typeof stateConfigAtom) => StateConfig | null
-) {
-  const config = get(stateConfigAtom);
+function requireConfig(config: StateConfig | null): StateConfig {
   if (!config) {
     throw new Error("State config is not configured.");
   }
   return config;
 }
 
+export function getStateConfig(
+  get: (atom: typeof stateConfigAtom) => StateConfig | null
+) {
+  return requireConfig(get(stateConfigAtom));
+}
+
 export function useStateConfig(): StateConfig {
-  const config = useAtomValue(stateConfigAtom);
-  if (!config) {
-    throw new Error("State config is not configured.");
-  }
-  return config;
+  return requireConfig(useAtomValue(stateConfigAtom));
 }

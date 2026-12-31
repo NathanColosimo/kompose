@@ -25,21 +25,15 @@ export function createCommandBarTaskOpenRequest(args: {
   destination: Exclude<TaskSearchDestination, { kind: "unmapped" }>;
   taskId: string;
 }): CommandBarTaskOpenRequest {
-  if (args.destination.kind === "calendar") {
-    return {
-      date: args.destination.date,
-      requestId: uuidv7(),
-      target: "calendar",
-      taskId: args.taskId,
-    };
-  }
-
+  const { destination, taskId } = args;
   return {
-    date: args.destination.date,
+    date: destination.date,
     requestId: uuidv7(),
-    sidebarView: args.destination.view,
-    target: "sidebar",
-    taskId: args.taskId,
+    ...(destination.kind === "sidebar"
+      ? { sidebarView: destination.view }
+      : {}),
+    target: destination.kind,
+    taskId,
   };
 }
 

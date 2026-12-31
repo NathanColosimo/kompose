@@ -36,5 +36,5 @@ export function StateProvider({
 
   useTodayTick(subscribeToResume);
 
-  return <>{children}</>;
+  return children;
 }

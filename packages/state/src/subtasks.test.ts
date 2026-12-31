@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Task, UpdateTaskInput } from "@kompose/api/routers/task/contract";
+import { taskFixture } from "@kompose/api/routers/task/task-fixture.test";
 import { Temporal } from "temporal-polyfill";
 import {
   outsideParent,
@@ -7,44 +8,21 @@ import {
   subtasksOf,
   subtaskTotals,
 } from "./subtasks";
+import { hourBlock } from "./task-fixtures.test";
 
 const day = (date: string) => Temporal.PlainDate.from(date);
 const created = Temporal.Instant.from("2026-12-01T09:00:00Z");
 
-function makeTask(overrides: Partial<Task>): Task {
-  return {
-    blocks: [],
-    checklist: [],
-    completedAt: null,
-    createdAt: created,
-    description: null,
-    dueDate: null,
-    durationMinutes: 30,
-    id: "task",
-    isException: false,
-    links: [],
-    parentTaskId: null,
-    recurrence: null,
-    seriesMasterId: null,
-    startDate: null,
-    startTime: null,
-    status: "todo",
-    subtaskPosition: 0,
-    tags: [],
-    title: "Task",
-    updatedAt: created,
-    userId: "user",
-    ...overrides,
-  };
-}
+const now = created.toZonedDateTimeISO("UTC");
 
-const block = (date: string, done: boolean) => ({
-  durationMinutes: 60,
-  id: date,
-  startDate: day(date),
-  startTime: Temporal.PlainTime.from("09:00"),
-  done,
-});
+function makeTask(overrides: Partial<Task>): Task {
+  return taskFixture(now, {
+    completedAt: null,
+    id: "task",
+    title: "Task",
+    ...overrides,
+  });
+}
 
 const project = makeTask({
   dueDate: day("2026-12-20"),
@@ -79,10 +57,20 @@ test("subtasks are in their set order, then the order they were added", () => {
       subtaskPosition,
     });
   const ordered = subtasksOf(
-    [added("new", 3, 0), added("second", 1, -1), added("first", 2, -2)],
+    [
+      added("newest", 4, 0),
+      added("new", 3, 0),
+      added("second", 1, -1),
+      added("first", 2, -2),
+    ],
     "project"
   );
-  expect(ordered.map((task) => task.id)).toEqual(["first", "second", "new"]);
+  expect(ordered.map((task) => task.id)).toEqual([
+    "first",
+    "second",
+    "new",
+    "newest",
+  ]);
 });
 
 test("dates outside the parent's name the parent and the ends it has", () => {
@@ -97,20 +85,20 @@ test("dates outside the parent's name the parent and the ends it has", () => {
 });
 
 test("a task with blocks is held by its open ones, and holds its subtasks by its due date alone", () => {
-  const worked = block("2026-12-08", true);
+  const worked = hourBlock("2026-12-08", true);
   expect(
     outsideParent(
-      { ...call, blocks: [worked, block("2026-12-19", false)] },
+      { ...call, blocks: [worked, hourBlock("2026-12-19", false)] },
       project
     )
   ).toBeNull();
 
   const split = {
     ...project,
-    blocks: [block("2026-12-15", false)],
+    blocks: [hourBlock("2026-12-15", false)],
     startDate: day("2026-12-15"),
   };
-  const late = { ...call, blocks: [worked, block("2026-12-21", false)] };
+  const late = { ...call, blocks: [worked, hourBlock("2026-12-21", false)] };
   expect(outsideParent(outline, split)).toBeNull();
   expect(outsideParent(late, split)).toBe(
     "Outside English project 4 range: due Dec 20"
@@ -125,8 +113,8 @@ test("subtask totals count worked blocks until the whole task is done", () => {
   const split = {
     ...call,
     blocks: [
-      { ...block("2026-12-12", true), durationMinutes: 45 },
-      block("2026-12-13", false),
+      { ...hourBlock("2026-12-12", true), durationMinutes: 45 },
+      hourBlock("2026-12-13", false),
     ],
   };
   expect(subtaskTotals(project, [split])).toBe("45m of 2h 45m done");

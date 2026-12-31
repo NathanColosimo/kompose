@@ -4,7 +4,7 @@ import { searchTasks } from "./task-search";
 
 type SlotTask = Pick<
   Task,
-  "dueDate" | "id" | "startDate" | "startTime" | "status" | "updatedAt"
+  "dueDate" | "startDate" | "startTime" | "status" | "updatedAt"
 >;
 
 /** The tasks still to do that have no start time, in the order they are offered. */

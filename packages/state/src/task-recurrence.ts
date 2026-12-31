@@ -11,7 +11,7 @@ export const TASK_RECURRENCE_DAYS = RECURRENCE_DAYS;
 
 export type TaskRecurrenceDayCode =
   (typeof TASK_RECURRENCE_DAYS)[number]["value"];
-export type TaskRecurrenceFrequency = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+export type TaskRecurrenceFrequency = TaskRecurrence["freq"];
 export type TaskRecurrenceEndType = "never" | "until" | "count";
 
 export interface TaskRecurrenceEditorState {
@@ -33,11 +33,7 @@ function normalizePositiveInt(value: number | undefined, fallback = 1): number {
 }
 
 function clampMonthDay(day: number | undefined): number {
-  if (typeof day !== "number" || !Number.isFinite(day)) {
-    return 1;
-  }
-  const rounded = Math.round(day);
-  return Math.max(1, Math.min(31, rounded));
+  return Math.min(31, normalizePositiveInt(day));
 }
 
 function defaultByDay(
@@ -82,14 +78,13 @@ export function getTaskRecurrenceEditorState(
       value?.freq === "WEEKLY"
         ? normalizeByDay(value.byDay)
         : defaultByDay(referenceDate),
-    byMonthDay:
-      value?.freq === "MONTHLY"
-        ? clampMonthDay(value.byMonthDay)
-        : clampMonthDay(referenceDate?.day ?? 1),
+    byMonthDay: clampMonthDay(
+      value?.freq === "MONTHLY" ? value.byMonthDay : referenceDate?.day
+    ),
     count: normalizePositiveInt(value?.count, 10),
     endType,
-    freq: (value?.freq ?? "WEEKLY") as TaskRecurrenceFrequency,
-    interval: normalizePositiveInt(value?.interval, 1),
+    freq: value?.freq ?? "WEEKLY",
+    interval: normalizePositiveInt(value?.interval),
     until: value?.until ? Temporal.PlainDate.from(value.until) : null,
   };
 }
@@ -97,14 +92,13 @@ export function getTaskRecurrenceEditorState(
 export function buildTaskRecurrence(
   value: TaskRecurrenceEditorState
 ): TaskRecurrence {
-  const interval = normalizePositiveInt(value.interval, 1);
-  const count = normalizePositiveInt(value.count, 1);
+  const interval = normalizePositiveInt(value.interval);
 
   const end: { until?: string; count?: number } = {};
   if (value.endType === "until" && value.until) {
     end.until = value.until.toString();
   } else if (value.endType === "count") {
-    end.count = count;
+    end.count = normalizePositiveInt(value.count);
   }
 
   if (value.freq === "WEEKLY") {
@@ -125,34 +119,25 @@ export function buildTaskRecurrence(
     };
   }
 
-  if (value.freq === "YEARLY") {
-    return {
-      freq: "YEARLY",
-      interval,
-      ...end,
-    };
-  }
-
   return {
-    freq: "DAILY",
+    freq: value.freq === "YEARLY" ? "YEARLY" : "DAILY",
     interval,
     ...end,
   };
 }
 
+const INTERVAL_UNITS: Record<TaskRecurrenceFrequency, [string, string]> = {
+  DAILY: ["day", "days"],
+  MONTHLY: ["month", "months"],
+  WEEKLY: ["week", "weeks"],
+  YEARLY: ["year", "years"],
+};
+
 export function getTaskRecurrenceIntervalLabel(
   freq: TaskRecurrenceFrequency,
   interval: number
 ): string {
-  const labelMap: Record<TaskRecurrenceFrequency, [string, string]> = {
-    DAILY: ["day", "days"],
-    MONTHLY: ["month", "months"],
-    WEEKLY: ["week", "weeks"],
-    YEARLY: ["year", "years"],
-  };
-  return normalizePositiveInt(interval, 1) === 1
-    ? labelMap[freq][0]
-    : labelMap[freq][1];
+  return INTERVAL_UNITS[freq][normalizePositiveInt(interval) === 1 ? 0 : 1];
 }
 
 export function getTaskRecurrenceDisplayText(
@@ -162,12 +147,15 @@ export function getTaskRecurrenceDisplayText(
     return "Repeat";
   }
 
-  const interval = normalizePositiveInt(value.interval, 1);
-  const prefix = interval > 1 ? `Every ${interval} ` : "";
+  const interval = normalizePositiveInt(value.interval);
+  const frequency = (singular: string) =>
+    interval === 1
+      ? singular
+      : `Every ${interval} ${INTERVAL_UNITS[value.freq][1]}`;
 
   switch (value.freq) {
     case "DAILY":
-      return interval > 1 ? `${prefix}days` : "Daily";
+      return frequency("Daily");
     case "WEEKLY": {
       const days = normalizeByDay(value.byDay)
         .map(
@@ -175,12 +163,12 @@ export function getTaskRecurrenceDisplayText(
             TASK_RECURRENCE_DAYS.find((day) => day.value === code)?.label
         )
         .join(", ");
-      return interval > 1 ? `${prefix}weeks on ${days}` : `Weekly on ${days}`;
+      return `${frequency("Weekly")} on ${days}`;
     }
     case "MONTHLY":
-      return `${interval > 1 ? `${prefix}months` : "Monthly"} on day ${value.byMonthDay}`;
+      return `${frequency("Monthly")} on day ${value.byMonthDay}`;
     case "YEARLY":
-      return interval > 1 ? `${prefix}years` : "Yearly";
+      return frequency("Yearly");
     default:
       return "Repeat";
   }

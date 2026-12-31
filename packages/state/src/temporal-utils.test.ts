@@ -57,6 +57,11 @@ describe("formatTimeRange", () => {
     );
   });
 
+  test("keeps both periods overnight when the clocks go back", () => {
+    // 24 elapsed hours, but the next day's clock still reads earlier.
+    expect(range("2026-10-31T23:00", "2026-11-01T22:00")).toBe("11 PM – 10 PM");
+  });
+
   test("adds dates once a range spans more than one night", () => {
     expectDated(
       range("2026-11-06T09:00", "2026-11-08T17:00"),
@@ -104,13 +109,15 @@ describe("formatDuration", () => {
 
 describe("nearestSlotMinutes", () => {
   test("a press on an hour line lands on that hour, even slightly above it", () => {
-    expect(nearestSlotMinutes(11 * 60 + 30)).toBe(11 * 60 + 30);
-    expect(nearestSlotMinutes(11 * 60 + 29.5)).toBe(11 * 60 + 30);
+    expect(nearestSlotMinutes(11 * 60)).toBe(11 * 60);
+    expect(nearestSlotMinutes(11 * 60 - 0.5)).toBe(11 * 60);
   });
 
   test("a press mid-slot takes the nearer line", () => {
     expect(nearestSlotMinutes(10 * 60 + 5)).toBe(10 * 60);
     expect(nearestSlotMinutes(10 * 60 + 10)).toBe(10 * 60 + 15);
+    expect(nearestSlotMinutes(11 * 60 + 30)).toBe(11 * 60 + 30);
+    expect(nearestSlotMinutes(11 * 60 + 29.5)).toBe(11 * 60 + 30);
   });
 
   test("stays inside the day", () => {
@@ -210,6 +217,9 @@ describe("formatScheduledAt", () => {
   });
 
   test("says the weekday within the coming week, else the date", () => {
+    expect(formatScheduledAt(at("2026-11-08T10:00"), today, "en-US")).toBe(
+      "Nov 8, 10:00 AM"
+    );
     expect(formatScheduledAt(at("2026-11-14T10:00"), today, "en-US")).toBe(
       "Sat 10:00 AM"
     );
