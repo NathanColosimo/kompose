@@ -203,9 +203,6 @@ function MoreBlocks({
   rows: { id: string; row: TimedRow }[];
   requestedTask?: string;
 }) {
-  const height = ((end - start) * PIXELS_PER_HOUR) / 60;
-  // Leave the title line clear whenever the hidden interval has room.
-  const offset = height >= 40 ? 20 : 0;
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const current = rows.filter(({ row }) => !hidden?.has(row));
@@ -223,18 +220,19 @@ function MoreBlocks({
       open={open || requested}
     >
       <div
-        className="pointer-events-none absolute -right-2"
+        // Over the free strip, clear of the titles beside it.
+        className="pointer-events-none absolute -right-3"
         style={{
           visibility: current.length ? undefined : "hidden",
           zIndex,
-          top: (start * PIXELS_PER_HOUR) / 60 + offset,
-          height: Math.max(20, height - offset),
+          top: (start * PIXELS_PER_HOUR) / 60,
+          height: Math.max(20, ((end - start) * PIXELS_PER_HOUR) / 60),
         }}
       >
         <PopoverTrigger asChild>
           <button
             aria-label={`Show ${current.length} more overlapping ${current.length === 1 ? "item" : "items"}`}
-            className="focus-visible:outline-ring pointer-events-auto sticky top-1 block h-5 min-w-6 cursor-pointer rounded-full bg-red-700 px-1 text-xs font-bold text-white tabular-nums shadow-sm ring-1 ring-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="focus-visible:outline-ring pointer-events-auto sticky top-1 block h-5 cursor-pointer rounded-full bg-red-700 px-0.5 text-xs font-bold text-white tabular-nums shadow-sm ring-1 ring-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2"
             ref={trigger}
             type="button"
           >
