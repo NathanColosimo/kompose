@@ -6,7 +6,10 @@ import {
   timezoneAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
-import { formatDayLabel } from "@kompose/state/temporal-utils";
+import {
+  dateForRelativeLabel,
+  formatDayLabel,
+} from "@kompose/state/temporal-utils";
 import { useAtom, useAtomValue, useStore } from "jotai";
 import type { UIEvent } from "react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -30,7 +33,11 @@ function daySections(rows: AgendaRow[]) {
     if (row.type === "day" || row.type === "gap") {
       sections.push({ heading: row, rows: [] });
     } else {
-      sections.at(-1)?.rows.push(row);
+      const section = sections.at(-1);
+      if (!section) {
+        throw new Error("Agenda item without a day heading");
+      }
+      section.rows.push(row);
     }
   }
   return sections;
@@ -197,6 +204,7 @@ function DayHeading({
   const last = heading.type === "gap" ? heading.last : day;
   const isRun = !last.equals(day);
   const daysAway = today.until(day).days;
+  const date = isRun ? null : dateForRelativeLabel(day, daysAway);
   const isEmpty = heading.type === "gap" || heading.isEmpty;
   return (
     <h2
@@ -209,13 +217,9 @@ function DayHeading({
       {isRun
         ? `${shortDate(day, today)} – ${shortDate(last, today)}`
         : formatDayLabel(day, today)}
-      {!isRun && Math.abs(daysAway) <= 1 ? (
+      {date ? (
         <span className="text-muted-foreground text-xs font-normal">
-          {day.toLocaleString(undefined, {
-            day: "numeric",
-            month: "short",
-            weekday: "short",
-          })}
+          {date}
         </span>
       ) : null}
       {isEmpty ? (

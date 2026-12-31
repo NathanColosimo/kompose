@@ -1,5 +1,6 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import { allDayLayout, MAX_ALL_DAY_LANES } from "@kompose/state/all-day-bars";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { AllDayGoogleEvent, ByDay } from "@kompose/state/day-items";
@@ -20,6 +21,7 @@ import { DayItemRow } from "./day-item-row";
 import { ownPresses } from "./dnd/helpers";
 import { googleItemKey, useIsItemMoving } from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
+import { barEnds } from "./event-position";
 import { eventColor } from "./events/block-content";
 import { EventEditPopover } from "./events/event-edit-popover";
 import { COLUMN_FREE_STRIP } from "./time-grid/day-column";
@@ -212,6 +214,7 @@ function AllDayEventChip({
   const { accountId, calendarId, event } = source;
   const key = googleItemKey(accountId, calendarId, event.id);
   const moving = useIsItemMoving(key);
+  const ends = barEnds({ continuesAfter, continuesBefore });
   const { setNodeRef, listeners, attributes } = useDraggable({
     id: `bar-${key}`,
     disabled: readOnlyReason !== null,
@@ -242,19 +245,12 @@ function AllDayEventChip({
           moving && "opacity-0",
           !readOnlyReason && "cursor-grab",
           "event-surface block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left text-[11px] leading-4 font-medium",
-          continuesBefore && "rounded-l-none",
-          continuesAfter && "rounded-r-none"
+          ends.className
         )}
-        // Inline, over event-surface's own border and start bar: an open
-        // end has neither.
-        style={{
-          ...eventColor(background),
-          ...(continuesBefore && { borderLeftWidth: 0, boxShadow: "none" }),
-          ...(continuesAfter && { borderRightWidth: 0 }),
-        }}
+        style={{ ...eventColor(background), ...ends.style }}
         type="button"
       >
-        {source.event.summary || "(No title)"}
+        {eventTitle(event)}
       </button>
     </EventEditPopover>
   );

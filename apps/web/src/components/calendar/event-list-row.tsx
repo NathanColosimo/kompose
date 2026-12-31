@@ -99,17 +99,18 @@ export function EventListRow({
   const found = search ? foundBy(event, search) : null;
   const place = found ? found.place : event.location?.trim();
   const notes = found?.notes;
+  const detail = place || notes;
 
   return (
     <ListRowBody
       bar={eventColor(background)}
       details={
-        place || notes ? (
+        detail ? (
           <>
             {place ? <MapPin aria-hidden className="size-3" /> : null}
             {notes ? <TextAlignStart aria-hidden className="size-3" /> : null}
             <span className="truncate">
-              <MatchText search={search} text={place || notes || ""} />
+              <MatchText search={search} text={detail} />
             </span>
           </>
         ) : null

@@ -48,7 +48,7 @@ function keepTriggers(
     const current = live.overflow.find(({ start }) => start === group.start);
     const rows = current?.rows ?? [];
     keepMissing(rows, group.rows);
-    if (!current && rows.length) {
+    if (!current) {
       live.overflow.push({ ...group, rows });
     }
   }
@@ -76,12 +76,16 @@ export const TimedBlocks = memo(function TimedBlocksInner({
       maxColumns,
       pinned ? items.timed : undefined
     );
-    const hiddenRows =
-      pinned &&
-      keepTriggers(
-        live,
-        layoutBlocks(timedRows(day, pinned), maxColumns, items.timed)
-      );
+    let hiddenRows: Set<TimedRow> | undefined;
+    if (pinned) {
+      hiddenRows =
+        pinned.tasks === items.tasks
+          ? new Set()
+          : keepTriggers(
+              live,
+              layoutBlocks(timedRows(day, pinned), maxColumns, items.timed)
+            );
+    }
     // Tab through the day's appointments and counts in time order.
     return {
       hidden: hiddenRows,

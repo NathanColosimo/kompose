@@ -1,5 +1,5 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
+import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
 import type { Temporal } from "temporal-polyfill";
 
 export type DragDirection = "start" | "end";
@@ -15,6 +15,12 @@ export interface PreviewRect {
   left: number;
   top: number;
   width: number;
+}
+
+/** A drag carries the whole event's times, even when only part of it is drawn. */
+interface GoogleDrag extends GoogleEventWithSource {
+  end: Temporal.ZonedDateTime;
+  start: Temporal.ZonedDateTime;
 }
 
 export type DragData =
@@ -40,30 +46,19 @@ export type DragData =
       task: Task;
       direction: DragDirection;
     }
-  | {
+  | (GoogleDrag & {
       type: "google-event";
-      event: GoogleEvent;
-      accountId: string;
-      calendarId: string;
-      /** The whole event's times, not the drawn day's part. */
-      start: Temporal.ZonedDateTime;
-      end: Temporal.ZonedDateTime;
       /**
        * Minutes from the item's start to the top of the dragged block: zero,
        * except on a continuation after midnight or a covered start. Unset
        * for an all-day bar.
        */
       grabOffsetMinutes?: number;
-    }
-  | {
+    })
+  | (GoogleDrag & {
       type: "google-event-resize";
-      event: GoogleEvent;
-      accountId: string;
-      calendarId: string;
-      start: Temporal.ZonedDateTime;
-      end: Temporal.ZonedDateTime;
       direction: DragDirection;
-    };
+    });
 
 export type ActiveGoogleEventData = Extract<
   DragData,

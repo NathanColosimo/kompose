@@ -1,5 +1,6 @@
 import type { DayMetrics } from "@kompose/state/atoms/day-data";
 import { dayMetricGroups, recoveryBand } from "@kompose/state/day-metrics";
+import { formatLongDay } from "@kompose/state/temporal-utils";
 import {
   Activity,
   Beef,
@@ -55,14 +56,10 @@ export function DayDetails({
   return (
     <div className="flex flex-col gap-2">
       <p className="px-1 pt-0.5 text-sm font-medium" id={titleId}>
-        {date.toLocaleString(undefined, {
-          day: "numeric",
-          month: "long",
-          weekday: "long",
-        })}
+        {formatLongDay(date)}
       </p>
       {groups.map((group, index) => (
-        <Fragment key={group[0]?.key}>
+        <Fragment key={group[0].key}>
           {index > 0 ? <Separator /> : null}
           <DetailList
             rows={group.map(({ amount, icon, ...row }) => {

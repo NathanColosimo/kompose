@@ -4,6 +4,7 @@ import {
   describeDayMetrics,
   shortCalories,
 } from "@kompose/state/atoms/day-data";
+import { formatLongDay } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react";
 import { Activity, ChevronLeft, Flame, Moon, Utensils } from "lucide-react";
@@ -96,11 +97,7 @@ export const DayHeader = memo(function DayHeaderInner({
   const description = metrics ? describeDayMetrics(metrics).join(", ") : "";
   const burned = metrics?.energy_burned_kcal;
   const eaten = metrics?.energy_eaten_kcal;
-  const dayName = date.toLocaleString(undefined, {
-    day: "numeric",
-    month: "long",
-    weekday: "long",
-  });
+  const dayName = formatLongDay(date);
 
   const dateParts = (
     <>
@@ -133,10 +130,9 @@ export const DayHeader = memo(function DayHeaderInner({
     <div
       className={cn(
         "border-border @container/day relative flex shrink-0 flex-col justify-center gap-0.5 border-r px-2.5 text-left last:border-r-0",
-        showStatsRow ? "h-[3.75rem]" : "h-12",
         isTodayHighlight ? "bg-foreground/[0.03]" : ""
       )}
-      style={{ scrollSnapAlign: "start", width }}
+      style={{ width }}
     >
       {metrics ? (
         // A click anywhere but the date opens every number of the day; the
@@ -212,7 +208,6 @@ export const DayHeader = memo(function DayHeaderInner({
       </span>
 
       {showStatsRow ? (
-        // Recovery, strain and the sleep score.
         <span className={cn(ITEM_ROW, "pointer-events-none relative")}>
           {metrics?.recovery_score === undefined ? null : (
             <HeaderItem>

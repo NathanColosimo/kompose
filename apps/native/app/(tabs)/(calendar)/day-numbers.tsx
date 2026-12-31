@@ -1,5 +1,6 @@
 import { dayMetricsByDayAtom } from "@kompose/state/atoms/day-data";
 import { dayMetricGroups } from "@kompose/state/day-metrics";
+import { formatLongDay } from "@kompose/state/temporal-utils";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
@@ -19,7 +20,6 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { dayFromLink } from "@/lib/link-params";
 import { useShortSheetScrollProps } from "@/lib/stack-options";
-import { formatLongDay } from "@/lib/time-format";
 
 const ICONS = {
   Activity,

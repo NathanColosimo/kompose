@@ -3,12 +3,9 @@ import { Temporal } from "temporal-polyfill";
 const MORNING = Temporal.PlainTime.from("09:00");
 
 /**
- * Where "c" creates: the next half hour today (never one already under
- * way: 9:30:40 creates at 10:00), or 9 AM tomorrow once today has no half
- * hour left; when today isn't shown, 9 AM on the first visible day (which
- * can be in the past, on a past week). Never a start or end the editor
- * would save as an earlier moment: as the clocks fall back, 1:10 in either
- * 1 AM creates at 2:00 (a 1:30 start would end in the second 1 AM).
+ * "c" creates at the next half hour today (9:30:40 creates at 10:00),
+ * or 9 AM tomorrow once today has no half hour left. When today isn't
+ * shown, use 9 AM on the first visible day, even in a past week.
  */
 export function keyboardCreateStart({
   length,
@@ -31,10 +28,10 @@ export function keyboardCreateStart({
     roundingMode: "ceil",
     smallestUnit: "minute",
   });
-  // The editor's form keeps a date and a wall time, which saves as its
-  // first occurrence: while the start or end falls in the second copy of
-  // an hour the clocks repeat, start later instead.
-  while (!(savesAsItself(next) && savesAsItself(next.add(length)))) {
+  // Both endpoints must round-trip through wall time alone, even if a
+  // switch to the Task tab drops the offset. When clocks fall back, 1:10
+  // in either 1 AM creates at 2:00. A 1:30 start could end in the second 1 AM.
+  while (!(roundTrips(next) && roundTrips(next.add(length)))) {
     next = next.add({ minutes: 30 });
   }
   // Today is over: tomorrow at 9 AM, even if the view has to move there.
@@ -43,10 +40,7 @@ export function keyboardCreateStart({
     : morningOf(today.add({ days: 1 }));
 }
 
-/**
- * Whether `time`'s wall time names `time` itself, as the editor's form
- * reads it back (a repeated wall time resolves to its first occurrence).
- */
-function savesAsItself(time: Temporal.ZonedDateTime): boolean {
+/** Without an offset, a repeated wall time resolves to its first occurrence. */
+function roundTrips(time: Temporal.ZonedDateTime): boolean {
   return time.toPlainDateTime().toZonedDateTime(time.timeZoneId).equals(time);
 }

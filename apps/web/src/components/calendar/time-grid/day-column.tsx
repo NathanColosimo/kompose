@@ -3,10 +3,11 @@ import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { atom, useAtomValue } from "jotai";
 import { memo, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
-import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
+import { SLOT_HEIGHT, wallTimeTop } from "../constants";
 import { dropSlotAtom } from "../dnd/day-column-slots";
 import type { DayColumnDropData } from "../dnd/types";
 import { getHoursRange, SLOT_MINUTES } from "./slot-utils";
+import type { SlotActions } from "./time-slot";
 import { TimeSlot } from "./time-slot";
 
 /**
@@ -15,14 +16,11 @@ import { TimeSlot } from "./time-slot";
  */
 export const COLUMN_FREE_STRIP = 12;
 
-interface DayColumnProps {
+interface DayColumnProps extends SlotActions {
   /** The column's blocks. */
   children?: React.ReactNode;
   date: Temporal.PlainDate;
   onSlotDragMove?: (dateTime: Temporal.ZonedDateTime) => void;
-  onSlotHover?: (dateTime: Temporal.ZonedDateTime) => void;
-  onSlotLeave?: () => void;
-  onSlotMouseDown?: (dateTime: Temporal.ZonedDateTime) => void;
   onSlotMouseUp?: () => void;
   /** Drawn above every block, such as the new-event preview. */
   overlay?: React.ReactNode;
@@ -48,7 +46,7 @@ export const DayColumn = memo(function DayColumnInner({
     <div
       className="border-border relative flex shrink-0 flex-col border-r last:border-r-0"
       data-day-column
-      style={{ scrollSnapAlign: "start", width }}
+      style={{ width }}
     >
       {hours.map((hour) => (
         <div className="relative" key={hour}>
@@ -142,12 +140,11 @@ function CurrentTimeIndicator({
   if (!now.toPlainDate().equals(date)) {
     return null;
   }
-  const topPosition = (now.hour + now.minute / 60) * PIXELS_PER_HOUR;
 
   return (
     <div
       className="pointer-events-none absolute right-0 left-0 flex items-center"
-      style={{ top: `${topPosition}px`, transform: "translateY(-50%)" }}
+      style={{ top: `${wallTimeTop(now)}px`, transform: "translateY(-50%)" }}
     >
       {part === "dot" ? (
         <div className="bg-now size-2.5 shrink-0 rounded-full" />

@@ -1,4 +1,5 @@
 import { eventReply } from "@kompose/google-cal/event-guests";
+import { eventTitle } from "@kompose/google-cal/event-title";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import {
@@ -71,7 +72,7 @@ export function NextEvent() {
     return null;
   }
 
-  const title = next.event.summary || "(No title)";
+  const title = eventTitle(next.event);
   const meeting = extractMeetingLink(next.event);
   return (
     <div className="mx-3 hidden min-w-0 flex-1 justify-center @4xl:flex">

@@ -97,7 +97,7 @@ test("a dragged edge goes to the nearest slot line, up or down", () => {
 });
 
 test("a task from the list lands on the slot under the pointer", () => {
-  expect(drop(row, rect(300, 570, 192, 26), { x: 540, y: 585 })).toBe(
+  expect(drop(row, rect(300, 565, 192, 26), { x: 540, y: 585 })).toBe(
     "2026-11-10T11:00"
   );
 });

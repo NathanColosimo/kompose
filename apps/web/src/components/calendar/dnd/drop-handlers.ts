@@ -1,7 +1,10 @@
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import { isOthersMeeting } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import { canSplitGoogleSeries } from "@kompose/state/google-event-recurrence";
+import {
+  canSplitGoogleSeries,
+  eventTimeZone,
+} from "@kompose/state/google-event-recurrence";
 import {
   EVENT_FROM_ROW_MINUTES,
   withEditedTime,
@@ -74,7 +77,6 @@ export function buildTaskUnscheduleUpdate(
   }
   return {
     id: task.id,
-    // Just this occurrence.
     scope: "this" as const,
     task: {
       startDate,
@@ -226,7 +228,7 @@ function timedUpdate(
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime
 ) {
-  const timeZone = data.event.start.timeZone ?? start.timeZoneId;
+  const timeZone = eventTimeZone(data.event, start.timeZoneId);
   const at = (time: Temporal.ZonedDateTime) => ({
     dateTime: toGoogleDateTime(time.withTimeZone(timeZone)),
     timeZone,

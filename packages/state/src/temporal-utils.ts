@@ -395,3 +395,32 @@ export function formatDayLabel(
     year: date.year === today.year ? undefined : "numeric",
   });
 }
+
+/** The date beside "Yesterday", "Today" or "Tomorrow" in a calendar list. */
+export function dateForRelativeLabel(
+  day: Temporal.PlainDate,
+  daysAway: number
+) {
+  if (Math.abs(daysAway) > 1) {
+    return null;
+  }
+  return day.toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    weekday: "short",
+  });
+}
+
+// Kept, because making one takes about 0.2 ms in Hermes, and opening Month
+// words over a thousand days.
+const longDayFormat = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+  weekday: "long",
+});
+
+/** "Wednesday, December 9". */
+export function formatLongDay(date: Temporal.PlainDate): string {
+  return longDayFormat.format(date.toZonedDateTime("UTC").epochMilliseconds);
+}

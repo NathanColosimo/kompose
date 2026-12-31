@@ -14,19 +14,19 @@ function event(id: string, start: string, end: string, day = date) {
   };
 }
 
-test("the flight keeps its title and the badge takes no width from later meetings", () => {
-  const events = googleEventsByDay(
-    [
-      event("0-flight", "07:00", "14:00"),
-      ...["a", "b", "c", "d", "e"].map((id) => event(id, "09:00", "10:00")),
-    ],
-    [],
-    "UTC"
-  );
-  const rows = (events.timed.get(date) ?? []).map((item) => ({
+function eventRows(events: ReturnType<typeof event>[]) {
+  const { timed } = googleEventsByDay(events, [], "UTC");
+  return (timed.get(date) ?? []).map((item) => ({
     type: "event" as const,
     item,
   }));
+}
+
+test("the flight keeps its title and the badge takes no width from later meetings", () => {
+  const rows = eventRows([
+    event("0-flight", "07:00", "14:00"),
+    ...["a", "b", "c", "d", "e"].map((id) => event(id, "09:00", "10:00")),
+  ]);
   const { visible, overflow } = layoutBlocks(rows, 4);
   const flight = visible[0];
   expect(blockStyle(flight.layout, flight.row.item, 7)).toMatchObject({
@@ -52,34 +52,32 @@ test("narrow days reduce the number of simultaneous starts", () => {
 });
 
 test("a five-minute item stays in overflow if the first free lane is at its end", () => {
-  const items = googleEventsByDay(
-    [event("busy", "09:00", "09:15"), event("short", "09:10", "09:15")],
-    [],
-    "UTC"
-  );
-  const rows = (items.timed.get(date) ?? []).map((item) => ({
-    type: "event" as const,
-    item,
-  }));
+  const rows = eventRows([
+    event("busy", "09:00", "09:15"),
+    event("short", "09:10", "09:15"),
+  ]);
   const { visible, overflow } = layoutBlocks(rows, 1);
   expect(visible).toHaveLength(1);
   expect(overflow[0].rows.map(({ row }) => row)).toEqual([rows[1]]);
 });
 
+test("a covered meeting stays in overflow and appears when its lane frees up", () => {
+  const rows = eventRows([
+    event("busy", "09:00", "09:30"),
+    event("later", "09:05", "10:30"),
+  ]);
+  const { visible, overflow } = layoutBlocks(rows, 1);
+  expect(overflow[0]).toMatchObject({ start: 545, end: 570 });
+  expect(overflow[0].rows.map(({ row }) => row)).toEqual([rows[1]]);
+  expect(visible[1]).toMatchObject({ row: rows[1], start: 570 });
+});
+
 test("touching overflow targets share a button that fits above midnight", () => {
-  const items = googleEventsByDay(
-    [
-      event("busy", "23:30", "23:59"),
-      event("late", "23:30", "23:59"),
-      event("later", "23:55", "23:59"),
-    ],
-    [],
-    "UTC"
-  );
-  const rows = (items.timed.get(date) ?? []).map((item) => ({
-    type: "event" as const,
-    item,
-  }));
+  const rows = eventRows([
+    event("busy", "23:30", "23:59"),
+    event("late", "23:30", "23:59"),
+    event("later", "23:55", "23:59"),
+  ]);
   const { overflow } = layoutBlocks(rows, 1);
   expect(overflow.map((group) => [group.start, group.rows.length])).toEqual([
     [1410, 2],
