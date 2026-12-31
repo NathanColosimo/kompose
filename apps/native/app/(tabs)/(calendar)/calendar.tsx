@@ -42,6 +42,7 @@ import {
 import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import {
   taskQuestionAtom,
+  useCalendarTasks,
   useTaskBlocks,
   useTaskMutations,
   useTasksQuery,
@@ -654,16 +655,19 @@ export default function CalendarTab() {
   const visibleCalendarIds = useAtomValue(resolvedVisibleCalendarIdsAtom);
   // Deferred: switched with the view, the new months brought a second render
   // straight after the first.
+  const windows = useDeferredValue(
+    {
+      agenda: agendaDays.windows,
+      days: gridWindows,
+      month: monthViewWindows,
+    }[view]
+  );
   const { events: googleEvents, failedMonths } = useGoogleEvents({
     visibleCalendars: visibleCalendarIds,
-    windows: useDeferredValue(
-      {
-        agenda: agendaDays.windows,
-        days: gridWindows,
-        month: monthViewWindows,
-      }[view]
-    ),
+    windows,
   });
+  const { hasFailed: tasksFailed, tasks: calendarTasks } =
+    useCalendarTasks(windows);
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const workouts = useAtomValue(workoutsAtom);
@@ -674,8 +678,8 @@ export default function CalendarTab() {
     [googleCalendars, googleEvents, timeZone]
   );
   const { allDay: allDayTasksByDay, timed: taskSegments } = useMemo(
-    () => tasksByDay(tasksQuery.data ?? [], timeZone),
-    [tasksQuery.data, timeZone]
+    () => tasksByDay(calendarTasks, timeZone),
+    [calendarTasks, timeZone]
   );
   const allDayItemsByDay = useMemo(() => {
     const byDay: ByDay<AllDayItem> = new Map(allDayEventsByDay);
@@ -867,7 +871,6 @@ export default function CalendarTab() {
   const isMonth = view === "month";
   const firstShown = isMonth ? currentDate : pager.date;
   const shownCount = isMonth ? 1 : pager.count;
-  const tasksFailed = hasFailedToLoad(tasksQuery);
   const { eventsFailed, hasDayFailed, hasFailed } = useFailedDays({
     count: pager.count,
     failedMonths,
@@ -998,7 +1001,7 @@ export default function CalendarTab() {
   const refresh = useMutation({
     mutationFn: () =>
       Promise.allSettled([
-        tasksQuery.refetch(),
+        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY }),
         queryClient.invalidateQueries({
           queryKey: PLUGIN_CONNECTIONS_QUERY_KEY,
         }),
@@ -1580,7 +1583,7 @@ export default function CalendarTab() {
         <TaskTray
           dragging={dragging}
           grid={trayGrid}
-          hasFailed={tasksFailed}
+          hasFailed={hasFailedToLoad(tasksQuery)}
           height={trayHeight}
           // Not in the workspace, whose sidebar is its tray.
           isShown={isGridShown && !isWorkspaceMain}

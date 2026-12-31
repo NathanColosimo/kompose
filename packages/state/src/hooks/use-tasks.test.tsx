@@ -3,23 +3,35 @@ import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { createORPCClient } from "@orpc/client";
 import {
+  defaultScheduler,
+  notifyManager,
   QueryClient,
   QueryClientProvider,
   QueryObserver,
 } from "@tanstack/react-query";
-import { createStore, Provider } from "jotai";
+import { createStore, Provider, useAtomValue, useSetAtom } from "jotai";
 import { queryClientAtom } from "jotai-tanstack-query";
 import type { ReactTestRenderer } from "react-test-renderer";
 import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { currentDateAtom, eventWindowsAtom } from "../atoms/current-date";
 import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import { equalSplit } from "../task-blocks";
-import { useAddTime, useTaskBlocks, useTaskMutations } from "./use-tasks";
+import { todayPlainDate } from "../temporal-utils";
+import {
+  useAddTime,
+  useCalendarTasks,
+  useTaskBlocks,
+  useTaskMutations,
+} from "./use-tasks";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+// As both apps do.
+notifyManager.setScheduler(queueMicrotask);
 afterAll(() => {
+  notifyManager.setScheduler(defaultScheduler);
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
@@ -38,9 +50,28 @@ function Row() {
   return null;
 }
 
-async function setup(call = mock(), notifyError = mock()) {
+let calendar: ReturnType<typeof useCalendarTasks>;
+let statuses: Record<string, string>;
+let goTo: (date: Temporal.PlainDate) => void;
+function Calendar() {
+  goTo = useSetAtom(currentDateAtom);
+  mutations = useTaskMutations();
+  calendar = useCalendarTasks(useAtomValue(eventWindowsAtom));
+  statuses = Object.fromEntries(
+    calendar.tasks.map(({ id, status }) => [id, status])
+  );
+  return null;
+}
+
+async function setup(
+  call = mock(),
+  notifyError = mock(),
+  screen = <Row />,
+  date = todayPlainDate()
+) {
   const client = new QueryClient();
   const store = createStore();
+  store.set(currentDateAtom, date);
   store.set(queryClientAtom, client);
   store.set(stateConfigAtom, {
     notifyError,
@@ -49,9 +80,7 @@ async function setup(call = mock(), notifyError = mock()) {
   await act(() => {
     renderer = create(
       <Provider store={store}>
-        <QueryClientProvider client={client}>
-          <Row />
-        </QueryClientProvider>
+        <QueryClientProvider client={client}>{screen}</QueryClientProvider>
       </Provider>
     );
   });
@@ -400,4 +429,92 @@ test("a list read with no observer cannot mark a pre-save answer fresh", async (
   expect(
     client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0]?.blocks[0]?.done
   ).toBe(true);
+});
+
+const repeat = {
+  ...task,
+  createdAt: task.updatedAt,
+  seriesMasterId: "series",
+  status: "todo",
+};
+const tick = () =>
+  mutations.updateTask.mutate({
+    id: "ticked",
+    scope: "this",
+    task: { status: "done" },
+  });
+
+test("a calendar far from today changes its repeating tasks at once, keeps that through a refresh, and brings back one that wasn't deleted", async () => {
+  const date = todayPlainDate().subtract({ years: 2 });
+  const near = { ...repeat, id: "near", startDate: todayPlainDate() };
+  const far = ["ticked", "deleted", "left"].map((id) => ({
+    ...repeat,
+    id,
+    startDate: date,
+  }));
+  const failed = Promise.withResolvers<unknown>();
+  const call = mock((path: string[], input?: { params?: object }) => {
+    if (path.at(-1) === "list") {
+      return Promise.resolve(input?.params ? far : [near]);
+    }
+    return path.at(-1) === "delete" ? failed.promise : new Promise(mock());
+  });
+  const client = await setup(call, mock(), <Calendar />, date);
+  expect(statuses).toEqual({ deleted: "todo", left: "todo", ticked: "todo" });
+  // Overdue reads this list.
+  expect(client.getQueryData<unknown>(TASKS_QUERY_KEY)).toEqual([near]);
+
+  await act(() => {
+    tick();
+    mutations.updateTask.mutate({
+      id: "near",
+      scope: "this",
+      task: { startDate: date },
+    });
+    mutations.deleteTask.mutate({ id: "deleted", scope: "this" });
+  });
+  expect(statuses).toEqual({ left: "todo", near: "todo", ticked: "done" });
+  await act(() => client.invalidateQueries({ queryKey: TASKS_QUERY_KEY }));
+  expect(statuses).toEqual({ left: "todo", near: "todo", ticked: "done" });
+
+  await act(() => failed.reject(new Error("Offline")));
+  expect(statuses).toEqual({
+    deleted: "todo",
+    left: "todo",
+    near: "todo",
+    ticked: "done",
+  });
+});
+
+test("a far day ticked while the calendar opens another month stays ticked", async () => {
+  const date = todayPlainDate().add({ years: 1 }).with({ day: 15 });
+  let answer = Promise.resolve();
+  const far = [{ ...repeat, id: "ticked", startDate: date }];
+  const call = mock((path: string[], input?: { params?: object }) =>
+    path.at(-1) === "list"
+      ? answer.then(() => (input?.params ? far : []))
+      : new Promise(mock())
+  );
+  await setup(call, mock(), <Calendar />, date);
+  answer = new Promise(mock());
+  await act(() => goTo(date.with({ day: 28 })));
+  expect(statuses).toEqual({ ticked: "todo" });
+  await act(tick);
+  expect(statuses).toEqual({ ticked: "done" });
+
+  // Its answer is from before the save.
+  answer = Promise.resolve();
+  await act(() => goTo(date.with({ day: 4 })));
+  expect(statuses).toEqual({ ticked: "done" });
+});
+
+test("a calendar tells when the far days it shows couldn't be read", async () => {
+  const call = mock((_path: string[], input?: { params?: object }) =>
+    input?.params ? Promise.reject(new Error("Offline")) : Promise.resolve([])
+  );
+  const client = await setup(call, mock(), <Calendar />);
+  client.setDefaultOptions({ queries: { retry: false } });
+  expect(calendar.hasFailed).toBe(false);
+  await act(() => goTo(todayPlainDate().add({ years: 1 })));
+  expect(calendar.hasFailed).toBe(true);
 });
