@@ -13,6 +13,10 @@ import Providers from "@/components/providers";
 import docsCss from "../docs.css?url";
 import siteCss from "../index.css?url";
 
+/** Also on the home page, and in the preview of a link to someone's dashboard. */
+export const description =
+  "Kompose brings your to-dos, deadlines, and Google Calendar events together in one desktop app.";
+
 export const Route = createRootRoute({
   component: RootDocument,
   head: ({ matches }) => ({
@@ -36,11 +40,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { content: "width=device-width, initial-scale=1", name: "viewport" },
-      {
-        content:
-          "Kompose brings your to-dos, deadlines, and Google Calendar events together in one desktop app.",
-        name: "description",
-      },
+      { content: description, name: "description" },
       { title: "Kompose – Calendar and Tasks" },
     ],
   }),

@@ -8,6 +8,7 @@ import HomePageClient from "@/components/marketing/home-page-client";
 import { DownloadActions } from "@/components/marketing/installers";
 import { repositoryUrl } from "@/components/marketing/platform";
 import { Screenshot } from "@/components/marketing/screenshot";
+import { description } from "@/routes/__root";
 import "@/components/marketing/home.css";
 
 export const Route = createFileRoute("/_marketing/")({
@@ -36,10 +37,7 @@ function HomePage() {
               <br />
               in one place.
             </h1>
-            <p>
-              Kompose brings your to-dos, deadlines, and Google Calendar events
-              together in one desktop app.
-            </p>
+            <p>{description}</p>
             <DownloadActions links={links} />
           </div>
           <Screenshot
