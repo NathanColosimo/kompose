@@ -80,6 +80,7 @@ export const EventSchema = z.object({
         self: z.boolean().optional(),
         resource: z.boolean().optional(),
         optional: z.boolean().optional(),
+        additionalGuests: z.number().optional(),
         responseStatus: z.string().optional(),
         comment: z.string().optional(),
       })

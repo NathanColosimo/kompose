@@ -4,6 +4,7 @@ import { GoogleCalendar as GoogleCalendarClient } from "./api-client";
 import {
   recurrenceAfterSplit,
   sanitizeEventPayload,
+  seriesTimes,
   splitRecurrence,
 } from "./recurrence-utils";
 import type {
@@ -26,102 +27,6 @@ interface GoogleWatchChannelInput {
 interface GoogleWatchChannelResult {
   expiration?: string;
   resourceId: string;
-}
-
-function pickTimeZone(
-  edited?: { timeZone?: string },
-  master?: { timeZone?: string }
-): string | undefined {
-  return edited?.timeZone ?? master?.timeZone;
-}
-
-function extractDatePart(dateTime: string): string | null {
-  const idx = dateTime.indexOf("T");
-  return idx > 0 ? dateTime.slice(0, idx) : null;
-}
-
-function combineDateAndTime(
-  master: { dateTime?: string; date?: string; timeZone?: string },
-  edited: { dateTime?: string; date?: string; timeZone?: string }
-): { dateTime?: string; date?: string; timeZone?: string } {
-  // All-day: keep the master date
-  if (master.date) {
-    return { date: master.date };
-  }
-  if (!(master.dateTime && edited.dateTime)) {
-    return {
-      dateTime: edited.dateTime ?? master.dateTime,
-      date: edited.date ?? master.date,
-      timeZone: pickTimeZone(edited, master),
-    };
-  }
-
-  const masterDatePart = extractDatePart(master.dateTime);
-  if (!masterDatePart) {
-    return {
-      dateTime: edited.dateTime,
-      timeZone: pickTimeZone(edited, master),
-    };
-  }
-  const timePartWithOffset = edited.dateTime.slice(11);
-  return {
-    dateTime: `${masterDatePart}T${timePartWithOffset}`,
-    timeZone: pickTimeZone(edited, master),
-  };
-}
-
-function computeDurationMs(
-  start?: { dateTime?: string },
-  end?: { dateTime?: string }
-): number | null {
-  if (start?.dateTime && end?.dateTime) {
-    const s = Date.parse(start.dateTime);
-    const e = Date.parse(end.dateTime);
-    if (!(Number.isNaN(s) || Number.isNaN(e))) {
-      return e - s;
-    }
-  }
-  return null;
-}
-
-function mergeStartEnd(
-  masterStart: { dateTime?: string; date?: string; timeZone?: string },
-  masterEnd: { dateTime?: string; date?: string; timeZone?: string },
-  editedStart: { dateTime?: string; date?: string; timeZone?: string },
-  editedEnd: { dateTime?: string; date?: string; timeZone?: string }
-): {
-  start: { dateTime?: string; date?: string; timeZone?: string };
-  end: { dateTime?: string; date?: string; timeZone?: string };
-} {
-  // All-day: keep master dates
-  if (masterStart.date || masterEnd.date) {
-    return {
-      start: { date: masterStart.date },
-      end: { date: masterEnd.date },
-    };
-  }
-
-  const mergedStart = combineDateAndTime(masterStart, editedStart);
-  const durationMs =
-    computeDurationMs(editedStart, editedEnd) ??
-    computeDurationMs(masterStart, masterEnd);
-
-  if (durationMs !== null && mergedStart.dateTime) {
-    const startDate = new Date(mergedStart.dateTime);
-    const endDate = new Date(startDate.getTime() + durationMs);
-    return {
-      start: mergedStart,
-      end: {
-        dateTime: endDate.toISOString(),
-        timeZone: mergedStart.timeZone ?? pickTimeZone(editedEnd, masterEnd),
-      },
-    };
-  }
-
-  return {
-    start: mergedStart,
-    end: combineDateAndTime(masterEnd, editedEnd),
-  };
 }
 
 function getConferenceDataVersion(event: {
@@ -161,12 +66,13 @@ function logGoogleEventUpdateFailure(params: {
 }
 
 /**
- * Settings Kompose doesn't show. An update replaces the whole event in Google,
+ * What Kompose doesn't edit. An update replaces the whole event in Google,
  * which resets each of these it isn't sent, so a save sends Google's own copy:
  * the client's may be older, or from before it carried them.
  */
 function settingsKeptInGoogle(event: Event) {
   return {
+    attendees: event.attendees,
     guestsCanInviteOthers: event.guestsCanInviteOthers,
     guestsCanModify: event.guestsCanModify,
     guestsCanSeeOtherGuests: event.guestsCanSeeOtherGuests,
@@ -618,26 +524,22 @@ export function makeGoogleCalendarService(
   const updateEventAll = (
     calendarId: string,
     event: CreateEvent,
-    master: Event
+    master: Event,
+    currentEvent: Event
   ) =>
     Effect.gen(function* () {
-      // Preserve the master date, but apply edited times and duration. One that
-      // no longer repeats takes the edited date too.
-      const { start: mergedStart, end: mergedEnd } =
+      // One that no longer repeats takes the edited date too.
+      const { start, end } =
         master.recurrence?.length === 0
           ? event
-          : mergeStartEnd(master.start, master.end, event.start, event.end);
-
-      const recurrence = event.recurrence?.length
-        ? event.recurrence
-        : master.recurrence;
+          : seriesTimes("all", master, currentEvent, event);
       const payload = sanitizeEventPayload({
         ...master,
         ...event,
         ...settingsKeptInGoogle(master),
-        start: mergedStart,
-        end: mergedEnd,
-        recurrence,
+        start,
+        end,
+        recurrence: event.recurrence ?? master.recurrence,
       });
       return yield* writeEventUpdate({
         calendarId,
@@ -672,7 +574,7 @@ export function makeGoogleCalendarService(
           : master;
       // First occurrence → "following" is the same as "all"
       if (occurrenceStart.getTime() <= masterStart.getTime()) {
-        return yield* updateEventAll(calendarId, event, next);
+        return yield* updateEventAll(calendarId, event, next, currentEvent);
       }
 
       const originalRecurrence = [...master.recurrence];
@@ -700,6 +602,8 @@ export function makeGoogleCalendarService(
       const newSeriesPayload = sanitizeEventPayload({
         ...next,
         ...event,
+        ...(next === master &&
+          seriesTimes("following", master, currentEvent, event)),
         ...settingsKeptInGoogle(next),
         recurrence,
       });
@@ -799,7 +703,7 @@ export function makeGoogleCalendarService(
       }
       case "all": {
         const master = yield* getMasterRecurrence(calendarId, currentEvent);
-        return yield* updateEventAll(calendarId, event, master);
+        return yield* updateEventAll(calendarId, event, master, currentEvent);
       }
       case "following": {
         const master =
