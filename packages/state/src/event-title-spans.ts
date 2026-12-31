@@ -1,4 +1,8 @@
-import { oneOffRepeat, prepareSpans } from "@kompose/task-parser/fields";
+import {
+  oneOffRepeat,
+  prepareSpans,
+  withOneOnOne,
+} from "@kompose/task-parser/fields";
 import type { Label, Span } from "@kompose/task-parser/spans";
 import { without } from "@kompose/task-parser/spans";
 import { isClockOnly, readWhen } from "@kompose/task-parser/when";
@@ -18,8 +22,6 @@ export interface EventSpans {
 
 const ALL_DAY = String.raw`\b(?:all[\s-]?day(?:\s+long)?|al+\s+day|all\s+dy|(?:the\s+)?(?:whole|full|entire)[\s-]day)\b`;
 const ALL_DAY_PATTERN = new RegExp(ALL_DAY, "giu");
-/** "1:1" is a meeting, not one o'clock. */
-const ONE_ON_ONE_PATTERN = /\b1\s?(?::|-on-|on)\s?1\b/giu;
 const BEFORE_ALL_DAY = new RegExp(
   String.raw`\b(?:\w+\s+(?:to|through)\s+)?\w+(?=\s+${ALL_DAY}\s*$)`,
   "giu"
@@ -353,7 +355,7 @@ export function isAllDayWords(text: string) {
  * - Dinner (or drinks) at a bare 8 to 11 is in the evening.
  */
 export function eventSpans(original: Span[], text: string): EventSpans {
-  let spans = prepareSpans(original, text);
+  let spans = prepareSpans(withOneOnOne(original, text), text);
   const relabelMatches = (pattern: RegExp, label: Label) => {
     let found = false;
     for (const match of text.matchAll(pattern)) {
@@ -375,7 +377,6 @@ export function eventSpans(original: Span[], text: string): EventSpans {
     }
     return found;
   };
-  relabelMatches(ONE_ON_ONE_PATTERN, "T");
   const allDay = relabelMatches(ALL_DAY_PATTERN, "F");
   // "Warehouse closed Friday to Sunday all day" can be one title span.
   if (allDay && spans.every(({ label }) => label === "T" || label === "F")) {

@@ -307,8 +307,9 @@ describe("what an event's title says that a task's doesn't", () => {
       end: "2026-12-08 14:30:00",
       repeat: ["RRULE:FREQ=WEEKLY"],
       start: "2026-12-08 14:00:00",
-      title: "1:1",
+      title: "Weekly 1:1",
     });
+    expect(reading("[T:Ana] [S:Tues 1:1]").title).toBe("Ana 1:1");
   });
 
   test("keeps an exam name and distinguishes a lowercase weekday", () => {

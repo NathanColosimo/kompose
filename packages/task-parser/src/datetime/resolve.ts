@@ -601,17 +601,18 @@ function firstOccurrence(
       before(from, yearly) ? yearly : from
     );
   }
-  if (rule.freq === "WEEKLY" && rule.byDay.length) {
-    const days = Math.min(
-      ...rule.byDay.map((day) => (day - from.dayOfWeek + 7) % 7)
-    );
-    return from.add({ days });
-  }
   if (rule.freq === "MONTHLY" && rule.byMonthDay !== undefined) {
     const date = from.with({ day: rule.byMonthDay });
     return before(date, from)
       ? from.add({ months: 1 }).with({ day: rule.byMonthDay })
       : date;
+  }
+  // "Monthly on friday" starts on a friday, then keeps that date.
+  if (rule.byDay.length) {
+    const days = Math.min(
+      ...rule.byDay.map((day) => (day - from.dayOfWeek + 7) % 7)
+    );
+    return from.add({ days });
   }
   return from;
 }

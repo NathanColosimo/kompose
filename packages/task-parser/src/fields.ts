@@ -612,6 +612,41 @@ function splitMeal(
   return [title, ...rest].sort((a, b) => a.start - b.start);
 }
 
+/** "1:1", "1-1", "1 on 1", "one on one", but not the date in "1-1-27". */
+const ONE_ON_ONE_PATTERN =
+  /(?<!\d[./:-])\b(?:1|one)(?:[:-]|[\s-]?on[\s-]?)(?:1|one)s?\b(?![./:-]\d)/iu;
+
+/**
+ * "1:1" in "Weekly 1:1 friday 10am" is a meeting, not one o'clock. With the
+ * "before" of "Slides before [U:1:1 friday]", it's the title's.
+ */
+export function withOneOnOne(spans: Span[], text: string) {
+  const match = ONE_ON_ONE_PATTERN.exec(text);
+  if (!match) {
+    return spans;
+  }
+  const end = match.index + match[0].length;
+  return spans.flatMap((span, i): Span[] => {
+    if (
+      !"SURF".includes(span.label) ||
+      span.end <= match.index ||
+      span.start >= end
+    ) {
+      return [span];
+    }
+    const previous = spans[i - 1];
+    let start = match.index;
+    if (said(text.slice(span.start, start), true) === said("")) {
+      start = previous?.label === "T" ? previous.end : span.start;
+    }
+    const words = text.slice(start, end).replace(OPENING_PATTERN, "");
+    return [
+      { end, label: "T" as const, start: end - words.length, text: words },
+      ...without(span, start, end),
+    ].sort((a, b) => a.start - b.start);
+  });
+}
+
 /** "Weekly review", "do weekly review": the title's word, and how it repeats. */
 const HOW_OFTEN_PATTERN =
   /(?:dai|week|fortnight|month|quarter|year|night|hour)ly$/iu;
@@ -979,7 +1014,15 @@ function collectFields(
   now: Temporal.ZonedDateTime,
   text: string
 ) {
-  const spans = lunchUntil(prepareSpans(original, text), now, text);
+  const spans = lunchUntil(
+    prepareSpans(
+      // "Friday 1:1" may go on as "friday 1:15".
+      text.endsWith(" 1:1") ? original : withOneOnOne(original, text),
+      text
+    ),
+    now,
+    text
+  );
   const hasStart = spans.some(({ label }) => label === "S");
   const elapsed =
     (hasStart || spans.some(({ label }) => label === "M")) &&

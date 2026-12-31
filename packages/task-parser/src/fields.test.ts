@@ -419,6 +419,36 @@ describe("whole days and ranges", () => {
     expect([result.title, result.recurrence?.freq]).toEqual([title, freq]);
   });
 
+  test.each([
+    ["[R:Weekly 1:1] [T:with Ana] [R:fridays 2pm]", "Weekly 1:1 with Ana", 14],
+    ["[R:Monthly one on one friday 10am]", "Monthly one on one", 10],
+    ["[T:slides] before [S:1-1 friday 10am]", "slides before 1-1", 10],
+    ["[T:team 1 on] [S:1 friday 10am]", "team 1 on 1", 10],
+    ["[F:one on one] [T:with Ana] [S:tomorrow 3pm]", "one on one with Ana", 15],
+    ["[R:weekly 1:1s at 2pm]", "weekly 1:1s", 14],
+    ["[T:dentist] [S:1-1-27 9am]", "dentist", 9],
+    ["[T:dentist] [S:2027-1-1 9am]", "dentist", 9],
+    // On its way to "friday 1:15".
+    ["[T:lunch] [S:friday 1:1]", "lunch", 13],
+  ])("%s is called %s, at %d", (marked, title, hour) => {
+    const result = fields(marked);
+    expect([result.title, Number(result.startTime?.slice(0, 2))]).toEqual([
+      title,
+      hour,
+    ]);
+  });
+
+  test("a repeat's hour ends that day, its date the repeat", () => {
+    const { durationMinutes, recurrence } = fields(
+      "[T:gym] [R:every friday 1pm till 2 until 2 jan]"
+    );
+    expect([durationMinutes, recurrence?.until]).toEqual([60, "2027-01-02"]);
+    // Only after an hour: nights start at 8 here, not at 11.
+    expect(fields("[T:gym] [R:saturday nights till 11]").startTime).toBe(
+      "20:00:00"
+    );
+  });
+
   test("a start and a deadline on two days stay a start and a deadline", () => {
     const result = fields("[T:finish report] [S:friday at 4pm] - [U:monday]");
     expect([
