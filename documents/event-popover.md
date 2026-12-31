@@ -7,6 +7,14 @@ Create mode runs inside `EventCreationPopover`
 opens after a click and drag on the grid, from **New event**, the **c** key, or from the
 command bar.
 
+## The form
+
+- The order is what an event is opened for: when, the call, where, with whom.
+  Notes come after the guests, or a long invitation text would push Join down.
+- One button is dark. From ten minutes before the start until the end that's
+  Join, as long as there's nothing to save, and otherwise Save. Only the color
+  changes, so Join is always in the same place.
+
 ## Saving (edit mode)
 
 - **Save only submits if something differs from the event.** A field put back
@@ -19,11 +27,8 @@ command bar.
   side of this is `HeldSave`; see [state.md](./state.md#events).
 - **Cancel, Escape and a click outside discard the edits.**
 - **A form whose times can't be saved is stopped on every path** (Save,
-  Cmd+Enter, Add Google Meet, the create popover's Save), and says why. The
-  check and its words are shared with the iPhone app
-  (`eventSaveBlockedReason`).
-- **Add Google Meet saves the event,** since Google creates the meeting on
-  save ([meeting-links.md](./meeting-links.md)).
+  Cmd+Enter, the create popover's Save), and says why. The check and its
+  words are shared with the iPhone app (`eventSaveBlockedReason`).
 - Failed saves, creates, moves and deletes use the app's normal error
   toast. A failed recurring delete keeps its scope dialog open.
 
@@ -54,8 +59,7 @@ The differences here:
 
 ## Create mode
 
-- The popover has `Event` and `Task` tabs. The task's form has its own Cancel
-  and Add; the event's are the popover's. A slot click opens on
+- The popover has `Event` and `Task` tabs. A slot click opens on
   `Event` the first time, and after that on whichever the user last chose.
   Explicit event requests open on `Event`.
 - A third tab, **Pick a task**, lists the tasks still to do with no time, in

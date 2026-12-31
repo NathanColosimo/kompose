@@ -3,8 +3,8 @@ import type { RefObject } from "react";
 import { useLayoutEffect, useState } from "react";
 import { isNarrowViewportAtom } from "@/state/sidebar";
 
-/** The widest editor (420px), its gap and the window's margin. */
-const EDITOR_ROOM = 432;
+/** An editor (400px), its gap and the window's margin. */
+const EDITOR_ROOM = 412;
 
 /** Beside the whole day of `block`, or beside the block where the day has no room. */
 function placeBeside(block: Element, first: "left" | "right") {

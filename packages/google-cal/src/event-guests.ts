@@ -60,7 +60,7 @@ const ANSWERED: Record<string, string> = {
 export function guestAnswer(guest: EventGuest) {
   return guest.organizer
     ? "Organizer"
-    : (ANSWERED[guest.responseStatus ?? ""] ?? "Invited");
+    : (ANSWERED[guest.responseStatus ?? ""] ?? "No answer");
 }
 
 /** On a shared calendar the reply belongs to its owner. */

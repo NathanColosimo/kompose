@@ -1,4 +1,10 @@
-import type { ComponentProps, ReactNode } from "react";
+import { oneLine } from "@kompose/state/checklist";
+import type {
+  ClipboardEvent,
+  ComponentProps,
+  KeyboardEvent,
+  ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +32,69 @@ export const rowsOf = (text: string) =>
 /** On an `EditorValue` at the end of a line, for what can be done there. */
 export const EDITOR_ASIDE =
   "text-muted-foreground hover:text-foreground -mr-1 ml-auto";
+
+/**
+ * Pasted lines go in as one, typed as the browser would: a value changed on
+ * its way in moves the cursor to the end and can't be undone.
+ */
+export function pasteOneLine(event: ClipboardEvent<HTMLTextAreaElement>) {
+  const text = event.clipboardData.getData("text/plain");
+  if (text.includes("\n")) {
+    event.preventDefault();
+    document.execCommand("insertText", false, oneLine(text));
+  }
+}
+
+/** In a field of one line, however long: saves, as in an `input`. */
+export function saveOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
+  if (e.key !== "Enter" || e.nativeEvent.isComposing) {
+    return;
+  }
+  e.preventDefault();
+  // With Cmd or Ctrl, the form's own key saves. On a suggestion it picks.
+  if (
+    !(
+      e.metaKey ||
+      e.ctrlKey ||
+      e.currentTarget.getAttribute("aria-activedescendant")
+    )
+  ) {
+    e.currentTarget.form?.requestSubmit();
+  }
+}
+
+export function EditorTitle({
+  example,
+  noteId,
+  onChange,
+  required,
+  value,
+}: {
+  /** For something new, whose title is read for its time too. */
+  example?: string;
+  /** What says how it's saved then. */
+  noteId?: string;
+  onChange: (title: string) => void;
+  required?: boolean;
+  value: string;
+}) {
+  return (
+    <textarea
+      aria-describedby={noteId}
+      aria-label="Title"
+      className={cn(EDITOR_FIELD, "text-lg/6 font-medium")}
+      onChange={(e) => onChange(oneLine(e.target.value))}
+      onKeyDown={saveOnEnter}
+      onPaste={pasteOneLine}
+      placeholder={example ? `Try “${example}”` : "Title"}
+      required={required}
+      rows={rowsOf(value)}
+      // It would underline "monday" and "8am", which are read as its time.
+      spellCheck={example ? false : undefined}
+      value={value}
+    />
+  );
+}
 
 export function EditorLine({
   children,
@@ -56,7 +125,7 @@ export function EditorValue({ className, ...props }: ComponentProps<"button">) {
   return (
     <button
       className={cn(
-        "hover:bg-muted data-[state=open]:bg-muted focus-visible:ring-ring/60 -ml-1 min-h-7 max-w-[calc(100%+0.5rem)] cursor-pointer rounded-md px-1 text-left tabular-nums outline-none focus-visible:ring-2",
+        "hover:bg-muted data-[state=open]:bg-muted focus-visible:ring-ring/60 -ml-1 min-h-7 max-w-[calc(100%+0.5rem)] cursor-pointer rounded-md p-1 text-left tabular-nums outline-none focus-visible:ring-2",
         className
       )}
       type="button"
@@ -100,20 +169,22 @@ export function EditorFold({
 
 /** An editor's last row, which stays in view: Cancel, and the form's Save. */
 export function EditorFooter({
+  cancelLabel = "Cancel",
   children,
   onCancel,
-  onSave,
   saveDisabled,
   saveLabel,
+  saveVariant,
 }: {
+  cancelLabel?: string;
   /** At the other end. */
   children?: ReactNode;
   onCancel: () => void;
-  /** Outside a form, which saves on submit. */
-  onSave?: () => void;
   saveDisabled?: boolean;
   /** "Add" for something new. Without it, there's nothing to save. */
   saveLabel?: string;
+  /** "outline" when another button leads. */
+  saveVariant?: ComponentProps<typeof Button>["variant"];
 }) {
   return (
     // Wraps rather than clipping Save if the labels grow (larger text).
@@ -121,14 +192,15 @@ export function EditorFooter({
       {children}
       <div className="ml-auto flex gap-2">
         <Button onClick={onCancel} type="button" variant="ghost">
-          Cancel
+          {cancelLabel}
         </Button>
         {saveLabel ? (
           <Button
-            className="min-w-14"
+            // As wide as "Saving…", so that Cancel stays where it is.
+            className="min-w-16"
             disabled={saveDisabled}
-            onClick={onSave}
-            type={onSave ? "button" : "submit"}
+            type="submit"
+            variant={saveVariant}
           >
             {saveLabel}
           </Button>

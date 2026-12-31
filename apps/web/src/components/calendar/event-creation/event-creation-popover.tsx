@@ -148,7 +148,7 @@ function CreationChooser({
         align="start"
         // Fits the space Radix measured, scrolling a long draft rather than
         // running off screen, as the edit popover does.
-        className="max-h-(--radix-popover-content-available-height) w-[420px] max-w-[calc(100vw-16px)] gap-0 p-0"
+        className="max-h-(--radix-popover-content-available-height) w-[400px] max-w-[calc(100vw-16px)] gap-0 p-0"
         collisionPadding={8}
         data-editor=""
         onEscapeKeyDown={(e) => {
@@ -168,7 +168,7 @@ function CreationChooser({
       >
         {/* Read-only while the create runs: a change typed then wouldn't
             be saved. */}
-        <fieldset className="flex min-h-0 min-w-0 flex-col" disabled={isSaving}>
+        <fieldset className="contents" disabled={isSaving}>
           <Tabs
             className="min-h-0 gap-0"
             onValueChange={handleModeChange}

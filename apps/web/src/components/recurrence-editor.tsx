@@ -1,7 +1,4 @@
-import {
-  describeEventRecurrence,
-  monthlyDayOptions,
-} from "@kompose/state/event-recurrence-words";
+import { monthlyDayOptions } from "@kompose/state/event-recurrence-words";
 import type {
   EventRecurrencePattern,
   EventRecurrenceFrequency as Frequency,
@@ -21,17 +18,12 @@ import {
   weeklySelection,
 } from "@kompose/state/google-event-recurrence";
 import { recurrenceIntervalUnit } from "@kompose/state/recurrence-interval";
-import { CalendarIcon, Repeat } from "lucide-react";
-import { useMemo, useState } from "react";
-import type { Temporal } from "temporal-polyfill";
+import { CalendarDays } from "lucide-react";
+import { useState } from "react";
+import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -39,11 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  formatPlainDate,
-  pickerDateToTemporal,
-  temporalToPickerDate,
-} from "@/lib/temporal-utils";
+import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 
 /**
@@ -103,11 +91,7 @@ export function RecurrenceEditor({
   /** The series' zone, where its end day is counted. */
   timeZone: string;
 }) {
-  const pattern = useMemo(
-    () => parseGoogleEventRecurrenceRule(recurrenceRule),
-    [recurrenceRule]
-  );
-
+  const pattern = parseGoogleEventRecurrenceRule(recurrenceRule);
   const emit = (next: EventRecurrencePattern) => {
     const nextRule = buildGoogleEventRecurrenceRule(next, recurrenceRule);
     if (nextRule !== (recurrenceRule ?? null)) {
@@ -115,19 +99,8 @@ export function RecurrenceEditor({
     }
   };
 
-  const summary = recurrenceRule
-    ? describeEventRecurrence({ rules: [recurrenceRule], start, timeZone })
-    : null;
-
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-2 text-xs">
-        <Repeat className="text-muted-foreground mt-px size-3.5 shrink-0" />
-        <span className={summary ? "" : "text-muted-foreground"}>
-          {summary ?? "Doesn't repeat"}
-        </span>
-      </div>
-
       <div className="flex items-center gap-2 text-xs">
         <Select
           onValueChange={(v) =>
@@ -272,110 +245,72 @@ function RepeatDays({
 function RepeatEnds({
   allDay,
   emit,
-  start,
   pattern,
+  start,
   timeZone,
-}: RepeatPartProps & {
-  allDay: boolean;
-  timeZone: string;
-}) {
-  const [untilOpen, setUntilOpen] = useState(false);
+}: RepeatPartProps & { allDay: boolean; timeZone: string }) {
+  // Its days open at once when an end date is chosen here.
+  const [picksDay, setPicksDay] = useState(false);
+  const until = (day: Temporal.PlainDate) => ({
+    date: recurrenceUntilValue(day, allDay, timeZone),
+    type: "until" as const,
+  });
+  const ends: { end: EventRecurrencePattern["end"]; label: string }[] = [
+    { end: { type: "none" }, label: "Never" },
+    { end: until(untilDefaultDay(start, timeZone)), label: "On date" },
+    { end: { count: DEFAULT_OCCURRENCES, type: "count" }, label: "After" },
+  ];
   const untilDay =
     pattern.end.type === "until"
       ? recurrenceEndDay(pattern.end.date, timeZone)
       : null;
-  const untilDate = untilDay ? temporalToPickerDate(untilDay) : undefined;
   return (
     <div className="space-y-2">
       <span className="text-muted-foreground text-xs">Ends</span>
       {/* Same order as on the phone. */}
       <div className="grid grid-cols-3 gap-1.5">
-        {RECURRENCE_ENDS.map((option) => (
+        {ends.map(({ end, label }) => (
           <Button
-            aria-pressed={pattern.end.type === option.value}
+            aria-pressed={pattern.end.type === end.type}
             className="h-8 text-xs"
-            key={option.value}
+            key={label}
             onClick={() => {
-              if (option.value === pattern.end.type) {
-                setUntilOpen(option.value === "until");
-                return;
-              }
-              if (option.value === "none") {
-                emit({ ...pattern, end: { type: "none" } });
-              } else if (option.value === "until") {
-                // Three months on, opened to change at once.
-                emit({
-                  ...pattern,
-                  end: {
-                    date: recurrenceUntilValue(
-                      untilDefaultDay(start, timeZone),
-                      allDay,
-                      timeZone
-                    ),
-                    type: "until",
-                  },
-                });
-                setUntilOpen(true);
-              } else {
-                emit({
-                  ...pattern,
-                  end: { count: DEFAULT_OCCURRENCES, type: "count" },
-                });
+              if (end.type !== pattern.end.type) {
+                setPicksDay(true);
+                emit({ ...pattern, end });
               }
             }}
             size="sm"
             type="button"
-            variant={pattern.end.type === option.value ? "default" : "outline"}
+            variant={pattern.end.type === end.type ? "default" : "outline"}
           >
-            {option.label}
+            {label}
           </Button>
         ))}
       </div>
 
       {pattern.end.type === "until" ? (
-        <Popover onOpenChange={setUntilOpen} open={untilOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              className="h-8 gap-1.5 px-2 text-xs"
-              type="button"
-              variant="outline"
-            >
-              <CalendarIcon className="size-3.5" />
-              {untilDay
-                ? formatPlainDate(untilDay, {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })
-                : "Pick a date"}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              defaultMonth={untilDate}
-              // A series can't end before it starts (from here).
-              disabled={{ before: temporalToPickerDate(start) }}
-              mode="single"
-              onSelect={(date) => {
-                if (date) {
-                  emit({
-                    ...pattern,
-                    end: {
-                      date: recurrenceUntilValue(
-                        pickerDateToTemporal(date),
-                        allDay,
-                        timeZone
-                      ),
-                      type: "until",
-                    },
-                  });
-                  setUntilOpen(false);
-                }
-              }}
-              selected={untilDate}
-            />
-          </PopoverContent>
-        </Popover>
+        <DatePicker
+          defaultOpen={picksDay}
+          isDisabled={(day) => Temporal.PlainDate.compare(day, start) < 0}
+          onChange={(day) => day && emit({ ...pattern, end: until(day) })}
+          value={untilDay}
+        >
+          <Button
+            className="h-8 gap-1.5 px-2 text-xs"
+            type="button"
+            variant="outline"
+          >
+            <CalendarDays className="size-3.5" />
+            {untilDay
+              ? formatPlainDate(untilDay, {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })
+              : "Pick a date"}
+          </Button>
+        </DatePicker>
       ) : null}
 
       {pattern.end.type === "count" ? (
@@ -396,9 +331,3 @@ function RepeatEnds({
     </div>
   );
 }
-
-const RECURRENCE_ENDS = [
-  { label: "Never", value: "none" },
-  { label: "On date", value: "until" },
-  { label: "After", value: "count" },
-] as const;

@@ -13,12 +13,12 @@ describe("repeat descriptions", () => {
         rules: ["RRULE:FREQ=WEEKLY"],
         start: Temporal.PlainDate.from("2026-11-07"),
       })
-    ).toBe("Repeats every week on Saturday");
+    ).toBe("Every week on Sat");
     expect(
       describeEventRecurrence({
         rules: ["RRULE:FREQ=MONTHLY;INTERVAL=2;BYDAY=2TU"],
       })
-    ).toBe("Repeats every 2 months on 2nd Tuesday");
+    ).toBe("Every 2 months on 2nd Tue");
   });
 
   test("includes the end when requested, in the series' timezone", () => {
@@ -27,16 +27,16 @@ describe("repeat descriptions", () => {
         rules: ["RRULE:FREQ=DAILY;COUNT=5"],
         timeZone: "UTC",
       })
-    ).toBe("Repeats every day for 5 times");
+    ).toBe("Every day, 5 times");
     expect(
       describeEventRecurrence({
         rules: ["RRULE:FREQ=DAILY;UNTIL=20270211T020000Z"],
         timeZone: "America/New_York",
       })
-    ).toContain("February 10, 2027");
+    ).toContain("Feb 10, 2027");
     expect(
       describeEventRecurrence({ rules: ["RRULE:FREQ=DAILY;COUNT=5"] })
-    ).toBe("Repeats every day");
+    ).toBe("Every day");
   });
 
   test("a date-only end stays on its calendar date west of UTC", () => {
@@ -45,7 +45,34 @@ describe("repeat descriptions", () => {
         rules: ["RRULE:FREQ=DAILY;UNTIL=20270211"],
         timeZone: "America/New_York",
       })
-    ).toBe("Repeats every day until February 11, 2027");
+    ).toBe("Every day until Feb 11, 2027");
+  });
+
+  test("one of Google's own, short enough for a line", () => {
+    expect(
+      describeEventRecurrence({
+        rules: [
+          "RRULE:FREQ=WEEKLY;WKST=SU;UNTIL=20280101T045959Z;INTERVAL=2;BYDAY=TH",
+        ],
+        timeZone: "America/New_York",
+      })
+    ).toBe("Every 2 weeks on Thu until Dec 31, 2027");
+    const birthday = Temporal.PlainDate.from("2026-12-31");
+    expect(
+      describeEventRecurrence({
+        rules: ["RRULE:FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=31"],
+        start: birthday,
+      })
+    ).toBe("Every year");
+    expect(
+      describeEventRecurrence({ rules: ["RRULE:FREQ=YEARLY"], start: birthday })
+    ).toBe("Every year");
+    expect(
+      describeEventRecurrence({ rules: ["RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15"] })
+    ).toBe("Every month on the 1st and 15th");
+    expect(
+      describeEventRecurrence({ rules: ["RRULE:FREQ=MONTHLY;BYMONTHDAY=-1"] })
+    ).toBe("Every month on the last day of the month");
   });
 
   test("yearly day selectors do not invent a month or day", () => {
@@ -54,14 +81,13 @@ describe("repeat descriptions", () => {
       rules: ["RRULE:FREQ=YEARLY;BYMONTHDAY=1"],
       start,
     });
-    expect(monthDay).toContain("1st day");
-    expect(monthDay).not.toContain("November");
+    expect(monthDay).toBe("Every year on the 1st");
     const yearDay = describeEventRecurrence({
       rules: ["RRULE:FREQ=YEARLY;BYYEARDAY=100"],
       start,
     });
-    expect(yearDay).not.toContain("November");
-    expect(yearDay).not.toContain("1st day of the month");
+    expect(yearDay).not.toContain("Nov");
+    expect(yearDay).not.toContain("1st");
   });
 
   test("marks additional rules and dates as custom", () => {
@@ -80,7 +106,7 @@ describe("repeat descriptions", () => {
       describeEventRecurrence({ rules: [], recurringEventId: "series" })
     ).toBe("Repeats");
     expect(describeEventRecurrence({ rules: [], eventType: "birthday" })).toBe(
-      "Repeats yearly"
+      "Every year"
     );
     expect(describeEventRecurrence({ rules: [] })).toBeNull();
   });

@@ -62,5 +62,5 @@ test("a shared calendar's reply is not the viewer's, and the organizer takes pre
   expect(guestAnswer({ ...organizer, responseStatus: "accepted" })).toBe(
     "Organizer"
   );
-  expect(guestAnswer({ email: "pat@example.com" })).toBe("Invited");
+  expect(guestAnswer({ email: "pat@example.com" })).toBe("No answer");
 });

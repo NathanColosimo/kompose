@@ -9,7 +9,7 @@ import {
   weekdayCodeOf,
 } from "./google-event-recurrence";
 
-/** Resolve the days omitted by an RRULE from the series' start. */
+/** Adds the days a rule takes from the series' start. A year's own day isn't said. */
 function addImplicitDays(
   options: ReturnType<RRuleTemporal["options"]>,
   start: Temporal.PlainDate | undefined
@@ -24,17 +24,20 @@ function addImplicitDays(
     options.byMonthDay ??= [start.day];
   }
   if (
-    options.freq !== "YEARLY" ||
-    options.byDay ||
-    options.byYearDay ||
-    options.byWeekNo ||
-    options.byMonthDay
+    options.freq === "YEARLY" &&
+    options.byMonth?.join() === String(start.month) &&
+    options.byMonthDay?.join() === String(start.day)
   ) {
-    return;
+    options.byMonth = undefined;
+    options.byMonthDay = undefined;
   }
-  options.byMonth ??= [start.month];
-  options.byMonthDay = [start.day];
 }
+
+/** What's after "Thu" and "Dec" in the names of days and months. */
+const REST_OF_NAME = /(?<=\b[A-Z][a-z]{2})[a-z]+/gu;
+/** After "the 1st and 15th", but not after "the last". */
+const DAY_OF_MONTH = /(?<=\d[a-z]{2}) day of the month/u;
+const FOR_TIMES = / for (?=\d+ time)/u;
 
 /** Describes a rule without expanding occurrences or contacting Google. */
 export function describeEventRecurrence(params: {
@@ -48,7 +51,7 @@ export function describeEventRecurrence(params: {
   const rule = getPrimaryRecurrenceRule(rules);
   if (!rule) {
     if (params.eventType === "birthday") {
-      return "Repeats yearly";
+      return "Every year";
     }
     return params.recurringEventId ? "Repeats" : null;
   }
@@ -65,6 +68,8 @@ export function describeEventRecurrence(params: {
     if (params.timeZone && options.until) {
       options.until = options.until.withTimeZone(params.timeZone);
     }
+    // Google puts it in many rules, and doesn't say it either.
+    options.wkst = undefined;
     if (!params.timeZone) {
       options.count = undefined;
       options.until = undefined;
@@ -74,7 +79,12 @@ export function describeEventRecurrence(params: {
       rules.some(
         (line) => line.startsWith("RDATE") || line.startsWith("EXRULE")
       ) || rules.filter((line) => line.startsWith("RRULE:")).length > 1;
-    return `Repeats ${toText(described, "en", { excludeTzAbbreviation: true })}${custom ? " (custom)" : ""}`;
+    const words = toText(described, "en", { excludeTzAbbreviation: true })
+      .replaceAll(REST_OF_NAME, "")
+      .replace(DAY_OF_MONTH, "")
+      .replace(FOR_TIMES, ", ")
+      .replace("every", "Every");
+    return custom ? `${words} (custom)` : words;
   } catch {
     return "Repeats (custom)";
   }
