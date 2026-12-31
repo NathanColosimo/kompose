@@ -7,6 +7,20 @@ between launches; cache misses still fetch assets. If the
 server can't be reached, the window shows a retry page that also reloads once
 the network returns.
 
+**The UI stays on the server.** The app was also measured with the UI's files
+inside it, and with a service worker that keeps them. Time from starting the
+app to the first event, on a stand-in for kompose.dev (20 ms away, 100 Mbps):
+
+| | Usual launch | First launch after a web deploy |
+| --- | --- | --- |
+| Hosted | 530 ms | 572 ms |
+| Inside the app | 472 ms | 475 ms |
+| Service worker | 495 ms | 497 ms |
+
+Files inside the app need a desktop release for each web change. The service
+worker answered from its own copy first, so the first launch after a deploy
+opened the previous version.
+
 The main process owns the native parts: the command bar popup, global
 shortcuts, browser sign-in, and updates. `packages/desktop` defines the preload
 bridge (`window.komposeDesktop`) that the web app uses for them.
