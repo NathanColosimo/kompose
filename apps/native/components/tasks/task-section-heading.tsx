@@ -18,7 +18,7 @@ export function TaskSectionHeading({
   exiting?: AnimatedViewProps["exiting"];
   layout?: AnimatedViewProps["layout"];
   title: string;
-  tone?: "overdue";
+  tone?: "done" | "overdue";
 }) {
   const surface = useSurfaceClass();
   return (

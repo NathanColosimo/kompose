@@ -316,7 +316,7 @@ function useListItems(
     const found = searchTasks(tasks, search);
     items = buildSectionItems([
       { data: found.todo, title: "To do" },
-      { data: found.done, title: "Done" },
+      { data: found.done, title: "Done", tone: "done" },
     ]);
     empty = <NoResults message={`No tasks match “${search}”`} />;
   } else if (isTag) {
@@ -325,16 +325,17 @@ function useListItems(
   } else if (list === "today") {
     // In the web Today view's order.
     items = buildSectionItems([
-      { data: overdueTasks, title: "Overdue", tone: "overdue" },
-      { data: unplannedTasks, title: "Unplanned" },
+      { data: overdueTasks, day: today, title: "Overdue", tone: "overdue" },
+      { data: unplannedTasks, day: today, title: "Unplanned" },
       { data: plannedTasks, title: "Planned" },
-      { data: doneTasks, title: "Done" },
+      { data: doneTasks, title: "Done", tone: "done" },
     ]);
     empty = <EmptyMessage>Nothing planned for today.</EmptyMessage>;
   } else if (list === "upcoming") {
     items = buildSectionItems(
       upcomingDays(tasks, today).map(({ date, tasks: dayTasks }) => ({
         data: dayTasks,
+        day: date,
         title: formatDayLabel(date, today),
       }))
     );
