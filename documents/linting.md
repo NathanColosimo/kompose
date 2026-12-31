@@ -17,8 +17,7 @@ report. Bun reads Oxlint's config, so moving to Oxlint itself takes the
 
 - **Turn a rule off only when it is wrong for this code,** or a matter of
   taste, and say why beside it. Code that breaks a useful rule is code to fix.
-  The end of `oxlint.config.ts` lists the rules that are off for good. Only
-  the desktop app has some it doesn't follow yet.
+  The end of `oxlint.config.ts` lists the rules that are off for good.
 - **`unicorn/no-array-sort` must stay off in the phone app and the packages.**
   It asks for `toSorted`, which closes the phone app. Our own ban on
   `toSorted` is in the same file. `toReversed` is safe.
@@ -37,8 +36,8 @@ report. Bun reads Oxlint's config, so moving to Oxlint itself takes the
   column to its widest cell, so one edit would rewrite the whole table.
 - **Imports:** Ultracite puts a blank line between groups of imports. We turn
   that off, because it would change over 500 files.
-- **Desktop:** `apps/electron/src/main.ts` has its exception in the config. An
-  inline comment would change the desktop fingerprint and ship a release.
+- **Desktop:** any edit under `apps/electron` or `packages/desktop`, a comment
+  too, changes the desktop fingerprint and ships a release.
 - **Editors:** Bun has no language server for either tool, so
   `.vscode/settings.json` turns format on save off. Otherwise VS Code would
   use its own formatter. The Oxc extension reads the same two config files,

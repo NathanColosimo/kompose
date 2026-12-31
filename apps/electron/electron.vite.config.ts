@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import path from "node:path";
 import { defineConfig } from "electron-vite";
 
 export default defineConfig({
@@ -7,7 +7,7 @@ export default defineConfig({
       externalizeDeps: false,
       outDir: "dist/main",
       rolldownOptions: {
-        input: resolve("src/main.ts"),
+        input: path.resolve("src/main.ts"),
         output: { entryFileNames: "index.js" },
       },
     },
@@ -17,7 +17,7 @@ export default defineConfig({
       externalizeDeps: false,
       outDir: "dist/preload",
       rolldownOptions: {
-        input: resolve("src/preload.ts"),
+        input: path.resolve("src/preload.ts"),
         output: { entryFileNames: "index.cjs", format: "cjs" },
       },
     },

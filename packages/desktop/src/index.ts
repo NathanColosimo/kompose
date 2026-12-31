@@ -36,5 +36,10 @@ export interface DesktopBridge {
 export type DesktopInvokeMethod = {
   [K in keyof DesktopBridge]: K extends `on${string}` ? never : K;
 }[keyof DesktopBridge];
+/** What the app tells the page. */
+export type DesktopEvent = Exclude<keyof DesktopBridge, DesktopInvokeMethod>;
+export type DesktopEventPayload<K extends DesktopEvent> = Parameters<
+  Parameters<DesktopBridge[K]>[0]
+>[0];
 export const desktopChannel = (member: keyof DesktopBridge) =>
   `desktop:${member}`;

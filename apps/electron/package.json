@@ -9,7 +9,7 @@
     "dev": "electron-vite dev",
     "package": "electron-builder --mac --arm64 --dir -c.mac.identity=null -c.mac.notarize=false",
     "test": "bun test src",
-    "type-check": "tsc --noEmit"
+    "type-check": "bun check --threads=1"
   },
   "dependencies": {
     "@better-auth/electron": "catalog:",
