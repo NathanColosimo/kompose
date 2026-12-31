@@ -2149,7 +2149,8 @@ export function EventEditForm(props: EventFormProps) {
         : Temporal.Instant.fromEpochMilliseconds(initialEndDate.getTime())
             .toZonedDateTimeISO(Temporal.Now.timeZoneId())
             .toString(),
-      endTime: isAllDay ? "" : formatTimeString(initialEndDate),
+      // An all-day event made timed starts at 9 to 10 AM, as on the phone.
+      endTime: isAllDay ? "10:00" : formatTimeString(initialEndDate),
       location: event?.location ?? "",
       recurrence: recurrenceSource,
       selectedAccountId: accountId,
@@ -2160,7 +2161,7 @@ export function EventEditForm(props: EventFormProps) {
         : Temporal.Instant.fromEpochMilliseconds(initialStartDate.getTime())
             .toZonedDateTimeISO(Temporal.Now.timeZoneId())
             .toString(),
-      startTime: isAllDay ? "" : formatTimeString(initialStartDate),
+      startTime: isAllDay ? "09:00" : formatTimeString(initialStartDate),
       summary: event?.summary ?? "",
     }),
     [
