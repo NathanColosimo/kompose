@@ -136,6 +136,7 @@ export const showAgendaAtom = atom(null, (get, set) => {
   set(calendarViewAtom, "agenda");
   set(openedFromWeekAtom, false);
   set(currentDateAtom, get(todayPlainDateAtom));
+  set(scrollToNowRequestedAtom, true);
 });
 
 /** The View menu's Month: the selected date's. */

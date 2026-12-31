@@ -126,9 +126,9 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
     [store, topDayAtom]
   );
 
-  // Today, pressed on a list that already starts today, goes back to its
-  // top; a list from another date starts at its top anyway. The request is
-  // the hours grid's too, so it's consumed here.
+  // Agenda in the View menu and Today go to the list's top, or as far down as
+  // it takes to see now with some of what's next. The request is the hours
+  // grid's too, so it's consumed here.
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollToNowRequested, setScrollToNowRequested] = useAtom(
     scrollToNowRequestedAtom
@@ -138,6 +138,9 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
       return;
     }
     scrollRef.current?.scrollTo({ top: 0 });
+    scrollRef.current
+      ?.querySelector("[data-now]")
+      ?.scrollIntoView({ block: "nearest" });
     setScrollToNowRequested(false);
   }, [scrollToNowRequested, setScrollToNowRequested]);
 
