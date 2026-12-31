@@ -326,7 +326,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
                   onSlotMouseUp={actions.onSlotMouseUp}
                   overlay={
                     <>
-                      <CreationPreview columnDate={day} />
+                      <CreationPreview columnDate={day} items={items} />
                       <PickedEvent date={day} items={items} />
                     </>
                   }

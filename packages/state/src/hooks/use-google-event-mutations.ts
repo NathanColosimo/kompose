@@ -151,6 +151,9 @@ function eventWithRecurrenceEnd<T extends Pick<Event, "recurrence" | "start">>(
   };
 }
 
+/** Starts the id of an event that shows before the server has saved it. */
+export const STAND_IN_ID_PREFIX = "optimistic-";
+
 /**
  * A create: a one-off event shows in the grid at once, under a
  * stand-in id the server's copy replaces. Failures use the app's error toast.
@@ -179,7 +182,7 @@ export function createGoogleEventMutationOptions(
       });
 
       const queryKey = getGoogleEventWindowsQueryKey(variables);
-      const optimisticId = `optimistic-${uuidv7()}`;
+      const optimisticId = `${STAND_IN_ID_PREFIX}${uuidv7()}`;
       const optimisticEvent: Event = {
         id: optimisticId,
         ...variables.event,
