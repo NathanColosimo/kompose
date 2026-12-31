@@ -4,7 +4,8 @@ import { atom, useAtomValue } from "jotai";
 export interface StateConfig {
   /** Says what was done, with a way to take it back if it has one. */
   notify?: (message: string, takeBack?: () => void) => void;
-  notifyError?: (error: Error) => void;
+  /** `tryAgain` has what was typed, which is nowhere else by then. */
+  notifyError?: (error: Error, tryAgain?: () => void) => void;
   orpc: AppRouterClient;
 }
 

@@ -1,8 +1,8 @@
-import { afterAll, afterEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, expect, mock, test, vi } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { dayId } from "@kompose/api/routers/task/series";
-import { createORPCClient } from "@orpc/client";
+import { createORPCClient, ORPCError } from "@orpc/client";
 import {
   defaultScheduler,
   notifyManager,
@@ -305,7 +305,7 @@ test("a failed Add time returns the draft, and marking the block worked, which f
   const call = mock((path: string[], _input: unknown) =>
     path.at(-1) === "addBlock"
       ? request.promise
-      : Promise.reject(new Error("No such block"))
+      : Promise.reject(new ORPCError("NOT_FOUND", { message: "No such block" }))
   );
   const notify = mock();
   const client = await setup(call, notify);
@@ -337,7 +337,9 @@ test("a failed Add time returns the draft, and marking the block worked, which f
     });
   });
   expect(cachedTasks(client)?.[0]?.durationMinutes).toBe(45);
-  await act(() => request.reject(new Error("Unable to save")));
+  await act(() =>
+    request.reject(new ORPCError("BAD_REQUEST", { message: "Unable to save" }))
+  );
   expect(adding.block).toEqual({ ...draft, id: expect.any(String) });
   expect(notify.mock.calls.map(([err]) => err.message)).toEqual([
     "Unable to save",
@@ -405,6 +407,31 @@ test("a slow first reorder cannot overwrite the next subtask order", async () =>
   expect(save.mock.calls[1]?.[1]).toEqual(latest);
 });
 
+test("a task added without a connection is sent again as the same one, before what was done to it", async () => {
+  vi.useFakeTimers();
+  const call = mock((_path: string[], _input: unknown) => Promise.resolve([]));
+  call.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  const notify = mock();
+  const client = await setup(call, notify);
+  client.setQueryData(TASKS_QUERY_KEY, listOf([]));
+  await act(() => {
+    mutations.createTask.mutate({ title: "Buy milk" });
+  });
+  const id = cachedTasks(client)?.[0]?.id ?? expect.unreachable();
+  await act(() => tick(id));
+  expect(call).toHaveBeenCalledTimes(1);
+  await act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+  vi.useRealTimers();
+  expect(call.mock.calls.slice(0, 3).map(([, sent]) => sent)).toMatchObject([
+    { id, title: "Buy milk" },
+    { id, title: "Buy milk" },
+    { id, task: { status: "done" } },
+  ]);
+  expect(notify).not.toHaveBeenCalled();
+});
+
 test("a new subtask stays under its task when its save answers", async () => {
   const request = Promise.withResolvers<unknown>();
   const client = await setup(mock(() => request.promise));
@@ -414,13 +441,33 @@ test("a new subtask stays under its task when its save answers", async () => {
   await act(() => {
     mutations.createTask.mutate(input);
   });
-  expect(cachedTasks(client)?.map((t) => t.title)).toEqual([
-    "Report",
-    "Outline",
-  ]);
-  const saved = { ...task, ...input, id: uuidv7() };
-  await act(() => request.resolve([saved]));
-  expect(client.getQueryData(TASKS_QUERY_KEY)).toEqual(listOf([parent, saved]));
+  const titles = () => cachedTasks(client)?.map((t) => t.title);
+  expect(titles()).toEqual(["Report", "Outline"]);
+  await act(() => request.resolve([{ ...task, ...input, id: uuidv7() }]));
+  expect(titles()).toEqual(["Report", "Outline"]);
+});
+
+test("trying a refused title again doesn't undo a newer one", async () => {
+  const call = mock((_path: string[], _input: unknown) => Promise.resolve([]));
+  call.mockRejectedValueOnce(new ORPCError("INTERNAL_SERVER_ERROR"));
+  const notify = mock();
+  const client = await setup(call, notify);
+  client.setQueryData(TASKS_QUERY_KEY, listOf([{ ...task, tags: [] }]));
+  const rename = (title: string) =>
+    act(() =>
+      mutations.updateTask.mutate({
+        id: taskId,
+        scope: "this",
+        task: { title },
+      })
+    );
+  await rename("Refused");
+  await rename("Newer");
+  const tryAgain: () => void = notify.mock.calls[0]?.[1];
+  await act(tryAgain);
+  expect(cachedTasks(client)?.[0]?.title).toBe("Newer");
+  await rename("Refused");
+  expect(call).toHaveBeenCalledTimes(3);
 });
 
 test("a list read with no observer cannot mark a pre-save answer fresh", async () => {
@@ -479,7 +526,7 @@ test("a calendar far from today changes its repeating tasks at once, keeps that 
   const left = dailyOn(date.add({ days: 2 }));
   const near = { ...repeat, id: "near", startDate: todayPlainDate() };
   const failed = Promise.withResolvers<unknown>();
-  const call = answers([near], { delete: failed.promise });
+  const call = answers([near], { delete: failed.promise, update: [] });
   const client = await setup(call, mock(), <Calendar />, date);
   const shown = () => [ticked, deleted, left].map((id) => statuses[id]);
   expect(shown()).toEqual(["todo", "todo", "todo"]);
@@ -494,7 +541,7 @@ test("a calendar far from today changes its repeating tasks at once, keeps that 
   await act(() => client.invalidateQueries({ queryKey: TASKS_QUERY_KEY }));
   expect(shown()).toEqual(["done", undefined, "todo"]);
 
-  await act(() => failed.reject(new Error("Offline")));
+  await act(() => failed.reject(new ORPCError("NOT_FOUND")));
   expect(shown()).toEqual(["done", "todo", "todo"]);
 });
 

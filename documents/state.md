@@ -131,6 +131,20 @@ the next stream turns it on. Meanwhile reads and writes wait, and go on by
 themselves after. A write that must not wait unseen has `networkMode: "always"`:
 it's tried once and says so if it fails.
 
+## Saving a task
+
+A change shows at once and is sent until the server answers. Only a refusal
+takes it back, and that message offers to try again, since the editor has
+closed by then. One to "this and following" shows only once it's saved.
+
+- **The same change can arrive twice,** when its first answer was lost. So the
+  app picks the IDs of new tasks and blocks, and the server makes each only
+  once. Moving "this and following" isn't covered: the second time says "Task
+  not found", though it's saved.
+- **Nothing unsent is kept on the device.** Closing the app loses it.
+- **Sent late, it wins** over a newer change to the same field from another
+  device. Telling them apart would take a version on each task.
+
 ## Subtasks
 
 A subtask is an ordinary task whose `parentTaskId` points at another task.

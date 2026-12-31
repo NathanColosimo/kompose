@@ -19,6 +19,7 @@ import { sortSection } from "@kompose/api/routers/task/presentation";
 import {
   changedFields,
   dayInId,
+  repeatDays,
   repeatingTasks,
 } from "@kompose/api/routers/task/series";
 import {
@@ -42,6 +43,7 @@ import {
   tasksQueryOptions,
 } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import { isRefusal } from "../errors";
 import type { GoogleEventsWindow } from "../google-calendar-query-keys";
 import { refreshQueries } from "../refresh-queries";
 import type { TaskQuestion } from "../subtasks";
@@ -58,6 +60,17 @@ export function refreshAfterLastWrite(queryClient: QueryClient) {
     refreshQueries(queryClient, TASKS_QUERY_KEY);
   }
 }
+
+/**
+ * For every save of a task. Without an answer it's sent again: the server
+ * makes the same task or block only once. One at a time, in order: each sends
+ * a whole checklist or order, and one can change what the one before it adds.
+ */
+const TASK_WRITE = {
+  mutationKey: TASK_WRITE_KEY,
+  retry: (_failures: number, error: Error) => !isRefusal(error),
+  scope: { id: "task-edit" },
+};
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
@@ -101,6 +114,12 @@ function findTask({ repeats, tasks }: TaskList, id: string) {
       : undefined)
   );
 }
+
+/** A task's fields, with its tags as an update sends them. */
+const fieldsOf = (task: Task) => ({
+  ...task,
+  tagIds: task.tags.map((tag) => tag.id),
+});
 
 export function useTask(id: string) {
   const { orpc } = useStateConfig();
@@ -160,16 +179,31 @@ export function useTaskMutations() {
   const setQuestion = useSetAtom(taskQuestionAtom);
   const undo = (
     err: Error,
-    _variables: unknown,
-    context?: { previous?: TaskList }
+    context?: { previous?: TaskList },
+    tryAgain?: () => void
   ) => {
-    notifyError?.(err);
+    // Without a context it was refused here, as it would be again.
+    notifyError?.(err, context && tryAgain);
     setLastChange(null);
     if (context?.previous) {
       queryClient.setQueryData(TASKS_QUERY_KEY, context.previous);
     }
   };
   const onSettled = () => refreshAfterLastWrite(queryClient);
+
+  /** Whether what `update` is about isn't as in `task` any more. Says so too. */
+  const hasChangedSince = (task: Task, update: object) => {
+    const shown = cachedTasks(queryClient)?.find((t) => t.id === task.id);
+    const hasChanged =
+      !shown ||
+      Object.keys(changedFields(fieldsOf(task), fieldsOf(shown))).some(
+        (field) => field in update
+      );
+    if (hasChanged) {
+      notify?.(`“${task.title}” has changed since, so it stays as it is`);
+    }
+    return hasChanged;
+  };
 
   function optimisticTags(tagIds: string[]) {
     if (tagIds.length === 0) {
@@ -179,21 +213,22 @@ export function useTaskMutations() {
     return tags.filter((tag) => tagIds.includes(tag.id));
   }
 
-  const createTask = useMutation({
-    mutationKey: TASK_WRITE_KEY,
-    onError: undo,
+  const create = useMutation({
+    ...TASK_WRITE,
+    onError: (err, task, context) =>
+      undo(err, context, () => create.mutate(task)),
     onSettled,
-    mutationFn: (task: CreateTaskInput) => orpc.tasks.create(task),
-    onMutate: async (task: CreateTaskInput) => {
-      if (task.recurrence) {
-        return { optimisticId: undefined, previous: undefined };
-      }
-
+    mutationFn: (task: CreateTaskInput & { id: string }) =>
+      orpc.tasks.create(task),
+    onMutate: async (task: CreateTaskInput & { id: string }) => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
-      const optimisticId = uuidv7();
+      const [startDate = task.startDate ?? null] =
+        task.recurrence && task.startDate
+          ? repeatDays(task.recurrence, task.startDate)
+          : [];
       const optimisticTask: Task = {
         blocks: [],
         checklist: task.checklist ?? [],
@@ -202,13 +237,13 @@ export function useTaskMutations() {
         description: task.description ?? null,
         dueDate: task.dueDate ?? null,
         durationMinutes: task.durationMinutes ?? 30,
-        id: optimisticId,
+        id: task.id,
         isException: false,
         links: task.links ?? [],
         parentTaskId: task.parentTaskId ?? null,
-        recurrence: null,
-        seriesMasterId: null,
-        startDate: task.startDate ?? null,
+        recurrence: task.recurrence ?? null,
+        seriesMasterId: task.recurrence ? task.id : null,
+        startDate,
         startTime: task.startTime ?? null,
         status: task.status ?? "todo",
         subtaskPosition: 0,
@@ -218,45 +253,42 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
-      const { repeats, tasks } = previous ?? {
-        repeats: { rules: [], taken: [] },
-        tasks: [],
-      };
-      // Where the server will list it: first, or last of its task's.
-      const parentId = optimisticTask.parentTaskId;
-      const index = parentId
-        ? tasks.findLastIndex(
-            (other) => other.id === parentId || other.parentTaskId === parentId
-          ) + 1
-        : 0;
-      queryClient.setQueryData<TaskList>(TASKS_QUERY_KEY, {
-        repeats,
-        tasks: [
+      changeTasks(queryClient, (tasks) => {
+        // Where the server will list it: first, or last of its task's.
+        const parentId = optimisticTask.parentTaskId;
+        const index = parentId
+          ? tasks.findLastIndex(
+              (other) =>
+                other.id === parentId || other.parentTaskId === parentId
+            ) + 1
+          : 0;
+        return [
           ...tasks.slice(0, index),
           optimisticTask,
           ...tasks.slice(index),
-        ],
+        ];
       });
 
-      return { optimisticId, previous };
-    },
-    onSuccess: (createdTasks, _variables, context) => {
-      if (!context?.optimisticId) {
-        return;
-      }
-      changeTasks(queryClient, (tasks) =>
-        tasks.flatMap((task) =>
-          task.id === context.optimisticId ? createdTasks : task
-        )
-      );
+      return { previous };
     },
   });
+  // With an ID from the start, a task can be changed before the server has it.
+  const createTask = {
+    mutate: (task: CreateTaskInput) => create.mutate({ ...task, id: uuidv7() }),
+    mutateAsync: (task: CreateTaskInput) =>
+      create.mutateAsync({ ...task, id: uuidv7() }),
+  };
 
   const updateTask = useMutation({
-    mutationKey: TASK_WRITE_KEY,
-    // Sent one at a time, in order: each sends a whole checklist.
-    scope: { id: "task-edit" },
-    onError: undo,
+    ...TASK_WRITE,
+    onError: (err, input, context) =>
+      undo(err, context, () => {
+        // The message stays, and a later change is the one that's meant.
+        const task = context?.previous && findTask(context.previous, input.id);
+        if (!(task && hasChangedSince(task, input.task))) {
+          updateTask.mutate(input);
+        }
+      }),
     onSettled,
     mutationFn: (input: UpdateTaskInput) => orpc.tasks.update(input),
     onMutate: ({
@@ -328,14 +360,8 @@ export function useTaskMutations() {
       }
       // Mark done in an editor also saves what was typed there. That stays.
       const written = status ? { status } : fields;
-      const fieldsOf = (t: Task) => ({ ...t, tagIds: t.tags.map((g) => g.id) });
       const takeBack = () => {
-        const shown = cachedTasks(queryClient)?.find((t) => t.id === id);
-        if (
-          !shown ||
-          Object.keys(changedFields(fieldsOf(shown), written)).length > 0
-        ) {
-          notify?.(`“${before.title}” has changed since, so it stays as it is`);
+        if (hasChangedSince(updated, written)) {
           return;
         }
         const old = Object.entries(fieldsOf(before)).filter(
@@ -377,11 +403,8 @@ export function useTaskMutations() {
 
   /** Puts a parent's subtasks in the order of `subtaskIds`. */
   const reorderSubtasks = useMutation({
-    mutationKey: TASK_WRITE_KEY,
-    // Sent one at a time, in order: each sends the whole order, so the last
-    // one has to land last.
-    scope: { id: "task-edit" },
-    onError: undo,
+    ...TASK_WRITE,
+    onError: (err, _input, context) => undo(err, context),
     onSettled,
     mutationFn: (input: ReorderSubtasksInput) =>
       orpc.tasks.reorderSubtasks(input),
@@ -401,8 +424,8 @@ export function useTaskMutations() {
   });
 
   const deleteTask = useMutation({
-    mutationKey: TASK_WRITE_KEY,
-    onError: undo,
+    ...TASK_WRITE,
+    onError: (err, _input, context) => undo(err, context),
     onSettled,
     mutationFn: async ({ id, scope }: DeleteTaskInput) =>
       await orpc.tasks.delete({ id, scope }),
@@ -464,10 +487,7 @@ function useBlockWrite<Input extends BlockWrite>(
   const queryClient = useQueryClient();
   const { notifyError } = useStateConfig();
   return useMutation({
-    mutationKey: TASK_WRITE_KEY,
-    // Sent one at a time, in order: a write can change a block that the one
-    // before it adds.
-    scope: { id: "task-edit" },
+    ...TASK_WRITE,
     mutationFn: (input: Input) => save(input),
     onMutate: (input) => {
       const tasks = cachedTasks(queryClient) ?? [];

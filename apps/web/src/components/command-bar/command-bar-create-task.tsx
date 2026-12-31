@@ -153,12 +153,15 @@ function smartFieldClassName(parse: MagicParse) {
 }
 
 interface CommandBarCreateTaskProps {
+  /** Lists what wasn't saved, where no notice can say so. */
+  listsUnsaved: boolean;
   onUpdateSearch: (next: string) => void;
   search: string;
 }
 
 /** See documents/command-bar.md for parsing, link enrichment, and submit behavior. */
 export function CommandBarCreateTask({
+  listsUnsaved,
   search,
   onUpdateSearch,
 }: CommandBarCreateTaskProps) {
@@ -208,9 +211,11 @@ export function CommandBarCreateTask({
     // A promise, since `mutate`'s own `onError` isn't called once the bar closes.
     createTask
       .mutateAsync(buildTaskDataFromParsed(input, linkMetaMap))
-      .catch((error: Error) =>
-        setUnsaved((tasks) => new Map(tasks).set(text, errorMessage(error)))
-      );
+      .catch((error: Error) => {
+        if (listsUnsaved) {
+          setUnsaved((tasks) => new Map(tasks).set(text, errorMessage(error)));
+        }
+      });
   };
 
   const handleCreate = () => {

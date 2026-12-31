@@ -59,8 +59,9 @@ and their composers have
   soft one left a title's words showing between the buttons and behind the
   clock, and the hard one draws a band, lighter than the page, on a page
   that hasn't scrolled.
-- **Saves are optimistic.** ✓ closes the page at once, and a failed write
-  rolls back and shows the app's error alert. Nothing holds a page open to
+- **Saves are optimistic.** ✓ closes the page at once, and a refused
+  save rolls back with an alert. A task's offers to try again
+  ([state.md](./state.md#saving-a-task)). Nothing holds a page open to
   wait for a save.
 - **Something small that only shows is a short sheet**
   (`useShortSheetScreenOptions`), a short choice is a native menu, and a

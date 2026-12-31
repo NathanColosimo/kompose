@@ -211,14 +211,30 @@ function RootLayoutContent({
 }
 
 const stateConfig: StateConfig = {
-  notifyError: (error: Error) => {
-    Alert.alert(errorMessage(error));
+  notifyError: (error, tryAgain) => {
+    Alert.alert(
+      errorMessage(error),
+      undefined,
+      tryAgain && [
+        { style: "destructive", text: "Discard" },
+        { onPress: tryAgain, text: "Try again" },
+      ]
+    );
   },
   orpc,
 };
 
 function SessionProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = React.useState(createQueryClient);
+  // A change still waiting would go out as whoever signs in next.
+  React.useEffect(
+    () => () => {
+      for (const change of queryClient.getMutationCache().getAll()) {
+        change.setOptions({ mutationFn: () => new Promise(() => undefined) });
+      }
+    },
+    [queryClient]
+  );
 
   return (
     <QueryClientProvider client={queryClient}>
