@@ -26,6 +26,14 @@ export default defineConfig({
       prerender: {
         enabled: true,
         filter: ({ path }) => !(path in remadePages),
+        // A page that crashes still answers 200, with this mark from React.
+        // CI's build would pass if this threw: Nitro catches the error there.
+        onSuccess: ({ html, page }) => {
+          if (html.includes("<!--$!-->")) {
+            console.error(`${page.path} crashed during the build`);
+            process.exitCode = 1;
+          }
+        },
       },
     }),
     nitro({
