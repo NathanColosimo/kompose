@@ -226,7 +226,7 @@ The handlers' logic is `routers/google-cal/service.ts`.
    missing events.
 3. The server sends a keepalive once Redis has subscribed and every 10
    seconds after. A client that hears nothing for 30 seconds takes the
-   connection for dead, closes it and reconnects.
+   connection for dead, closes it and reconnects, for as long as it takes.
 4. After 11 minutes the server sends `reconnect` and closes the stream, so
    no connection goes stale.
 5. A client that leaves calls `sync.close` with the ID it opened the stream

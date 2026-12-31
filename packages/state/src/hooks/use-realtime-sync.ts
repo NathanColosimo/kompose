@@ -1,13 +1,14 @@
 import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "@kompose/api/realtime/events";
 import type { SyncEvent } from "@kompose/api/routers/sync/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import React from "react";
 import { uuidv7 } from "uuidv7";
 import { refreshDayData } from "../atoms/day-data";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import { isRefusal } from "../errors";
 import { retryFailedQueries } from "../failed-queries";
 import {
   GOOGLE_CALENDARS_QUERY_KEY,
@@ -19,8 +20,7 @@ import {
 import { refreshQueries } from "../refresh-queries";
 
 const BASE_RECONNECT_DELAY_MS = 1000;
-const MAX_RECONNECT_ATTEMPTS = 10;
-const MAX_RECONNECT_DELAY_MS = 30_000;
+const MAX_RECONNECT_DELAY_MS = 10_000;
 const BACKGROUND_DISCONNECT_DELAY_MS = 30_000;
 // If no event (including keepalive) arrives within this window, assume the
 // connection is dead and force a reconnect. Must be > server keepalive
@@ -122,7 +122,10 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
   const { orpc } = useStateConfig();
   const activityHandler = React.useRef<(() => void) | undefined>(undefined);
   const isForeground = React.useEffectEvent(
-    () => foreground ?? canKeepRealtimeConnected()
+    () =>
+      (foreground ?? canKeepRealtimeConnected()) ||
+      // What waits for the connection waits for this hook to find it again.
+      !onlineManager.isOnline()
   );
 
   React.useEffect(() => {
@@ -157,9 +160,6 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
       if (immediate) {
         reconnectAttempts = 0;
         reconnectTimer = setTimeout(connect, 0);
-        return;
-      }
-      if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
         return;
       }
       reconnectTimer = setTimeout(
@@ -242,7 +242,13 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
           reconnectRequested = await consumeIterator(iterator, signal);
         }
       } catch {
-        // Acquisition and stream failures use the same reconnect delay.
+        // A network can block the stream alone, so a small read tells whether
+        // Kompose can be reached. Reads and writes wait until it can.
+        if (!cancelled && isForeground()) {
+          onlineManager.setOnline(
+            await orpc.tags.list().then(() => true, isRefusal)
+          );
+        }
       } finally {
         disconnect();
         try {
@@ -278,6 +284,8 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
       activityHandler.current = undefined;
       clearTimeout(backgroundDisconnectTimer);
       disconnect();
+      // Nothing is left to find out, and signing in must not wait.
+      onlineManager.setOnline(true);
       if (realtimeWindow && realtimeDocument) {
         realtimeWindow.removeEventListener?.("focus", handleConnectionActivity);
         realtimeWindow.removeEventListener?.("blur", handleConnectionActivity);

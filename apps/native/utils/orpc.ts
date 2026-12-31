@@ -1,5 +1,6 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { createRpcSerializer } from "@kompose/api/rpc-serializer";
+import { withTimeLimit } from "@kompose/state/connection";
 import { isUnauthorized, recheckSession } from "@kompose/state/errors";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
@@ -40,12 +41,13 @@ export function createQueryClient() {
 const link = new RPCLink({
   // React Native's built-in fetch does not support SSE / ReadableStream.
   // expo/fetch provides streaming support required for oRPC eventIterator.
-  async fetch(url, init) {
+  async fetch(url, init, _options, path) {
     const response = await expoFetch(url, {
       ...(init as ExpoFetchInit),
       // headers() attaches the Better Auth cookie. Native cookie handling on
       // iOS can interfere with that header and break session resolution.
       credentials: "omit",
+      signal: withTimeLimit(init.signal, path) ?? undefined,
     });
     return response as unknown as Response;
   },

@@ -55,7 +55,8 @@ export function useGoogleEvents({
           );
           return inMonth.length > 0 && inMonth.every(hasFailedToLoad);
         }),
-      isLoading: queries.some((query) => query.isLoading),
+      // `isLoading` is false for one that waits for the connection.
+      isLoading: queries.some((query) => query.isPending),
     }),
     [sources, windows]
   );

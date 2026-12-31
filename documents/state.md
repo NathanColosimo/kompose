@@ -125,6 +125,12 @@ replacement the client also refreshes tasks, tags, calendars and day data to
 cover missed changes. See
 [the connection lifecycle](./services.md#sse-realtime-sync).
 
+**TanStack Query's online flag means "Kompose can be reached".** When the
+stream fails and a small read gets no answer either, the hook turns it off, and
+the next stream turns it on. Meanwhile reads and writes wait, and go on by
+themselves after. A write that must not wait unseen has `networkMode: "always"`:
+it's tried once and says so if it fails.
+
 ## Subtasks
 
 A subtask is an ordinary task whose `parentTaskId` points at another task.

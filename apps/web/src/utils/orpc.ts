@@ -1,5 +1,6 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { rpcSerializer } from "@kompose/api/rpc-serializer";
+import { withTimeLimit } from "@kompose/state/connection";
 import {
   errorMessage,
   isUnauthorized,
@@ -93,12 +94,13 @@ export function createAppQueryClient({
 }
 
 const link = new RPCLink({
-  fetch(url, init) {
+  fetch(url, init, _options, path) {
     return globalThis.fetch(url, {
       ...init,
       credentials: "include",
       // Sent as the page goes away, which cancels other requests.
       keepalive: url.endsWith("/sync/close"),
+      signal: withTimeLimit(init.signal, path),
     });
   },
   headers: () => ({ "x-request-start": Date.now().toString() }),

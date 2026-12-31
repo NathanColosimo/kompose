@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/client";
+import { MalformedResponseError, ORPCError } from "@orpc/client";
 
 const UNEXPECTED_MESSAGE = "Something went wrong. Try again.";
 const OFFLINE_MESSAGE =
@@ -14,14 +14,24 @@ export function errorMessage(error: unknown): string {
       ? UNEXPECTED_MESSAGE
       : error.message;
   }
-  // fetch rejects with a TypeError when the network request itself fails.
-  if (error instanceof TypeError) {
+  // What fetch rejects with when no answer comes: a browser's, its time
+  // limit's, and Expo's.
+  if (
+    error instanceof TypeError ||
+    (error instanceof Error &&
+      (error.name === "TimeoutError" ||
+        error.message.startsWith("fetch failed")))
+  ) {
     return OFFLINE_MESSAGE;
   }
   return error instanceof Error && error.message
     ? error.message
     : UNEXPECTED_MESSAGE;
 }
+
+/** Whether the server answered with an error, so sending again won't help. */
+export const isRefusal = (error: unknown) =>
+  error instanceof ORPCError || error instanceof MalformedResponseError;
 
 /** Whether the server rejected a request as signed out. */
 export function isUnauthorized(error: Error): boolean {
