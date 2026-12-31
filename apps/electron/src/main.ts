@@ -59,6 +59,7 @@ const serverOrigin = new URL(serverURL).origin;
 // Wide enough that a week's columns hold a task with its checkbox and times.
 const MAIN_WINDOW = { height: 960, minHeight: 480, minWidth: 720, width: 1536 };
 const COMMAND_BAR = { height: 80, minHeight: 56, width: 480 };
+const COMMAND_BAR_ROUTE = "/desktop/command-bar";
 
 app.setName("Kompose");
 // Development builds keep their own profile so they never touch release sessions.
@@ -163,7 +164,6 @@ createAuthClient({
                 return;
               }
               await adoptSessionCookies(response);
-              commandWindow?.reload();
               mainWindow?.loadURL(appURL("/dashboard"));
               showMain();
             },
@@ -429,7 +429,7 @@ function createCommandWindow() {
           }
         : {}),
     },
-    "/desktop/command-bar"
+    COMMAND_BAR_ROUTE
   );
   commandBarReady = false;
   window.once("ready-to-show", () => {
@@ -750,6 +750,11 @@ app
     // after the main window has loaded, so the two don't compete at launch.
     mainWindow?.webContents.once("did-finish-load", () => {
       commandWindow ??= createCommandWindow();
+      // Later loads bring a new release or a sign-in, which the popup needs too.
+      mainWindow?.webContents.on("did-finish-load", () => {
+        // Not reload(), which would keep the offline page.
+        commandWindow?.loadURL(appURL(COMMAND_BAR_ROUTE));
+      });
     });
     // Better Auth can start its token exchange in an earlier ready handler.
     // Install CAs now, before that request's socket connects.
