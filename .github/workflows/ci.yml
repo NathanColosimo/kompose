@@ -72,7 +72,7 @@ jobs:
       - run: git lfs pull
       - run: bun install --frozen-lockfile
       - name: Type-check and test
-        run: bunx turbo run type-check test --affected
+        run: bunx turbo run type-check test --affected --filter=!@kompose/tests
       # Metro's transformed modules, saved by the release's OTA publish: a pull
       # request can read main's caches but not another's. Same key as there.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -111,7 +111,8 @@ jobs:
           node-version-file: .node-version
       - run: bun install --frozen-lockfile
       # Builds and starts a sandbox only when a test that calls it has to run.
-      - run: bun run test --affected
+      # The job above runs the other tests.
+      - run: bun run test --affected --filter=@kompose/tests
       - name: Print the sandbox's logs
         if: failure()
         # There are none when the job failed before a sandbox started.
