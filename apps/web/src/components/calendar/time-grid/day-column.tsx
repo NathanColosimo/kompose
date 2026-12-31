@@ -1,14 +1,17 @@
 import { useDroppable } from "@dnd-kit/core";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { atom, useAtomValue } from "jotai";
+import type { MouseEvent } from "react";
 import { memo, useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
-import { SLOT_HEIGHT, wallTimeTop } from "../constants";
-import { dropSlotAtom } from "../dnd/day-column-slots";
+import { PIXELS_PER_HOUR, SLOT_HEIGHT, wallTimeTop } from "../constants";
+import {
+  dropSlotAtom,
+  slotDateTime,
+  slotIndexAt,
+} from "../dnd/day-column-slots";
 import type { DayColumnDropData } from "../dnd/types";
-import { getHoursRange, SLOT_MINUTES } from "./slot-utils";
-import type { SlotActions } from "./time-slot";
-import { TimeSlot } from "./time-slot";
+import type { EventCreationActions } from "../event-creation/use-event-creation";
 
 /**
  * The free strip at a column's right edge, in pixels: blocks stop short of
@@ -16,12 +19,11 @@ import { TimeSlot } from "./time-slot";
  */
 export const COLUMN_FREE_STRIP = 12;
 
-interface DayColumnProps extends SlotActions {
+interface DayColumnProps {
+  actions: EventCreationActions;
   /** The column's blocks. */
   children?: React.ReactNode;
   date: Temporal.PlainDate;
-  onSlotDragMove?: (dateTime: Temporal.ZonedDateTime) => void;
-  onSlotMouseUp?: () => void;
   /** Drawn above every block, such as the new-event preview. */
   overlay?: React.ReactNode;
   timeZone: string;
@@ -29,18 +31,18 @@ interface DayColumnProps extends SlotActions {
 }
 
 export const DayColumn = memo(function DayColumnInner({
+  actions,
   date,
   timeZone,
   width,
   children,
-  onSlotHover,
-  onSlotLeave,
-  onSlotMouseDown,
-  onSlotDragMove,
-  onSlotMouseUp,
   overlay,
 }: DayColumnProps) {
-  const hours = getHoursRange();
+  const slotUnder = ({ clientY, currentTarget }: MouseEvent) =>
+    slotDateTime({
+      column: { date, timeZone },
+      index: slotIndexAt(clientY, currentTarget.getBoundingClientRect()),
+    });
 
   return (
     <div
@@ -48,23 +50,29 @@ export const DayColumn = memo(function DayColumnInner({
       data-day-column
       style={{ width }}
     >
-      {hours.map((hour) => (
-        <div className="relative" key={hour}>
-          {SLOT_MINUTES.map((minutes) => (
-            <TimeSlot
-              date={date}
-              key={minutes}
-              minutes={minutes}
-              onSlotDragMove={onSlotDragMove}
-              onSlotHover={onSlotHover}
-              onSlotLeave={onSlotLeave}
-              onSlotMouseDown={onSlotMouseDown}
-              onSlotMouseUp={onSlotMouseUp}
-              timeZone={timeZone}
-            />
-          ))}
-        </div>
-      ))}
+      {/* Mouse-only: keyboard and screen readers create through "c" or the
+          command bar (documents/hotkeys.md). */}
+      <button
+        aria-hidden
+        // A tap would flash the whole day.
+        className="block w-full [-webkit-tap-highlight-color:transparent]"
+        onMouseDown={(event) => {
+          if (event.button === 0) {
+            event.preventDefault();
+            actions.onSlotMouseDown(slotUnder(event), event);
+          }
+        }}
+        onMouseLeave={actions.onSlotLeave}
+        onMouseMove={(event) => {
+          if (event.buttons === 0) {
+            actions.onSlotHover(slotUnder(event));
+          }
+        }}
+        // Pixels, not rem, so it matches PIXELS_PER_HOUR at any font size.
+        style={{ height: 24 * PIXELS_PER_HOUR }}
+        tabIndex={-1}
+        type="button"
+      />
       <DayColumnDropTarget date={date} timeZone={timeZone} />
       {/* Blocks stop short of the right edge (COLUMN_FREE_STRIP). Their
           stacking order stays

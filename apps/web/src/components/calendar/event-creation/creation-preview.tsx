@@ -27,18 +27,19 @@ export const CreationPreview = memo(function CreationPreviewComponent({
   columnDate: Temporal.PlainDate;
   items: ItemsByDay;
 }) {
-  const { state, actions, popoverTimes } = useEventCreation();
-  const { hoverDateTime, popover } = state;
+  const { state, actions } = useEventCreation();
+  const { endDateTime, hoverDateTime, popover, startDateTime } = state;
   const newItem = useAtomValue(newItemAtom);
   const previewRef = useRef<HTMLDivElement>(null);
 
-  let shown = popoverTimes;
-  if (newItem && popoverTimes) {
+  let shown = startDateTime &&
+    endDateTime && { end: endDateTime, start: startDateTime };
+  if (newItem && startDateTime) {
     const start =
       newItem.startDate && newItem.startTime
         ? pickerDateToTemporal(newItem.startDate).toZonedDateTime({
             plainTime: newItem.startTime,
-            timeZone: popoverTimes.start.timeZoneId,
+            timeZone: startDateTime.timeZoneId,
           })
         : null;
     shown = start && {
@@ -59,7 +60,7 @@ export const CreationPreview = memo(function CreationPreviewComponent({
     }
   }, [isPopoverPreview, actions]);
 
-  if (!popoverTimes && hoverDateTime?.toPlainDate().equals(columnDate)) {
+  if (!startDateTime && hoverDateTime?.toPlainDate().equals(columnDate)) {
     // What a click creates.
     return (
       <div

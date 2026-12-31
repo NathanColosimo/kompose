@@ -7,7 +7,8 @@ import { useAtomValue } from "jotai";
 import { memo } from "react";
 import { cn } from "@/lib/utils";
 import { PIXELS_PER_HOUR, wallTimeTop } from "../constants";
-import { getHoursRange } from "./slot-utils";
+
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 /** Pixels, not rem, to stay aligned with the PIXELS_PER_HOUR grid. */
 const hourStyle = { height: PIXELS_PER_HOUR };
@@ -25,7 +26,6 @@ export const TimeGutter = memo(function TimeGutterInner({
   className,
   showsNow,
 }: TimeGutterProps) {
-  const hours = getHoursRange();
   const labelOffset = PIXELS_PER_HOUR / 2;
   const now = useAtomValue(nowZonedDateTimeAtom);
   const nowTop = wallTimeTop(now);
@@ -34,7 +34,7 @@ export const TimeGutter = memo(function TimeGutterInner({
 
   return (
     <div className={cn("relative flex w-16 shrink-0 flex-col", className)}>
-      {hours.map((hour) => (
+      {HOURS.map((hour) => (
         <div
           className="text-muted-foreground relative flex items-center justify-end pr-2 text-[11px] tabular-nums"
           key={hour}
@@ -53,7 +53,7 @@ export const TimeGutter = memo(function TimeGutterInner({
             // Kept whole in the gutter in the first and last minutes of the day.
             top: Math.min(
               Math.max(nowTop - NOW_PILL_HEIGHT / 2, 0),
-              hours.length * PIXELS_PER_HOUR - NOW_PILL_HEIGHT
+              HOURS.length * PIXELS_PER_HOUR - NOW_PILL_HEIGHT
             ),
           }}
         >

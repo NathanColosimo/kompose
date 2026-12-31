@@ -5,17 +5,18 @@ wraps the dashboard with `@dnd-kit/core`: tasks and Google events move and
 resize in 15-minute steps (`MINUTES_STEP`). The helpers are
 `components/calendar/dnd/`.
 
-- **Slots and hour rows get their heights as inline pixel styles** (80px an
-  hour, 20px a slot), not rem classes like `h-5`, so the grid, the blocks
-  and the drop targets stay aligned when the browser's default font size
-  isn't 16px.
+- **The hours and their labels get their heights as inline pixel styles**
+  (80px an hour), not rem classes like `h-20`, so the grid, the blocks and
+  the drop targets stay aligned when the browser's default font size isn't
+  16px.
 
 ## Drop targets
 
-Each day column registers one droppable (`day-column-<date>`) covering its
-96 slot buttons. **The slots are not droppables:** one per slot was about
-672 for a week, which dnd-kit registers in quadratic time on every
-navigation and re-renders on every hovered-slot change.
+Each day column registers one droppable (`day-column-<date>`). **The
+15-minute slots are not droppables:** one per slot was about 672 for a week,
+which dnd-kit registers in quadratic time on every navigation and re-renders
+on every hovered-slot change. Nor are they elements: the pointer's height in
+the column gives the slot (`slotIndexAt`).
 
 `calendarCollisionDetection` works the slot out from geometry
 (`dnd/day-column-slots.ts`) and puts it on the column's collision as
