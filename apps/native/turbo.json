@@ -1,6 +1,19 @@
 {
   "extends": ["//"],
   "tasks": {
+    // expo-doctor reads the app config, its assets, the Metro config, the
+    // local modules and the dependencies. It never opens the app's own source.
+    "doctor": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!app/**",
+        "!components/**",
+        "!hooks/**",
+        "!lib/**",
+        "!theme/**",
+        "!utils/**"
+      ]
+    },
     "type-check": {
       "inputs": ["$TURBO_DEFAULT$", ".expo/types/router.d.ts"]
     }
