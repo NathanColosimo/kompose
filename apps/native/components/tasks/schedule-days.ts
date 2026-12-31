@@ -1,4 +1,5 @@
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
+import { slotTime } from "@/lib/time-format";
 
 /**
  * "This weekend" is the coming Saturday, or today on a Saturday or Sunday.
@@ -39,8 +40,5 @@ export function defaultStartTime(
   const minutes = day.equals(now.toPlainDate())
     ? ceilHalfHourMinutes(now.hour * 60 + now.minute + 1)
     : OTHER_DAY_START_MINUTES;
-  return Temporal.PlainTime.from({
-    hour: Math.floor(minutes / 60),
-    minute: minutes % 60,
-  });
+  return slotTime(minutes);
 }

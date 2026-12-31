@@ -1,0 +1,31 @@
+import { mock, onTestFinished } from "bun:test";
+import type { ReactElement, ReactNode } from "react";
+import { act } from "react";
+
+// The native workspace ships React DOM without its optional type package.
+export const render: (tree: ReactElement) => string =
+  require("react-dom/server").renderToStaticMarkup;
+
+interface TestRoot {
+  render: (tree: ReactNode) => void;
+  unmount: () => void;
+}
+
+/** React DOM needs only an event target because no host views are drawn. */
+export function createTestRoot(): TestRoot {
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  Reflect.set(globalThis, "window", { HTMLIFrameElement: class {} });
+  const root: TestRoot = require("react-dom/client").createRoot({
+    nodeType: 9,
+    addEventListener: mock(),
+  });
+  onTestFinished(async () => {
+    try {
+      await act(() => root.unmount());
+    } finally {
+      Reflect.deleteProperty(globalThis, "window");
+      Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+    }
+  });
+  return root;
+}

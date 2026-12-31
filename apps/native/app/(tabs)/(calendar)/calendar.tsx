@@ -178,6 +178,7 @@ import { dayFromLink } from "@/lib/link-params";
 import { prefetchPage } from "@/lib/page-prefetch";
 import { askTaskSaveScope } from "@/lib/scope-alert";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
+import { slotTime } from "@/lib/time-format";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
 const NO_ITEMS: never[] = [];
@@ -191,13 +192,6 @@ const HOUR_LABEL_CLEARANCE_PX = 10;
  * they are in the ⋯ menu, as on the phone.
  */
 const VIEW_BUTTON_PANE_WIDTH = 800;
-
-function slotTime(minutes: number): Temporal.PlainTime {
-  return Temporal.PlainTime.from({
-    hour: Math.floor(minutes / 60),
-    minute: minutes % 60,
-  });
-}
 
 function formatSlot(
   day: Temporal.PlainDate,

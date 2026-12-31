@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 
 type IconProps = LucideProps & {
   as: LucideIcon;
+  size: number;
 };
 
 function IconImpl({ as: IconComponent, ...props }: IconProps) {
@@ -12,12 +13,11 @@ function IconImpl({ as: IconComponent, ...props }: IconProps) {
 
 const StyledIconImpl = withUniwind(IconImpl);
 
-function Icon({ as, className, size = 14, ...props }: IconProps) {
+function Icon({ as, className, ...props }: IconProps) {
   return (
     <StyledIconImpl
       as={as}
       className={cn("text-foreground", className)}
-      size={size}
       {...props}
     />
   );

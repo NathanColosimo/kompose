@@ -11,7 +11,7 @@ export function TagGlyph({
   size,
   tag,
 }: {
-  size?: number;
+  size: number;
   tag: Pick<TagSelect, "color" | "icon">;
 }) {
   const { isDarkColorScheme } = useColorScheme();
@@ -26,5 +26,5 @@ export function TagGlyph({
   const ink = isDarkColorScheme
     ? swatch
     : mixColor(swatch, THEME.light.foreground, 0.4);
-  return <IconComponent color={ink} size={size ?? 14} />;
+  return <IconComponent color={ink} size={size} />;
 }

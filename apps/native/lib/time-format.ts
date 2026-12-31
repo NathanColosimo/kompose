@@ -46,6 +46,13 @@ export function spokenDuration(minutes: number): string {
     : `${plural(hours, "hour")} ${plural(rest, "minute")}`;
 }
 
+export function slotTime(minutes: number): Temporal.PlainTime {
+  return Temporal.PlainTime.from({
+    hour: Math.floor(minutes / 60),
+    minute: minutes % 60,
+  });
+}
+
 export function plainTimeToDate(plainTime: Temporal.PlainTime): Date {
   const date = new Date();
   date.setHours(plainTime.hour, plainTime.minute, 0, 0);

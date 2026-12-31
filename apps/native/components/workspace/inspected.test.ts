@@ -35,6 +35,18 @@ describe("splitRoutes", () => {
 });
 
 describe("replaceInspected", () => {
+  test("the newly pushed event replaces the open one and keeps the preload", () => {
+    const after = stack("(tabs) event event|task/[id]");
+    expect(replaceInspected(stack("(tabs) event"), after)).toEqual({
+      index: 1,
+      routes: [
+        { key: "0", name: "(tabs)" },
+        { key: "2", name: "event" },
+        { key: "3", name: "task/[id]" },
+      ],
+    });
+  });
+
   test.each([
     ["(tabs)", "(tabs) event", null],
     ["(tabs) event", "(tabs) event task/[id]", "(tabs) task/[id]"],
@@ -44,9 +56,12 @@ describe("replaceInspected", () => {
       "(tabs) event",
     ],
     ["(tabs) tag/[id]", "(tabs) tag/[id] tag/[id]/tasks", null],
-    ["(tabs) event", "(tabs) event event|task/[id]", "(tabs) event|task/[id]"],
     ["(tabs) event", "(tabs)", null],
     ["(tabs) event", "(tabs) event|task/[id]", null],
+    // A phone's stack can carry two open pages into the workspace. Neither
+    // going back nor building ahead is a push that replaces either page.
+    ["(tabs) event task/[id] tag/new", "(tabs) event task/[id]", null],
+    ["(tabs) event task/[id]", "(tabs) event task/[id]|tag/new", null],
   ])("%s, then %s", (before, after, replaced) => {
     const result = replaceInspected(stack(before), stack(after));
     expect(result && names(result)).toBe(replaced);

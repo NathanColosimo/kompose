@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { EASE_OUT } from "@/lib/easing";
+import { EASE_OUT, resistedDragY } from "@/lib/easing";
 
 const ENTER = FadeInDown.duration(250).easing(EASE_OUT);
 const EXIT = FadeOutDown.duration(200).easing(EASE_OUT);
@@ -166,12 +166,7 @@ function NoticeCard({
     onUpdate: (event) => {
       "worklet";
       swipeX.set(event.translationX);
-      // Up, it gives less and less.
-      swipeY.set(
-        event.translationY > 0
-          ? event.translationY
-          : -Math.sqrt(-event.translationY)
-      );
+      swipeY.set(resistedDragY(event.translationY));
     },
   });
 

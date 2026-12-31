@@ -1,12 +1,8 @@
 import { beforeEach, expect, mock, test } from "bun:test";
-import type { ReactElement } from "react";
 import type { SharedValue } from "react-native-reanimated";
+import { render } from "@/test/render";
 import type { BlockChange } from "./block-drag";
 import type { DragSession, Grab } from "./drag-session";
-
-// The native workspace ships React DOM without its optional type package.
-const render: (tree: ReactElement) => string =
-  require("react-dom/server").renderToStaticMarkup;
 
 function shared<Value>(first: Value) {
   let value = first;

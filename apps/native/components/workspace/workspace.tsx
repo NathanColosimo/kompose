@@ -44,8 +44,7 @@ import { MAX_TIGHT_TEXT_SCALE } from "@/components/form/form";
 import { Avatar } from "@/components/settings/settings-list";
 import {
   isTaskListInUseAtom,
-  pickedListAtom,
-  taskSearchAtom,
+  showListAtom,
 } from "@/components/tasks/picked-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
@@ -512,15 +511,9 @@ function useWorkspaceShortcuts(
   sidebar: { overlay: boolean; shown: boolean; toggle: () => void },
   settings: { close: () => void; isOpen: boolean }
 ) {
-  const setPicked = useSetAtom(pickedListAtom);
-  const setTaskSearch = useSetAtom(taskSearchAtom);
-  // As the rail picks a list: a search left in the sidebar ends.
-  const showList = (list: string) => () => {
-    setPicked(list);
-    setTaskSearch(null);
-  };
+  const showList = useSetAtom(showListAtom);
   useShortcuts({
-    inbox: showList("inbox"),
+    inbox: () => showList("inbox"),
     // The event composer opens in the calendar, under a sidebar over it.
     "new-event": () => {
       if (sidebar.overlay && sidebar.shown) {
@@ -528,7 +521,7 @@ function useWorkspaceShortcuts(
       }
     },
     sidebar: sidebar.toggle,
-    today: showList("today"),
+    today: () => showList("today"),
   });
   useShortcuts(
     settings.isOpen ? { close: settings.close } : {},
@@ -587,10 +580,10 @@ function WorkspaceContent({
   // A phone's width shows the tab in front: Tasks while its list is in use.
   const tabInUse = useAtomValue(isTaskListInUseAtom) ? "(tasks)" : "(calendar)";
   useEffect(() => {
-    if (calendarIsPlaceholder) {
+    const inFront = focused === "(settings)" ? focused : tabInUse;
+    if (calendarIsPlaceholder && inFront !== "(calendar)") {
       jumpTo("(calendar)");
     }
-    const inFront = focused === "(settings)" ? focused : tabInUse;
     if (calendarIsPlaceholder || focused !== inFront) {
       jumpTo(inFront);
     }

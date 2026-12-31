@@ -12,7 +12,6 @@
   --radius-xl: calc(0.5rem + 4px);
   --radius-2xl: calc(0.5rem + 8px);
   --radius-3xl: calc(0.5rem + 12px);
-  --radius-4xl: calc(0.5rem + 16px);
 }
 
 @media ios {

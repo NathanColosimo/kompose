@@ -1,5 +1,5 @@
 import { useTags } from "@kompose/state/hooks/use-tags";
-import { useAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
@@ -9,7 +9,15 @@ import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TagGlyph } from "@/components/tags/tag-glyph";
-import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
+import type { BaseList } from "@/components/tasks/picked-list";
+import {
+  BASE_LISTS,
+  LIST_NAMES,
+  pickedListAtom,
+  selectedList,
+  showListAtom,
+  taskSearchAtom,
+} from "@/components/tasks/picked-list";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { HOVER } from "@/lib/layout";
@@ -23,20 +31,11 @@ const LABEL_MAX_PT = 260;
 /** Lifts the label off the list it sits over. */
 const LABEL_SHADOW = "0 2px 8px rgba(0, 0, 0, 0.14)";
 
-const BASE_LISTS: { icon: LucideIcon; id: string; name: string }[] = [
-  { icon: Inbox, id: "inbox", name: "Inbox" },
-  { icon: CalendarClock, id: "today", name: "Today" },
-  { icon: CalendarDays, id: "upcoming", name: "Upcoming" },
-];
-
-/** A list's name, for the sidebar's title: the rail's icons have none. */
-export function listName(list: string, tags: { id: string; name: string }[]) {
-  return (
-    BASE_LISTS.find((each) => each.id === list)?.name ??
-    tags.find((tag) => tag.id === list)?.name ??
-    "Inbox"
-  );
-}
+const LIST_ICONS: Record<BaseList, LucideIcon> = {
+  inbox: Inbox,
+  today: CalendarClock,
+  upcoming: CalendarDays,
+};
 
 /**
  * The lists down the sidebar's left edge, as on the web, in place of the
@@ -44,18 +43,13 @@ export function listName(list: string, tags: { id: string; name: string }[]) {
  * held. While a search's results show none is picked; picking one ends it.
  */
 export function ListRail() {
-  const [picked, setPicked] = useAtom(pickedListAtom);
-  const [search, setSearch] = useAtom(taskSearchAtom);
+  const picked = useAtomValue(pickedListAtom);
+  const search = useAtomValue(taskSearchAtom);
+  const showList = useSetAtom(showListAtom);
   const tags = useTags().tagsQuery.data ?? [];
   // Below an iPad window's own buttons, which are over the rail's top.
   const insets = useSafeAreaInsets({ cornerAdaptation: "vertical" });
-  // A tag deleted while its list is open leaves the inbox on screen.
-  const open =
-    BASE_LISTS.some((each) => each.id === picked) ||
-    tags.some((tag) => tag.id === picked)
-      ? picked
-      : "inbox";
-  const list = search?.trim() ? null : open;
+  const list = search?.trim() ? null : selectedList(picked, tags).id;
   // Each item's top in the rail's content, and how far it has scrolled.
   const tops = useRef(new Map<string, number>());
   const scrolled = useRef(0);
@@ -78,10 +72,7 @@ export function ListRail() {
           : null
       ),
     onLayout: (top: number) => tops.current.set(id, top),
-    onPress: () => {
-      setPicked(id);
-      setSearch(null);
-    },
+    onPress: () => showList(id),
   });
   // Drawn above the list beside it, so a label can reach over its edge.
   return (
@@ -98,12 +89,12 @@ export function ListRail() {
         scrollEventThrottle={64}
         showsVerticalScrollIndicator={false}
       >
-        {BASE_LISTS.map((each) => (
-          <RailItem {...item(each.id, each.name)} key={each.id}>
+        {BASE_LISTS.map((id) => (
+          <RailItem {...item(id, LIST_NAMES[id])} key={id}>
             <Icon
-              as={each.icon}
+              as={LIST_ICONS[id]}
               className={
-                list === each.id ? "text-foreground" : "text-muted-foreground"
+                list === id ? "text-foreground" : "text-muted-foreground"
               }
               size={20}
             />

@@ -1,7 +1,8 @@
 import type { TaskSegment } from "@kompose/state/day-items";
 import { daySegment } from "@kompose/state/day-items";
 import { EDGE_SCROLL_ZONE } from "@kompose/state/edge-scroll";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
+import { slotTime } from "@/lib/time-format";
 
 /** A dragged block (a task or an event) snaps to this many minutes. */
 const SLOT_MINUTES = 15;
@@ -252,10 +253,7 @@ export function carriedTimes(
     return changedTimes(from.start, from.end, change, offset);
   }
   const start = from.day.add({ days: change.days }).toZonedDateTime({
-    plainTime: Temporal.PlainTime.from({
-      hour: Math.floor(change.minutes / 60),
-      minute: change.minutes % 60,
-    }),
+    plainTime: slotTime(change.minutes),
     timeZone,
   });
   return { end: start.add({ minutes: Math.max(0, from.length) }), start };

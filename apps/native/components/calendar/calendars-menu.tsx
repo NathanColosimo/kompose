@@ -1,6 +1,14 @@
+import type { Calendar } from "@kompose/google-cal/schema";
+import type { GoogleAccount } from "@kompose/state/atoms/google-data";
 import { calendarSelectionAtom } from "@kompose/state/atoms/google-data";
 import { Stack } from "expo-router/stack";
 import { useAtom } from "jotai";
+
+export const calendarLabels = {
+  account: ({ email, name }: GoogleAccount) => email || name || "Google",
+  calendar: ({ summary }: Calendar) => summary ?? "Calendar",
+  toggleAll: (allShown: boolean) => (allShown ? "Hide all" : "Show all"),
+};
 
 /**
  * A hook that returns the menu, not a component: `Stack.Toolbar.Menu` only
@@ -19,22 +27,24 @@ export function useCalendarsMenu(enabled: boolean) {
 
   return (
     <Stack.Toolbar.Menu icon="calendar.badge.checkmark" title="Calendars">
-      {accounts.map(({ accountId, email, name }) => (
+      {accounts.map((account) => (
         <Stack.Toolbar.Menu
           inline
-          key={accountId}
-          title={email || name || "Google"}
+          key={account.accountId}
+          title={calendarLabels.account(account)}
         >
-          {calendarsOf(accountId).map(({ calendar, identifier, shown }) => (
-            <Stack.Toolbar.MenuAction
-              disabled={isLoading}
-              isOn={shown}
-              key={calendar.id}
-              onPress={() => toggle(identifier)}
-            >
-              {calendar.summary ?? "Calendar"}
-            </Stack.Toolbar.MenuAction>
-          ))}
+          {calendarsOf(account.accountId).map(
+            ({ calendar, identifier, shown }) => (
+              <Stack.Toolbar.MenuAction
+                disabled={isLoading}
+                isOn={shown}
+                key={calendar.id}
+                onPress={() => toggle(identifier)}
+              >
+                {calendarLabels.calendar(calendar)}
+              </Stack.Toolbar.MenuAction>
+            )
+          )}
         </Stack.Toolbar.Menu>
       ))}
       {hasCalendars ? (
@@ -42,7 +52,7 @@ export function useCalendarsMenu(enabled: boolean) {
           disabled={isLoading}
           onPress={() => toggle("all")}
         >
-          {allShown ? "Hide all" : "Show all"}
+          {calendarLabels.toggleAll(allShown)}
         </Stack.Toolbar.MenuAction>
       ) : (
         <Stack.Toolbar.MenuAction disabled>

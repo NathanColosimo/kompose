@@ -25,7 +25,7 @@ import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useInspectorOver } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
-import { EASE_OUT } from "@/lib/easing";
+import { EASE_OUT, resistedDragY } from "@/lib/easing";
 import { endPagePress } from "@/lib/page-prefetch";
 import { cn } from "@/lib/utils";
 
@@ -295,12 +295,7 @@ export function Composer({
     },
     onUpdate: (event) => {
       "worklet";
-      // Up, it gives less and less.
-      drag.set(
-        event.translationY > 0
-          ? event.translationY
-          : -Math.sqrt(-event.translationY)
-      );
+      drag.set(resistedDragY(event.translationY));
     },
   });
 

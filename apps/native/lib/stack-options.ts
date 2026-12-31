@@ -40,16 +40,21 @@ export const TAB_SCROLL_EDGE_EFFECTS = {
   top: "hidden",
 } as const satisfies NativeStackNavigationOptions["scrollEdgeEffects"];
 
-export function useTabStackOptions(): NativeStackNavigationOptions {
+function useStackTheme() {
   const textColor = useColor("text");
   const backgroundColor = useColor("background");
-
   return {
     contentStyle: { backgroundColor },
-    headerBackButtonDisplayMode: "minimal",
     headerShadowVisible: false,
     headerTintColor: textColor,
     headerTitleStyle: { color: textColor, ...BAR_BUTTON_FONT },
+  };
+}
+
+export function useTabStackOptions(): NativeStackNavigationOptions {
+  return {
+    ...useStackTheme(),
+    headerBackButtonDisplayMode: "minimal",
     headerTransparent: true,
     scrollEdgeEffects: TAB_SCROLL_EDGE_EFFECTS,
   };
@@ -83,15 +88,10 @@ const SHORT_SHEET_MAX_HEIGHT = 0.85;
 
 /** Spread `useShortSheetScrollProps()` onto the sheet's scroll view. */
 export function useShortSheetScreenOptions(): NativeStackNavigationOptions {
-  const textColor = useColor("text");
-  const backgroundColor = useColor("background");
-
+  const theme = useStackTheme();
   return {
-    contentStyle: { backgroundColor },
-    headerShadowVisible: false,
-    headerStyle: { backgroundColor },
-    headerTintColor: textColor,
-    headerTitleStyle: { color: textColor, ...BAR_BUTTON_FONT },
+    ...theme,
+    headerStyle: theme.contentStyle,
     presentation: "formSheet",
     sheetAllowedDetents: "fitToContents",
     sheetGrabberVisible: true,

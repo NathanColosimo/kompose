@@ -18,12 +18,12 @@ import { useCallback, useMemo } from "react";
 import { FlatList, Keyboard, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
-import { clear } from "@/components/ui/bottom-fade";
 import { LoadFailed } from "@/components/ui/load-failed";
 import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
+import { hslWithOpacity } from "@/lib/color-mix";
 import { EASE_OUT } from "@/lib/easing";
 import { DayHeading, EventRow } from "./agenda";
 import type { BlockDetail } from "./calendar-blocks";
@@ -166,7 +166,7 @@ function EventSearchResults({
         className="absolute inset-x-0 top-0 h-5"
         pointerEvents="none"
         style={{
-          backgroundImage: `linear-gradient(to bottom, ${background}, ${clear(background)})`,
+          backgroundImage: `linear-gradient(to bottom, ${background}, ${hslWithOpacity(background)})`,
         }}
       />
     </Animated.View>

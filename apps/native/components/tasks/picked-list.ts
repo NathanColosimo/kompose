@@ -1,5 +1,30 @@
 import { atom } from "jotai";
 
+export const BASE_LISTS = ["inbox", "today", "upcoming"] as const;
+export type BaseList = (typeof BASE_LISTS)[number];
+export const LIST_NAMES: Record<BaseList, string> = {
+  inbox: "Inbox",
+  today: "Today",
+  upcoming: "Upcoming",
+};
+
+/** A tag deleted while its list is open leaves the inbox on screen. */
+export function selectedList(
+  picked: string,
+  tags: { id: string; name: string }[]
+) {
+  const base = BASE_LISTS.find((id) => id === picked);
+  if (base) {
+    return { id: base, name: LIST_NAMES[base] };
+  }
+  return (
+    tags.find((tag) => tag.id === picked) ?? {
+      id: "inbox",
+      name: LIST_NAMES.inbox,
+    }
+  );
+}
+
 /**
  * The task list on screen: "inbox", "today", "upcoming" or a tag's id.
  * Held outside the Tasks screen, so the workspace's rail of lists picks it
@@ -14,6 +39,12 @@ export const pickedListAtom = atom("inbox");
  * a list picked there is shown, not the results.
  */
 export const taskSearchAtom = atom<string | null>(null);
+
+/** A rail pick, shortcut or Today link leaves search to show the picked list. */
+export const showListAtom = atom(null, (_get, set, list: string) => {
+  set(pickedListAtom, list);
+  set(taskSearchAtom, null);
+});
 
 export const isTaskCardOpenAtom = atom(false);
 

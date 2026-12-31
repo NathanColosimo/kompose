@@ -72,6 +72,7 @@ import {
 import type { TitleReading } from "@/hooks/use-task-editor";
 import { changedFields } from "@/hooks/use-task-editor";
 import { askDeleteEvent, askEventSaveScope } from "@/lib/scope-alert";
+import { slotTime } from "@/lib/time-format";
 
 /** An event has no address of its own, so whoever opens `/event` sets this first. */
 export const eventEditorDraftAtom = atom<EventDraft | null>(null);
@@ -92,7 +93,7 @@ function calendarOption(entry: CalendarWithSource): CalendarOption {
 
 /**
  * The first shown calendar the user can write to, so a new event doesn't
- * land somewhere hidden (as on web).
+ * land somewhere hidden.
  */
 export function useNewEventCalendar() {
   const googleCalendars = useAtomValue(googleCalendarsDataAtom);
@@ -113,7 +114,10 @@ export function useNewEventCalendar() {
       calendar: undefined,
     };
   }
-  return { blockedReason: null, calendar: calendarOption(shown) };
+  return {
+    blockedReason: null,
+    calendar: { accountId: shown.accountId, calendarId: shown.calendar.id },
+  };
 }
 
 /** A new 30-minute event starting `minutes` after midnight on `day`. */
@@ -122,10 +126,7 @@ export function newEventDraft(
   day: Temporal.PlainDate,
   minutes: number
 ): CreateEventDraft {
-  const startTime = Temporal.PlainTime.from({
-    hour: Math.floor(minutes / 60),
-    minute: minutes % 60,
-  });
+  const startTime = slotTime(minutes);
   // Onto the next day from 11:45 PM.
   const end = day.toPlainDateTime(startTime).add({ minutes: 30 });
   return {
@@ -516,13 +517,8 @@ export function useEventEditor({
 
   function repeats(current: EditEventDraft): boolean {
     return (
-      isRecurringGoogleEvent({
-        event: current.sourceEvent,
-        masterRecurrence: savedSeriesRecurrence(
-          current.sourceEvent,
-          seriesRecurrence
-        ),
-      }) || Boolean(current.sourceEvent.originalStartTime)
+      isRecurringGoogleEvent({ event: current.sourceEvent }) ||
+      Boolean(current.sourceEvent.originalStartTime)
     );
   }
 

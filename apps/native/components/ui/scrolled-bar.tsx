@@ -12,6 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
+import { hslWithOpacity } from "@/lib/color-mix";
 import { useIsInInspector } from "@/lib/layout";
 import { MAX_BAR_TEXT_SCALE, useWindowButtonsWidth } from "@/lib/stack-options";
 
@@ -48,7 +49,7 @@ function fadeGradient(color: string) {
   const stops = [0, 0.2, 0.4, 0.6, 0.8, 1].map((at) => {
     // Smoothstep: no edge where the fade starts or ends.
     const opacity = 1 - at * at * (3 - 2 * at);
-    return `${color.replace("hsl(", "hsla(").replace(")", `, ${opacity})`)} ${at * 100}%`;
+    return `${hslWithOpacity(color, opacity)} ${at * 100}%`;
   });
   return `linear-gradient(to bottom, ${stops.join(", ")})`;
 }

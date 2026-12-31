@@ -15,7 +15,7 @@ import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
-import { useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import React from "react";
 import type { LayoutChangeEvent, ScrollViewInstance } from "react-native";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
@@ -33,7 +33,14 @@ import { ListTitle, TabTitle } from "@/components/tab-title";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { tagIconMap } from "@/components/tags/tag-icon-map";
 import { newTaskFromLink } from "@/components/tasks/new-task-link";
-import { pickedListAtom, taskSearchAtom } from "@/components/tasks/picked-list";
+import {
+  BASE_LISTS,
+  LIST_NAMES,
+  pickedListAtom,
+  selectedList,
+  showListAtom,
+  taskSearchAtom,
+} from "@/components/tasks/picked-list";
 import { SelectionBar } from "@/components/tasks/selection-bar";
 import type { TaskComposerHandle } from "@/components/tasks/task-composer";
 import { TaskComposer } from "@/components/tasks/task-composer";
@@ -57,7 +64,6 @@ import { NoResults } from "@/components/ui/no-results";
 import { SearchHeader } from "@/components/ui/search-header";
 import { Text } from "@/components/ui/text";
 import { UNDO_NOTICE_HEIGHT } from "@/components/ui/undo-notice";
-import { listName } from "@/components/workspace/list-rail";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import {
   SidebarCarry,
@@ -184,22 +190,6 @@ function ListChips({
     };
   }
 
-  function namedChip(id: string, label: string) {
-    return (
-      <ChipTap
-        id={id}
-        onLayout={chipLayout(id)}
-        onPick={onPick}
-        onStage={onStage}
-        swap={swap}
-      >
-        <FormChip active={list === id} onPress={() => onPick(id)}>
-          {label}
-        </FormChip>
-      </ChipTap>
-    );
-  }
-
   return (
     <ScrollView
       // iOS has no tablist trait; "tabbar" makes VoiceOver say "tab, 1 of 3".
@@ -218,9 +208,20 @@ function ListChips({
       scrollEventThrottle={16}
       showsHorizontalScrollIndicator={false}
     >
-      {namedChip("inbox", "Inbox")}
-      {namedChip("today", "Today")}
-      {namedChip("upcoming", "Upcoming")}
+      {BASE_LISTS.map((id) => (
+        <ChipTap
+          id={id}
+          key={id}
+          onLayout={chipLayout(id)}
+          onPick={onPick}
+          onStage={onStage}
+          swap={swap}
+        >
+          <FormChip active={list === id} onPress={() => onPick(id)}>
+            {LIST_NAMES[id]}
+          </FormChip>
+        </ChipTap>
+      ))}
       {tags.map((tag) => {
         const active = tag.id === list;
         return (
@@ -299,7 +300,7 @@ function useListItems(
   search: string,
   { failed, isLoading, sections, tasks, today }: ListData
 ) {
-  const isTag = !(list === "inbox" || list === "today" || list === "upcoming");
+  const isTag = !BASE_LISTS.some((id) => id === list);
   const hiddenTagId = isTag && !search ? list : null;
   const tagged = useTagTaskSections(hiddenTagId);
   if (list === null) {
@@ -599,13 +600,13 @@ export default function TasksScreen() {
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? [];
 
-  const lists = ["inbox", "today", "upcoming", ...tags.map((tag) => tag.id)];
+  const lists = [...BASE_LISTS, ...tags.map((tag) => tag.id)];
   const [picked, setPicked] = useAtom(pickedListAtom);
   const [pressedList, setPressedList] = React.useState<string | null>(null);
   const [listTop, setListTop] = React.useState(0);
   const swap = useSharedValue<string | null>(null);
-  // A tag deleted while its list is open leaves the inbox on screen.
-  const list = lists.includes(picked) ? picked : "inbox";
+  const { id: list, name: listTitle } = selectedList(picked, tags);
+  const showList = useSetAtom(showListAtom);
   const scrollRef = React.useRef<ScrollViewInstance>(null);
   const headerHeight = useHeaderHeight();
   const grewAt = React.useRef(0);
@@ -636,7 +637,6 @@ export default function TasksScreen() {
   // settled: React drew the lists one after another first, and the buttons
   // came 300 to 500 ms later.
   const isWaiting = pane?.buttonsSettled === false;
-  const listTitle = listName(list, tags);
   // The sidebar holds still while something is carried.
   const isDragging = useAtomValue(sidebarDraggingAtom);
   React.useEffect(() => {
@@ -688,8 +688,7 @@ export default function TasksScreen() {
       pane.toggleSidebar();
     }
     if (link.view === "today") {
-      setSearchText(null);
-      setPicked("today");
+      showList("today");
     }
     const linked = newTaskFromLink(
       { compose: link.compose, start: link.start, tag: link.tag },
@@ -707,8 +706,7 @@ export default function TasksScreen() {
     link.view,
     pane,
     router,
-    setPicked,
-    setSearchText,
+    showList,
     tagsQuery.data,
     timeZone,
   ]);
@@ -915,14 +913,7 @@ export default function TasksScreen() {
         </View>
       )}
 
-      <TaskComposer
-        list={list}
-        onShowList={(next) => {
-          setPicked(next);
-          setSearchText(null);
-        }}
-        ref={composer}
-      />
+      <TaskComposer list={list} onShowList={showList} ref={composer} />
 
       {undoNotice}
 

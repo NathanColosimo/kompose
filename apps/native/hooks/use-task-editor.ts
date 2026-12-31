@@ -25,7 +25,7 @@ import { Temporal } from "temporal-polyfill";
 import { askTaskSaveScope, useAskDeleteTask } from "@/lib/scope-alert";
 
 export interface TaskDraft extends TaskFormValues {
-  status: "todo" | "in_progress" | "done";
+  status: Task["status"];
 }
 /** The length a new task starts with. */
 export const NEW_TASK_MINUTES = 30;
