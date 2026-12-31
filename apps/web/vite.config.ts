@@ -41,9 +41,25 @@ export default defineConfig({
       // On Vercel an address with no file, endpoint or rule gets public/404.html
       // and never runs the function, so what else needs it is listed here.
       ssrRoutes: ["/_serverFn/**"],
-      vercel: { staticNotFound: true },
+      vercel: {
+        // An open tab can load its own version's files after a deploy.
+        immutableStaticFiles: true,
+        // Nitro's version sets a cookie that keeps an open tab, its API calls
+        // too, on the old deployment for up to 12 hours.
+        skewProtection: false,
+        staticNotFound: true,
+      },
     }),
     react({ compiler: true }),
+    {
+      // Vite reads the top-level folder for a worker's files, and Nitro sets it
+      // only per environment. This keeps the task parser's worker and weights
+      // with the files an open tab can still load after a deploy.
+      configResolved(config) {
+        config.build.assetsDir = config.environments.client.build.assetsDir;
+      },
+      name: "worker-assets",
+    },
   ],
   resolve: { tsconfigPaths: true },
   server: {
