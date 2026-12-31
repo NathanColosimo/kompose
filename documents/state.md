@@ -141,7 +141,8 @@ closed by then. One to "this and following" shows only once it's saved.
   app picks the IDs of new tasks and blocks, and the server makes each only
   once. Moving "this and following" isn't covered: the second time says "Task
   not found", though it's saved.
-- **Nothing unsent is kept on the device.** Closing the app loses it.
+- **Nothing unsent is kept on the device.** Closing the app loses it. The web
+  and desktop apps ask first; iOS gives an app no chance to.
 - **Sent late, it wins** over a newer change to the same field from another
   device. Telling them apart would take a version on each task.
 
