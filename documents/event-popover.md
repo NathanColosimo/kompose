@@ -18,9 +18,10 @@ command bar.
   didn't, the toast says that instead, and Save tries again. The mutations'
   side of this is `HeldSave`; see [state.md](./state.md#events).
 - **Cancel, Escape and a click outside discard the edits.**
-- **A form that ends before it starts can't be saved by any path** (Save,
+- **A form whose times can't be saved is stopped on every path** (Save,
   Cmd+Enter, Add Google Meet, the create popover's Save): the request is
-  `invalid`, and the form shows "Ends before it starts."
+  `invalid`, and the form says why. The check and its words are shared with
+  the iPhone app (`eventSaveBlockedReason`).
 - **Add Google Meet saves the event,** since Google creates the meeting on
   save ([meeting-links.md](./meeting-links.md)).
 - Failed saves, creates, moves and deletes use the app's normal error
