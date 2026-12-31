@@ -3,29 +3,12 @@
  * what the agent started when the agent's session ends, detached processes
  * too (T3 Code does), and a sandbox is for whoever opens its address after
  * that. So the user's service manager runs a sandbox's daemon: launchd on
- * macOS, systemd on Linux. Where neither answers, as on a CI runner, the
- * daemon is a detached child of `sandbox up`.
+ * macOS, systemd on Linux, which a GitHub runner has too.
  */
-import { spawn } from "node:child_process";
-import { openSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { run } from "./sandbox.ts";
 
-const succeeds = (program: string, ...args: string[]) =>
-  run(program, args).then(
-    () => true,
-    () => false
-  );
-
-async function serviceManager() {
-  if (process.platform === "darwin") {
-    return "launchd";
-  }
-  // Fails where this user has no systemd of their own.
-  if (await succeeds("systemctl", "--user", "show-environment")) {
-    return "systemd";
-  }
-}
+const launchd = process.platform === "darwin";
 
 /** Docker, Bun and Portless are found by these, and nothing else is passed. */
 const environment = () =>
@@ -40,12 +23,17 @@ export async function start(job: {
   log: string;
   name: string;
 }) {
-  const manager = await serviceManager();
-  if (manager === "launchd") {
-    await run("launchctl", ["remove", job.name]).catch(() => undefined);
-    // The name is taken until the last job under it has ended.
+  await stop(job.name);
+  if (launchd) {
+    // The name is taken until the last job under it has ended, and `list`
+    // fails once it has.
+    const listed = () =>
+      run("launchctl", ["list", job.name]).then(
+        () => true,
+        () => false
+      );
     // biome-ignore lint/performance/noAwaitInLoops: one look at a time
-    while (await succeeds("launchctl", "list", job.name)) {
+    while (await listed()) {
       await wait(50);
     }
     await run("launchctl", [
@@ -63,38 +51,27 @@ export async function start(job: {
     ]);
     return;
   }
-  if (manager === "systemd") {
-    await run("systemctl", ["--user", "stop", job.name]).catch(() => undefined);
-    await run("systemd-run", [
-      "--user",
-      "--collect",
-      "--quiet",
-      // As launchd does for every job, but not after `leave`.
-      "--property=Restart=on-failure",
-      `--unit=${job.name}`,
-      `--property=StandardOutput=append:${job.log}`,
-      `--property=StandardError=append:${job.log}`,
-      ...environment().map((entry) => `--setenv=${entry}`),
-      ...job.command,
-    ]);
-    return;
-  }
-  const log = openSync(job.log, "a");
-  const [program = "", ...args] = job.command;
-  spawn(program, args, {
-    detached: true,
-    stdio: ["ignore", log, log],
-  }).unref();
+  await run("systemd-run", [
+    "--user",
+    "--collect",
+    "--quiet",
+    // As launchd does for every job, but not after `leave`.
+    "--property=Restart=on-failure",
+    `--unit=${job.name}`,
+    `--property=StandardOutput=append:${job.log}`,
+    `--property=StandardError=append:${job.log}`,
+    ...environment().map((entry) => `--setenv=${entry}`),
+    ...job.command,
+  ]);
 }
 
 /** End whatever `start` started as `name`. */
 export async function stop(name: string) {
-  const manager = await serviceManager();
-  if (manager === "launchd") {
-    await run("launchctl", ["remove", name]).catch(() => undefined);
-  } else if (manager === "systemd") {
-    await run("systemctl", ["--user", "stop", name]).catch(() => undefined);
-  }
+  const stopped = launchd
+    ? run("launchctl", ["remove", name])
+    : run("systemctl", ["--user", "stop", name]);
+  // Fails when nothing runs under the name.
+  await stopped.catch(() => undefined);
 }
 
 /**
@@ -103,7 +80,7 @@ export async function stop(name: string) {
  * the process with a signal.
  */
 export async function leave(name: string) {
-  if ((await serviceManager()) === "launchd") {
+  if (launchd) {
     await stop(name);
     await wait(5000);
   }

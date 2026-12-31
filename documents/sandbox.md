@@ -22,9 +22,8 @@ Run `bun sandbox up` again after changing code. It needs Docker running
   daemon (launchd on macOS, systemd on Linux), so it is not a child of the
   shell that ran `up`. An agent's harness ends what the agent started when the
   agent's session ends, T3 Code included, and the address has to answer after
-  that. The service manager also starts the daemon again if it dies. A CI
-  runner has no service manager for its user, and there the daemon is a
-  detached child of `up`.
+  that. The service manager also starts the daemon again if it dies. A GitHub
+  runner has a systemd for its user too.
 - **Data stays until `down`.** Sleeping, `up` and rebooting keep what is in
   Postgres and Redis. After a reboot the daemon is gone: `ls` says `stopped`
   and the address doesn't answer until the next `bun sandbox up`.
@@ -35,9 +34,9 @@ Run `bun sandbox up` again after changing code. It needs Docker running
   were imported in T3 Code's settings. If a checkout is deleted without `bun
   sandbox down`, its sandbox removes its containers within a minute, and every
   `bun sandbox` command removes containers whose checkout is gone. A daemon
-  that is killed takes its server with it. Where nothing starts it again, as
-  in CI, the next `bun sandbox` command in any checkout stops its containers,
-  since only that daemon would have put them to sleep.
+  that is killed takes its server with it. If nothing starts it again, the
+  next `bun sandbox` command in any checkout stops its containers, since only
+  that daemon would have put them to sleep.
 
 Logs are in `.sandbox/` in the checkout: `server.log` (the server's output,
 replaced at each start) and `daemon.log`.
