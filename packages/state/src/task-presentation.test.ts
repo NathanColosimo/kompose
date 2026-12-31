@@ -12,11 +12,6 @@ import { taskFixture } from "@kompose/api/routers/task/task-fixture.test";
 import { Temporal } from "temporal-polyfill";
 import { getTagTaskSections } from "./hooks/use-tag-task-sections";
 import { getTaskSections } from "./hooks/use-task-sections";
-import {
-  createCommandBarTaskOpenRequest,
-  deserializeCommandBarTaskOpenRequest,
-  serializeCommandBarTaskOpenRequest,
-} from "./task-search-routing";
 
 const today = Temporal.PlainDate.from("2026-11-06");
 const past = today.subtract({ days: 1 });
@@ -602,28 +597,14 @@ describe("section grouping and ordering", () => {
   });
 });
 
-test("overdue search navigation carries today's date through desktop serialization", () => {
+test("search opens an overdue task in Today, whatever day is selected", () => {
   const task = makeTask({ dueDate: past, startDate: past });
   const { destination } = deriveTaskPresentation(task, {
     ...context,
     targetDate: future,
   });
-  if (destination.kind === "unmapped") {
-    throw new Error("Expected a mapped overdue task");
-  }
-  const request = createCommandBarTaskOpenRequest({
-    destination,
-    taskId: task.id,
-  });
-  const serialized = serializeCommandBarTaskOpenRequest(request);
-  expect(serialized.date).toBe("2026-11-06");
-  expect(serialized.sidebarView).toBe("today");
-  expect(serialized.target).toBe("sidebar");
-  expect(serialized.taskId).toBe(task.id);
-  const restored = deserializeCommandBarTaskOpenRequest(serialized);
-  expect(restored.date?.equals(today)).toBe(true);
+  expect(destination).toEqual({ date: today, kind: "sidebar", view: "today" });
   expect(
-    getTaskSections([task], { ...context, targetDate: restored.date })
-      .overdueTasks
+    getTaskSections([task], { ...context, targetDate: today }).overdueTasks
   ).toEqual([task]);
 });

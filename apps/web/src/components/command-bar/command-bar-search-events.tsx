@@ -18,18 +18,18 @@ import { useGoogleEvents } from "@kompose/state/hooks/use-google-events";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Temporal } from "temporal-polyfill";
 import {
   EventListRow,
   editorTimes,
 } from "@/components/calendar/event-list-row";
-import { EventEditPopover } from "@/components/calendar/events/event-edit-popover";
 import {
   CommandEmpty,
   CommandGroup,
   CommandItem,
 } from "@/components/ui/command";
+import type { CommandBarPick } from "@/state/command-bar";
 
 /**
  * With nothing typed, what is coming in the next two weeks from real today,
@@ -83,17 +83,12 @@ function dayGroups(rows: SearchRow[]) {
   return groups;
 }
 
-/**
- * Search events in the command bar. Enter or a click opens the event's
- * editor beside its row, over the results, which are there again when it
- * closes. See documents/command-bar.md.
- */
+/** Search events in the command bar. See documents/command-bar.md. */
 export function CommandBarSearchEvents({
-  onEditorClosed,
+  onPick,
   search,
 }: {
-  /** Gives the search field its focus back. */
-  onEditorClosed: () => void;
+  onPick: (pick: CommandBarPick) => void;
   search: string;
 }) {
   const today = useAtomValue(todayPlainDateAtom);
@@ -101,7 +96,6 @@ export function CommandBarSearchEvents({
   const query = search.trim();
   const found = useEventSearch(query, today);
   const coming = useComingRows(today);
-  const [openKey, setOpenKey] = useState<string | null>(null);
 
   const rows = query ? found.rows : coming.rows;
   const groups = useMemo(() => dayGroups(rows), [rows]);
@@ -135,47 +129,30 @@ export function CommandBarSearchEvents({
           }
           key={group.key}
         >
-          {group.events.map((row) => {
-            const { source } = row.item;
-            const readOnlyReason = calendarEventEditBlockReason(
-              source.event,
-              source.accessRole
-            );
-            return (
-              // The editor is rendered from the row, so its keys would
-              // reach the command list's and move its selection or pick
-              // a row. Escape has closed the editor by then.
-              // biome-ignore lint/a11y/noStaticElementInteractions: stops keys from the editor, not a control
-              // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
-              <div
-                className="contents"
-                key={row.key}
-                onKeyDown={(event) => event.stopPropagation()}
-              >
-                <EventEditPopover
-                  accountId={source.accountId}
-                  calendarId={source.calendarId}
-                  event={source.event}
-                  onOpenChange={(open) => {
-                    setOpenKey(open ? row.key : null);
-                    if (!open) {
-                      onEditorClosed();
-                    }
-                  }}
-                  open={openKey === row.key}
-                  readOnlyReason={readOnlyReason}
-                  {...editorTimes(row, timeZone)}
-                >
-                  <CommandItem
-                    onSelect={() => setOpenKey(row.key)}
-                    value={row.key}
-                  >
-                    <EventListRow row={row} search={query} />
-                  </CommandItem>
-                </EventEditPopover>
-              </div>
-            );
-          })}
+          {group.events.map((row) => (
+            <CommandItem
+              key={row.key}
+              onSelect={() => {
+                const { accessRole, accountId, calendarId, event } =
+                  row.item.source;
+                onPick({
+                  event: {
+                    accountId,
+                    calendarId,
+                    event,
+                    readOnlyReason: calendarEventEditBlockReason(
+                      event,
+                      accessRole
+                    ),
+                    ...editorTimes(row, timeZone),
+                  },
+                });
+              }}
+              value={row.key}
+            >
+              <EventListRow row={row} search={query} />
+            </CommandItem>
+          ))}
         </CommandGroup>
       ))}
     </>

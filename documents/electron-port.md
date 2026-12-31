@@ -46,9 +46,9 @@ can run with an older preload until a desktop update installs.
 Shortcut presses toggle the popup's requested visibility, even before its first
 paint. Dismissal clears that request.
 
-Task selections wait for the dashboard to install its listener and call
-`setTaskListenerReady(true)`. Cleanup and main-frame navigation reset readiness.
-Only the latest pending selection is kept. Downloaded updates stay in the main
+What is picked in the popup waits for the dashboard to install its listener
+and call `setTaskListenerReady(true)`. Cleanup and main-frame navigation reset
+readiness. Only the latest pick is kept. Downloaded updates stay in the main
 process; the sidebar subscribes to updates, then reads `getReadyUpdate()` so it
 also sees an update downloaded before it mounted.
 

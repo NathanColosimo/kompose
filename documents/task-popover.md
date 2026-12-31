@@ -72,6 +72,6 @@ Below 768px:
   rail icon opens the list full width, with a "Show calendar" button; the
   calendar behind it is clipped and inert. The list folds again on leaving
   the calendar, when the command bar or the **c** key creates an event, and
-  when search or the desktop app opens a task on the calendar.
+  when the command bar opens a task or an event on the calendar.
 - The fold doesn't change the panel choice saved for wide windows
   (`apps/web/src/state/sidebar.ts`).

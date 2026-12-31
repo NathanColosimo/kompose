@@ -38,6 +38,7 @@ import {
 import { columnsForDay } from "./event-position";
 import { SleepBand } from "./events/sleep-band";
 import { keyboardCreateStart } from "./keyboard-create-start";
+import { PickedEvent } from "./picked-event";
 import { DayColumn } from "./time-grid/day-column";
 import { DayHeader } from "./time-grid/day-header";
 import { GridEditContext } from "./time-grid/grid-edit";
@@ -323,7 +324,12 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
                   onSlotLeave={actions.onSlotLeave}
                   onSlotMouseDown={actions.onSlotMouseDown}
                   onSlotMouseUp={actions.onSlotMouseUp}
-                  overlay={<CreationPreview columnDate={day} />}
+                  overlay={
+                    <>
+                      <CreationPreview columnDate={day} />
+                      <PickedEvent date={day} items={items} />
+                    </>
+                  }
                   timeZone={timeZone}
                   width={dayColumnWidth}
                 >
