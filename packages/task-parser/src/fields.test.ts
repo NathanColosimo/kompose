@@ -443,6 +443,11 @@ describe("whole days and ranges", () => {
       "[T:gym] [R:every friday 1pm till 2 until 2 jan]"
     );
     expect([durationMinutes, recurrence?.until]).toEqual([60, "2027-01-02"]);
+    const weeks = fields("[T:gym] [R:every friday 1pm till 3 weeks from now]");
+    expect([weeks.durationMinutes, weeks.recurrence?.until]).toEqual([
+      null,
+      "2026-11-13",
+    ]);
     // Only after an hour: nights start at 8 here, not at 11.
     expect(fields("[T:gym] [R:saturday nights till 11]").startTime).toBe(
       "20:00:00"
