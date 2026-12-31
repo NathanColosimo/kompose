@@ -240,13 +240,16 @@ export const TaskEvent = memo(function TaskEventInner({
           )}
           style={surface.style}
         >
-          {/* Narrow blocks give the checkbox's room to the title; the editor
-            has Done too. */}
+          {/* The narrowest blocks, and narrow ones under an hour, give the
+            checkbox's room to the title; the editor has Done too. */}
           {block ? null : (
             <span
               className={cn(
-                "relative z-10 flex shrink-0 @max-[5.5rem]:hidden",
-                isShort ? null : "mt-px"
+                "relative z-10 flex shrink-0",
+                !isShort && "mt-px",
+                visibleMinutes < 60
+                  ? "@max-[5.5rem]:hidden"
+                  : "@max-[5.5rem]:absolute @max-[2.25rem]:hidden"
               )}
             >
               <Checkbox
@@ -262,13 +265,18 @@ export const TaskEvent = memo(function TaskEventInner({
               <button
                 aria-describedby={attributes["aria-describedby"]}
                 aria-label={`${task.title} ${formatTimeRange(taskStart, taskEnd)}`}
-                className="focus-visible:after:ring-ring/60 col-start-1 row-start-1 cursor-grab after:absolute after:inset-0 after:rounded-[5px] focus-visible:outline-none focus-visible:after:ring-2"
+                className="focus-visible:after:ring-ring/60 col-start-1 row-start-1 cursor-grab after:absolute after:inset-0 after:rounded-[5px] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset"
                 ref={editorButtonRef}
                 type="button"
               />
             </PopoverTrigger>
             <div
-              className="pointer-events-none col-start-1 row-start-1 flex min-w-0 flex-col"
+              className={cn(
+                "pointer-events-none col-start-1 row-start-1 flex min-w-0 flex-col",
+                block || visibleMinutes < 60
+                  ? null
+                  : "@max-[5.5rem]:[--checkbox:1] @max-[2.25rem]:[--checkbox:0]"
+              )}
               onClickCapture={onClickCapture}
             >
               <BlockContent
