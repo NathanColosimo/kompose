@@ -1,6 +1,6 @@
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import React from "react";
-import { Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   FadeInDown,
@@ -15,6 +15,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { EASE_OUT, resistedDragY } from "@/lib/easing";
+import { usePaneSize } from "@/lib/layout";
 
 const ENTER = FadeInDown.duration(250).easing(EASE_OUT);
 const EXIT = FadeOutDown.duration(200).easing(EASE_OUT);
@@ -33,22 +34,37 @@ export interface Notice {
   message: string;
 }
 
+/** Android tells only once the keyboard has moved. */
+const [SHOWS, HIDES] =
+  Platform.OS === "android"
+    ? (["keyboardDidShow", "keyboardDidHide"] as const)
+    : (["keyboardWillShow", "keyboardWillHide"] as const);
+
 /** With `isLeaving`, the keyboard up now is on its way down and counts as gone. */
 export function useKeyboardHeight(isLeaving = false) {
-  const [height, setHeight] = React.useState(() =>
-    isLeaving ? 0 : (Keyboard.metrics()?.height ?? 0)
+  const [keyboard, setKeyboard] = React.useState(() =>
+    isLeaving ? undefined : Keyboard.metrics()
   );
+  const paneHeight = usePaneSize().height;
+  const insets = useSafeAreaInsets();
   React.useEffect(() => {
-    const shown = Keyboard.addListener("keyboardWillShow", (event) =>
-      setHeight(event.endCoordinates.height)
+    const shown = Keyboard.addListener(SHOWS, (event) =>
+      setKeyboard(event.endCoordinates)
     );
-    const hidden = Keyboard.addListener("keyboardWillHide", () => setHeight(0));
+    const hidden = Keyboard.addListener(HIDES, () => setKeyboard(undefined));
     return () => {
       shown.remove();
       hidden.remove();
     };
   }, []);
-  return height;
+  if (!keyboard) {
+    return 0;
+  }
+  // Android's screens end above the tab bar and the navigation bar, which
+  // the keyboard covers first.
+  return Platform.OS === "android"
+    ? Math.max(paneHeight - insets.bottom - keyboard.screenY, 0)
+    : keyboard.height;
 }
 
 export function useUndoNotice<T extends Notice>() {

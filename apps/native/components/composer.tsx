@@ -5,7 +5,15 @@ import Maximize2 from "lucide-react-native/icons/maximize-2";
 import X from "lucide-react-native/icons/x";
 import React from "react";
 import type { TextInputInstance } from "react-native";
-import { Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
+import {
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   KeyboardState,
@@ -23,9 +31,12 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useInspectorOver } from "@/components/workspace/workspace";
+import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
+import { readsTitles } from "@/hooks/use-magic-task";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { EASE_OUT, resistedDragY } from "@/lib/easing";
+import { usePaneSize } from "@/lib/layout";
 import { endPagePress } from "@/lib/page-prefetch";
 import { cn } from "@/lib/utils";
 
@@ -254,25 +265,30 @@ export function Composer({
     isOpen
   );
 
+  useBack(isOpen, close);
+
   // Each tab's safe area ends at the top of the tab bar, so until the
   // keyboard is higher than the bar the card rests on the bar.
   const rest = insets.bottom;
+  // Android's screen ends above the tab bar, and isn't told the keyboard's
+  // height ahead, so there the card always rides.
+  const windowHeight = useWindowDimensions().height;
+  const paneHeight = usePaneSize().height;
+  const belowScreen = Platform.OS === "android" ? windowHeight - paneHeight : 0;
   const riding = useAnimatedStyle(() => {
-    const isRiding = rides.get();
-    const height = isRiding ? keyboard.height.get() : lift.get();
+    const isRiding = Platform.OS === "android" || rides.get();
+    const height = isRiding
+      ? Math.max(keyboard.height.get() - belowScreen, 0)
+      : Math.max(lift.get(), rest);
     return {
       // With a known height, finish fading in before focus stalls the main
       // thread. On the first ride, stay hidden until the keyboard moves.
       opacity:
-        isRiding && height === 0 ? 0 : Math.min(1, shown.get() / DRAWN_AT),
+        rides.get() && height === 0 ? 0 : Math.min(1, shown.get() / DRAWN_AT),
       transform: [
         {
           translateY:
-            shown.get() === 0
-              ? OFF_SCREEN
-              : drag.get() -
-                (isRiding ? height : Math.max(height, rest)) -
-                MARGIN,
+            shown.get() === 0 ? OFF_SCREEN : drag.get() - height - MARGIN,
         },
       ],
     };
@@ -319,11 +335,13 @@ export function Composer({
       >
         <Pressable onPress={close} style={StyleSheet.absoluteFill} />
       </Animated.View>
-      <GestureDetector gesture={pan}>
-        <Animated.View
-          className="absolute bottom-0"
-          style={[{ left: MARGIN, right: inspectorOver + MARGIN }, riding]}
-        >
+      <Animated.View
+        className="absolute bottom-0"
+        style={[{ left: MARGIN, right: inspectorOver + MARGIN }, riding]}
+      >
+        {/* Inside the view that moves: around it, Android gives the card no
+            touches past where it was first laid out. */}
+        <GestureDetector gesture={pan}>
           <View
             accessibilityElementsHidden={!isOpen}
             accessibilityViewIsModal={isOpen}
@@ -365,7 +383,7 @@ export function Composer({
                   onChangeText={onChangeText}
                   onFocus={composer.focused}
                   onSubmitEditing={onAdd}
-                  placeholder={placeholder}
+                  placeholder={readsTitles ? placeholder : fieldLabel}
                   placeholderTextColor={placeholderColor}
                   ref={field}
                   selectionColor={selectionColor}
@@ -411,8 +429,8 @@ export function Composer({
             </View>
             <View className="px-2">{children}</View>
           </View>
-        </Animated.View>
-      </GestureDetector>
+        </GestureDetector>
+      </Animated.View>
     </View>
   );
 }

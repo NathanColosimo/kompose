@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
 import { EASE_OUT, EASE_OUT_CSS } from "@/lib/easing";
 import { TAB_SCROLL_EDGE_EFFECTS } from "@/lib/stack-options";
@@ -506,6 +507,7 @@ export function TaskTray({
   tasks: Task[] | undefined;
 }) {
   const [isOpen, setOpen] = useState(false);
+  useBack(isShown && isOpen, () => setOpen(false));
   let card: ReactNode = null;
   if (isShown && isOpen) {
     const { due, inbox, later } = slotTasks(tasks ?? [], today);

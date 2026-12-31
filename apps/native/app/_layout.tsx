@@ -12,6 +12,8 @@ import React from "react";
 import {
   Alert,
   AppState,
+  Keyboard,
+  Platform,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -43,6 +45,23 @@ import { createQueryClient, orpc } from "@/utils/orpc";
 
 SplashScreen.preventAutoHideAsync();
 const appearanceReady = restoreColorScheme();
+
+// Android's Back hides the keyboard and leaves the field its focus. So does a
+// menu, which gives the keyboard back as it closes.
+if (Platform.OS === "android") {
+  let isInFront = true;
+  AppState.addEventListener("blur", () => {
+    isInFront = false;
+  });
+  AppState.addEventListener("focus", () => {
+    isInFront = true;
+  });
+  Keyboard.addListener("keyboardDidHide", () => {
+    if (isInFront) {
+      Keyboard.dismiss();
+    }
+  });
+}
 
 function subscribeToResume(refresh: () => void) {
   const subscription = AppState.addEventListener("change", (state) => {
