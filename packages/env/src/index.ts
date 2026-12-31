@@ -18,10 +18,6 @@ export const env = createEnv({
     GOOGLE_CLIENT_SECRET: z.string().min(1),
     GOOGLE_MAPS_API_KEY: z.string().min(1),
     GOOGLE_WEBHOOK_TOKEN: z.string().min(1),
-    NEXT_PUBLIC_WEB_URL: z
-      .string()
-      .min(1)
-      .regex(/^https?:\/\//u),
     // Optional OTLP endpoint, e.g. http://localhost:4318 for Jaeger.
     OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
     REDIS_URL: z.string().min(1),
@@ -29,6 +25,10 @@ export const env = createEnv({
     VERCEL: z.literal("1").optional(),
     SPOTIFY_CLIENT_ID: z.string().min(1).optional(),
     SPOTIFY_CLIENT_SECRET: z.string().min(1).optional(),
+    WEB_URL: z
+      .string()
+      .min(1)
+      .regex(/^https?:\/\//u),
     WHOOP_CLIENT_ID: z.string().min(1).optional(),
     WHOOP_CLIENT_SECRET: z.string().min(1).optional(),
     YOUTUBE_API_KEY: z.string().min(1).optional(),

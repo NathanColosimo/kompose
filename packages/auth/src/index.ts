@@ -45,7 +45,7 @@ export const auth = betterAuth({
     // (OAuth sign-in). Uses the auth relations in @kompose/db's relations.ts.
     database: { joins: true },
   },
-  baseURL: env.NEXT_PUBLIC_WEB_URL,
+  baseURL: env.WEB_URL,
   database: drizzleAdapter(db, {
     provider: "pg",
     schema,
@@ -215,7 +215,7 @@ export const auth = betterAuth({
     },
   },
   trustedOrigins: [
-    env.NEXT_PUBLIC_WEB_URL,
+    env.WEB_URL,
     "kompose://",
     `${ELECTRON_AUTH_SCHEME}:/`,
     "https://appleid.apple.com",

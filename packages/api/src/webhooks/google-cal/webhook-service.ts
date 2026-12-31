@@ -50,7 +50,7 @@ function validateCallbackUrl() {
   ) {
     return Effect.fail(
       new WebhookValidationError({
-        message: `Invalid Google webhook callback URL "${GOOGLE_WEBHOOK_CALLBACK_URL}". Set NEXT_PUBLIC_WEB_URL to a public HTTPS URL.`,
+        message: `Invalid Google webhook callback URL "${GOOGLE_WEBHOOK_CALLBACK_URL}". Set WEB_URL to a public HTTPS URL.`,
       })
     );
   }
