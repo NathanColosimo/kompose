@@ -1,3 +1,4 @@
+import { missingWords } from "@kompose/api/lib/text-search";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useQueries } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import { searchRows } from "../event-search";
 import { getGoogleEventsByCalendarQueryKey } from "../google-calendar-query-keys";
 import { startOfDayZoned } from "../temporal-utils";
 
-const TYPING_PAUSE_MS = 250;
+const TYPING_PAUSE_MS = 500;
 /** Events are searched this many months before and after this month. */
 const MONTHS_SEARCHED = 12;
 
@@ -34,6 +35,10 @@ const NO_EVENTS: GoogleEventWithSource[] = [];
 
 export function useEventSearch(query: string, today: Temporal.PlainDate) {
   const { orpc } = useStateConfig();
+  // Text typed on after a search only narrows its events, so that search is
+  // enough: asking each calendar at every pause runs into the rate limit.
+  const [sent, setSent] = useState("");
+  const asked = sent && !missingWords([query], sent) ? sent : query;
   const timeZone = useAtomValue(timezoneAtom);
   const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
@@ -78,12 +83,13 @@ export function useEventSearch(query: string, today: Temporal.PlainDate) {
   const found = useQueries({
     combine,
     queries: visibleCalendars.map((calendar) => ({
-      enabled: query !== "",
+      enabled: asked !== "",
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         // The next keystroke replaces this query, which aborts it.
         await typingPause(signal);
+        setSent(asked);
         return orpc.googleCal.events.list(
-          { ...calendar, params: { ...params, query } },
+          { ...calendar, params: { ...params, query: asked } },
           { signal }
         );
       },
@@ -94,7 +100,7 @@ export function useEventSearch(query: string, today: Temporal.PlainDate) {
         "search",
         params.timeMin,
         params.timeMax,
-        query,
+        asked,
       ],
     })),
   });
@@ -111,8 +117,17 @@ export function useEventSearch(query: string, today: Temporal.PlainDate) {
   }
 
   const rows = useMemo(
-    () => searchRows({ calendars, events, timeZone, today }),
-    [calendars, events, timeZone, today]
+    () =>
+      searchRows({
+        calendars,
+        events: events.filter(
+          ({ event: { description, location, summary } }) =>
+            !missingWords([summary, location, description], query)
+        ),
+        timeZone,
+        today,
+      }),
+    [calendars, events, query, timeZone, today]
   );
   return {
     error: found.error,

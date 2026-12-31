@@ -21,12 +21,12 @@ import { tagKey } from "@kompose/task-parser/parser";
 import { atom, useAtom } from "jotai";
 import {
   CalendarIcon,
-  CheckIcon,
   CircleAlertIcon,
   ClockIcon,
   Link2Icon,
   Loader2Icon,
   PlayCircleIcon,
+  PlusCircleIcon,
   RepeatIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -35,9 +35,9 @@ import type { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { Badge } from "@/components/ui/badge";
 import {
-  CommandEmpty,
   CommandGroup,
   CommandItem,
+  CommandShortcut,
 } from "@/components/ui/command";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
@@ -235,35 +235,6 @@ export function CommandBarCreateTask({
 
   return (
     <>
-      {!(isValid || suggestions) && (
-        <CommandEmpty>
-          Describe a task, like “call mom tomorrow at 4 for 30m #family”
-        </CommandEmpty>
-      )}
-
-      {!text && unsaved.size > 0 && (
-        <CommandGroup heading="Not saved">
-          {[...unsaved].map(([typed, message]) => (
-            <CommandItem
-              key={typed}
-              onSelect={() => {
-                setUnsaved(
-                  new Map([...unsaved].filter(([other]) => other !== typed))
-                );
-                onUpdateSearch(typed);
-              }}
-              value={`unsaved:${typed}`}
-            >
-              <CircleAlertIcon className="text-destructive" />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="truncate font-medium">{typed}</span>
-                <span className="text-muted-foreground text-xs">{message}</span>
-              </div>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      )}
-
       {suggestions && (
         <CommandGroup heading="Tags">
           {suggestions.matches.map((tag) => (
@@ -282,9 +253,9 @@ export function CommandBarCreateTask({
       )}
 
       {isValid && (
-        <CommandGroup heading="Create task">
+        <CommandGroup className="pb-0">
           <CommandItem onSelect={handleCreate} value={createItemValue}>
-            <CheckIcon className="text-muted-foreground" />
+            <PlusCircleIcon className="text-muted-foreground" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="truncate font-medium">
                 {title || "New task from link"}
@@ -299,7 +270,7 @@ export function CommandBarCreateTask({
                   {parsed.description}
                 </span>
               )}
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
                 {parsed.startDate && (
                   <PreviewBadge className={smartClassName}>
                     <PlayCircleIcon />
@@ -357,7 +328,33 @@ export function CommandBarCreateTask({
                 })}
               </div>
             </div>
+            <CommandShortcut className="shrink-0 tracking-normal">
+              New task
+            </CommandShortcut>
           </CommandItem>
+        </CommandGroup>
+      )}
+
+      {unsaved.size > 0 && (
+        <CommandGroup heading="Not saved">
+          {[...unsaved].map(([typed, message]) => (
+            <CommandItem
+              key={typed}
+              onSelect={() => {
+                setUnsaved(
+                  new Map([...unsaved].filter(([other]) => other !== typed))
+                );
+                onUpdateSearch(typed);
+              }}
+              value={`unsaved:${typed}`}
+            >
+              <CircleAlertIcon className="text-destructive" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="truncate font-medium">{typed}</span>
+                <span className="text-muted-foreground text-xs">{message}</span>
+              </div>
+            </CommandItem>
+          ))}
         </CommandGroup>
       )}
     </>

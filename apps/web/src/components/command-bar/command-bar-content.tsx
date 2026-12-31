@@ -1,132 +1,155 @@
-import { useCallback, useRef, useState } from "react";
-import { Command, CommandInput, CommandList } from "@/components/ui/command";
+import { errorMessage } from "@kompose/state/errors";
+import { useAtom } from "jotai";
+import { CalendarPlusIcon } from "lucide-react";
+import { useRef } from "react";
+import {
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from "@/components/ui/command";
+import { Kbd } from "@/components/ui/kbd";
 import type { CommandBarPick } from "@/state/command-bar";
+import { commandBarTextAtom } from "@/state/command-bar";
 import { CommandBarCreateTask } from "./command-bar-create-task";
-import { CommandBarRoot } from "./command-bar-root";
-import { CommandBarSearchEvents } from "./command-bar-search-events";
-import { CommandBarSearchTasks } from "./command-bar-search-tasks";
+import { FoundRow, useFound } from "./command-bar-found";
 
-export type CommandBarView =
-  "root" | "search-tasks" | "search-events" | "create-task";
+/** The most of one kind that are drawn: typing on narrows them down. */
+const MOST_SHOWN = 30;
 
-interface CommandBarContentProps {
+const selectText = (input: HTMLInputElement | null) => input?.select();
+
+/**
+ * The one list of the dashboard's dialog and of the desktop popup. See
+ * documents/command-bar.md for its order.
+ */
+export function CommandBarContent({
+  className,
+  onPick,
+}: {
   className?: string;
   onPick: (pick: CommandBarPick) => void;
-  onRequestClose: () => void;
-  selectionMode?: "desktop-popup" | "local";
-}
+}) {
+  const [search, setSearch] = useAtom(commandBarTextAtom);
+  const listRef = useRef<HTMLDivElement>(null);
+  const text = search.trim();
+  const { done, earlier, error, events, first, isLoading, tasks } =
+    useFound(text);
 
-const SELECTED_ITEM = '[cmdk-item][aria-selected="true"]';
-
-/** Shared by the dashboard dialog and desktop popup window. */
-export function CommandBarContent({
-  onPick,
-  onRequestClose,
-  selectionMode = "local",
-  className,
-}: CommandBarContentProps) {
-  const [view, setView] = useState<CommandBarView>("root");
-  const [search, setSearch] = useState("");
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (view !== "root") {
-          e.preventDefault();
-          setView("root");
-          setSearch("");
-          return;
-        }
-
-        e.preventDefault();
-        onRequestClose();
-        return;
-      }
-
-      let item: HTMLElement | null = null;
-      if (e.key === "Tab") {
-        item = e.currentTarget.querySelector(
-          `${SELECTED_ITEM}[data-value^="tag:"]`
-        );
-      } else if (
-        e.key === "Enter" &&
-        view === "search-tasks" &&
-        selectionMode === "desktop-popup" &&
-        // cmdk calls us before its IME check.
-        !e.nativeEvent.isComposing &&
-        e.keyCode !== 229 &&
-        !e.currentTarget.querySelector(SELECTED_ITEM)
-      ) {
-        // Opening Search with an empty query can leave all tasks unhighlighted.
-        item = e.currentTarget.querySelector("[cmdk-item]");
-      }
-
-      if (item) {
-        e.preventDefault();
-        item.click();
-      }
-    },
-    [onRequestClose, selectionMode, view]
+  const pick = (picked: CommandBarPick) => {
+    // The new event's form doesn't take the words, so they stay here.
+    if (!("newEvent" in picked)) {
+      setSearch("");
+    }
+    onPick(picked);
+  };
+  const newEvent = (
+    <CommandItem onSelect={() => pick({ newEvent: true })} value="new-event">
+      <CalendarPlusIcon className="text-muted-foreground" />
+      New event
+      <CommandShortcut>
+        <Kbd>C</Kbd>
+      </CommandShortcut>
+    </CommandItem>
+  );
+  const asksForEvent = ["new event", "create event"].some((name) =>
+    name.startsWith(text.toLowerCase())
   );
 
-  const inputRef = useRef<HTMLInputElement>(null);
-  const updateSearch = (next: string) => {
-    setSearch(next);
-    // Choosing an item with the mouse moves focus to the list; typing then
-    // has to land in the search field, not on the page's shortcuts.
-    inputRef.current?.focus();
-  };
-
-  let placeholder = "Type a command…";
-  if (view === "search-tasks") {
-    placeholder = "Search tasks…";
-  } else if (view === "search-events") {
-    placeholder = "Search events…";
-  } else if (view === "create-task") {
-    placeholder = "Task title =duration >due ~start…";
+  let status: string | null = null;
+  if (error) {
+    status = `Some calendars couldn’t be searched: ${errorMessage(error)}`;
+  } else if (isLoading) {
+    status = text ? "Searching…" : "Loading…";
   }
 
   return (
     <Command
       className={className}
-      label={placeholder}
-      onKeyDown={handleKeyDown}
-      shouldFilter={view === "root"}
+      label="Command bar"
+      onKeyDown={(event) => {
+        // Tab completes a tag. The field is all that takes the focus here, and
+        // the desktop popup would lose it.
+        if (event.key === "Tab") {
+          event.preventDefault();
+          event.currentTarget
+            .querySelector<HTMLElement>(
+              '[aria-selected="true"][data-value^="tag:"]'
+            )
+            ?.click();
+        }
+      }}
+      shouldFilter={false}
       size="lg"
     >
       <CommandInput
         autoFocus
-        onBlur={({ relatedTarget, target }) => {
-          // Tab with nothing after the field would leave the desktop popup
-          // without focus, and typing would go nowhere.
-          if (selectionMode === "desktop-popup" && !relatedTarget) {
-            target.focus();
+        onKeyDown={(event) => {
+          // Kept from the list: a held Enter would open the next row too, and
+          // Home and End move in the typed text.
+          if (
+            ["Home", "End"].includes(event.key) ||
+            (event.key === "Enter" && event.repeat)
+          ) {
+            event.stopPropagation();
           }
         }}
-        onValueChange={setSearch}
-        placeholder={placeholder}
-        ref={inputRef}
+        onValueChange={(value) => {
+          setSearch(value);
+          // cmdk scrolls to the row that was selected before, not to the first.
+          requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0 }));
+        }}
+        placeholder="Search, or add “call mom tomorrow at 4”"
+        ref={selectText}
         value={search}
       />
-      <CommandList>
-        {view === "root" && (
-          <CommandBarRoot
-            onCreateEvent={() => onPick({ newEvent: true })}
-            onNavigate={(targetView) => {
-              setView(targetView);
-              updateSearch("");
-            }}
-          />
+      <CommandList
+        className="h-80"
+        // A click leaves the focus in the field, so typing goes on there.
+        onMouseDown={(event) => event.preventDefault()}
+        ref={listRef}
+      >
+        {asksForEvent || first.length > 0 ? (
+          <CommandGroup>
+            {asksForEvent ? newEvent : null}
+            {first.map((found) => (
+              <FoundRow
+                found={found}
+                key={found.key}
+                onPick={pick}
+                search={text}
+              />
+            ))}
+          </CommandGroup>
+        ) : null}
+        <CommandBarCreateTask onUpdateSearch={setSearch} search={search} />
+        {asksForEvent ? null : (
+          <CommandGroup className="pt-0">{newEvent}</CommandGroup>
         )}
-        {view === "search-tasks" && (
-          <CommandBarSearchTasks onPick={onPick} search={search} />
+        {Object.entries({
+          Tasks: tasks,
+          Events: events,
+          Done: done,
+          Earlier: earlier,
+        }).map(([heading, found]) =>
+          found.length > 0 ? (
+            <CommandGroup heading={heading} key={heading}>
+              {found.slice(0, MOST_SHOWN).map((each) => (
+                <FoundRow
+                  found={each}
+                  key={each.key}
+                  onPick={pick}
+                  search={text}
+                />
+              ))}
+            </CommandGroup>
+          ) : null
         )}
-        {view === "search-events" && (
-          <CommandBarSearchEvents onPick={onPick} search={search} />
-        )}
-        {view === "create-task" && (
-          <CommandBarCreateTask onUpdateSearch={updateSearch} search={search} />
-        )}
+        {status ? (
+          <p className="text-muted-foreground px-5.5 py-2 text-xs">{status}</p>
+        ) : null}
       </CommandList>
     </Command>
   );

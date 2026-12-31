@@ -1,13 +1,9 @@
 import type { DesktopTaskSelection } from "@kompose/desktop";
 import { DESKTOP_COMMAND_BAR_MAX_HEIGHT } from "@kompose/desktop";
-import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import { tasksQueryAtom } from "@kompose/state/atoms/tasks";
 import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
 import { focusManager } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useAtom, useAtomValue } from "jotai";
-import { useHydrateAtoms } from "jotai/utils";
-import { useCallback, useEffect } from "react";
+import { useCallback, useState } from "react";
 import { AppProviders } from "@/components/app-providers";
 import { useWorkspaceSession } from "@/components/auth/session-feedback";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
@@ -48,17 +44,11 @@ function CommandBarWindow() {
 
 /** The native window owns sizing, so render the surface without a dialog shell. */
 function DesktopCommandBar() {
-  useHydrateAtoms([[commandBarOpenAtom, true]]);
   usePreloadTaskParser();
-  // The window stays loaded while hidden; keeping the tasks loaded with it
-  // lets Search show results as it opens, instead of a short loading line
-  // that shrinks the window before the results grow it.
-  useAtomValue(tasksQueryAtom);
-  const [open, setOpen] = useAtom(commandBarOpenAtom);
+  const [timesOpened, setTimesOpened] = useState(0);
   const { feedback, user } = useWorkspaceSession();
   // An event found here opens as this window has it, so it has to be current.
   useRealtimeSync({ userId: user?.id });
-  const handleRequestClose = useCallback(() => setOpen(false), [setOpen]);
   const handleShowMainWindow = useCallback(
     () => desktopBridge().showMainWindow(),
     []
@@ -77,45 +67,31 @@ function DesktopCommandBar() {
 
     const handleFocus = () => {
       focusManager.setFocused(true);
-      setOpen(true);
+      setTimesOpened((times) => times + 1);
     };
     const handleBlur = () => focusManager.setFocused(false);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.isComposing) {
+        // Through the main process, which gives the previous app its focus back
+        // before the window hides, or the main Kompose window would flicker.
+        desktopBridge()
+          .dismissCommandBar()
+          .catch((error) => {
+            console.warn("Failed to dismiss command bar window.", error);
+          });
+      }
+    };
     handleFocus();
     window.addEventListener("focus", handleFocus);
     window.addEventListener("blur", handleBlur);
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("focus", handleFocus);
       window.removeEventListener("blur", handleBlur);
+      window.removeEventListener("keydown", handleKeyDown);
       focusManager.setFocused(undefined);
     };
   });
-
-  // Dismiss the command bar through the main process so the previous app is reactivated
-  // before the window hides, avoiding a flicker of the main Kompose window.
-  useEffect(() => {
-    if (!isDesktopRuntime() || open) {
-      return;
-    }
-    desktopBridge()
-      .dismissCommandBar()
-      .catch((error) => {
-        console.warn("Failed to dismiss command bar window.", error);
-      });
-  }, [open]);
-
-  // Loading/sign-in surfaces have no command input to handle Escape.
-  useEffect(() => {
-    if (!open || view === "content") {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, view, setOpen]);
 
   // Size the native window to the surface whenever it mounts or its content changes.
   const surfaceRef = useCallback((surface: HTMLDivElement | null) => {
@@ -142,7 +118,7 @@ function DesktopCommandBar() {
     return () => observer.disconnect();
   }, []);
 
-  if (!(open && isDesktopRuntime())) {
+  if (!isDesktopRuntime()) {
     return null;
   }
 
@@ -159,6 +135,8 @@ function DesktopCommandBar() {
       {view === "content" ? (
         <CommandBarContent
           className="h-auto"
+          // Opened again, it selects its text and its first row.
+          key={timesOpened}
           onPick={(pick) => {
             // The desktop app hands it to the main window without reading it.
             desktopBridge()
@@ -167,8 +145,6 @@ function DesktopCommandBar() {
                 console.warn("Failed to open a pick in Kompose.", error);
               });
           }}
-          onRequestClose={handleRequestClose}
-          selectionMode="desktop-popup"
         />
       ) : (
         <div className="bg-popover text-popover-foreground rounded-xl border p-4 text-sm">
