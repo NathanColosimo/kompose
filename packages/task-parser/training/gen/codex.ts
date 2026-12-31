@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Bun from "bun";
 
-/** One answer per numbered item. */
 export function itemsSchema(properties: Record<string, object>) {
   const fields = { item: { type: "integer" }, ...properties };
   return {

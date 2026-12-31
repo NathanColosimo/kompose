@@ -2,8 +2,9 @@
 
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
+import type { Span } from "../../src/spans";
 import { codexJson, itemsSchema, pool } from "./codex";
-import { jsonFiles, ROOT, readJson, writeBatch } from "./common";
+import { jsonFiles, ROOT, rawText, readJson, writeBatch } from "./common";
 import { cleanMarkup } from "./validate";
 
 const [name, concurrency = "16"] = process.argv.slice(2);
@@ -18,6 +19,10 @@ const guide = await readFile(`${ROOT}SPEC.md`, "utf8");
 interface Label {
   marked: string;
   tags: string[];
+}
+interface Vote {
+  label: Label;
+  spans: Span[];
 }
 interface Item {
   tagList: string[];
@@ -35,7 +40,7 @@ const schema = itemsSchema({
 });
 
 async function annotate(items: Item[], judging = false) {
-  const labels = new Map<Item, Label>();
+  const labels = new Map<Item, Vote>();
   if (!items.length) {
     return labels;
   }
@@ -62,8 +67,9 @@ ${items.map(({ text, tagList, votes }, index) => `Item ${index + 1}\n  tags list
     const input = items[item - 1];
     if (input) {
       try {
-        if (cleanMarkup(marked).text === input.text) {
-          labels.set(input, { marked, tags });
+        const { spans, text } = cleanMarkup(marked);
+        if (text === input.text) {
+          labels.set(input, { label: { marked, tags }, spans });
         }
       } catch {
         // An invalid annotation cannot vote.
@@ -73,9 +79,8 @@ ${items.map(({ text, tagList, votes }, index) => `Item ${index + 1}\n  tags list
   return labels;
 }
 
-/** Filler boundaries do not affect task fields. */
-function meaning({ marked, tags }: Label) {
-  const { spans } = cleanMarkup(marked);
+/** Ignore filler when voting, even though it can signal a correction. */
+function voteKey({ label: { tags }, spans }: Vote) {
   return JSON.stringify([
     spans.filter((s) => s.label !== "F").map((s) => [s.label, s.start, s.end]),
     [...new Set(tags.map((tag) => tag.toLowerCase()))].sort(),
@@ -86,10 +91,8 @@ async function label(file: string) {
   const { output, slots } = await readJson<RawBatch>(rawDir + file);
   const items = output.flatMap(({ marked, slot }): Item[] => {
     const tagList = slots[slot - 1]?.tags;
-    const text = marked.trim();
-    return tagList && text && !text.includes("[") && !text.includes("]")
-      ? [{ tagList, text }]
-      : [];
+    const text = rawText(marked);
+    return tagList && text ? [{ tagList, text }] : [];
   });
   const [a, b] = await Promise.all([
     annotate(items),
@@ -103,17 +106,17 @@ async function label(file: string) {
     if (!(first && second)) {
       continue;
     }
-    if (meaning(first) === meaning(second)) {
-      final.push({ ...first, tagList: item.tagList });
+    if (voteKey(first) === voteKey(second)) {
+      final.push({ ...first.label, tagList: item.tagList });
     } else {
-      disputed.push({ ...item, votes: [first, second] });
+      disputed.push({ ...item, votes: [first.label, second.label] });
     }
   }
   const judged = await annotate(disputed, true);
   for (const item of disputed) {
     const verdict = judged.get(item);
     if (verdict) {
-      final.push({ ...verdict, tagList: item.tagList });
+      final.push({ ...verdict.label, tagList: item.tagList });
     }
   }
   await writeBatch(outDir + file, { items: final });

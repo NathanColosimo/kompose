@@ -1,4 +1,3 @@
-/** Helpers shared by the gen scripts. */
 import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { Temporal } from "temporal-polyfill";
@@ -20,6 +19,13 @@ export function rng(seed: number) {
 
 export function pick<T>(random: () => number, items: readonly T[]) {
   return items[Math.floor(random() * items.length)] as T;
+}
+
+const BRACKET = /[[\]]/u;
+
+export function rawText(value: string) {
+  const text = value.trim();
+  return text && !BRACKET.test(text) ? text : null;
 }
 
 export async function readJson<T>(file: string): Promise<T> {
@@ -102,7 +108,6 @@ function canonicalRecurrence(recurrence: unknown, startDate: unknown) {
   return rule;
 }
 
-/** The date fields where `a` and `b` differ. */
 export function dateMismatches(
   a: Record<string, unknown>,
   b: Record<string, unknown>

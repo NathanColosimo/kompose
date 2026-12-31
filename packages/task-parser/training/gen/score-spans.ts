@@ -11,7 +11,7 @@ interface Prediction {
   text: string;
 }
 
-const [file, which = "both"] = process.argv.slice(2);
+const [file, which] = process.argv.slice(2);
 if (!file) {
   throw new Error("Usage: bun gen/score-spans.ts <predictions.jsonl> [set]");
 }
@@ -21,7 +21,6 @@ const predictions = new Map(
     row,
   ])
 );
-let missing = 0;
 const parse: Parameters<typeof reports>[0] = (text, { now, tags }) => {
   // Python emits only the tags that fit within the model's token limit.
   const key = [text, ...tags.map((tag) => tag.name)];
@@ -38,8 +37,7 @@ const parse: Parameters<typeof reports>[0] = (text, { now, tags }) => {
     }
     key.pop();
   }
-  missing += 1;
-  return parsedTask(text, now, [], [], []);
+  throw new Error(`Missing prediction for ${JSON.stringify(text)}`);
 };
 
 const summary: Record<string, number> = {};
@@ -54,6 +52,3 @@ for (const { name, all, usable, count } of reports(
   }
 }
 console.log(JSON.stringify(summary));
-if (missing > 0) {
-  console.error(`${missing} cases had no prediction`);
-}

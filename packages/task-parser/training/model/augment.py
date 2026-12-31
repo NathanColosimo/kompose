@@ -55,11 +55,11 @@ def replace_span(text: str, spans: list[dict], index: int, new: str) -> tuple[st
     return text, out
 
 
-def swap_phrases(text: str, spans: list[dict], pools: dict[str, list[str]], rate=0.3):
+def swap_phrases(text: str, spans: list[dict], pools: dict[str, list[str]]):
     order = sorted(range(len(spans)), key=lambda i: spans[i]["start"], reverse=True)
     for index in order:
         label = spans[index]["label"]
-        if label in pools and pools[label] and random.random() < rate:
+        if label in pools and pools[label] and random.random() < 0.3:
             text, spans = replace_span(text, spans, index, random.choice(pools[label]))
     return text, spans
 
@@ -69,9 +69,9 @@ TYPO_LABELS = ("T", "D", "S", "U", "R")
 
 
 def typo(text: str, spans: list[dict], rate=0.12, only: int | None = None, min_word_length: int = 5):
-    """One realistic typo in a word of at least min_word_length letters in a title, description or
-    date (or of spans[only]). Returns the new text and spans and the label
-    typed wrong (or None)."""
+    """Attempt a typo in a title, description or date, restricted to spans[only]
+    when given. Return the text, spans and targeted label (None if no attempt).
+    Swapping equal letters can leave the word unchanged."""
     if random.random() >= rate:
         return text, spans, None
     candidates = []
@@ -116,7 +116,7 @@ def holiday_pools(pools: dict[str, list[str]]) -> dict[str, list[str]]:
     return {label: [p for p in pools[label] if HOLIDAY.search(p)] for label in ("S", "U")}
 
 
-def swap_holiday(text: str, spans: list[dict], holidays: dict[str, list[str]], min_word_length: int = 5):
+def swap_holiday(text: str, spans: list[dict], holidays: dict[str, list[str]], min_word_length: int):
     """A start or due date replaced by a holiday phrase, misspelled half the
     time (the generated data has few holidays). None if there's no date."""
     dates = [i for i, span in enumerate(spans) if holidays.get(span["label"])]
@@ -137,7 +137,7 @@ TITLE_HOLIDAYS = [
 ]
 
 
-def holiday_in_title(text: str, spans: list[dict], allow_prefix: bool = False):
+def holiday_in_title(text: str, spans: list[dict], allow_prefix: bool):
     """Insert a holiday into a title, allowing it as the first word during replay."""
     titles = [i for i, span in enumerate(spans) if span["label"] == "T" and (allow_prefix or " " in text[span["start"]:span["end"]].strip())]
     if not titles:

@@ -12,6 +12,7 @@ import json
 import math
 import random
 import time
+from functools import partial
 from pathlib import Path
 
 import torch
@@ -20,7 +21,7 @@ from torch import nn
 
 from augment import build_pools, compose, holiday_in_title, holiday_pools, swap_holiday, swap_phrases, typo
 from features import IGNORE, LABELS, ROOT, TAG_NAMES, Encoded, Featurizer, bio_targets, decode_spans, read_jsonl, utf16_to_codepoints, viterbi, words_of
-from model import Config, build_model, inputs, load_electra, load_run, pad
+from model import INT8_MIN_ELEMENTS, Config, build_model, inputs, load_electra, load_run, pad
 
 
 def load(paths: list[str]) -> list[dict]:
@@ -88,16 +89,15 @@ class Examples(torch.utils.data.Dataset):
         row = self.rows[index]
         text = row["text"]
         spans = row["spans"]
+        teach = True
         if self.augment:
             composed = compose(row, self.pools) if random.random() < 0.2 else None
             if composed:
                 text, spans = composed
             else:
                 text, spans = swap_phrases(text, spans, self.pools)
-        # The teacher misses most holidays and never saw misspelled dates, so
-        # examples given those are learned from their labels alone.
-        teach = True
-        if self.augment:
+            # Skip span distillation for attempted date typos and explicit holiday
+            # augmentations. The teacher can still supervise tags.
             text, spans, typed = typo(text, spans)
             teach = typed in (None, "T", "D")
             roll = random.random()
@@ -120,8 +120,6 @@ class Examples(torch.utils.data.Dataset):
                 text = changed
         tags, gold = self.tag_list(row)
         encoded = self.featurizer.encode(text, tags)
-        targets = bio_targets(encoded, spans)
-        tag_count = len(encoded.tag_positions)
         teacher = {}
         if self.teacher_featurizer:
             teacher_encoded = self.teacher_featurizer.encode(text, tags)
@@ -129,12 +127,10 @@ class Examples(torch.utils.data.Dataset):
         return {
             **teacher,
             "encoded": encoded,
-            "targets": targets,
-            "distill": [teach and t != IGNORE for t in targets],
+            "teach": teach,
             "spans": spans,
-            "tag_targets": [1.0 if tag in gold else 0.0 for tag in tags[:tag_count]],
             "text": text,
-            "tags": tags[:tag_count],
+            "tags": tags[: len(encoded.tag_positions)],
             "gold": gold,
         }
 
@@ -152,26 +148,33 @@ def align(text: str, student: Encoded, teacher: Encoded) -> list[tuple[int, bool
             # From its first letter or digit: "💡handouts" is one student token but "💡", "hand", "outs" for Ettin.
             start = next((i for i in range(start, end) if text[i].isalnum()), start)
             position = bisect.bisect_right(starts, (start, math.inf, math.inf)) - 1
-            if position >= 0 and starts[position][0] <= start < starts[position][1]:
+            if position >= 0 and start < starts[position][1]:
                 index = starts[position][2]
         result.append((index, index >= 0 and index == previous))
         previous = index
     return result
 
 
-def collate(items):
-    """Inputs plus training targets, and the items themselves (for evaluate)."""
+def collate_dev(items):
+    return inputs([item["encoded"] for item in items]), items
+
+
+def collate_train(items, *, distill):
     batch = inputs([item["encoded"] for item in items])
     n, t = batch["ids"].shape[1], batch["tag_valid"].shape[1]
-    batch["targets"] = torch.tensor([pad(i["targets"], n, IGNORE) for i in items])
-    batch["distill"] = torch.tensor([pad(i["distill"], n, False) for i in items])
-    batch["tag_targets"] = torch.tensor([pad(i["tag_targets"], t, -1.0) for i in items])
+    batch["targets"] = torch.tensor([pad(bio_targets(i["encoded"], i["spans"]), n, IGNORE) for i in items])
+    batch["tag_targets"] = torch.tensor([
+        pad([float(tag in i["gold"]) for tag in i["tags"]], t, -1.0) for i in items
+    ])
+    if distill:
+        teach = torch.tensor([i["teach"] for i in items])
+        batch["distill"] = teach[:, None] & (batch["targets"] != IGNORE)
     if "teacher_encoded" in items[0]:
         teacher = inputs([item["teacher_encoded"] for item in items])
         batch.update({f"teacher.{key}": value for key, value in teacher.items()})
         batch["align"] = torch.tensor([pad([index for index, _ in i["align"]], n, -1) for i in items])
         batch["inside"] = torch.tensor([pad([inside for _, inside in i["align"]], n, False) for i in items])
-    return batch, items
+    return batch
 
 
 def evaluate(model, loader, device):
@@ -187,7 +190,7 @@ def evaluate(model, loader, device):
             for item, scores, probs in zip(items, log_probs, tag_probs):
                 text = item["text"]
                 prediction = viterbi(item["encoded"], scores[: len(item["encoded"].ids)])
-                predicted = {(s["label"], s["start"], s["end"]) for s in decode_spans(item["encoded"], prediction, text) if s["label"] != "L"}
+                predicted = {(s["label"], s["start"], s["end"]) for s in decode_spans(item["encoded"], prediction, text)}
                 gold = {(s["label"], s["start"], s["end"]) for s in item["spans"] if s["label"] != "L"}
                 for label in LABELS:
                     p = {s for s in predicted if s[0] == label}
@@ -243,12 +246,11 @@ class QuantizedLinear(nn.Linear):
 
 
 def quantize_aware(model: nn.Module):
-    """Linear layers that export.py stores as int8 run through the runtime's
-    rounding (export.py: 2-D weights with at least 4096 values). The class is
-    swapped so EMA's deep copy keeps it."""
+    """Run exported int8 linear layers through the runtime's rounding.
+    Swap the class so EMA's deep copy keeps it."""
     count = 0
     for module in model.modules():
-        if type(module) is nn.Linear and module.weight.numel() >= 4096:
+        if type(module) is nn.Linear and module.weight.numel() >= INT8_MIN_ELEMENTS:
             module.__class__ = QuantizedLinear
             count += 1
     print(f"quantization-aware: {count} linear layers", flush=True)
@@ -280,10 +282,12 @@ def teacher_targets(teachers, tensors, autocast):
     inside = torch.zeros_like(probs).index_add_(-1, INSIDE.to(probs.device), probs)
     probs = torch.where(tensors["inside"].unsqueeze(-1), inside, probs)
     tokens = tokens & (index >= 0)
-    count = tag_mask.shape[1]
-    tags = nn.functional.pad(tags, (0, max(0, count - tags.shape[1])))[:, :count]
-    covered = nn.functional.pad(own["tag_valid"], (0, max(0, count - own["tag_valid"].shape[1])))[:, :count]
-    return probs, tags, tokens, tag_mask & covered
+
+    def fit_tags(values):
+        count = tag_mask.shape[1]
+        return nn.functional.pad(values, (0, max(0, count - values.shape[1])))[:, :count]
+
+    return probs, fit_tags(tags), tokens, tag_mask & fit_tags(own["tag_valid"])
 
 
 def distill_loss(span_logits, tag_logits, target, teacher_tags, tokens, tag_mask):
@@ -309,7 +313,7 @@ def main():
     parser.add_argument("--pretrained-lr", type=float, default=1e-4)
     parser.add_argument("--teacher", nargs="+", type=Path, default=[], help="runs/<name>...: distill averaged logits from teachers sharing a backbone")
     parser.add_argument("--distill-weight", type=float, default=0.5, help="share of the loss that comes from the teacher")
-    parser.add_argument("--qat", action="store_true", help="train through the runtime's int8 rounding: int8 weights and 7-bit activations (kernel.ts)")
+    parser.add_argument("--qat", action="store_true", help="train through int8 weight rounding (export.py) and 7-bit activation rounding (kernel.c)")
     parser.add_argument("--init-from", default="", help="runs/<name>: start from a trained run's weights (same shape)")
     parser.add_argument("--backbone", default="electra", help="electra, or a data/embeddings/<name> Hugging Face encoder (model/fetch.py)")
     parser.add_argument("--batch-size", type=int, default=64)
@@ -322,13 +326,16 @@ def main():
         device = torch.device("cuda")
     else:
         device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-    # bf16 autocast for the larger Hugging Face encoders on a GPU.
-    autocast = torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda" and args.backbone != "electra")
+
+    def autocast_for(backbone):
+        return torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda" and backbone != "electra")
+
+    autocast = autocast_for(args.backbone)
     featurizer = Featurizer(args.backbone)
 
-    rows = load(args.data)
-    train_rows = [r for r in rows if not is_dev(r)]
-    dev_rows = [r for r in rows if is_dev(r)]
+    train_rows, dev_rows = [], []
+    for row in load(args.data):
+        (dev_rows if is_dev(row) else train_rows).append(row)
     tag_pool = sorted({tag for row in train_rows for tag in row["tagList"]})
     print(f"{len(train_rows)} train, {len(dev_rows)} dev, {len(tag_pool)} distinct tags", flush=True)
 
@@ -351,17 +358,19 @@ def main():
     teacher_featurizer = Featurizer(teacher_backbone) if teacher_backbone != args.backbone else None
 
     train_loader = torch.utils.data.DataLoader(
-        Examples(train_rows, featurizer, tag_pool, augment=True, teacher_featurizer=teacher_featurizer, replay=args.replay), batch_size=args.batch_size, shuffle=True, collate_fn=collate, num_workers=4, persistent_workers=True
+        Examples(train_rows, featurizer, tag_pool, augment=True, teacher_featurizer=teacher_featurizer, replay=args.replay),
+        batch_size=args.batch_size, shuffle=True, collate_fn=partial(collate_train, distill=bool(teachers)),
+        num_workers=4, persistent_workers=True,
     )
     dev_loader = torch.utils.data.DataLoader(
-        Examples(dev_rows, featurizer, tag_pool, augment=False), batch_size=128, collate_fn=collate, num_workers=2
+        Examples(dev_rows, featurizer, tag_pool, augment=False), batch_size=128, collate_fn=collate_dev, num_workers=2
     )
     # Pretrained parts fine-tune gently; new parts (features, heads) learn at --lr.
     pretrained_prefixes = ("layers.", "project.", "positions.", "segments.", "embed_norm.", "encoder.")
     groups = {"words": [], "pretrained": [], "new": []}
     word_table = model.words.weight
     for name, parameter in model.named_parameters():
-        if name.startswith("words.") or parameter is word_table:
+        if parameter is word_table:
             groups["words"].append(parameter)
         elif name.startswith(pretrained_prefixes):
             groups["pretrained"].append(parameter)
@@ -380,7 +389,7 @@ def main():
         optimizer, lambda s: min(1.0, (s + 1) / warmup) * 0.5 * (1 + math.cos(math.pi * min(1.0, s / steps)))
     )
     span_loss = nn.CrossEntropyLoss(ignore_index=IGNORE)
-    teacher_autocast = torch.autocast("cuda", dtype=torch.bfloat16, enabled=device.type == "cuda" and teacher_backbone != "electra")
+    teacher_autocast = autocast_for(teacher_backbone)
     # An exponential moving average of the weights is usually a little better
     # than the last step; it is what gets evaluated and saved.
     ema = torch.optim.swa_utils.AveragedModel(model, multi_avg_fn=torch.optim.swa_utils.get_ema_multi_avg_fn(0.99 if args.replay else 0.999))
@@ -390,7 +399,7 @@ def main():
     started = time.time()
     for epoch in range(args.epochs):
         total = 0.0
-        for step, (batch, _) in enumerate(train_loader):
+        for step, batch in enumerate(train_loader):
             tensors = {k: v.to(device) for k, v in batch.items()}
             with autocast:
                 span_logits, tag_logits = model(tensors)
@@ -399,7 +408,7 @@ def main():
                 loss = span_loss(span_logits.reshape(-1, span_logits.shape[-1]), targets.reshape(-1))
             else:  # no text tokens in the batch
                 loss = span_logits.sum() * 0.0
-            tag_mask = tensors["tag_targets"] >= 0
+            tag_mask = tensors["tag_valid"]
             if tag_mask.any():
                 loss = loss + nn.functional.binary_cross_entropy_with_logits(
                     tag_logits[tag_mask], tensors["tag_targets"][tag_mask], pos_weight=torch.tensor(2.0, device=device)

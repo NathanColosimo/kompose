@@ -6,6 +6,13 @@ set -eu
 export HIP_VISIBLE_DEVICES=0
 mkdir -p logs
 
+add_labelled() {
+  for batch in "$@"; do
+    file="data/clean/$batch.final.jsonl"
+    labelled="$labelled $file $file $file"
+  done
+}
+
 train_teacher() {
   name="t$1-ettin150m"
   BATCH=32 EXTRA="$2" ./train-run.sh "$name" ettin-150m 3
@@ -35,17 +42,11 @@ for name in $required s6q-replay s6q-electra; do
 done
 if [ -n "$required" ]; then
   labelled=""
-  for name in g2a g2b g3 g3b g4a g4b g4c; do
-    file="data/clean/$name.final.jsonl"
-    labelled="$labelled $file $file $file"
-  done
+  add_labelled g2a g2b g3 g3b g4a g4b g4c
   train_teacher 3 "$labelled"
   train_student s3 "$labelled data/clean/t3.pseudo.jsonl" 0.8 runs/t3-ettin150m
 
-  for name in g4d g4e; do
-    file="data/clean/$name.final.jsonl"
-    labelled="$labelled $file $file $file"
-  done
+  add_labelled g4d g4e
   train_teacher 4 "$labelled"
   train_student s5 "$labelled data/clean/t4.pseudo.jsonl" 0.9 runs/t3-ettin150m runs/t4-ettin150m
 fi

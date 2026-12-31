@@ -19,7 +19,6 @@ from tokenizers import Tokenizer
 
 # run-snapshot.sh runs copies of these files elsewhere; TRAINING_ROOT points home.
 ROOT = Path(os.environ.get("TRAINING_ROOT") or Path(__file__).resolve().parent.parent)
-# The pretrained encoder (config, weights, tokenizer) every run starts from.
 ELECTRA = ROOT / "data/embeddings/electra-small"
 
 # Span labels the model predicts. Links come from LINK_PATTERN instead.
@@ -48,7 +47,7 @@ LINK_PATTERN = re.compile(
     rf"|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:{TLDS})\b(?:/{URL_CHAR}*)?",
     re.IGNORECASE | re.ASCII,
 )
-TRAILING_LINK_PUNCT = re.compile(r"[.,;:!?)\]'\"]+$")
+TRAILING_LINK_PUNCT = re.compile(r"[.,;:!?)\]']+$")
 
 MAX_TEXT_TOKENS = 128
 MAX_TOKENS = 256
@@ -155,12 +154,15 @@ class Featurizer:
         count = 0
         for link_start, link_end in [*out.links, (len(text), len(text))]:
             for vocab_id, start, end in self._pieces(text[cursor:link_start], cursor):
-                if count < MAX_TEXT_TOKENS:
-                    add(vocab_id, 0, start, end, 0, text)
-                    count += 1
+                if count == MAX_TEXT_TOKENS:
+                    break
+                add(vocab_id, PAD, start, end, 0, text)
+                count += 1
             if link_start < link_end and count < MAX_TEXT_TOKENS:
                 add(-1, URL, link_start, link_end, 0, text)
                 count += 1
+            if count == MAX_TEXT_TOKENS:
+                break
             cursor = link_end
         add(-1, SEP, -1, -1, 0, text)
         for tag in tag_list:
@@ -171,7 +173,7 @@ class Featurizer:
             for vocab_id, start, end in self._pieces(tag, 0)[:8]:
                 if len(out.ids) >= MAX_TOKENS:
                     break
-                add(vocab_id, 0, start, end, 1, tag)
+                add(vocab_id, PAD, start, end, 1, tag)
         return out
 
 
@@ -232,11 +234,11 @@ def viterbi(encoded: Encoded, scores: list[list[float]]) -> list[int]:
     return result
 
 
-def decode_spans(encoded: Encoded, predictions: list[int], text: str) -> list[dict]:
-    """Merge BIO predictions back into character spans of `text`."""
+def decode_spans(encoded: Encoded, predictions: list[int], text: str, *, include_links: bool = False) -> list[dict]:
+    """Merge Viterbi labels into character spans. Non-text tokens and links have label O."""
     spans: list[dict] = []
     for index, ((start, end), tag) in enumerate(zip(encoded.offsets, predictions)):
-        if start < 0 or encoded.specials[index] == URL or tag == 0:
+        if tag == 0:
             continue
         prefix, label = TAG_NAMES[tag].split("-")
         last = spans[-1] if spans else None
@@ -254,8 +256,9 @@ def decode_spans(encoded: Encoded, predictions: list[int], text: str) -> list[di
     for span in spans:
         span.pop("last_token")
         span["text"] = text[span["start"]:span["end"]]
-    for start, end in encoded.links:
-        spans.append({"label": "L", "start": start, "end": end, "text": text[start:end]})
+    if include_links:
+        for start, end in encoded.links:
+            spans.append({"label": "L", "start": start, "end": end, "text": text[start:end]})
     return sorted(spans, key=lambda s: s["start"])
 
 

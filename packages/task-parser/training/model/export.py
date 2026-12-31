@@ -22,6 +22,7 @@ import torch
 from safetensors.torch import load_file, save_file
 
 from features import Featurizer
+from model import INT8_MIN_ELEMENTS
 
 
 def quantize(weight: np.ndarray):
@@ -48,7 +49,7 @@ def main():
     for name, tensor in state.items():
         array = tensor.float().numpy()
         entry = {"name": name, "shape": list(array.shape)}
-        if array.ndim == 2 and array.size >= 4096 and name != "positions.weight":
+        if array.ndim == 2 and array.size >= INT8_MIN_ELEMENTS and name != "positions.weight":
             q, scales = quantize(array)
             entry.update(dtype="i8", offset=push(q.tobytes()), scales=push(scales.tobytes()))
             dequantized[name] = torch.from_numpy(q.astype(np.float32) * scales[:, None])

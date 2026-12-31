@@ -12,13 +12,14 @@ from torch import nn
 
 from features import ELECTRA, SHAPES, SPECIALS, TAG_NAMES, Encoded, Featurizer, backbone_dir
 
+INT8_MIN_ELEMENTS = 4096
+
 
 def pad(values, size, fill):
     return values + [fill] * (size - len(values))
 
 
 def inputs(encodeds: list[Encoded]) -> dict[str, torch.Tensor]:
-    """The model inputs of a batch of encoded texts."""
     n = max(len(e.ids) for e in encodeds)
     t = max(1, max(len(e.tag_positions) for e in encodeds))
     batch = {
@@ -30,8 +31,8 @@ def inputs(encodeds: list[Encoded]) -> dict[str, torch.Tensor]:
         "overlap": torch.tensor([pad(e.overlap, n, 0) for e in encodeds]),
         "mask": torch.tensor([pad([True] * len(e.ids), n, False) for e in encodeds]),
         "tag_positions": torch.tensor([pad(e.tag_positions, t, -1) for e in encodeds]),
-        "tag_valid": torch.tensor([pad([True] * len(e.tag_positions), t, False) for e in encodeds]),
     }
+    batch["tag_valid"] = batch["tag_positions"] >= 0
     # Which tokens are each tag's words, and which are text words (for similarity).
     members = torch.zeros(len(encodeds), t, n, dtype=torch.bool)
     text_words = torch.zeros(len(encodeds), n, dtype=torch.bool)
@@ -92,6 +93,12 @@ class Layer(nn.Module):
 class ParserHeads(nn.Module):
     """Input features and task heads shared by the student and teacher encoders."""
 
+    def init_features(self, width):
+        self.specials = nn.Embedding(len(SPECIALS), width)
+        self.shapes = nn.Embedding(len(SHAPES), width)
+        self.segments = nn.Embedding(2, width)
+        self.flags = nn.Embedding(4, width)  # spaced + 2 * overlap
+
     def init_heads(self, dim):
         self.spans = nn.Linear(dim, len(TAG_NAMES))
         self.tag_hidden = nn.Linear(dim, dim)
@@ -132,10 +139,7 @@ class TaskParser(ParserHeads):
         # Inputs are summed and normalized at embedding width, then projected.
         width = c.embedding_dim
         self.project = nn.Linear(width, c.dim)
-        self.specials = nn.Embedding(len(SPECIALS), width)
-        self.shapes = nn.Embedding(len(SHAPES), width)
-        self.segments = nn.Embedding(2, width)
-        self.flags = nn.Embedding(4, width)  # spaced + 2 * overlap
+        self.init_features(width)
         self.positions = nn.Embedding(c.max_positions, width)
         self.drop = nn.Dropout(c.dropout)
         # New features start at zero so the pretrained inputs are intact.
@@ -146,7 +150,6 @@ class TaskParser(ParserHeads):
         self.init_heads(c.dim)
 
     def embed(self, batch):
-        """Summed input embeddings of a batch of sequences."""
         positions = torch.arange(batch["ids"].shape[1], device=batch["ids"].device)[None, :]
         x = self.embed_features(batch) + self.positions(positions)
         return self.project(self.drop(self.embed_norm(x)))
@@ -163,7 +166,7 @@ class HFTaskParser(ParserHeads):
     Hugging Face encoder that accepts inputs_embeds (ModernBERT/Ettin, BERT,
     DeBERTa, ...). Used for teachers and for comparing bases."""
 
-    def __init__(self, c: Config, pretrained: bool = False):
+    def __init__(self, c: Config, pretrained: bool):
         super().__init__()
         from transformers import AutoConfig, AutoModel
 
@@ -175,10 +178,7 @@ class HFTaskParser(ParserHeads):
             self.encoder = AutoModel.from_config(AutoConfig.from_pretrained(str(source)), attn_implementation="sdpa")
         width = self.encoder.get_input_embeddings().weight.shape[1]
         dim = self.encoder.config.hidden_size
-        self.specials = nn.Embedding(len(SPECIALS), width)
-        self.shapes = nn.Embedding(len(SHAPES), width)
-        self.segments = nn.Embedding(2, width)
-        self.flags = nn.Embedding(4, width)
+        self.init_features(width)
         for table in (self.shapes, self.segments, self.flags):
             nn.init.zeros_(table.weight)
         self.init_heads(dim)

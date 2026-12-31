@@ -98,23 +98,20 @@ function equal(field: Field, expected: Expected, actual: Actual) {
         actual[field].toSorted()
       );
     case "recurrence":
-      return isDeepStrictEqual(
-        expected.recurrence ?? null,
-        actual.recurrence ?? null
-      );
+      return isDeepStrictEqual(expected.recurrence ?? null, actual.recurrence);
     default:
-      return (expected[field] ?? null) === (actual[field] ?? null);
+      return (expected[field] ?? null) === actual[field];
   }
 }
 
+const JSON_SETS = ["handwritten", "holidays"];
+const JSONL_SETS = ["test", "test1r", "test2"];
+
 export async function loadCases(which = "both") {
   const sets: Record<string, Case[]> = {};
-  const names =
-    which === "both"
-      ? ["handwritten", "holidays", "test", "test1r", "test2"]
-      : [which];
+  const names = which === "both" ? [...JSON_SETS, ...JSONL_SETS] : [which];
   for (const name of names) {
-    if (name === "test" || name === "test1r" || name === "test2") {
+    if (JSONL_SETS.includes(name)) {
       const rows = await readJsonl<{
         fields: Expected;
         focus: string;
@@ -124,13 +121,16 @@ export async function loadCases(which = "both") {
         text: string;
       }>(`${ROOT}testset/${name}.jsonl`);
       sets[name] = rows.map((row) => ({
-        ...row,
         expect: row.fields,
+        focus: row.focus,
+        id: row.id,
+        now: row.now,
         tags: row.tagList,
+        text: row.text,
       }));
       continue;
     }
-    if (name !== "handwritten" && name !== "holidays") {
+    if (!JSON_SETS.includes(name)) {
       throw new Error(`Unknown evaluation set: ${name}`);
     }
     const hand = await readJson<{
@@ -226,7 +226,7 @@ export function* reports(parse: Parse, sets: Record<string, Case[]>, show = 0) {
 }
 
 if (import.meta.main) {
-  const [run, which = "both"] = process.argv.slice(2);
+  const [run, which] = process.argv.slice(2);
   if (!run) {
     throw new Error("Usage: bun gen/evaluate.ts <run dir> [set]");
   }
@@ -247,7 +247,7 @@ if (import.meta.main) {
       `\n== ${name}: ${count} cases, all fields right ${pct(all)}, usable ${pct(usable)}, ${(elapsed / count).toFixed(1)} ms/case`
     );
     console.log(correct.map((n, i) => `${FIELDS[i]} ${pct(n)}`).join(" | "));
-    if (!name.startsWith("test:")) {
+    if (failures.length) {
       console.log(failures.join("\n"));
     }
   }
