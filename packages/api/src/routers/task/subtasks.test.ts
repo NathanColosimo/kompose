@@ -80,7 +80,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     await api.create({ title: "Unrelated" });
     expect(draft.parentTaskId).toBe(parent.id);
     expect(
-      (await api.list({ parentTaskId: parent.id })).map(({ id }) => id)
+      (await api.search({ parentTaskId: parent.id })).map(({ id }) => id)
     ).toEqual([draft.id]);
   });
 
@@ -118,7 +118,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(created?.message).toContain(
       "Outside English project 4 range: start Dec 10 - due Dec 20"
     );
-    expect(await api.list({ parentTaskId: parent.id })).toEqual([subtask]);
+    expect(await api.search({ parentTaskId: parent.id })).toEqual([subtask]);
   });
 
   test("a subtask can leave its parent, and its dates with it", async () => {
@@ -220,7 +220,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     }
     // The refused conversions left no occurrences behind.
     expect(
-      (await api.list({})).filter((task) => task.seriesMasterId !== null)
+      (await api.search({})).filter((task) => task.seriesMasterId !== null)
     ).toHaveLength(3);
   });
 
@@ -251,7 +251,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(error.code).toBe("BAD_REQUEST");
     expect(error.message).toContain("Early");
     expect(error.message).not.toContain("Late enough");
-    expect(byId(await api.list({}), parent.id).startDate?.toString()).toBe(
+    expect(byId(await api.search({}), parent.id).startDate?.toString()).toBe(
       "2026-12-10"
     );
 
@@ -271,7 +271,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     );
     expect(moved.startDate?.toString()).toBe("2026-12-15");
     expect(moved.dueDate?.toString()).toBe("2026-12-15");
-    expect(byId(await api.list({}), inside.id).startDate?.toString()).toBe(
+    expect(byId(await api.search({}), inside.id).startDate?.toString()).toBe(
       "2026-12-16"
     );
   });
@@ -300,7 +300,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       scope: "this",
       task: { title: "Renamed" },
     });
-    expect(byId(await api.list({}), subtask.id).startDate?.toString()).toBe(
+    expect(byId(await api.search({}), subtask.id).startDate?.toString()).toBe(
       "2026-12-22"
     );
   });
@@ -323,7 +323,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       scope: "this",
       task: { status: "done" },
     });
-    expect(byId(await api.list({}), open.id).status).toBe("todo");
+    expect(byId(await api.search({}), open.id).status).toBe("todo");
 
     const changed = await api.update({
       completeOpenSubtasks: true,
@@ -335,7 +335,9 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       completedAt: expect.any(Temporal.Instant),
       status: "done",
     });
-    expect(byId(await api.list({}), done.id).updatedAt).toEqual(done.updatedAt);
+    expect(byId(await api.search({}), done.id).updatedAt).toEqual(
+      done.updatedAt
+    );
   });
 
   test("reorderSubtasks orders a parent's subtasks, and new ones follow", async () => {
@@ -357,7 +359,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     });
     await api.create({ parentTaskId: parent.id, title: "Proofread" });
 
-    const tasks = await api.list({});
+    const tasks = await api.search({});
     expect(
       tasks
         .filter((task) => task.parentTaskId === parent.id)
@@ -384,7 +386,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     const reorder = (subtaskIds: string[]) =>
       api.reorderSubtasks({ parentTaskId, subtaskIds });
     const positions = async () => {
-      const tasks = await api.list({ parentTaskId });
+      const tasks = await api.search({ parentTaskId });
       return [a, b, c].map(({ id }) => byId(tasks, id).subtaskPosition);
     };
     await reorder([a.id, b.id, c.id]);
@@ -421,7 +423,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
       return { save };
     });
     expect(await pending.save).toBeNull();
-    expect(await api.list({})).toEqual([]);
+    expect(await api.search({})).toEqual([]);
   });
 
   const at = (startDate: string) => ({
@@ -466,7 +468,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
         "Outside English project 4 range: start Dec 10 - due Dec 20"
       );
     }
-    const subtasks = await api.list({ parentTaskId: parent.id });
+    const subtasks = await api.search({ parentTaskId: parent.id });
     expect(byId(subtasks, subtask.id).blocks).toEqual(blocks);
     expect(byId(subtasks, whole.id).blocks).toEqual([]);
   });
@@ -499,7 +501,7 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(error.code).toBe("BAD_REQUEST");
     expect(error.message).toContain("Outline");
     expect(
-      byId(await api.list({}), parent.id).blocks.map(({ id }) => id)
+      byId(await api.search({}), parent.id).blocks.map(({ id }) => id)
     ).toEqual([last.blockId]);
   });
 
@@ -718,6 +720,6 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     await api.create({ parentTaskId: parent.id, title: "Step" });
     const kept = await api.create({ title: "Unrelated" });
     await api.delete({ id: parent.id, scope: "this" });
-    expect((await api.list({})).map(({ id }) => id)).toEqual([kept.id]);
+    expect((await api.search({})).map(({ id }) => id)).toEqual([kept.id]);
   });
 });

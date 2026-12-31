@@ -203,10 +203,18 @@ const listTasks = Effect.fn("TaskService.listTasks")(function* (
   }
   const tasks = rows.flatMap((row) => listedTasks(row, params, taken, today));
   const limited = params.limit == null ? tasks : tasks.slice(0, params.limit);
-  return limited.map((task) => ({
-    ...task,
-    recurrence: repeats.get(task.seriesMasterId) ?? null,
-  }));
+  return {
+    repeats: {
+      rules: rows
+        .filter((row) => row.recurrence)
+        .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate))),
+      taken: [...taken],
+    },
+    tasks: limited.map((task) => ({
+      ...task,
+      recurrence: repeats.get(task.seriesMasterId) ?? null,
+    })),
+  };
 });
 
 /** The tasks with these IDs that have a row. */
@@ -461,7 +469,7 @@ const updateFollowing = Effect.fn("updateFollowing")(function* (
   // A new pattern or date can give the day a new ID, or take it away: then the
   // next one.
   const seriesIds = new Set(change.rows.map((row) => row.seriesMasterId));
-  const tasks = yield* listTasks(userId, { startDateMin: startDate });
+  const { tasks } = yield* listTasks(userId, { startDateMin: startDate });
   const [next] = tasks
     .filter((other) => seriesIds.has(other.seriesMasterId))
     .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
@@ -479,9 +487,9 @@ const getTask = Effect.fn("TaskService.getTask")(function* (
     return stored;
   }
   const day = dayInId(taskId);
-  const onThatDay = day
+  const { tasks: onThatDay } = day
     ? yield* listTasks(userId, { startDateMax: day, startDateMin: day })
-    : [];
+    : { tasks: [] };
   const task = onThatDay.find(({ id }) => id === taskId);
   if (!task) {
     return yield* Effect.fail(new TaskNotFoundError({ taskId }));

@@ -159,7 +159,7 @@ server works them out on each read
 (`packages/api/src/routers/task/series.ts`); only these have a row in `task`,
 all with the series' `seriesMasterId`:
 
-- **A rule** (`recurrence` set, never returned itself): the repeat from its
+- **A rule** (`recurrence` set, never in a list itself): the repeat from its
   `startDate` on, and what each day copies. An edit to this and following
   days ends the rule the day before and starts another in the same series, or
   in a new one if the pattern or the dates change.
@@ -173,8 +173,12 @@ What the rest of the code can count on:
   ID.
 - **A list goes 52 days of the repeat back and 52 ahead.** Every day comes
   with the list the apps keep, so a longer window costs the phone: ten daily
-  tasks a year ahead were 4,190 tasks. Start dates in the request reach any
-  day.
+  tasks a year ahead were 4,190 tasks. Past that, a calendar works the days
+  out itself from the rules. When it asked for them as it was paged, an arrow
+  key held down got ahead of the answers and weeks came up blank.
+- **The rules come in the same answer as the list.** The list starts with a
+  rule's first 52 days even when they are far off, so with an older or newer
+  set of rules, days would be missing or show twice.
 - **This and following** changes only the fields that differ from the edited
   day, since the editors send all of them. A new pattern replaces the later
   days but keeps those changed on their own (`isException`).

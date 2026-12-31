@@ -4,7 +4,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
-import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
+import { cachedTasks } from "@kompose/state/atoms/tasks";
 import type {
   EventSaveChanges,
   RecurrenceScopeOption,
@@ -92,9 +92,9 @@ export function useAskDeleteTask() {
       task: Pick<Task, "id" | "seriesMasterId">,
       onDelete: (scope: DeleteScope) => void
     ) => {
-      const hasSubtasks = queryClient
-        .getQueryData<Task[]>(TASKS_QUERY_KEY)
-        ?.some((other) => other.parentTaskId === task.id);
+      const hasSubtasks = cachedTasks(queryClient)?.some(
+        (other) => other.parentTaskId === task.id
+      );
       askDeleteTask(task, hasSubtasks ?? false, onDelete);
     },
     [queryClient]

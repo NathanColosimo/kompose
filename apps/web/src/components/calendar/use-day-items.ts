@@ -54,7 +54,7 @@ export function useDayItems(
   const calendars = useAtomValue(googleCalendarsDataAtom);
   const visibleCalendars = useAtomValue(resolvedVisibleCalendarIdsAtom);
   const workouts = useAtomValue(workoutsAtom);
-  const { tasks: allTasks } = useCalendarTasks(windows);
+  const allTasks = useCalendarTasks(windows);
   const { events, isLoading } = useGoogleEvents({ visibleCalendars, windows });
   const tasks = useMemo(() => {
     const first = visibleDays?.[0];

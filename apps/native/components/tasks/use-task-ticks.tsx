@@ -1,5 +1,5 @@
 import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
-import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
+import { cachedTasks } from "@kompose/state/atoms/tasks";
 import {
   useTaskBlocks,
   useTaskMutations,
@@ -109,11 +109,9 @@ export function useTaskTicks() {
     } else if (
       // Not from `useTasksQuery`: this function would be new after every
       // change to a task, and so every row of every list drawn again.
-      queryClient
-        .getQueryData<Task[]>(TASKS_QUERY_KEY)
-        ?.some(
-          (other) => other.parentTaskId === task.id && other.status !== "done"
-        )
+      cachedTasks(queryClient)?.some(
+        (other) => other.parentTaskId === task.id && other.status !== "done"
+      )
     ) {
       // Asks whether to finish its open subtasks too (`TaskQuestionAlerts`);
       // the answer is the confirmation, so there's no beat or Undo.

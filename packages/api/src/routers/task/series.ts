@@ -2,7 +2,7 @@ import type { TaskRecurrence, TaskSelect } from "@kompose/db/schema/task";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { haveSameTexts } from "./checklist";
-import type { TaskListParams } from "./contract";
+import type { Task, TaskList, TaskListParams } from "./contract";
 
 /**
  * A repeating task is stored as rules and changed days. A rule holds a repeat
@@ -81,7 +81,7 @@ export function* repeatDays(
 }
 
 /** How many days of a repeat a list shows before today, and from today on. */
-export const LISTED_DAYS = 52;
+const LISTED_DAYS = 52;
 
 /**
  * The ID of a day without a row, which it keeps once it gets one: the
@@ -119,7 +119,12 @@ function onDay<T extends Pick<TaskSelect, "dueDate" | "startDate">>(
  * either end of the days. A search without dates only finds those around today
  * and the next.
  */
-export function listedTasks<Row extends TaskSelect>(
+export function listedTasks<
+  Row extends Pick<
+    TaskSelect,
+    "dueDate" | "id" | "recurrence" | "seriesMasterId" | "startDate"
+  >,
+>(
   row: Row,
   params: TaskListParams,
   taken: ReadonlySet<string>,
@@ -184,6 +189,26 @@ export function listedTasks<Row extends TaskSelect>(
     return tasks.slice(-1);
   }
   return next === -1 ? near : near.slice(0, next + 1);
+}
+
+/** The days of repeating tasks from `first` to `last` that don't have a row. */
+export function repeatingTasks(
+  { rules, taken }: TaskList["repeats"],
+  first: Temporal.PlainDate,
+  last: Temporal.PlainDate
+): Task[] {
+  // A series' rules share one pattern, and the last has its end.
+  const repeats = new Map(
+    rules.map((rule) => [rule.seriesMasterId, rule.recurrence])
+  );
+  const params = { startDateMax: last, startDateMin: first };
+  const ids = new Set(taken);
+  return rules
+    .flatMap((rule) => listedTasks(rule, params, ids, first))
+    .map((task) => ({
+      ...task,
+      recurrence: repeats.get(task.seriesMasterId) ?? null,
+    }));
 }
 
 /** The fields of `edit` that `task` has another value for. */

@@ -89,11 +89,14 @@ export const taskRouter = {
     return normalizeTaskTags(task);
   }),
 
-  list: os.list.effect(function* ({ input, context }) {
-    const tasks = yield* TaskService.use((service) =>
-      service.listTasks(context.user.id, input?.params ?? {})
+  list: os.list.effect(function* ({ context }) {
+    const { repeats, tasks } = yield* TaskService.use((service) =>
+      service.listTasks(context.user.id, {})
     );
-    return tasks.map(normalizeTaskTags);
+    return {
+      repeats: { ...repeats, rules: repeats.rules.map(normalizeTaskTags) },
+      tasks: tasks.map(normalizeTaskTags),
+    };
   }),
 
   parseLink: os.parseLink.effect(function* ({ input, errors }) {
@@ -114,6 +117,13 @@ export const taskRouter = {
     );
     yield* publishTasksEvent(context.user.id);
     return null;
+  }),
+
+  search: os.search.effect(function* ({ input, context }) {
+    const { tasks } = yield* TaskService.use((service) =>
+      service.listTasks(context.user.id, input?.params ?? {})
+    );
+    return tasks.map(normalizeTaskTags);
   }),
 
   split: os.split.effect(writeBlocks),

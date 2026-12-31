@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { tagTable } from "@kompose/db/schema/tag";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
+import { repeatingTasks } from "./series";
 import { newUser } from "./user-fixture.test";
 
 const daily = { count: 5, freq: "DAILY" as const, interval: 1 };
@@ -19,16 +20,16 @@ async function newSeries() {
   });
   return {
     byDay: async () =>
-      (await api.list({}))
+      (await api.search({}))
         .map((task) => `${task.startDate} ${task.title} ${task.status}`)
         .sort(),
     db: api.db,
     delete: api.delete,
     get: api.get,
-    list: () => api.list({}),
     on: async (day: string) =>
-      (await api.list({})).find((task) => String(task.startDate) === day)?.id ??
-      expect.unreachable(),
+      (await api.search({})).find((task) => String(task.startDate) === day)
+        ?.id ?? expect.unreachable(),
+    search: api.search,
     update: api.update,
   };
 }
@@ -123,7 +124,7 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
   });
 
   test("a day marked done as its pattern changes stays, and so on the next change", async () => {
-    const { byDay, list, on, update } = await newSeries();
+    const { byDay, on, search, update } = await newSeries();
     const wednesday = await on("2026-12-16");
     const weekly = { count: 2, freq: "WEEKLY" as const, interval: 1 };
     await update({
@@ -138,7 +139,7 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
       "2026-12-21 Gym todo",
       "2026-12-28 Gym todo",
     ]);
-    const completed = (await list()).filter((task) => task.completedAt);
+    const completed = (await search({})).filter((task) => task.completedAt);
     expect(completed.map((task) => task.id)).toEqual([wednesday]);
 
     await update({
@@ -180,8 +181,8 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
   });
 
   test("days that were only tagged make way for a new pattern", async () => {
-    const { byDay, db, list, on, update } = await newSeries();
-    const days = await list();
+    const { byDay, db, on, search, update } = await newSeries();
+    const days = await search({});
     const { userId } = days[0] ?? expect.unreachable();
     const tag = { icon: "Tag", id: uuidv7(), name: "Fitness", userId };
     await db.insert(tagTable).values(tag);
@@ -231,7 +232,7 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
       title: "Read",
     });
     const day = today.add({ days: 40 });
-    const listed = (await api.list({})).filter((task) =>
+    const listed = (await api.search({})).filter((task) =>
       task.startDate?.equals(day)
     );
     expect(listed).toHaveLength(1);
@@ -239,21 +240,83 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     expect(id).not.toBe(first.id);
     await api.update({ id, scope: "this", task: { status: "done" } });
     expect(
-      (await api.list({}))
+      (await api.search({}))
         .filter((task) => task.startDate?.equals(day))
         .map((task) => [task.id, task.status])
     ).toEqual([[id, "done"]]);
 
     // Any later day can be asked for.
     const far = today.add({ years: 5 }).toString();
-    const [later] = await api.list({ startDateMax: far, startDateMin: far });
+    const [later] = await api.search({ startDateMax: far, startDateMin: far });
     expect((await api.get({ id: later?.id ?? "" })).title).toBe("Read");
     // Without dates, a search doesn't fill up with one task's days. The user's
     // own date can be the one before or after UTC's.
-    const found = await api.list({ query: "read", status: ["todo"] });
+    const found = await api.search({ query: "read", status: ["todo"] });
     expect(found.map((task) => String(task.startDate))).toEqual(
       [-100, -1, 0, 1].map((days) => today.add({ days }).toString())
     );
+  });
+
+  test("the list and the days the apps add to it are what a read of those dates gives", async () => {
+    const api = await newUser();
+    const today = Temporal.Now.plainDateISO("UTC");
+    const day = (offset: number) => today.add({ days: offset }).toString();
+    const startDate = today.subtract({ years: 1 }).toString();
+    await api.create({
+      recurrence: { freq: "DAILY", interval: 1 },
+      startDate,
+      title: "Read",
+    });
+    const days = await api.search({
+      startDateMin: startDate,
+      startDateMax: day(300),
+    });
+    const on = (offset: number) =>
+      days.find((task) => String(task.startDate) === day(offset))?.id ??
+      expect.unreachable();
+    await Promise.all(
+      [10, 100, -100].flatMap((offset) => [
+        api.update({ id: on(offset), scope: "this", task: { status: "done" } }),
+        api.delete({ id: on(offset + 1), scope: "this" }),
+        api.update({
+          id: on(offset + 2),
+          scope: "this",
+          task: { startDate: day(offset + 3) },
+        }),
+      ])
+    );
+    await api.update({
+      id: on(200),
+      scope: "following",
+      task: { title: "Read more" },
+    });
+
+    const first = today.subtract({ days: 300 });
+    const last = today.add({ days: 500 });
+    const { repeats, tasks } = await api.list();
+    const read = await api.search({
+      startDateMax: String(last),
+      startDateMin: String(first),
+    });
+    const listed = new Set(tasks.map(({ id }) => id));
+    const added = repeatingTasks(repeats, first, last).filter(
+      ({ id }) => !listed.has(id)
+    );
+    expect(added.length).toBeGreaterThan(600);
+    const inOrder = (all: typeof read) =>
+      all
+        .map(({ id, recurrence, startDate: date, status, title }) =>
+          JSON.stringify([String(date), title, status, id, recurrence])
+        )
+        .sort();
+    expect(
+      inOrder(
+        [...tasks, ...added].filter(
+          ({ startDate: date }) =>
+            String(date) >= String(first) && String(date) <= String(last)
+        )
+      )
+    ).toEqual(inOrder(read));
   });
 
   test("deleting the first day or a later one leaves the rest of the series", async () => {
@@ -343,12 +406,12 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
       title: "Run",
     });
     const byDay = async () =>
-      (await api.list({}))
+      (await api.search({}))
         .map((task) => `${task.startDate} ${task.dueDate} ${task.title}`)
         .sort();
     const on = async (day: string) =>
-      (await api.list({})).find((task) => String(task.startDate) === day)?.id ??
-      expect.unreachable();
+      (await api.search({})).find((task) => String(task.startDate) === day)
+        ?.id ?? expect.unreachable();
     await api.update({
       id: await on("2026-12-23"),
       scope: "this",
@@ -380,7 +443,7 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
       task: { recurrence: { ...daily, count: 2, interval: 2 } },
     });
     expect(
-      (await api.list({}))
+      (await api.search({}))
         .map((task) => `${task.startDate} ${task.status}`)
         .sort()
     ).toEqual(["2026-12-14 done", "2026-12-16 todo"]);
@@ -394,7 +457,7 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
       title: "Rent",
     });
     expect(
-      (await api.list({})).map((task) => String(task.startDate)).sort()
+      (await api.search({})).map((task) => String(task.startDate)).sort()
     ).toEqual(["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]);
   });
 

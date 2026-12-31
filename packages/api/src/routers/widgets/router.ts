@@ -108,7 +108,7 @@ export const widgetsRouter = {
     const userId = context.user.id;
     const now = Temporal.Now.zonedDateTimeISO(input.timeZone);
 
-    const [tasks, tags, calendars] = yield* Effect.all(
+    const [{ tasks }, tags, calendars] = yield* Effect.all(
       [
         TaskService.use((service) =>
           service.listTasks(userId, {}, snapshotTaskFilter(now))
