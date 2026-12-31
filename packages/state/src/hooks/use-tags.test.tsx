@@ -9,7 +9,7 @@ import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
-import { TASKS_QUERY_KEY } from "../atoms/tasks";
+import { cachedTasks, TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import { useTags } from "./use-tags";
 import { useTaskMutations, useTasksQuery } from "./use-tasks";
@@ -46,14 +46,18 @@ afterEach(async () => {
 });
 
 const untagged = { id: "untagged", tags: [] };
+const listOf = (tasks: unknown[]) => ({
+  repeats: { rules: [], taken: [] },
+  tasks,
+});
 
 async function setup(call: ReturnType<typeof mock>) {
   const client = new QueryClient();
   client.setQueryData(TAGS_QUERY_KEY, [home, work]);
-  client.setQueryData(TASKS_QUERY_KEY, [
-    { id: "tagged", tags: [work, home] },
-    untagged,
-  ]);
+  client.setQueryData(
+    TASKS_QUERY_KEY,
+    listOf([{ id: "tagged", tags: [work, home] }, untagged])
+  );
   const store = createStore();
   store.set(stateConfigAtom, {
     orpc: createORPCClient<AppRouterClient>({ call }),
@@ -69,7 +73,7 @@ async function setup(call: ReturnType<typeof mock>) {
   });
   return {
     cached: () => client.getQueryData(TAGS_QUERY_KEY),
-    tasks: () => client.getQueryData<unknown[]>(TASKS_QUERY_KEY),
+    tasks: (): unknown[] | undefined => cachedTasks(client),
   };
 }
 
@@ -159,7 +163,7 @@ test("a task save that answers while a rename is on its way leaves the new name 
     }
     return Promise.resolve(
       path[1] === "list"
-        ? [{ id: "tagged", tags: [onServer, home] }, untagged]
+        ? listOf([{ id: "tagged", tags: [onServer, home] }, untagged])
         : untagged
     );
   });

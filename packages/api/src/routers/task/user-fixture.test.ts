@@ -26,6 +26,7 @@ export async function newUser() {
     addBlock: api.addBlock,
     deleteBlock: api.deleteBlock,
     get: api.get,
+    list: api.list,
     reorderSubtasks: api.reorderSubtasks,
     split: api.split,
     update: api.update,
@@ -34,7 +35,7 @@ export async function newUser() {
       (await api.create(input))[0] ?? expect.unreachable(),
     db,
     delete: api.delete,
-    list: (params: NonNullable<Input["list"]>["params"]) =>
-      api.list({ params }),
+    search: (params: NonNullable<Input["search"]>["params"]) =>
+      api.search({ params }),
   };
 }

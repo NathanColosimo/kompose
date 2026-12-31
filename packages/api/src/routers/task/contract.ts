@@ -29,6 +29,17 @@ export const taskSchema = taskSelectSchema.extend({
   tags: z.array(tagSelectSchemaWithIcon),
 });
 
+const taskListSchema = z.object({
+  /** What the days of repeating tasks that `tasks` leaves out are worked out from. */
+  repeats: z.object({
+    /** Earliest first. */
+    rules: z.array(taskSchema),
+    /** The IDs of the days with a row, deleted ones too. */
+    taken: z.array(z.string()),
+  }),
+  tasks: z.array(taskSchema),
+});
+
 const CHECKLIST =
   "The task's checklist, in order: small steps, or things to buy or pack. Each item is one line of text, done once it's ticked. This replaces the whole list: to add, tick, rename, move or remove an item, get the task first, then send every item, the others unchanged. Send [] to empty it.";
 
@@ -44,7 +55,11 @@ const newBlockSchema = taskBlockInsertSchema
   });
 
 export const taskContract = {
-  list: oc
+  /** What the apps keep of the user's tasks. */
+  list: oc.output(taskListSchema),
+
+  /** For agents: the tasks that match, without the rules of repeating ones. */
+  search: oc
     .input(
       z
         .object({
@@ -257,8 +272,11 @@ type Input<Name extends keyof typeof taskContract> =
     : never;
 
 export type Task = z.output<typeof taskSchema>;
+export type TaskList = z.output<typeof taskListSchema>;
 export type TaskBlock = Task["blocks"][number];
-export type TaskListParams = NonNullable<NonNullable<Input<"list">>["params"]>;
+export type TaskListParams = NonNullable<
+  NonNullable<Input<"search">>["params"]
+>;
 export type CreateTaskInput = Input<"create">;
 export type UpdateTaskInput = Input<"update">;
 export type TaskChanges = UpdateTaskInput["task"];

@@ -19,7 +19,7 @@ import {
   resolvedVisibleCalendarIdsAtom,
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
-import { TASKS_QUERY_KEY } from "@kompose/state/atoms/tasks";
+import { cachedTasks } from "@kompose/state/atoms/tasks";
 import type {
   AllDayItem,
   AllDayTask,
@@ -666,8 +666,7 @@ export default function CalendarTab() {
     visibleCalendars: visibleCalendarIds,
     windows,
   });
-  const { hasFailed: tasksFailed, tasks: calendarTasks } =
-    useCalendarTasks(windows);
+  const calendarTasks = useCalendarTasks(windows);
 
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
   const workouts = useAtomValue(workoutsAtom);
@@ -871,6 +870,7 @@ export default function CalendarTab() {
   const isMonth = view === "month";
   const firstShown = isMonth ? currentDate : pager.date;
   const shownCount = isMonth ? 1 : pager.count;
+  const tasksFailed = hasFailedToLoad(tasksQuery);
   const { eventsFailed, hasDayFailed, hasFailed } = useFailedDays({
     count: pager.count,
     failedMonths,
@@ -915,7 +915,7 @@ export default function CalendarTab() {
       // From the cache: `tasksQuery.data` would give every day a new function
       // whenever a task changes.
       const question = questionBeforeUpdate(
-        queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [],
+        cachedTasks(queryClient) ?? [],
         update
       );
       if (question) {
@@ -1001,7 +1001,7 @@ export default function CalendarTab() {
   const refresh = useMutation({
     mutationFn: () =>
       Promise.allSettled([
-        queryClient.invalidateQueries({ queryKey: TASKS_QUERY_KEY }),
+        tasksQuery.refetch(),
         queryClient.invalidateQueries({
           queryKey: PLUGIN_CONNECTIONS_QUERY_KEY,
         }),
@@ -1583,7 +1583,7 @@ export default function CalendarTab() {
         <TaskTray
           dragging={dragging}
           grid={trayGrid}
-          hasFailed={hasFailedToLoad(tasksQuery)}
+          hasFailed={tasksFailed}
           height={trayHeight}
           // Not in the workspace, whose sidebar is its tray.
           isShown={isGridShown && !isWorkspaceMain}

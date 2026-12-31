@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, mock, test } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task } from "@kompose/api/routers/task/contract";
+import { dayId } from "@kompose/api/routers/task/series";
 import { createORPCClient } from "@orpc/client";
 import {
   defaultScheduler,
@@ -16,7 +17,11 @@ import { act, create } from "react-test-renderer";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
 import { currentDateAtom, eventWindowsAtom } from "../atoms/current-date";
-import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
+import {
+  cachedTasks,
+  TASKS_QUERY_KEY,
+  tasksQueryOptions,
+} from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import { equalSplit } from "../task-blocks";
 import { todayPlainDate } from "../temporal-utils";
@@ -52,23 +57,26 @@ function Row() {
   return null;
 }
 
-let calendar: ReturnType<typeof useCalendarTasks>;
 let statuses: Record<string, string>;
 let sections: TaskSections;
 let goTo: (date: Temporal.PlainDate) => void;
 function Calendar() {
   goTo = useSetAtom(currentDateAtom);
   mutations = useTaskMutations();
-  calendar = useCalendarTasks(useAtomValue(eventWindowsAtom));
-  statuses = Object.fromEntries(
-    calendar.tasks.map(({ id, status }) => [id, status])
-  );
+  const tasks = useCalendarTasks(useAtomValue(eventWindowsAtom));
+  statuses = Object.fromEntries(tasks.map(({ id, status }) => [id, status]));
   sections = useTaskSections({
     targetDate: useAtomValue(currentDateAtom),
-    tasks: calendar.tasks,
+    tasks,
   }).sections;
   return null;
 }
+
+/** The server's answer: the tasks, and the rules of the repeating ones. */
+const listOf = (tasks: unknown[], rules: unknown[] = []) => ({
+  repeats: { rules, taken: [] },
+  tasks,
+});
 
 async function setup(
   call = mock(),
@@ -128,8 +136,8 @@ test("a new block can be marked worked before the split saves, without a list re
     path.at(-1) === "split" ? split.promise : mark.promise
   );
   const client = await setup(call);
-  client.setQueryData(TASKS_QUERY_KEY, [task]);
-  const current = () => client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0];
+  client.setQueryData(TASKS_QUERY_KEY, listOf([task]));
+  const current = () => cachedTasks(client)?.[0];
   await act(() => {
     writes.splitTask.mutate({ taskId, blocks: equalSplit(slot, 2) });
   });
@@ -166,7 +174,7 @@ test("list reads during a save keep the block worked until the last write refres
   const block = { ...slot, id: uuidv7(), done: false };
   const before = { ...task, blocks: [block] };
   const mark = Promise.withResolvers<void>();
-  const list = mock(async () => [before]);
+  const list = mock(async () => listOf([before]));
   const call = mock((path: string[]) => {
     if (path.at(-1) === "list") {
       return list();
@@ -174,7 +182,7 @@ test("list reads during a save keep the block worked until the last write refres
     return path.at(-1) === "updateBlock" ? mark.promise : Promise.resolve();
   });
   const client = await setup(call);
-  client.setQueryData(TASKS_QUERY_KEY, [before]);
+  client.setQueryData(TASKS_QUERY_KEY, listOf([before]));
   const observer = new QueryObserver(
     client,
     tasksQueryOptions(createORPCClient<AppRouterClient>({ call }))
@@ -188,18 +196,22 @@ test("list reads during a save keep the block worked until the last write refres
     });
   });
   await observer.refetch();
-  expect(observer.getCurrentResult().data?.[0]?.blocks[0]?.done).toBe(true);
+  expect(observer.getCurrentResult().data?.tasks[0]?.blocks[0]?.done).toBe(
+    true
+  );
   await act(() => {
     mutations.deleteTask.mutate({ id: uuidv7(), scope: "this" });
   });
   expect(list).toHaveBeenCalledTimes(1);
-  expect(observer.getCurrentResult().data?.[0]?.blocks[0]?.done).toBe(true);
-  const refreshed = Promise.withResolvers<(typeof before)[]>();
+  expect(observer.getCurrentResult().data?.tasks[0]?.blocks[0]?.done).toBe(
+    true
+  );
+  const refreshed = Promise.withResolvers<ReturnType<typeof listOf>>();
   list.mockReturnValueOnce(refreshed.promise);
   await act(() => mark.resolve());
-  await act(() => refreshed.resolve([]));
+  await act(() => refreshed.resolve(listOf([])));
   expect(list).toHaveBeenCalledTimes(2);
-  expect(observer.getCurrentResult().data).toEqual([]);
+  expect(observer.getCurrentResult().data?.tasks).toEqual([]);
   stop();
 });
 
@@ -208,7 +220,7 @@ test("dragging outside the parent is refused locally, but detaching allows the s
   const notify = mock();
   const client = await setup(call, notify);
   const parent = { ...task, id: uuidv7(), title: "Field trip", dueDate: day };
-  const before = [parent, { ...task, parentTaskId: parent.id }];
+  const before = listOf([parent, { ...task, parentTaskId: parent.id }]);
   client.setQueryData(TASKS_QUERY_KEY, before);
   const putBack = mock();
   const startDate = day.add({ days: 1 });
@@ -237,13 +249,16 @@ test("dragging outside the parent is refused locally, but detaching allows the s
 test("moving and finishing subtasks stamps all changed rows together", async () => {
   const client = await setup();
   const child = { ...task, parentTaskId: taskId, status: "done" };
-  client.setQueryData(TASKS_QUERY_KEY, [
-    task,
-    { ...child, id: uuidv7() },
-    { ...child, id: uuidv7() },
-    { ...child, id: uuidv7(), startDate: null, status: "todo" },
-    { ...child, id: uuidv7(), startDate: null },
-  ]);
+  client.setQueryData(
+    TASKS_QUERY_KEY,
+    listOf([
+      task,
+      { ...child, id: uuidv7() },
+      { ...child, id: uuidv7() },
+      { ...child, id: uuidv7(), startDate: null, status: "todo" },
+      { ...child, id: uuidv7(), startDate: null },
+    ])
+  );
   await act(() => {
     mutations.updateTask.mutate({
       id: taskId,
@@ -253,9 +268,7 @@ test("moving and finishing subtasks stamps all changed rows together", async () 
       scope: "this",
     });
   });
-  const times = client
-    .getQueryData<Task[]>(TASKS_QUERY_KEY)
-    ?.map((t) => t.updatedAt.toString());
+  const times = cachedTasks(client)?.map((t) => t.updatedAt.toString());
   const now = times?.[0] ?? expect.unreachable();
   expect(now).not.toBe(task.updatedAt.toString());
   expect(times).toEqual([now, now, now, now, task.updatedAt.toString()]);
@@ -267,10 +280,10 @@ test("a block outside its parent's dates leaves the cache and server alone", asy
   const client = await setup(call, notify);
   const parent = { ...task, id: uuidv7(), title: "Field trip", dueDate: day };
   const block = { ...slot, id: uuidv7(), done: false };
-  const before = [
+  const before = listOf([
     parent,
     { ...task, parentTaskId: parent.id, blocks: [block] },
-  ];
+  ]);
   client.setQueryData(TASKS_QUERY_KEY, before);
   const putBack = mock();
   await act(() => {
@@ -296,7 +309,7 @@ test("a failed Add time returns the draft, and marking the block worked, which f
   );
   const notify = mock();
   const client = await setup(call, notify);
-  client.setQueryData(TASKS_QUERY_KEY, [task]);
+  client.setQueryData(TASKS_QUERY_KEY, listOf([task]));
   const draft = {
     ...slot,
     startDate: day.add({ days: 1 }),
@@ -307,7 +320,7 @@ test("a failed Add time returns the draft, and marking the block worked, which f
   await act(() => adding.setBlock(draft));
   expect(adding.error).toBeFalsy();
   await act(() => adding.submit());
-  const next = client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0];
+  const next = cachedTasks(client)?.[0];
   expect(adding.block).toBeNull();
   expect(next?.blocks.map((b) => b.done)).toEqual([false, false]);
   expect(next?.durationMinutes).toBe(120);
@@ -323,16 +336,14 @@ test("a failed Add time returns the draft, and marking the block worked, which f
       block: { done: true },
     });
   });
-  expect(
-    client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0]?.durationMinutes
-  ).toBe(45);
+  expect(cachedTasks(client)?.[0]?.durationMinutes).toBe(45);
   await act(() => request.reject(new Error("Unable to save")));
   expect(adding.block).toEqual({ ...draft, id: expect.any(String) });
   expect(notify.mock.calls.map(([err]) => err.message)).toEqual([
     "Unable to save",
     "No such block",
   ]);
-  expect(client.getQueryData(TASKS_QUERY_KEY)).toEqual([task]);
+  expect(client.getQueryData<unknown>(TASKS_QUERY_KEY)).toEqual(listOf([task]));
 });
 
 test("deleting the last parent block cannot strand a subtask before its start", async () => {
@@ -340,7 +351,7 @@ test("deleting the last parent block cannot strand a subtask before its start", 
   const notify = mock();
   const client = await setup(call, notify);
   const block = { ...slot, id: uuidv7(), done: false };
-  const before = [
+  const before = listOf([
     { ...task, title: "Report", blocks: [block] },
     ...["Research", "Outline"].map((title) => ({
       ...task,
@@ -349,7 +360,7 @@ test("deleting the last parent block cannot strand a subtask before its start", 
       parentTaskId: taskId,
       startDate: day.subtract({ days: 1 }),
     })),
-  ];
+  ]);
   client.setQueryData(TASKS_QUERY_KEY, before);
   await act(() => {
     writes.deleteBlock.mutate({ blockId: block.id, taskId });
@@ -366,16 +377,14 @@ test("a second split is refused while the first is still saving", async () => {
   const call = mock(() => request.promise);
   const notify = mock();
   const client = await setup(call, notify);
-  client.setQueryData(TASKS_QUERY_KEY, [task]);
+  client.setQueryData(TASKS_QUERY_KEY, listOf([task]));
   const split = { taskId, blocks: equalSplit(slot, 2) };
   await act(() => {
     writes.splitTask.mutate(split);
     writes.splitTask.mutate(split);
   });
   expect(notify.mock.calls[0]?.[0]?.message).toContain("already has blocks");
-  expect(
-    client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0]?.blocks
-  ).toHaveLength(2);
+  expect(cachedTasks(client)?.[0]?.blocks).toHaveLength(2);
   await act(() => request.resolve());
   expect(call).toHaveBeenCalledTimes(1);
 });
@@ -399,10 +408,9 @@ test("a slow first reorder cannot overwrite the next subtask order", async () =>
 test("a new subtask stays ahead of the parent when its save answers", async () => {
   const request = Promise.withResolvers<unknown>();
   const client = await setup(mock(() => request.promise));
-  client.setQueryData(TASKS_QUERY_KEY, [{ ...task, title: "Report" }]);
+  client.setQueryData(TASKS_QUERY_KEY, listOf([{ ...task, title: "Report" }]));
   const input = { title: "Outline", parentTaskId: taskId };
-  const titles = () =>
-    client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.map((t) => t.title);
+  const titles = () => cachedTasks(client)?.map((t) => t.title);
   await act(() => {
     mutations.createTask.mutate(input);
   });
@@ -413,10 +421,10 @@ test("a new subtask stays ahead of the parent when its save answers", async () =
 
 test("a list read with no observer cannot mark a pre-save answer fresh", async () => {
   const mark = Promise.withResolvers<void>();
-  const list = Promise.withResolvers<unknown[]>();
+  const list = Promise.withResolvers<unknown>();
   const client = await setup(mock(() => mark.promise));
   const block = { ...slot, id: uuidv7(), done: false };
-  const before = [{ ...task, blocks: [block] }];
+  const before = listOf([{ ...task, blocks: [block] }]);
   client.setQueryData(TASKS_QUERY_KEY, before);
   await act(() => {
     writes.updateBlock.mutate({
@@ -433,97 +441,71 @@ test("a list read with no observer cannot mark a pre-save answer fresh", async (
   list.resolve(before);
   await read;
   expect(client.getQueryState(TASKS_QUERY_KEY)?.isInvalidated).toBe(true);
-  expect(
-    client.getQueryData<Task[]>(TASKS_QUERY_KEY)?.[0]?.blocks[0]?.done
-  ).toBe(true);
+  expect(cachedTasks(client)?.[0]?.blocks[0]?.done).toBe(true);
 });
 
 const repeat = {
   ...task,
   createdAt: task.updatedAt,
-  seriesMasterId: "series",
+  seriesMasterId: uuidv7(),
   status: "todo",
 };
-const tick = () =>
-  mutations.updateTask.mutate({
-    id: "ticked",
-    scope: "this",
-    task: { status: "done" },
-  });
+const daily = {
+  ...repeat,
+  id: uuidv7(),
+  recurrence: { freq: "DAILY", interval: 1 },
+  startDate: todayPlainDate().subtract({ years: 3 }),
+};
+/** The daily task's day, by its ID. */
+const dailyOn = (date: Temporal.PlainDate) => dayId(daily.seriesMasterId, date);
+/** Answers with `tasks` and the daily task. Other calls stay on their way. */
+const answers = (tasks: unknown[], others: Record<string, unknown> = {}) =>
+  mock(
+    async (path: string[]) =>
+      ({ list: listOf(tasks, [daily]), ...others })[path.at(-1) ?? ""] ??
+      new Promise(mock())
+  );
+const tick = (id: string) =>
+  mutations.updateTask.mutate({ id, scope: "this", task: { status: "done" } });
 
 test("a calendar far from today changes its repeating tasks at once, keeps that through a refresh, and brings back one that wasn't deleted", async () => {
   const date = todayPlainDate().subtract({ years: 2 });
+  const ticked = dailyOn(date);
+  const deleted = dailyOn(date.add({ days: 1 }));
+  const left = dailyOn(date.add({ days: 2 }));
   const near = { ...repeat, id: "near", startDate: todayPlainDate() };
-  const far = ["ticked", "deleted", "left"].map((id) => ({
-    ...repeat,
-    id,
-    startDate: date,
-  }));
   const failed = Promise.withResolvers<unknown>();
-  const call = mock((path: string[], input?: { params?: object }) => {
-    if (path.at(-1) === "list") {
-      return Promise.resolve(input?.params ? far : [near]);
-    }
-    return path.at(-1) === "delete" ? failed.promise : new Promise(mock());
-  });
+  const call = answers([near], { delete: failed.promise });
   const client = await setup(call, mock(), <Calendar />, date);
-  expect(statuses).toEqual({ deleted: "todo", left: "todo", ticked: "todo" });
+  const shown = () => [ticked, deleted, left].map((id) => statuses[id]);
+  expect(shown()).toEqual(["todo", "todo", "todo"]);
   // Overdue reads this list.
-  expect(client.getQueryData<unknown>(TASKS_QUERY_KEY)).toEqual([near]);
+  expect(cachedTasks(client)?.map(({ id }) => id)).toEqual(["near"]);
 
   await act(() => {
-    tick();
-    mutations.updateTask.mutate({
-      id: "near",
-      scope: "this",
-      task: { startDate: date },
-    });
-    mutations.deleteTask.mutate({ id: "deleted", scope: "this" });
+    tick(ticked);
+    mutations.deleteTask.mutate({ id: deleted, scope: "this" });
   });
-  expect(statuses).toEqual({ left: "todo", near: "todo", ticked: "done" });
+  expect(shown()).toEqual(["done", undefined, "todo"]);
   await act(() => client.invalidateQueries({ queryKey: TASKS_QUERY_KEY }));
-  expect(statuses).toEqual({ left: "todo", near: "todo", ticked: "done" });
+  expect(shown()).toEqual(["done", undefined, "todo"]);
 
   await act(() => failed.reject(new Error("Offline")));
-  expect(statuses).toEqual({
-    deleted: "todo",
-    left: "todo",
-    near: "todo",
-    ticked: "done",
-  });
+  expect(shown()).toEqual(["done", "todo", "todo"]);
 });
 
-test("a far day ticked while the calendar opens another month stays ticked", async () => {
-  const date = todayPlainDate().add({ years: 1 }).with({ day: 15 });
-  let answer = Promise.resolve();
-  const far = [{ ...repeat, id: "ticked", startDate: date }];
-  const call = mock((path: string[], input?: { params?: object }) =>
-    path.at(-1) === "list"
-      ? answer.then(() => (input?.params ? far : []))
-      : new Promise(mock())
-  );
+test("paging shows repeating tasks at once, without a read, and keeps a tick that is still saving", async () => {
+  const date = todayPlainDate().add({ years: 1 });
+  const later = date.add({ years: 1 });
+  const call = answers([]);
   await setup(call, mock(), <Calendar />, date);
-  answer = new Promise(mock());
-  await act(() => goTo(date.with({ day: 28 })));
-  expect(statuses).toEqual({ ticked: "todo" });
-  await act(tick);
-  expect(statuses).toEqual({ ticked: "done" });
-
-  // Its answer is from before the save.
-  answer = Promise.resolve();
-  await act(() => goTo(date.with({ day: 4 })));
-  expect(statuses).toEqual({ ticked: "done" });
-});
-
-test("a calendar tells when the far days it shows couldn't be read", async () => {
-  const call = mock((_path: string[], input?: { params?: object }) =>
-    input?.params ? Promise.reject(new Error("Offline")) : Promise.resolve([])
-  );
-  const client = await setup(call, mock(), <Calendar />);
-  client.setDefaultOptions({ queries: { retry: false } });
-  expect(calendar.hasFailed).toBe(false);
-  await act(() => goTo(todayPlainDate().add({ years: 1 })));
-  expect(calendar.hasFailed).toBe(true);
+  await act(() => tick(dailyOn(date)));
+  call.mockClear();
+  await act(() => goTo(later));
+  expect(statuses[dailyOn(later)]).toBe("todo");
+  await act(() => goTo(date));
+  expect(statuses[dailyOn(date)]).toBe("done");
+  expect(call).not.toHaveBeenCalled();
 });
 
 test("the sidebar lists a far day's repeating tasks, and one done that day whose own day was long before", async () => {
@@ -535,23 +517,7 @@ test("the sidebar lists a far day's repeating tasks, and one done that day whose
     startDate: date.subtract({ months: 3 }),
     status: "done",
   };
-  const call = mock((_path: string[], input?: { params?: object }) =>
-    Promise.resolve(
-      input?.params ? [{ ...repeat, id: "planned", startDate: date }] : [late]
-    )
-  );
-  await setup(call, mock(), <Calendar />, date);
-  expect(sections.plannedTasks.map(({ id }) => id)).toEqual(["planned"]);
+  await setup(answers([late]), mock(), <Calendar />, date);
+  expect(sections.plannedTasks.map(({ id }) => id)).toEqual([dailyOn(date)]);
   expect(sections.doneTasks.map(({ id }) => id)).toEqual(["late"]);
-});
-
-test("a calendar opened far from today shows what the list has until its days are read", async () => {
-  const date = todayPlainDate().add({ days: 49 });
-  const call = mock((_path: string[], input?: { params?: object }) =>
-    input?.params
-      ? new Promise(mock())
-      : Promise.resolve([{ ...repeat, id: "listed", startDate: date }])
-  );
-  await setup(call, mock(), <Calendar />, date);
-  expect(statuses).toEqual({ listed: "todo" });
 });

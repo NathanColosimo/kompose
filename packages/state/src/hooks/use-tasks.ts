@@ -12,16 +12,17 @@ import type {
   DeleteScope,
   SplitTaskInput,
   Task,
+  TaskList,
   UpdateBlockInput,
   UpdateTaskInput,
 } from "@kompose/api/routers/task/contract";
-import { LISTED_DAYS } from "@kompose/api/routers/task/series";
+import { dayInId, repeatingTasks } from "@kompose/api/routers/task/series";
 import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
   parentRangeMessage,
 } from "@kompose/api/routers/task/subtasks";
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import {
   keepPreviousData,
   useMutation,
@@ -32,9 +33,11 @@ import { atom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import { timezoneAtom, todayPlainDateAtom } from "../atoms/current-date";
+import { timezoneAtom } from "../atoms/current-date";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import {
+  cachedTasks,
+  changeTasks,
   TASK_WRITE_KEY,
   TASKS_QUERY_KEY,
   tasksQueryOptions,
@@ -76,81 +79,79 @@ interface UseTasksQueryOptions<T> {
   select?: (tasks: Task[]) => T;
 }
 
-export function useTasksQuery<T = Task[]>(
-  options: UseTasksQueryOptions<T> = {}
-) {
+/** One for every render, or what's worked out from it would run each time. */
+const NO_TASKS: Task[] = [];
+
+export function useTasksQuery<T = Task[]>({
+  // `T` is `Task[]` without a `select`, which a default can't tell the type.
+  select = (tasks) => tasks as T,
+  ...options
+}: UseTasksQueryOptions<T> = {}) {
   const { orpc } = useStateConfig();
   return useQuery({
     ...tasksQueryOptions(orpc),
     placeholderData: keepPreviousData,
     ...options,
+    select: ({ tasks }: TaskList) => select(tasks),
+  });
+}
+
+/** A task by its ID, also a day of a repeating task that isn't in `tasks`. */
+function findTask({ repeats, tasks }: TaskList, id: string) {
+  const day = dayInId(id);
+  return (
+    tasks.find((task) => task.id === id) ??
+    (day
+      ? repeatingTasks(repeats, day, day).find((task) => task.id === id)
+      : undefined)
+  );
+}
+
+export function useTask(id: string) {
+  const { orpc } = useStateConfig();
+  return useQuery({
+    ...tasksQueryOptions(orpc),
+    select: (list: TaskList) => findTask(list, id),
   });
 }
 
 /**
- * The tasks for a calendar that shows `windows` (from `monthWindows`). The
- * list has a repeating task's days around today only, so past them the
- * repeating tasks come from a read of the days shown. They aren't added to the
- * list: there, the old days nobody ticked would be overdue.
+ * The tasks for a calendar that shows `windows` (from `monthWindows`): the
+ * list, and the days of repeating tasks it leaves out, far from today. Those
+ * are worked out here, since paging outruns any read. They aren't added to the
+ * list: there, the old ones nobody ticked would be overdue.
  */
-export function useCalendarTasks(windows: GoogleEventsWindow[]) {
+export function useCalendarTasks(windows: GoogleEventsWindow[]): Task[] {
   const { orpc } = useStateConfig();
-  const queryClient = useQueryClient();
   const timeZone = useAtomValue(timezoneAtom);
-  const today = useAtomValue(todayPlainDateAtom);
-  const list = useTasksQuery();
-  const days = windows
-    .flatMap(({ timeMax, timeMin }) => [timeMin, timeMax])
-    .map((time) =>
-      Temporal.Instant.from(time).toZonedDateTimeISO(timeZone).toPlainDate()
-    );
-  const [first = today] = days;
-  const last = days.at(-1) ?? today;
-  const farDays =
-    // The server's today, in UTC, can be the day before or after.
-    first.until(today).days >= LISTED_DAYS ||
-    today.until(last).days >= LISTED_DAYS
-      ? // A task of the day before can run past midnight.
-        { startDateMax: last, startDateMin: first.subtract({ days: 1 }) }
-      : undefined;
-  const far = useQuery({
-    ...tasksQueryOptions(orpc, farDays),
-    // A live update reads every cached list again, so only the days on screen.
-    gcTime: 0,
-    // Until other days are read, their list has the ones on screen, for an
-    // edit to change. The calendar and the sidebar can each have read some.
-    initialData:
-      farDays &&
-      list.data &&
-      (() => [
-        ...new Map(
-          queryClient
-            .getQueriesData<Task[]>({
-              queryKey: TASKS_QUERY_KEY,
-              type: "active",
-            })
-            .flatMap(([, listed = []]) => listed.map((task) => [task.id, task]))
-        ).values(),
-      ]),
-    initialDataUpdatedAt: 0,
-  });
-  const tasks = useMemo(() => {
-    if (!(list.data && far.data) || list.data === far.data) {
-      return list.data ?? [];
+  const { data: { repeats, tasks = NO_TASKS } = {} } = useQuery(
+    tasksQueryOptions(orpc)
+  );
+  const days = useMemo(() => {
+    const [first] = windows;
+    const last = windows.at(-1);
+    if (!(repeats && first && last)) {
+      return [];
     }
-    // In the server's order, or a day's rows would swap on the way there.
-    return [
-      ...list.data.filter((task) => task.seriesMasterId === null),
-      ...far.data.filter((task) => task.seriesMasterId !== null),
-    ].sort((a, b) => Temporal.Instant.compare(b.createdAt, a.createdAt));
-  }, [list.data, far.data]);
-  return {
-    /** Whether days may look free because they were never read. */
-    hasFailed: [list, far].some(
-      (query) => query.dataUpdatedAt === 0 && query.errorUpdateCount > 0
-    ),
-    tasks,
-  };
+    const dateOf = (time: string) =>
+      Temporal.Instant.from(time).toZonedDateTimeISO(timeZone).toPlainDate();
+    return repeatingTasks(
+      repeats,
+      // A task of the day before can run past midnight.
+      dateOf(first.timeMin).subtract({ days: 1 }),
+      dateOf(last.timeMax)
+    );
+  }, [repeats, timeZone, windows]);
+  return useMemo(() => {
+    const ids = new Set(tasks.map(({ id }) => id));
+    const added = days.filter(({ id }) => !ids.has(id));
+    return added.length === 0
+      ? tasks
+      : // In the server's order, or a day's rows would swap on the way there.
+        [...tasks, ...added].sort((a, b) =>
+          Temporal.Instant.compare(b.createdAt, a.createdAt)
+        );
+  }, [days, tasks]);
 }
 
 /**
@@ -164,12 +165,11 @@ export function useTaskMutations() {
   const undo = (
     err: Error,
     _variables: unknown,
-    context?: { previousTasks?: [QueryKey, Task[] | undefined][] }
+    context?: { previous?: TaskList }
   ) => {
     notifyError?.(err);
-    for (const [queryKey, tasks] of context?.previousTasks ?? []) {
-      // A calendar that has moved on dropped its list.
-      queryClient.setQueryData<Task[]>(queryKey, (list) => list && tasks);
+    if (context?.previous) {
+      queryClient.setQueryData(TASKS_QUERY_KEY, context.previous);
     }
   };
   const onSettled = () => refreshAfterLastWrite(queryClient);
@@ -181,13 +181,11 @@ export function useTaskMutations() {
     mutationFn: (task: CreateTaskInput) => orpc.tasks.create(task),
     onMutate: async (task: CreateTaskInput) => {
       if (task.recurrence) {
-        return { optimisticId: undefined, previousTasks: undefined };
+        return { optimisticId: undefined, previous: undefined };
       }
 
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueriesData<Task[]>({
-        queryKey: TASKS_QUERY_KEY,
-      });
+      const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
 
       const now = Temporal.Now.instant();
       const tags = queryClient.getQueryData<TagSelect[]>(TAGS_QUERY_KEY) ?? [];
@@ -221,25 +219,22 @@ export function useTaskMutations() {
         userId: "optimistic",
       };
 
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => [
-        optimisticTask,
-        ...(old ?? []),
-      ]);
+      queryClient.setQueryData<TaskList>(TASKS_QUERY_KEY, {
+        repeats: previous?.repeats ?? { rules: [], taken: [] },
+        tasks: [optimisticTask, ...(previous?.tasks ?? [])],
+      });
 
-      return { optimisticId, previousTasks };
+      return { optimisticId, previous };
     },
     onSuccess: (createdTasks, _variables, context) => {
       if (!context?.optimisticId) {
         return;
       }
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) => {
-        if (!old) {
-          return createdTasks;
-        }
-        return old.flatMap((task) =>
+      changeTasks(queryClient, (tasks) =>
+        tasks.flatMap((task) =>
           task.id === context.optimisticId ? createdTasks : task
-        );
-      });
+        )
+      );
     },
   });
 
@@ -257,16 +252,13 @@ export function useTaskMutations() {
       task,
       scope,
     }: UpdateTaskInput) => {
-      const previousTasks = queryClient.getQueriesData<Task[]>({
-        queryKey: TASKS_QUERY_KEY,
-      });
-      const cached = previousTasks.flatMap(([, tasks = []]) => tasks);
-      const before = cached.find((t) => t.id === id);
+      const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
+      const before = previous && findTask(previous, id);
       if (!before) {
         return {};
       }
       const next = { ...before, ...task };
-      const parent = cached.find((t) => t.id === next.parentTaskId);
+      const parent = previous.tasks.find((t) => t.id === next.parentTaskId);
       const error = parent && outsideParent(next, parent);
       if (error) {
         throw new Error(error);
@@ -286,34 +278,33 @@ export function useTaskMutations() {
             : tags.filter((tag) => (task.tagIds ?? []).includes(tag.id)),
         updatedAt: task.updatedAt ?? now,
       };
-      const change = (t: Task): Task => {
-        if (t.id === id) {
-          return updated;
-        }
-        if (t.parentTaskId !== id) {
-          return t;
-        }
-        const moved =
-          moveSubtasksInside && !isSubtaskInsideParent(t, updated)
-            ? { ...t, ...moveSubtaskInsideParent(t, updated), updatedAt: now }
-            : t;
-        return completeOpenSubtasks &&
-          updated.status === "done" &&
-          moved.status !== "done"
-          ? { ...moved, completedAt: now, status: "done", updatedAt: now }
-          : moved;
-      };
-      queryClient.setQueriesData<Task[]>(
-        { queryKey: TASKS_QUERY_KEY },
-        (tasks) =>
-          tasks && [
-            // The main list has every changed day, however far from today, and
-            // a day can move to those a calendar shows.
-            ...(tasks.some((t) => t.id === id) ? [] : [updated]),
-            ...tasks.map(change),
-          ]
-      );
-      return { previousTasks };
+      changeTasks(queryClient, (tasks) => [
+        // The list has every changed day, however far from today.
+        ...(tasks.includes(before) ? [] : [updated]),
+        ...tasks.map((t) => {
+          if (t.id === id) {
+            return updated;
+          }
+          if (t.parentTaskId !== id) {
+            return t;
+          }
+          const moved =
+            moveSubtasksInside && !isSubtaskInsideParent(t, updated)
+              ? { ...t, ...moveSubtaskInsideParent(t, updated), updatedAt: now }
+              : t;
+          return completeOpenSubtasks &&
+            updated.status === "done" &&
+            moved.status !== "done"
+            ? {
+                ...moved,
+                completedAt: now,
+                status: "done" as const,
+                updatedAt: now,
+              }
+            : moved;
+        }),
+      ]);
+      return { previous };
     },
   });
 
@@ -326,7 +317,7 @@ export function useTaskMutations() {
   const updateTaskOrAsk = useCallback(
     (update: UpdateTaskInput) => {
       const question = questionBeforeUpdate(
-        queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [],
+        cachedTasks(queryClient) ?? [],
         update
       );
       if (question) {
@@ -349,11 +340,9 @@ export function useTaskMutations() {
     mutationFn: (input: SubtaskOrder) => orpc.tasks.reorderSubtasks(input),
     onMutate: async ({ subtaskIds }: SubtaskOrder) => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueriesData<Task[]>({
-        queryKey: TASKS_QUERY_KEY,
-      });
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (old) =>
-        old?.map((task) => {
+      const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
+      changeTasks(queryClient, (tasks) =>
+        tasks.map((task) => {
           const index = subtaskIds.indexOf(task.id);
           return index === -1
             ? task
@@ -361,7 +350,7 @@ export function useTaskMutations() {
               { ...task, subtaskPosition: index - subtaskIds.length };
         })
       );
-      return { previousTasks };
+      return { previous };
     },
   });
 
@@ -374,21 +363,22 @@ export function useTaskMutations() {
     onMutate: async ({ id, scope }: { id: string; scope: DeleteScope }) => {
       // Only optimistic update for scope="this" (single task)
       if (scope !== "this") {
-        return { previousTasks: undefined };
+        return { previous: undefined };
       }
 
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previousTasks = queryClient.getQueriesData<Task[]>({
-        queryKey: TASKS_QUERY_KEY,
-      });
+      const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
 
-      queryClient.setQueriesData<Task[]>(
-        { queryKey: TASKS_QUERY_KEY },
-        // The server deletes a task's subtasks with it.
-        (old) => old?.filter((t) => t.id !== id && t.parentTaskId !== id)
-      );
+      if (previous) {
+        const { repeats, tasks } = previous;
+        queryClient.setQueryData<TaskList>(TASKS_QUERY_KEY, {
+          repeats: { ...repeats, taken: [...repeats.taken, id] },
+          // The server deletes a task's subtasks with it.
+          tasks: tasks.filter((t) => t.id !== id && t.parentTaskId !== id),
+        });
+      }
 
-      return { previousTasks };
+      return { previous };
     },
   });
 
@@ -435,7 +425,7 @@ function useBlockWrite<Input extends BlockWrite>(
     scope: { id: "task-edit" },
     mutationFn: (input: Input) => save(input),
     onMutate: (input) => {
-      const tasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY) ?? [];
+      const tasks = cachedTasks(queryClient) ?? [];
       const previous = tasks.find((task) => task.id === input.taskId);
       if (!previous) {
         return;
@@ -461,8 +451,7 @@ function useBlockWrite<Input extends BlockWrite>(
         throw new Error(parentRangeMessage(next, outside));
       }
       queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      queryClient.setQueryData(
-        TASKS_QUERY_KEY,
+      changeTasks(queryClient, () =>
         tasks.map((task) => (task === previous ? next : task))
       );
       return { previous, undoneBefore: undoneWrites.get(input.taskId) ?? 0 };
@@ -475,8 +464,8 @@ function useBlockWrite<Input extends BlockWrite>(
       }
       undoneWrites.set(taskId, undone + 1);
       // Only this task's row: other rows can hold edits still to be sent.
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
-        tasks?.map((task) => (task.id === taskId ? shown.previous : task))
+      changeTasks(queryClient, (tasks) =>
+        tasks.map((task) => (task.id === taskId ? shown.previous : task))
       );
     },
     onSettled: () => refreshAfterLastWrite(queryClient),

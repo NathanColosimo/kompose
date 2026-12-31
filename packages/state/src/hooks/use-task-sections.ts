@@ -66,20 +66,17 @@ export function useTaskSections(options: UseTaskSectionsOptions = {}) {
   const targetDate = options.targetDate ?? today;
   const nowZdt = useAtomValue(nowZonedDateTimeAtom);
 
-  const sections = useMemo(() => {
-    const listed = tasksQuery.data ?? [];
-    return getTaskSections(
-      options.tasks
-        ? [
-            ...options.tasks.filter((task) => task.status !== "done"),
-            // The list has every done day, also one done on `targetDate`
-            // whose own day is far from there.
-            ...listed.filter((task) => task.status === "done"),
-          ]
-        : listed,
-      { now: nowZdt, targetDate, timeZone, today }
-    );
-  }, [options.tasks, tasksQuery.data, timeZone, targetDate, today, nowZdt]);
+  const tasks = options.tasks ?? tasksQuery.data;
+  const sections = useMemo(
+    () =>
+      getTaskSections(tasks ?? [], {
+        now: nowZdt,
+        targetDate,
+        timeZone,
+        today,
+      }),
+    [tasks, timeZone, targetDate, today, nowZdt]
+  );
 
   return { sections, tasksQuery };
 }

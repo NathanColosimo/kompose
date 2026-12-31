@@ -3,7 +3,6 @@ import type {
   TagSelect,
   UpdateTagInput,
 } from "@kompose/api/routers/tag/contract";
-import type { Task } from "@kompose/api/routers/task/contract";
 import {
   keepPreviousData,
   useMutation,
@@ -11,7 +10,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
-import { TASK_WRITE_KEY, TASKS_QUERY_KEY } from "../atoms/tasks";
+import {
+  cachedTasks,
+  changeTasks,
+  TASK_WRITE_KEY,
+  TASKS_QUERY_KEY,
+} from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import { refreshAfterLastWrite } from "./use-tasks";
 
@@ -52,8 +56,8 @@ export function useTags() {
     queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags) =>
       tags?.map((row) => (row.id === tag.id ? tag : row)).sort(byName)
     );
-    queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (tasks) =>
-      tasks?.map((task) => {
+    changeTasks(queryClient, (tasks) =>
+      tasks.map((task) => {
         if (!task.tags.some((row) => row.id === tag.id)) {
           return task;
         }
@@ -82,12 +86,12 @@ export function useTags() {
       await queryClient.cancelQueries({ queryKey: TAGS_QUERY_KEY });
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const previous = cachedTag(id);
-      const tasks = queryClient.getQueryData<Task[]>(TASKS_QUERY_KEY);
+      const tasks = cachedTasks(queryClient);
       queryClient.setQueryData<TagSelect[]>(TAGS_QUERY_KEY, (tags) =>
         tags?.filter((tag) => tag.id !== id)
       );
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (current) =>
-        current?.map((task) => ({
+      changeTasks(queryClient, (current) =>
+        current.map((task) => ({
           ...task,
           tags: task.tags.filter((tag) => tag.id !== id),
         }))
@@ -108,8 +112,8 @@ export function useTags() {
           task.tags.findIndex((tag) => tag.id === id),
         ])
       );
-      queryClient.setQueryData<Task[]>(TASKS_QUERY_KEY, (current) =>
-        current?.map((task) => {
+      changeTasks(queryClient, (current) =>
+        current.map((task) => {
           const index = tagIndexByTask.get(task.id) ?? -1;
           return index === -1 || task.tags.some((tag) => tag.id === id)
             ? task

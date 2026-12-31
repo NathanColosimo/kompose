@@ -1,6 +1,6 @@
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import type { TaskListParams } from "@kompose/api/routers/task/contract";
-import type { QueryFunctionContext } from "@tanstack/react-query";
+import type { Task, TaskList } from "@kompose/api/routers/task/contract";
+import type { QueryClient, QueryFunctionContext } from "@tanstack/react-query";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
@@ -10,31 +10,41 @@ import { getStateConfig } from "../config";
 export const TASK_WRITE_KEY = ["tasks", "write"] as const;
 export const TASKS_QUERY_KEY = ["tasks", "list"] as const;
 
-/**
- * Tasks query shared by the atom below and `useTasksQuery`, and with `days`
- * the one a calendar far from today reads.
- */
-export function tasksQueryOptions(
-  orpc: AppRouterClient,
-  days?: Pick<TaskListParams, "startDateMax" | "startDateMin">
-) {
+/** Tasks query shared by the atom below and `useTasksQuery`. */
+export function tasksQueryOptions(orpc: AppRouterClient) {
   return {
-    queryFn: async ({ client, queryKey }: QueryFunctionContext) => {
-      const tasks = await orpc.tasks.list({ params: days });
+    queryFn: async ({ client }: QueryFunctionContext) => {
+      const list = await orpc.tasks.list();
       // A refetch can finish between queued saves. Keep the pending edits
       // until the last save refreshes the list.
       return client.isMutating({ mutationKey: TASK_WRITE_KEY })
-        ? (client.getQueryData<typeof tasks>(queryKey) ?? tasks)
-        : tasks;
+        ? (client.getQueryData<TaskList>(TASKS_QUERY_KEY) ?? list)
+        : list;
     },
-    queryKey: days ? [...TASKS_QUERY_KEY, days] : TASKS_QUERY_KEY,
+    queryKey: TASKS_QUERY_KEY,
     staleTime: 1000 * 60 * 5,
   };
 }
 
-export const tasksQueryAtom = atomWithQuery((get) =>
-  tasksQueryOptions(getStateConfig(get).orpc)
-);
+/** The cached tasks, for code that a change to them shouldn't draw again. */
+export const cachedTasks = (queryClient: QueryClient) =>
+  queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY)?.tasks;
+
+/** Changes the cached tasks, once they were read. */
+export function changeTasks(
+  queryClient: QueryClient,
+  change: (tasks: Task[]) => Task[]
+) {
+  queryClient.setQueryData<TaskList>(
+    TASKS_QUERY_KEY,
+    (list) => list && { ...list, tasks: change(list.tasks) }
+  );
+}
+
+export const tasksQueryAtom = atomWithQuery((get) => ({
+  ...tasksQueryOptions(getStateConfig(get).orpc),
+  select: ({ tasks }: TaskList) => tasks,
+}));
 
 /** What a task's row shows of subtasks. */
 export interface SubtaskFacts {

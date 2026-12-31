@@ -46,9 +46,9 @@ JWT access tokens can't be revoked, so `/api/mcp` looks up the user's `oauth_con
 
 `packages/api/src/mcp/tools.ts` exposes the app's own procedures as tools: `tool(procedure, meta)` copies a procedure from `taskRouter` / `tagRouter` and adds `mcp.tool()` meta (name, description, annotations). `McpRegistrar` from `@orpc/mcp` registers them on each request's `McpServer`. Inputs, outputs, validation, recurrence handling, realtime sync events, and rate limits are the apps' own; there are no MCP-specific schemas. `/api/mcp` puts the token's user in the context, so the procedures' `requireAuth` works unchanged.
 
-The tools are `search_tasks` (`tasks.list`), `get_task`, `create_task`, `update_task`, `delete_task`, `reorder_subtasks`, `list_tags`, and for tasks split into scheduled blocks ([task-blocks.md](./task-blocks.md)) `split_task`, `add_task_block`, `update_task_block` and `delete_task_block`.
+The tools are `search_tasks` (`tasks.search`), `get_task`, `create_task`, `update_task`, `delete_task`, `reorder_subtasks`, `list_tags`, and for tasks split into scheduled blocks ([task-blocks.md](./task-blocks.md)) `split_task`, `add_task_block`, `update_task_block` and `delete_task_block`.
 
-- `search_tasks`' description tells agents to set `params.limit`, since the procedure returns every match without one.
+- `search_tasks`' description tells agents to set `params.limit`, since the procedure returns every match without one. The apps' `tasks.list` isn't a tool: it also has the repeat rules and an ID for every changed day, which would fill an agent's context.
 - `create_task` with a `recurrence` returns the first occurrence.
 - `update_task` and `delete_task` take `scope` (`this` or `following`) for recurring tasks. `delete_task` and `delete_task_block` are marked destructive so clients confirm first.
 
@@ -56,7 +56,7 @@ Agents get the same task shape as the apps, with each date as ISO text. Array re
 
 ## Task filters
 
-`tasks.list` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights. The server reads the bounds as `Instant`s, and `task.completed_at` holds UTC without an offset. `limit` caps the number of tasks returned. A task with several tags or blocks counts once. Each occurrence in a series counts separately. The apps still call `tasks.list()` with no params.
+`tasks.search` accepts `params` with `query`, `status`, `startDateMin/Max`, `dueDateMin/Max`, `completedAtMin/Max`, `tagIds`, and `limit`. The completion bounds are instants with an offset, so an agent asks for a local week with the user's midnights. The server reads the bounds as `Instant`s, and `task.completed_at` holds UTC without an offset. `limit` caps the number of tasks returned. A task with several tags or blocks counts once. Each occurrence in a series counts separately.
 
 ## Transport
 

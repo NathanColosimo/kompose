@@ -456,7 +456,7 @@ export function SidebarLeft({ user }: { user: User }) {
   );
   const { sections, tasksQuery } = useTaskSections({
     targetDate: currentDate,
-    tasks: useCalendarTasks(useAtomValue(eventWindowsAtom)).tasks,
+    tasks: useCalendarTasks(useAtomValue(eventWindowsAtom)),
   });
   const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
     sections;

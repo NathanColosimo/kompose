@@ -12,7 +12,7 @@ const daily = {
 describe.skipIf(!process.env.DATABASE_URL)("checklists", () => {
   /** Each occurrence's checklist, earliest first. */
   const byDay = async (api: Awaited<ReturnType<typeof newUser>>) =>
-    (await api.list({}))
+    (await api.search({}))
       .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)))
       .map((task) => task.checklist);
 
@@ -24,7 +24,7 @@ describe.skipIf(!process.env.DATABASE_URL)("checklists", () => {
     });
     await api.create({ checklist: [open("Tent")], title: "Pack" });
     const titles = async (query: string) =>
-      (await api.list({ query })).map((task) => task.title);
+      (await api.search({ query })).map((task) => task.title);
 
     expect(await titles("OAT")).toEqual(["Groceries"]);
     expect(await titles('6" pan, 50%')).toEqual(["Groceries"]);
@@ -93,7 +93,7 @@ describe.skipIf(!process.env.DATABASE_URL)("checklists", () => {
       checklist: [open("Stretch")],
       title: "Morning",
     });
-    const [, second] = (await api.list({})).sort((a, b) =>
+    const [, second] = (await api.search({})).sort((a, b) =>
       String(a.startDate).localeCompare(String(b.startDate))
     );
     await api.update({

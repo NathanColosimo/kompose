@@ -10,15 +10,15 @@ import type {
 } from "./contract";
 
 /** As a caller sends them: an agent gives a date or time as text. */
-type ListParams = NonNullable<
-  InferContractRouterInputs<typeof taskContract>["list"]
+type SearchParams = NonNullable<
+  InferContractRouterInputs<typeof taskContract>["search"]
 >["params"];
 
 // Run with a migrated scratch DATABASE_URL. Redis is faked.
 describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
   let create: (task: CreateTaskInput) => Promise<Task>;
   let update: (id: string, task: TaskChanges) => Promise<Task>;
-  let list: (params: ListParams) => Promise<string[]>;
+  let search: (params: SearchParams) => Promise<string[]>;
   /** Marks a task done at `completedAt`, which no client can choose. */
   let completeAt: (taskId: string, completedAt: string) => Promise<void>;
   let cleanUp: () => Promise<void>;
@@ -80,8 +80,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
       }
       return updated;
     };
-    list = async (params) =>
-      (await call(taskRouter.list, { params }, { context })).map(
+    search = async (params) =>
+      (await call(taskRouter.search, { params }, { context })).map(
         (task) => task.title
       );
     completeAt = async (taskId, completedAt) => {
@@ -149,8 +149,8 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     await at("filter: Dec 6", "2026-12-07T04:59:00Z");
     await at("filter: Dec 7", "2026-12-07T05:00:00Z");
     await at("filter: Dec 8", "2026-12-08T17:00:00Z");
-    const titles = async (params: ListParams) =>
-      (await list({ ...params, query: "filter:" })).sort();
+    const titles = async (params: SearchParams) =>
+      (await search({ ...params, query: "filter:" })).sort();
 
     expect(
       await titles({
