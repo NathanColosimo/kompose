@@ -1,8 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Kernel, wasmKernel } from "./kernel";
-import { KERNEL_SOURCE_SHA256, ROW_TILE } from "./kernel-wasm";
+import { instantiateKernel, Kernel } from "./kernel";
+import {
+  KERNEL_RELAXED_WASM,
+  KERNEL_SOURCE_SHA256,
+  KERNEL_WASM,
+  ROW_TILE,
+} from "./kernel-wasm";
 import type { Int8Matrix } from "./weights";
 
 function random(seed: number) {
@@ -48,12 +54,24 @@ function reference() {
 }
 
 /** x · Wᵀ + bias through a kernel (placing takes the matrix's data). */
-function kernelLinear(relaxed: boolean) {
-  const kernel = new Kernel(wasmKernel({ relaxed }));
+function kernelLinear(binary: string) {
+  const module = instantiateKernel(binary);
+  assert(module, "Invalid WebAssembly kernel");
+  const kernel = new Kernel(module);
   const linear = kernel.linear({ ...weight }, bias);
   kernel.view(kernel.scratch, x.length).set(x);
   return kernel.view(linear(kernel.scratch, n), n * rows);
 }
+
+// Probe the instruction independently so a broken relaxed build fails the test.
+// (func (param v128) (result v128) local.get 0 local.get 0 local.get 0
+//   i32x4.relaxed_dot_i8x16_i7x16_add_s)
+const supportsRelaxedDot = WebAssembly.validate(
+  new Uint8Array([
+    0, 97, 115, 109, 1, 0, 0, 0, 1, 6, 1, 96, 1, 123, 1, 123, 3, 2, 1, 0, 10,
+    13, 1, 11, 0, 32, 0, 32, 0, 32, 0, 253, 147, 2, 11,
+  ])
+);
 
 describe("int8 kernel", () => {
   // The phone compiles kernel.c itself, so stale WebAssembly would make the
@@ -64,13 +82,19 @@ describe("int8 kernel", () => {
       KERNEL_SOURCE_SHA256
     );
   });
-  test("relaxed and plain SIMD give the same sums", () => {
-    expect(kernelLinear(true)).toEqual(kernelLinear(false));
-  });
+  test.skipIf(!supportsRelaxedDot)(
+    "relaxed and plain SIMD give the same sums",
+    () => {
+      expect(KERNEL_RELAXED_WASM).not.toBe(KERNEL_WASM);
+      expect(kernelLinear(KERNEL_RELAXED_WASM)).toEqual(
+        kernelLinear(KERNEL_WASM)
+      );
+    }
+  );
 
   test("7-bit activations stay close to float math", () => {
     const expected = reference();
-    const got = kernelLinear(false);
+    const got = kernelLinear(KERNEL_WASM);
     let worst = 0;
     let largest = 0;
     expected.forEach((value, i) => {

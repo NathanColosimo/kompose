@@ -42,13 +42,12 @@ const PAGE = 65_536;
 // almost every matrix. The native module also doubles on each growth.
 const CHUNK = 16 * PAGE;
 
-function instantiate(base64: string): KernelModule | null {
+export function instantiateKernel(base64: string): KernelModule | null {
   const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
   if (!WebAssembly.validate(bytes)) {
     return null;
   }
   const { exports } = new WebAssembly.Instance(new WebAssembly.Module(bytes));
-  // The binary built from kernel.c by scripts/build-kernel.ts.
   const module = exports as unknown as Omit<KernelModule, "heapBase"> & {
     __heap_base: WebAssembly.Global;
   };
@@ -56,10 +55,9 @@ function instantiate(base64: string): KernelModule | null {
 }
 
 /** kernel.c as WebAssembly, with relaxed SIMD's int8 dot product if it runs. */
-export function wasmKernel({ relaxed = true } = {}) {
+function wasmKernel() {
   const module =
-    (relaxed ? instantiate(KERNEL_RELAXED_WASM) : null) ??
-    instantiate(KERNEL_WASM);
+    instantiateKernel(KERNEL_RELAXED_WASM) ?? instantiateKernel(KERNEL_WASM);
   if (!module) {
     throw new Error("The task parser needs WebAssembly SIMD");
   }

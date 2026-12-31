@@ -9,6 +9,8 @@ test("WordPiece matches Hugging Face ids and offsets on every dumped case", () =
     parityFixture<
       { ids: number[]; offsets: [number, number][]; text: string }[]
     >("tokenizer.json");
+  // dump_parity.py writes seven fixed probes even without a dataset.
+  expect(cases.length).toBeGreaterThan(7);
   for (const { ids, offsets, text } of cases) {
     const pieces = tokenizer.encode(text);
     expect(

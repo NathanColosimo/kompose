@@ -59,17 +59,15 @@ export function readTime(
   after?: Temporal.PlainTime
 ): Temporal.PlainTime | null {
   const typed = `at ${text.trim().replace(BETWEEN_DIGITS, ":")}`;
-  let when = readWhen(typed);
-  if ((!when.phrase.time || hasNumberLeft(when)) && DIGIT_LAST.test(typed)) {
-    when = readWhen(`${typed}0`);
+  let phrase = readClock(typed);
+  if (!phrase && DIGIT_LAST.test(typed)) {
+    phrase = readClock(`${typed}0`);
   }
-  const { phrase } = when;
   if (
-    !(phrase.time && isClockOnly(phrase)) ||
+    !(phrase?.time && isClockOnly(phrase)) ||
     phrase.end ||
     phrase.zone ||
-    phrase.unread ||
-    hasNumberLeft(when)
+    phrase.unread
   ) {
     return null;
   }
@@ -78,15 +76,17 @@ export function readTime(
     : clockOf(phrase.time, phrase.part);
 }
 
-/**
- * Whether a number was dropped: two that didn't join into one time
- * ("15:10pm", "9-30"). Only "10 to 5" and "5 past 3" use two.
- */
-function hasNumberLeft({ phrase, tokens }: ReturnType<typeof readWhen>) {
+function readClock(text: string) {
+  const { phrase, tokens } = readWhen(text);
+  if (!phrase.time) {
+    return null;
+  }
+  // Reject dropped numbers ("15:10pm", "9-30"). A minute offset can use
+  // two numbers, as in "10 to 5" or "5 past 3".
   const numbers = tokens.filter(
     ({ kind }) => kind === "number" || kind === "time"
   );
-  return numbers.length > (phrase.time?.minuteOffset ? 2 : 1);
+  return numbers.length > (phrase.time.minuteOffset ? 2 : 1) ? null : phrase;
 }
 
 /** "until 5" from `start`, in minutes: to the first such time after it. */

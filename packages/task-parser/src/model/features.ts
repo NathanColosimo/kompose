@@ -1,14 +1,14 @@
 /**
- * Model inputs for (text, tag list). Mirrors training/model/features.py;
- * src/model/features.parity.test.ts checks the two produce the same inputs.
+ * Mirrors `Featurizer.encode` in training/model/features.py.
+ * features.parity.test.ts checks the two produce the same inputs.
  */
 import { toLink } from "../fields";
 import type { Span } from "../spans";
+import { BIO_LABELS } from "../spans";
 import type { WordPiece } from "./tokenizer";
 
-const LABELS = ["T", "D", "S", "U", "R", "M", "G", "F"] as const;
 // BIO numbering from training: O = 0, then consecutive B/I pairs.
-const TAG_COUNT = 1 + 2 * LABELS.length;
+const TAG_COUNT = 1 + 2 * BIO_LABELS.length;
 /** Special token ids: [PAD] 0, [CLS] 1, [SEP] 2, [URL] 3, [TAG] 4. */
 const CLS = 1;
 const SEP = 2;
@@ -30,7 +30,7 @@ const LINK_PATTERN = new RegExp(
   `(?:https?://|www\\.)${URL_CHAR}+|\\b[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]+)*\\.(?:${TLDS})\\b(?:/${URL_CHAR}*)?`,
   "giu"
 );
-const TRAILING_LINK_PUNCT = /[.,;:!?)\]'"]+$/u;
+const TRAILING_LINK_PUNCT = /[.,;:!?)\]']+$/u;
 const WHITESPACE = /^\s$/u;
 const HAS_DIGIT = /\p{Nd}/u;
 const ALL_DIGITS = /^\p{Nd}+$/u;
@@ -42,7 +42,7 @@ const WORD = /[\p{L}\p{N}_]{2,}/gu;
 export interface Encoded {
   ids: number[];
   links: [number, number][];
-  /** UTF-16 range in the text, or [-1, -1] for specials and tag tokens. */
+  /** Text tokens, including [URL], have UTF-16 ranges. [CLS], [SEP] and tags use [-1, -1]. */
   offsets: [number, number][];
   overlap: number[];
   segments: number[];
@@ -58,9 +58,11 @@ function findLinks(text: string): [number, number][] {
     const start = match.index;
     // An email's domain isn't a link.
     if (text[start - 1] !== "@") {
-      const link = match[0].replace(TRAILING_LINK_PUNCT, "");
+      const raw = match[0];
+      const trimmed = raw.replace(TRAILING_LINK_PUNCT, "");
       // What's cut off can be part of the address ("https://[::1]").
-      links.push([start, start + (toLink(link) ? link : match[0]).length]);
+      const link = trimmed === raw || toLink(trimmed) ? trimmed : raw;
+      links.push([start, start + link.length]);
     }
   }
   return links;
@@ -85,10 +87,7 @@ function wordsOf(text: string) {
   return new Set(text.match(WORD)?.map((word) => word.toLowerCase()));
 }
 
-/**
- * Model inputs for a text and the user's tags, appended after the text.
- * Mirrors `Featurizer.encode` in training/model/features.py.
- */
+/** Model inputs for a text and the user's tags, appended after the text. */
 export function encode(
   tokenizer: WordPiece,
   text: string,
@@ -105,8 +104,9 @@ export function encode(
     specials: [],
     tagPositions: [],
   };
-  const tagWords = wordsOf(tagList.join(" "));
-  const textWords = wordsOf(text.replace(LINK_PATTERN, " "));
+  const wordsInOtherSegment = tagList.length
+    ? [wordsOf(tagList.join(" ")), wordsOf(text.replace(LINK_PATTERN, " "))]
+    : [];
 
   /** One token of `source` (the text, segment 0, or a tag, segment 1). */
   const add = (
@@ -126,7 +126,7 @@ export function encode(
       start > 0 && WHITESPACE.test(source[start - 1] ?? "") ? 1 : 0
     );
     out.overlap.push(
-      (segment === 0 ? tagWords : textWords).has(word.toLowerCase()) ? 1 : 0
+      wordsInOtherSegment[segment]?.has(word.toLowerCase()) ? 1 : 0
     );
     out.offsets.push(segment === 0 ? [start, end] : [-1, -1]);
   };
@@ -155,7 +155,6 @@ export function encode(
     cursor = linkEnd;
   }
   add(-1, SEP, -1, -1, 0, text);
-  // Each tag: [TAG] and its word pieces.
   for (const tag of tagList) {
     if (out.ids.length >= MAX_TOKENS - 1) {
       break;
@@ -228,16 +227,17 @@ export function decodeSpans(
     if (start < 0 || encoded.specials[index] === URL || tag === 0) {
       return;
     }
-    const label = LABELS[Math.floor((tag - 1) / 2)];
+    const label = BIO_LABELS[Math.floor((tag - 1) / 2)];
     if (!label) {
       return;
     }
     const last = spans.at(-1);
+    // WordPiece offsets never include trailing whitespace.
     const continuing =
       last !== undefined &&
       last.label === label &&
       lastToken === index - 1 &&
-      (tag % 2 === 0 || (start === last.end && !encoded.spaced[index]));
+      (tag % 2 === 0 || start === last.end);
     if (continuing) {
       last.end = end;
       last.text = text.slice(last.start, end);
