@@ -461,18 +461,16 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     ({
       columnRect,
       day,
-      minimum = MINUTES_STEP,
       range,
     }: {
       columnRect: ClientRect;
       /** The target column's day; the preview shows the part on that day. */
       day: Temporal.PlainDate;
-      minimum?: number;
       range: { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime };
     }): PreviewRect => {
       const { end, start } = clipToDay(range, day);
       const startMinutes = minutesFromMidnight(start);
-      const duration = durationInMinutes(start, end, minimum);
+      const duration = durationInMinutes(start, end);
       // Ensure 15-minute blocks render at slot height (20px).
       const height = Math.max((duration / 60) * PIXELS_PER_HOUR, 20);
 
@@ -551,7 +549,6 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       return buildPreviewRect({
         columnRect,
         day: targetDateTime.toPlainDate(),
-        minimum: 1,
         range: { end: movedEventEnd(data, start), start },
       });
     },
@@ -574,7 +571,6 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         ? buildPreviewRect({
             columnRect,
             day: edgeDay(data.direction, range.start, range.end),
-            minimum: 1,
             range,
           })
         : null;

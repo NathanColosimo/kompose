@@ -256,7 +256,7 @@ export function movedEventEnd(data: EventMove, start: Temporal.ZonedDateTime) {
   return start.add({
     minutes: data.event.start.date
       ? EVENT_FROM_ROW_MINUTES
-      : durationInMinutes(data.start, data.end, 0),
+      : durationInMinutes(data.start, data.end),
   });
 }
 

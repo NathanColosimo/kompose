@@ -289,8 +289,9 @@ export function carriedSegment(
 }
 
 /**
- * The dragged edge leaves the block at least one slot long and inside its
- * day. Under half a slot of travel keeps the edge as it was.
+ * The dragged edge stays inside its day, and leaves the block at least one
+ * slot long where the day has room for that. Under half a slot of travel
+ * keeps the edge as it was.
  */
 export function snapBlockResize({
   edge,
@@ -311,7 +312,7 @@ export function snapBlockResize({
   }
   const [earliest, latest] =
     edge === "start"
-      ? [0, endMinutes - SLOT_MINUTES]
+      ? [0, Math.max(endMinutes - SLOT_MINUTES, 0)]
       : [startMinutes + SLOT_MINUTES, 24 * 60];
   const to = Math.min(Math.max(slot, earliest), latest);
   return edge === "start"

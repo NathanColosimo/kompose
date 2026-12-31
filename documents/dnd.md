@@ -46,10 +46,10 @@ navigation and re-renders on every hovered-slot change.
 - A move within a row or within the hours keeps the duration. As on iPad,
   dropping into the hours makes a one-hour event. Dropping into the row
   keeps every date the event touches, with an exclusive end.
-- A resize is at least 15 minutes and stays on the edge's own day
-  (`resizedRange`): an end at midnight belongs to the day before, so an
-  overnight item's end can be dragged on its second day. A target on
-  another day is no resize.
+- A resize stays on the edge's own day (`resizedRange`), and is at least
+  15 minutes where that day has room: an end at midnight belongs to the day
+  before, so an overnight item's end can be dragged on its second day. A
+  target on another day is no resize.
 
 ## Preview
 
