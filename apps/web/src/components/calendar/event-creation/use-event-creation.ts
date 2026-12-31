@@ -7,7 +7,7 @@ import {
 import { eventCreationBlockedReason } from "@kompose/state/event-creation";
 import { canWriteCalendar } from "@kompose/state/google-event-editability";
 import { useAtomValue } from "jotai";
-import type { TransitionStartFunction } from "react";
+import type { RefObject, TransitionStartFunction } from "react";
 import {
   createContext,
   use,
@@ -62,6 +62,8 @@ interface EventCreationContextValue {
   eventUnavailableReason: string | null;
   /** The form's event is being saved, and it stays open until that works. */
   isSaving: boolean;
+  /** Set by the open chooser: a press on a slot puts another in its place. */
+  leaveRef: RefObject<(() => void) | null>;
   startSaving: TransitionStartFunction;
   state: EventCreationState;
 }
@@ -156,6 +158,7 @@ export function useEventCreationState(): EventCreationContextValue {
     );
   }, []);
 
+  const leaveRef = useRef<() => void>(null);
   /** Ends the listeners of a new event being drawn. */
   const drawing = useRef<AbortController>(null);
   useEffect(() => () => drawing.current?.abort(), []);
@@ -188,6 +191,7 @@ export function useEventCreationState(): EventCreationContextValue {
       if (isWaiting) {
         return;
       }
+      leaveRef.current?.();
       startCreation(pressed, null);
 
       let pointer = pressedAt;
@@ -319,6 +323,7 @@ export function useEventCreationState(): EventCreationContextValue {
       actions,
       eventUnavailableReason,
       isSaving,
+      leaveRef,
       startSaving,
       state: resolvedState,
     }),

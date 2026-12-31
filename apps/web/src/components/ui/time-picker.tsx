@@ -20,11 +20,11 @@ interface TimePickerProps {
   /** "HH:mm" string or empty */
   value: string;
   onChange: (value: string) => void;
-  disabled?: boolean;
   placeholder?: string;
-  className?: string;
-  icon?: React.ReactNode;
-  align?: "start" | "center" | "end";
+  /** What opens it, in place of its own button. */
+  children?: React.ReactNode;
+  /** On a button under the times that picks none of them. */
+  noneLabel?: string;
 }
 
 const SLOT_MINUTES = 15;
@@ -149,7 +149,7 @@ function TimeOptions({
       </div>
       {/* Shorter where the popover is: it would scroll the field away. The
           height isn't known yet when the list scrolls to its time. */}
-      <ScrollArea className="h-[min(280px,calc(var(--radix-popover-content-available-height,100vh)-3.5rem))]">
+      <ScrollArea className="h-[min(280px,calc(var(--radix-popover-content-available-height,100vh)-6rem))]">
         {current ? (
           <div className="p-1" id={listId} role="listbox">
             {options.map((slot) => (
@@ -192,11 +192,9 @@ export function TimePicker({
   after = "",
   value,
   onChange,
-  disabled = false,
   placeholder = "Time",
-  className,
-  icon,
-  align = "start",
+  children,
+  noneLabel,
 }: TimePickerProps) {
   const [open, setOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -205,23 +203,23 @@ export function TimePicker({
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
-        <Button
-          className={cn(
-            "justify-start gap-2 text-left font-medium text-xs",
-            !displayValue && "text-muted-foreground",
-            className
-          )}
-          disabled={disabled}
-          id={id}
-          type="button"
-          variant="outline"
-        >
-          {icon ?? <Clock3 className="size-4 shrink-0" />}
-          <span className="truncate">{displayValue ?? placeholder}</span>
-        </Button>
+        {children ?? (
+          <Button
+            className={cn(
+              "justify-start gap-2 text-left font-medium text-xs",
+              !displayValue && "text-muted-foreground"
+            )}
+            id={id}
+            type="button"
+            variant="outline"
+          >
+            <Clock3 className="size-4 shrink-0" />
+            <span className="truncate">{displayValue ?? placeholder}</span>
+          </Button>
+        )}
       </PopoverTrigger>
       <PopoverContent
-        align={align}
+        align="start"
         className="w-[180px] gap-0 p-0"
         onOpenAutoFocus={(e) => {
           // On a touch screen the keyboard would cover the list, so there
@@ -242,6 +240,22 @@ export function TimePicker({
           }}
           value={value}
         />
+        {noneLabel ? (
+          <div className="border-t p-1">
+            <Button
+              className="w-full justify-start"
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {noneLabel}
+            </Button>
+          </div>
+        ) : null}
       </PopoverContent>
     </Popover>
   );

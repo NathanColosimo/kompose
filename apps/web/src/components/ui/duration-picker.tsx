@@ -1,7 +1,5 @@
-import { formatDuration } from "@kompose/state/temporal-utils";
-
-import { Timer } from "lucide-react";
-import { useCallback, useState } from "react";
+import type { ReactNode } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -9,17 +7,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
-
-interface DurationPickerProps {
-  id?: string;
-  /** Duration in minutes */
-  value: number;
-  onChange: (minutes: number) => void;
-  disabled?: boolean;
-  className?: string;
-  align?: "start" | "center" | "end";
-}
 
 const PRESETS = [
   { label: "15m", value: 15 },
@@ -32,96 +19,74 @@ const PRESETS = [
   { label: "4h", value: 240 },
 ] as const;
 
+/** Its child opens it. */
 export function DurationPicker({
-  id,
-  value,
+  children,
   onChange,
-  disabled = false,
-  className,
-  align = "start",
-}: DurationPickerProps) {
+  value,
+}: {
+  children: ReactNode;
+  onChange: (minutes: number) => void;
+  /** In minutes. */
+  value: number;
+}) {
   const [open, setOpen] = useState(false);
   const [customInput, setCustomInput] = useState("");
 
-  const handlePreset = useCallback(
-    (minutes: number) => {
+  const pick = (minutes: number) => {
+    // Not for "0", or a field left empty.
+    if (minutes > 0) {
       onChange(minutes);
-      setOpen(false);
-    },
-    [onChange]
-  );
-
-  const handleCustomSubmit = useCallback(() => {
-    const parsed = Number.parseInt(customInput, 10);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      onChange(parsed);
       setCustomInput("");
       setOpen(false);
     }
-  }, [customInput, onChange]);
-
-  const displayValue = value > 0 ? formatDuration(value) : "";
-  const isPresetValue = PRESETS.some((p) => p.value === value);
+  };
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger asChild>
-        <Button
-          className={cn(
-            "justify-start gap-2 text-xs",
-            !displayValue && "text-muted-foreground",
-            className
-          )}
-          disabled={disabled}
-          id={id}
-          type="button"
-          variant="outline"
-        >
-          <Timer className="size-4 shrink-0" />
-          <span className="truncate">
-            {displayValue || "Duration"}
-          </span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align={align}
-        className="w-[220px] p-3"
-        onOpenAutoFocus={(e) => e.preventDefault()}
-      >
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent align="start" className="w-[220px] p-3">
         <div className="space-y-3">
           <div className="grid grid-cols-4 gap-1.5">
-            {PRESETS.map((preset) => {
-              const isSelected = value === preset.value;
-              return (
-                <Button
-                  className="h-8 px-2 text-xs"
-                  key={preset.value}
-                  onClick={() => handlePreset(preset.value)}
-                  size="sm"
-                  type="button"
-                  variant={isSelected ? "default" : "outline"}
-                >
-                  {preset.label}
-                </Button>
-              );
-            })}
+            {PRESETS.map((preset) => (
+              <Button
+                className="h-8 px-2 text-xs"
+                key={preset.value}
+                onClick={() => pick(preset.value)}
+                size="sm"
+                type="button"
+                variant={value === preset.value ? "default" : "outline"}
+              >
+                {preset.label}
+              </Button>
+            ))}
           </div>
 
           <div className="flex items-center gap-2">
             <Input
+              // On a touch screen the keyboard would cover the lengths.
+              autoFocus={!window.matchMedia("(pointer: coarse)").matches}
               className="h-7 flex-1 text-xs"
               min={5}
+              // Leaving takes what's typed, as in the time picker.
+              onBlur={(e) => {
+                const popover = e.target.closest("[data-slot=popover-content]");
+                const minutes = Number.parseInt(customInput, 10);
+                if (minutes > 0 && !popover?.contains(e.relatedTarget)) {
+                  onChange(minutes);
+                }
+              }}
               onChange={(e) => setCustomInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  handleCustomSubmit();
+                  pick(Number.parseInt(customInput, 10));
                 }
               }}
               placeholder={
-                !isPresetValue && value
-                  ? `${value} min`
-                  : "Custom min"
+                PRESETS.some((preset) => preset.value === value)
+                  ? "Custom min"
+                  : `${value} min`
               }
               step={5}
               type="number"
@@ -130,7 +95,7 @@ export function DurationPicker({
             <Button
               className="h-7 px-2 text-xs"
               disabled={!customInput}
-              onClick={handleCustomSubmit}
+              onClick={() => pick(Number.parseInt(customInput, 10))}
               size="sm"
               type="button"
               variant="outline"

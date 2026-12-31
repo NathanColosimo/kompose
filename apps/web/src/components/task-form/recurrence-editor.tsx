@@ -13,9 +13,10 @@ import {
   TASK_RECURRENCE_DAYS,
   toggleTaskRecurrenceDay,
 } from "@kompose/state/task-recurrence";
-import { CalendarIcon, Repeat, X } from "lucide-react";
+import { CalendarIcon, X } from "lucide-react";
 import { useCallback, useId, useMemo, useReducer, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
+import { EditorValue } from "@/components/editor-line";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
@@ -37,7 +38,6 @@ import {
   pickerDateToTemporal,
   temporalToPickerDate,
 } from "@/lib/temporal-utils";
-import { cn } from "@/lib/utils";
 
 type RecurrenceAction =
   | { type: "reset"; state: TaskRecurrenceEditorState }
@@ -79,7 +79,6 @@ function recurrenceReducer(
 }
 
 interface RecurrenceEditorProps {
-  id?: string;
   onChange: (recurrence: TaskRecurrence | null) => void;
   /** Reference date for defaults (typically the task's startDate) */
   referenceDate?: Temporal.PlainDate | null;
@@ -87,29 +86,18 @@ interface RecurrenceEditorProps {
 }
 
 export function RecurrenceEditor({
-  id,
   value,
   onChange,
   referenceDate,
 }: RecurrenceEditorProps) {
   const [open, setOpen] = useState(false);
 
-  const displayText = getTaskRecurrenceDisplayText(value);
-
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
-        <Button
-          className={cn(
-            "justify-start gap-2 text-left text-xs font-medium",
-            !value && "text-muted-foreground"
-          )}
-          id={id}
-          variant="outline"
-        >
-          <Repeat className="size-4 shrink-0" />
-          <span className="truncate">{displayText}</span>
-        </Button>
+        <EditorValue className={value ? undefined : "text-muted-foreground"}>
+          {getTaskRecurrenceDisplayText(value)}
+        </EditorValue>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[320px] space-y-4 p-4">
         <RecurrenceForm

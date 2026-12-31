@@ -14,6 +14,8 @@ export interface CalendarCreateSharedFields {
 export interface CalendarCreateFormInterop {
   applySharedFields: (fields: CalendarCreateSharedFields) => void;
   getSharedFields: () => CalendarCreateSharedFields;
+  /** Escape or a press outside adds a task that has a title. */
+  leave?: () => void;
   /** Waits for the reading of the typed title in progress, if any (the event form). */
   settle?: () => Promise<void>;
 }

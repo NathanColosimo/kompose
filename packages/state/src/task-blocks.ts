@@ -96,16 +96,17 @@ export function blockTotalLabel(
 
 /**
  * The block "Add time" starts from: the task's length, at its time on the
- * day after it, or after today if that's later.
+ * day after it, or after today if that's later. With 0 `days`, on that day.
  */
 export function suggestedBlock(
   { durationMinutes, startDate, startTime }: BlockSlot,
   today: Temporal.PlainDate,
-  parent?: TaskDates
+  parent?: TaskDates,
+  days = 1
 ): BlockSlot {
   const after =
     Temporal.PlainDate.compare(startDate, today) > 0 ? startDate : today;
-  const next = after.add({ days: 1 });
+  const next = after.add({ days });
   return {
     durationMinutes,
     startDate: parent ? clampSubtaskDate(next, parent) : next,

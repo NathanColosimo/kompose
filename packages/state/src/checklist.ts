@@ -54,9 +54,8 @@ export function oneLine(text: string): string {
 }
 
 /**
- * What an editor's rows write. A row whose text has been cleared is on screen
- * until its field is left, and is not written. What is being typed in "Add
- * item" is.
+ * What an editor's rows write. A row whose text has been cleared can still be
+ * on screen, and is not written. What is being typed in "Add item" is.
  */
 export function writtenItems(
   rows: readonly ChecklistItem[],
