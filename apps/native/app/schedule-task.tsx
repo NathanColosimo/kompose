@@ -90,7 +90,7 @@ function ScheduleTask({
   const headerHeight = useHeaderHeight();
   const query = text.trim();
 
-  const offered = slotTasks(tasks, today);
+  const offered = slotTasks(tasks, today, day);
   const section = (heading: string, of: Task[]): Row[] =>
     of.length > 0
       ? [

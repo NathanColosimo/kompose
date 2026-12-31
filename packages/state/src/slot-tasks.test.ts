@@ -13,6 +13,8 @@ function task(
 ) {
   return {
     dueDate: at.due ? Temporal.PlainDate.from(at.due) : null,
+    isException: false,
+    seriesMasterId: null,
     startDate: at.start ? Temporal.PlainDate.from(at.start) : null,
     startTime: at.time ? Temporal.PlainTime.from(at.time) : null,
     status,

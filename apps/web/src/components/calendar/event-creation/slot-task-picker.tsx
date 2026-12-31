@@ -104,7 +104,7 @@ export function SlotTaskPicker({
   const [repeating, setRepeating] = useState<Task | null>(null);
   const [scope, setScope] = useState<UpdateScope>("this");
   const query = text.trim();
-  const offered = slotTasks(tasksQuery.data ?? [], today);
+  const offered = slotTasks(tasksQuery.data ?? [], today, start.toPlainDate());
 
   const place = (task: Task, placeScope: UpdateScope) => {
     updateTaskOrAsk({
