@@ -36,6 +36,7 @@ describe("resolveWhen", () => {
     ["tmrw 3", "2026-10-28", "15:00"],
     ["next tue morning", "2026-11-03", "09:00"],
     ["tuesday", "2026-10-27", null],
+    ["starting oct 20", "2027-10-20", null],
     ["next tuesday", "2026-11-03", null],
     ["monday week", "2026-11-09", null],
     ["friday after next", "2026-11-06", null],
@@ -353,6 +354,25 @@ describe("repeats", () => {
     ["every sunday starting next week", "2026-11-08", weekly(["SU"])],
     // The day after "starting" is the start, not a day it repeats on.
     ["every day starting monday", "2026-11-02", daily()],
+    // A start that has just passed is this one, not next year's.
+    ["every tuesday starting oct 20", "2026-10-27", weekly(["TU"])],
+    ["every tuesday starting september", "2026-10-27", weekly(["TU"])],
+    [
+      "every other weekend starting oct 10",
+      "2026-11-07",
+      weekly(["SA", "SU"], 2),
+    ],
+    ["every other tue 6am starting oct 13", "2026-11-10", weekly(["TU"], 2)],
+    ["every mon and wed starting oct 26", "2026-10-28", weekly(["MO", "WE"])],
+    ["every wed and fri starting oct 29", "2026-10-30", weekly(["WE", "FR"])],
+    ["every other tuesday at 9am", "2026-11-03", weekly(["TU"], 2)],
+    ["every tuesday starting jul 20", "2027-07-20", weekly(["TU"])],
+    ["every tuesday starting oct 20 2026", "2026-10-20", weekly(["TU"])],
+    [
+      "every friday from sep 4 until oct 9",
+      "2027-09-10",
+      { ...weekly(["FR"]), until: "2027-10-09" },
+    ],
     ["fri 2pm every 2 weeks", "2026-10-30", weekly(["FR"], 2)],
     [
       "every evening this week",
@@ -401,10 +421,21 @@ describe("repeats", () => {
     expect(when?.recurrence).toEqual({ freq: "YEARLY", interval: 1 });
   });
 
+  test("a repeat on the 31st stays on it after shorter months", () => {
+    const when = resolveWhen("monthly starting jan 31", {
+      now: zoned("2025-04-05T10:00:00-04:00[America/New_York]"),
+      repeating: true,
+    });
+    expect(when?.date.toString()).toBe("2025-04-30");
+    expect(when?.recurrence).toEqual(monthly(31));
+  });
+
   test.each([
     ["first business day of each month", "2026-11-02"],
     ["the first tuesday of each month", "2026-11-03"],
     ["every 2nd and 4th wednesday", "2026-10-28"],
+    ["first monday of every month starting oct 1", "2026-11-02"],
+    ["every 0 days starting oct 20", "2026-10-27"],
   ])("%p keeps only its first date", (text, date) => {
     const when = resolveWhen(text, { now, repeating: true });
     expect(when?.date.toString()).toBe(date);

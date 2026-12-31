@@ -462,6 +462,10 @@ export function oneOffRepeat(spans: Span[]) {
 const REPEATS_PATTERN =
   /\b(?:recurring|ongoing|repeat(?:s|ing|\W*$|\W+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)))/iu;
 
+const START_CUE_PATTERN =
+  /\b(?:start(?:s|ing)?|begin(?:s|ning)?|commencing|effective|from|as of)(?: in| of| on)?\s*$/iu;
+const STARTS_PATTERN = /\b(?:start|begin|now on)/iu;
+
 /**
  * A day happens once, unless something says that it repeats: a word ("every
  * friday", "weekly sync", "friday all summer"), several days, or when the
@@ -474,14 +478,46 @@ function onceNotRepeat(spans: Span[], text: string) {
   const { phrase, tokens } = readWhen(words);
   const { day, lastDay } = phrase;
   const { repeat, unread } = parsePhrase(tokens, true);
+  // "Choir practice tuesday 4pm starting jan 12": a weekday and, apart from it,
+  // a first day are every Tuesday from then on.
+  const weekly = dated.find(
+    (span) => readWhen(span.text).phrase.day?.type === "weekday"
+  );
+  const first =
+    weekly &&
+    spans.find((span, i) => {
+      const cue = START_CUE_PATTERN.exec(text.slice(0, span.start))?.[0] ?? "";
+      const days =
+        span === weekly ? span.text : `${weekly.text} ${cue}${span.text}`;
+      const both = readWhen(days);
+      return (
+        "SUR".includes(span.label) &&
+        both.phrase.start &&
+        // Nor "return package friday from nov 5", "report friday as of jan 1".
+        (both.phrase.time ||
+          (STARTS_PATTERN.test(days) &&
+            // Nor "buy paint friday for the course starting jan 12".
+            !WORD_PATTERN.test(
+              text.slice(weekly.end, span.start - cue.length)
+            ))) &&
+        // Not a note's, nor "starting jan 12, tuesday 4pm".
+        spans[i - 1]?.label !== "D" &&
+        spans[i + 1] !== weekly &&
+        // Nor "friday starting monday".
+        parsePhrase(both.tokens, true).repeat?.byDay.length === 1
+      );
+    });
+  if (weekly && first) {
+    return spans
+      .with(spans.indexOf(first), { ...first, label: "S" })
+      .with(spans.indexOf(weekly), { ...weekly, label: "R" });
+  }
   if (
     // "All summer". One reading leaves "until" out, the other "until 5".
     (phrase.unread && unread) ||
     PLURAL_DAY_PATTERN.test(words) ||
     readWhen(text).phrase.repeat ||
     REPEATS_PATTERN.test(text) ||
-    // "Friday 2pm starting jan 8", not "March review starting friday".
-    readWhen(text.slice(dated[0]?.start, dated.at(-1)?.end)).phrase.start ||
     // "Fri 6pm through sun 6pm" is one stretch, "fri 7am through dec 18" isn't.
     (lastDay
       ? lastDay.type !== day?.type
