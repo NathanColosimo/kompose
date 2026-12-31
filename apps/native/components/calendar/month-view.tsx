@@ -64,9 +64,8 @@ import {
   useEventSurface,
 } from "./calendar-blocks";
 import { useGoogleEventColors } from "./day-column";
-import { releasePage } from "./day-paging";
+import { hasLanded, releasePage } from "./day-paging";
 import {
-  LANDED_PT,
   PAGE_ACTIVATION_PT,
   PAGE_VERTICAL_TOLERANCE_PT,
   SETTLE_SPRING,
@@ -573,7 +572,7 @@ export function MonthView({
   };
 
   useAnimatedReaction(
-    () => Math.abs(position.get() - rest.get()) * width < LANDED_PT,
+    () => hasLanded(position.get(), rest.get(), width),
     (landed, wasLanded) => {
       if (landed && !wasLanded) {
         scheduleOnRN(comeToRest);

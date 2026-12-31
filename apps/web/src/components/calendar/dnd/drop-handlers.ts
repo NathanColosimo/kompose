@@ -2,7 +2,10 @@ import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import { isOthersMeeting } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { canSplitGoogleSeries } from "@kompose/state/google-event-recurrence";
-import { withEditedTime } from "@kompose/state/google-event-times";
+import {
+  EVENT_FROM_ROW_MINUTES,
+  withEditedTime,
+} from "@kompose/state/google-event-times";
 import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import {
   eventSaveDescription,
@@ -244,7 +247,7 @@ export function buildAllDayUpdate(data: EventMove, days: number) {
 export function movedEventEnd(data: EventMove, start: Temporal.ZonedDateTime) {
   return start.add({
     minutes: data.event.start.date
-      ? 60
+      ? EVENT_FROM_ROW_MINUTES
       : durationInMinutes(data.start, data.end, 0),
   });
 }

@@ -24,14 +24,12 @@ import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { usePaneSize } from "@/lib/layout";
 import type { DayStrip } from "./day-paging";
-import { jumpedStrip, releasePage, stripSlots } from "./day-paging";
+import { hasLanded, jumpedStrip, releasePage, stripSlots } from "./day-paging";
 
 export const TIME_GUTTER_WIDTH_PT = 56;
 
 export const PAGE_ACTIVATION_PT = 12;
 export const PAGE_VERTICAL_TOLERANCE_PT = 10;
-
-export const LANDED_PT = 4;
 
 /** No bounce: a page that overshot would show the edge of a page not drawn. */
 export const SETTLE_SPRING = {
@@ -64,7 +62,7 @@ export function useDayPager({
   maxDays,
   week,
 }: {
-  /** The pages drawn: the one in view and those around it, only the one in view, or none. */
+  /** Once settled, `page` skips neighbours but keeps required pages, including today and `keptDay`. */
   drawn: "around" | "page" | "none";
   enabled: boolean;
   /** A day (YYYY-MM-DD) that stays drawn however far the strip is paged. */
@@ -177,7 +175,7 @@ export function useDayPager({
   // The spring takes another 300 ms to finish its last point of travel,
   // long after the page looks still, so the strip counts as landed sooner.
   useAnimatedReaction(
-    () => Math.abs(position.get() - rest.get()) * dayWidth < LANDED_PT,
+    () => hasLanded(position.get(), rest.get(), dayWidth),
     (landed, wasLanded) => {
       if (landed && !wasLanded) {
         scheduleOnRN(comeToRest);

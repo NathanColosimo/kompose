@@ -21,7 +21,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
-import { blockDetail, blockState } from "@kompose/state/task-blocks";
+import { blockDetail } from "@kompose/state/task-blocks";
 import { formatDayLabel, formatDue } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
@@ -355,8 +355,9 @@ export function TaskRow({
   const isDone = task.status === "done";
   const color = useTaskMarkColor(task);
   const block = times?.block ?? null;
-  const details: RowDetail[] = blockDetail(block, now, BLOCK_STATE_ICONS);
-  if (block && blockState(block, now) === "unmarked") {
+  const info = blockDetail(block, now, BLOCK_STATE_ICONS);
+  const details: RowDetail[] = info.details;
+  if (info.unmarked) {
     details[0].onWorked = () => onToggleTask(task, block);
   }
   if (task.dueDate) {

@@ -2,7 +2,6 @@ import { isOthersMeeting } from "@kompose/google-cal/event-guests";
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type {
-  AllDayGoogleEvent,
   GoogleEventSource,
   PositionedGoogleEvent,
 } from "@kompose/state/day-items";
@@ -13,6 +12,7 @@ import { useAtomValue } from "jotai";
 import { useCallback } from "react";
 import { askEventSaveScope } from "@/lib/scope-alert";
 import type { BlockChange } from "./block-drag";
+import type { AllDayEventDrag } from "./drop-saves";
 import { eventDropTimes } from "./drop-saves";
 
 /** A repeating event's series loads while it is `held`: the question its drop asks needs it. */
@@ -29,7 +29,7 @@ export function useEventDrag(held: GoogleEventSource | null) {
 
   return useCallback(
     (
-      item: AllDayGoogleEvent | PositionedGoogleEvent,
+      item: AllDayEventDrag | PositionedGoogleEvent,
       by: BlockChange,
       /** Draws the block as it was again, for a change that isn't saved. */
       putBack: () => void

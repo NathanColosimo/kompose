@@ -23,7 +23,7 @@ export interface BlockChange {
    * which had no time, they count from midnight.
    */
   minutes: number;
-  /** Over the tray, which takes a task's day and time. The other fields are then as they were. */
+  /** Over the tray, which takes a task's day and time. Prior day and time changes are discarded. */
   tray?: true;
 }
 
@@ -119,6 +119,28 @@ export function columnUnder(
   return Math.min(Math.max(Math.floor(x / dayWidth), 0), count - 1);
 }
 
+/** The gap between timed blocks, half above and half below each block. */
+export const BLOCK_GAP_PT = 1;
+
+export function resizedHeight(
+  height: number,
+  minHeight: number,
+  lengthen: number,
+  hourHeight: number
+): number {
+  "worklet";
+  return Math.max(height + (lengthen * hourHeight) / 60, minHeight);
+}
+
+/** Small movements leave even an off-grid edge where it was. */
+function snappedSlot(from: number, travelMinutes: number): number | null {
+  "worklet";
+  if (Math.round(travelMinutes / SLOT_MINUTES) === 0) {
+    return null;
+  }
+  return Math.round((from + travelMinutes) / SLOT_MINUTES) * SLOT_MINUTES;
+}
+
 /**
  * How many minutes later a dragged block starts. Under half a slot of
  * travel keeps the time as it was.
@@ -133,11 +155,10 @@ export function snapBlockMove({
   travelMinutes: number;
 }): number {
   "worklet";
-  if (Math.round(travelMinutes / SLOT_MINUTES) === 0) {
+  const slot = snappedSlot(startMinutes, travelMinutes);
+  if (slot === null) {
     return 0;
   }
-  const slot =
-    Math.round((startMinutes + travelMinutes) / SLOT_MINUTES) * SLOT_MINUTES;
   return Math.min(Math.max(slot, 0), 24 * 60 - SLOT_MINUTES) - startMinutes;
 }
 
@@ -185,33 +206,28 @@ function slotUnder(minutes: number): number {
   return Math.min(Math.max(slot, 0), 24 * 60 - SLOT_MINUTES);
 }
 
-export function carriedChange({
-  days,
-  fingerMinutes,
-  fromRow,
-  overRow,
-  startMinutes,
-  travelMinutes,
-}: {
-  days: number;
-  /** The time under the finger, in minutes from midnight. */
-  fingerMinutes: number;
-  fromRow: boolean;
-  overRow: boolean;
-  startMinutes: number;
-  travelMinutes: number;
-}): BlockChange {
+/**
+ * Over the all-day row only the day matters. In the hours a bar follows
+ * the finger's slot and a timed block follows the travel of its top.
+ */
+export function carriedChange(
+  days: number,
+  time?:
+    | { fingerMinutes: number }
+    | { startMinutes: number; travelMinutes: number }
+): BlockChange {
   "worklet";
-  if (overRow) {
+  if (!time) {
     return { allDay: true, days, lengthen: 0, minutes: 0 };
   }
   return {
     allDay: false,
     days,
     lengthen: 0,
-    minutes: fromRow
-      ? slotUnder(fingerMinutes)
-      : snapBlockMove({ startMinutes, travelMinutes }),
+    minutes:
+      "fingerMinutes" in time
+        ? slotUnder(time.fingerMinutes)
+        : snapBlockMove(time),
   };
 }
 
@@ -232,16 +248,13 @@ export function allDayDates(
   return { end: last.add({ days: 1 }), start: first };
 }
 
-interface CarriedBar {
+export interface CarriedBar {
   day: Temporal.PlainDate;
   length: number;
 }
 
 export type CarriedFrom =
   (TimedBlock & { segmentStart: Temporal.ZonedDateTime }) | CarriedBar;
-
-/** Google keeps no time for an all-day event, so there is no earlier length to go back to. */
-export const EVENT_FROM_ROW_MINUTES = 60;
 
 export function carriedTimes(
   from: TimedBlock | CarriedBar,
@@ -291,15 +304,15 @@ export function snapBlockResize({
   travelMinutes: number;
 }): BlockChange {
   "worklet";
-  if (Math.round(travelMinutes / SLOT_MINUTES) === 0) {
+  const from = edge === "start" ? startMinutes : endMinutes;
+  const slot = snappedSlot(from, travelMinutes);
+  if (slot === null) {
     return { allDay: false, days: 0, lengthen: 0, minutes: 0 };
   }
-  const from = edge === "start" ? startMinutes : endMinutes;
   const [earliest, latest] =
     edge === "start"
       ? [0, endMinutes - SLOT_MINUTES]
       : [startMinutes + SLOT_MINUTES, 24 * 60];
-  const slot = Math.round((from + travelMinutes) / SLOT_MINUTES) * SLOT_MINUTES;
   const to = Math.min(Math.max(slot, earliest), latest);
   return edge === "start"
     ? { allDay: false, days: 0, lengthen: from - to, minutes: to - from }

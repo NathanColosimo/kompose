@@ -1430,7 +1430,6 @@ export default function CalendarTab() {
                   first: pager.date,
                   last: pager.date.add({ days: pager.count - 1 }),
                 })}
-                timeZone={timeZone}
                 width={TIME_GUTTER_WIDTH_PT}
               />
 
@@ -1463,7 +1462,6 @@ export default function CalendarTab() {
                         (inView ? itemsByDay : laterItems).tasks.get(key) ??
                         NO_ITEMS
                       }
-                      timeZone={timeZone}
                       visibleDays={pager.count}
                       workouts={
                         (inView ? itemsByDay : laterItems).workouts.get(key) ??

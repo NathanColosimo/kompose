@@ -163,7 +163,7 @@ test("a first word with too few letters on its line is a stub", () => {
   expect(isStub("Ro")).toBe(true);
   expect(isStub("Stand")).toBe(true);
   expect(isStub("Standu")).toBe(false);
-  expect(isStub("Re\u00ADfa")).toBe(true);
+  expect(isStub("Re\u00ADfac")).toBe(true);
 });
 
 test("long words break between syllables", () => {
@@ -180,7 +180,7 @@ test("a word with no break in the patterns stays whole", () => {
 });
 
 test("short words and names stay whole", () => {
-  expect(shown("Call mom")).toBe("Call mom");
+  expect(shown("hotel")).toBe("hotel");
   expect(shown("Lunch with Sam")).toBe("Lunch with Sam");
   expect(shown("Flight to SFO (UA 512)")).toBe("Flight to SFO (UA 512)");
   expect(shown("1:1 with Priya")).toBe("1:1 with Priya");

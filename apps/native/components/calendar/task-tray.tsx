@@ -30,7 +30,7 @@ import { useColor } from "@/hooks/use-color";
 import { EASE_OUT, EASE_OUT_CSS } from "@/lib/easing";
 import { TAB_SCROLL_EDGE_EFFECTS } from "@/lib/stack-options";
 import { dueDetail, formatShortDate, spokenDuration } from "@/lib/time-format";
-import { ALL_DAY_BAR_PT, allDayBarTop } from "./all-day-bars";
+import { carriedBarFrame } from "./all-day-bars";
 import type { BlockChange } from "./block-drag";
 import {
   LiftedCard,
@@ -40,7 +40,7 @@ import {
 } from "./calendar-blocks";
 import type { Carry } from "./carry";
 import { carriedAtom, useCarryGesture } from "./carry";
-import { blockHeight, createGutterPt } from "./day-column";
+import { blockAreaWidth, blockHeight, createGutterPt } from "./day-column";
 import { useBesideTabBar } from "./today-button";
 
 /** A chip's width: two lines of a title of three or four short words. */
@@ -181,15 +181,9 @@ export function TrayCarry({
   // Its block over the hours, as a block of a day is drawn.
   const hours = {
     height: blockHeight(minutes, hourHeight),
-    width: dayWidth - 1 - gutter,
+    width: blockAreaWidth(dayWidth, gutter),
   };
-  // Its bar in the all-day row's first lane, with the row's bars' edges.
-  const row = {
-    height: ALL_DAY_BAR_PT * scale,
-    left: 1,
-    top: allDayBarTop(0, scale),
-    width: dayWidth - 3 - gutter,
-  };
+  const row = carriedBarFrame(dayWidth, gutter, scale);
   // The page turns under a drag, so the drop counts from the day in view
   // when the task was taken.
   const takenOn = useRef(firstDay());

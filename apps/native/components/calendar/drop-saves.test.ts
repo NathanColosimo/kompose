@@ -79,7 +79,7 @@ test("an all-day event carried into the hours is an hour long, at the slot it is
   const event = allDayEvent("2026-12-08", "2026-12-09");
   const dropped = eventDropTimes(
     event,
-    { date: day("2026-12-08") },
+    { date: day("2026-12-08"), grabbedDate: day("2026-12-08") },
     intoHours(1, 14 * 60),
     ZONE
   );
@@ -101,7 +101,7 @@ test("an all-day event over several days carried into the hours starts on the da
   // Taken by its second day and dropped on that day at 2 PM.
   const dropped = eventDropTimes(
     event,
-    { date: day("2026-12-09") },
+    { date: day("2026-12-08"), grabbedDate: day("2026-12-09") },
     intoHours(0, 14 * 60),
     ZONE
   );
@@ -117,7 +117,12 @@ test("an all-day event over several days carried into the hours starts on the da
 test("an all-day event carried along the row keeps its days", () => {
   const event = allDayEvent("2026-12-08", "2026-12-11");
   expect(
-    eventDropTimes(event, { date: day("2026-12-09") }, intoRow(2), ZONE)
+    eventDropTimes(
+      event,
+      { date: day("2026-12-08"), grabbedDate: day("2026-12-09") },
+      intoRow(2),
+      ZONE
+    )
   ).toEqual({
     dateMoved: true,
     end: { date: "2026-12-13" },
@@ -126,7 +131,12 @@ test("an all-day event carried along the row keeps its days", () => {
 });
 
 test("a task carried into the all-day row keeps the day under the finger and loses its time", () => {
-  expect(taskDropFields(taskBlock, intoRow(1), ZONE)).toEqual({
+  const tail = {
+    end: at("2026-12-08T00:15"),
+    segmentStart: at("2026-12-08T00:00"),
+    start: at("2026-12-07T23:45"),
+  };
+  expect(taskDropFields(tail, intoRow(1), ZONE)).toEqual({
     startDate: day("2026-12-09"),
     startTime: null,
   });

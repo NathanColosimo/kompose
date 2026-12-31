@@ -5,6 +5,13 @@ import { formatDuration } from "./temporal-utils";
 const wholeNumber = (value: number) => Math.round(value).toLocaleString();
 const percent = (value: number) => `${Math.round(value)}%`;
 
+export function recoveryBand(score: number): "high" | "medium" | "low" {
+  if (score >= 67) {
+    return "high";
+  }
+  return score >= 34 ? "medium" : "low";
+}
+
 /** A day's numbers, grouped for the calendar's details view. */
 export function dayMetricGroups(metrics: DayMetrics) {
   function row<Icon extends string | null>(

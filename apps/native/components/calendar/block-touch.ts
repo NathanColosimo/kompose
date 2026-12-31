@@ -8,8 +8,8 @@ interface TouchArea {
 }
 
 /**
- * By block ID. A block it overlaps in time is no neighbour: the slop of a
- * short block drawn over a long one stays inside the long one.
+ * Overlapping blocks don't limit each other's vertical slop. Two short
+ * neighbours split the gap between them.
  */
 export function touchSlops(
   blocks: TouchArea[]

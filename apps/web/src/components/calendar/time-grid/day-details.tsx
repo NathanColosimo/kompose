@@ -1,5 +1,5 @@
 import type { DayMetrics } from "@kompose/state/atoms/day-data";
-import { dayMetricGroups } from "@kompose/state/day-metrics";
+import { dayMetricGroups, recoveryBand } from "@kompose/state/day-metrics";
 import {
   Activity,
   Beef,
@@ -17,15 +17,14 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { DetailList } from "../detail-list";
 
-/** Recovery score color: green (67-100), yellow (34-66), red (0-33) */
+const RECOVERY_COLORS = {
+  high: "bg-emerald-500",
+  low: "bg-red-500",
+  medium: "bg-amber-400",
+};
+
 export function recoveryColor(score: number): string {
-  if (score >= 67) {
-    return "bg-emerald-500";
-  }
-  if (score >= 34) {
-    return "bg-amber-400";
-  }
-  return "bg-red-500";
+  return RECOVERY_COLORS[recoveryBand(score)];
 }
 
 const ICONS = {

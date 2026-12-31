@@ -49,6 +49,14 @@ export const carriedOverRowAtom = atom((get) => {
   return carried.dropped ? carried.id : true;
 });
 
+/** `change` is null for an unchanged or canceled drag. `putBack` undoes an unsaved change. */
+export type CarryEnd = (
+  change: BlockChange | null,
+  putBack: () => void,
+  /** Which of a bar's days the finger took it by, from its first. */
+  rowDay: number
+) => void;
+
 /**
  * `carried` says the carry layer draws the block, which then hides itself:
  * from the hold until the drop, or after a drop somewhere new until this
@@ -62,16 +70,7 @@ export function useCarryGesture({
   take,
 }: {
   carry: Carry | undefined;
-  /**
-   * `change` is null when the drag changed nothing. `putBack` draws it as
-   * it was, for a change that isn't saved.
-   */
-  onEnd: (
-    change: BlockChange | null,
-    putBack: () => void,
-    /** Which of a bar's days the finger took it by, from its first. */
-    rowDay: number
-  ) => void;
+  onEnd: CarryEnd;
   onHold: () => void;
   /** A sidebar row can still be held for its menu when there is no grid. */
   onMenu?: () => void;
@@ -142,14 +141,15 @@ export function useCarryGesture({
     session.listen({ onDrop: drop, onStep: step });
     isMine.current = true;
     setCarried(true);
+    const { from, ...rest } = carry;
     store.set(carriedAtom, {
-      ...carry,
-      change: unmoved({ fromRow: taken.fromRow, fromTray: carry.fromTray }),
+      ...rest,
+      change: unmoved({ fromRow: taken.fromRow, fromTray: rest.fromTray }),
       // A bar is carried from the day the finger took it by.
       from:
-        "day" in carry.from
-          ? { ...carry.from, day: carry.from.day.add({ days: taken.rowDay }) }
-          : carry.from,
+        "day" in from
+          ? { ...from, day: from.day.add({ days: taken.rowDay }) }
+          : from,
       dropped: false,
     });
     onHold();
