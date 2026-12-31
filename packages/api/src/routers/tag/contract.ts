@@ -1,7 +1,7 @@
 import { tagInsertSchema, tagSelectSchema } from "@kompose/db/schema/tag";
 import { oc } from "@orpc/contract";
 import z from "zod";
-import { tagColorNames, tagIconNames } from "./colors";
+import { byName, tagColorNames, tagIconNames } from "./colors";
 
 export const tagIconSchema = z.enum(tagIconNames);
 const tagColorSchema = z.enum(tagColorNames);
@@ -10,6 +10,11 @@ export const tagSelectSchemaWithIcon = tagSelectSchema.extend({
   color: tagColorSchema.nullable(),
   icon: tagIconSchema,
 });
+
+/** Tags in an answer, the list's and a task's. Postgres may sort capitals first. */
+export const tagsSchema = z
+  .array(tagSelectSchemaWithIcon)
+  .overwrite((tags) => tags.sort(byName));
 
 const tagInsertSchemaWithIcon = tagInsertSchema.extend({
   color: tagColorSchema.nullable().optional(),
@@ -25,9 +30,7 @@ export const createTagInputSchema = tagInsertSchemaWithIcon.omit({
 
 const tagNotFound = { NOT_FOUND: { message: "Tag not found." } };
 
-export const listTags = oc
-  .input(z.object({}).optional())
-  .output(z.array(tagSelectSchemaWithIcon));
+export const listTags = oc.input(z.object({}).optional()).output(tagsSchema);
 
 export const createTag = oc
   .errors({ BAD_REQUEST: {}, CONFLICT: {} })

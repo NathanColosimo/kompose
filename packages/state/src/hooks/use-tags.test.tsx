@@ -54,7 +54,7 @@ async function setup(call: ReturnType<typeof mock>) {
   client.setQueryData(TAGS_QUERY_KEY, [home, work]);
   client.setQueryData(
     TASKS_QUERY_KEY,
-    listOf([{ id: "tagged", tags: [work, home] }, untagged])
+    listOf([{ id: "tagged", tags: [home, work] }, untagged])
   );
   const store = createStore();
   store.set(stateConfigAtom, {
@@ -131,7 +131,7 @@ test("a failed rename keeps a recolor of the same tag made after it", async () =
   });
   expect(cached()).toEqual([home, recolored]);
   expect(tasks()).toEqual([
-    { id: "tagged", tags: [recolored, home] },
+    { id: "tagged", tags: [home, recolored] },
     untagged,
   ]);
 });
@@ -161,7 +161,7 @@ test("a task save that answers while a rename is on its way leaves the new name 
     }
     return Promise.resolve(
       path[1] === "list"
-        ? listOf([{ id: "tagged", tags: [onServer, home] }, untagged])
+        ? listOf([{ id: "tagged", tags: [home, onServer] }, untagged])
         : untagged
     );
   });
@@ -178,7 +178,7 @@ test("a task save that answers while a rename is on its way leaves the new name 
     });
     await new Promise((answered) => setTimeout(answered));
   });
-  expect(tasks()?.[0]).toEqual({ id: "tagged", tags: [renamed, home] });
+  expect(tasks()?.[0]).toEqual({ id: "tagged", tags: [home, renamed] });
   expect(listReads()).toBe(0);
 
   // The list is read once, after the last of the two saves.
@@ -188,5 +188,5 @@ test("a task save that answers while a rename is on its way leaves the new name 
     await new Promise((read) => setTimeout(read));
   });
   expect(listReads()).toBe(1);
-  expect(tasks()?.[0]).toEqual({ id: "tagged", tags: [renamed, home] });
+  expect(tasks()?.[0]).toEqual({ id: "tagged", tags: [home, renamed] });
 });

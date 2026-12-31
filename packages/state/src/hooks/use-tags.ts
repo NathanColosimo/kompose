@@ -1,26 +1,14 @@
+import { byName } from "@kompose/api/routers/tag/colors";
 import type {
   CreateTagInput,
   TagSelect,
   UpdateTagInput,
 } from "@kompose/api/routers/tag/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
-import {
-  cachedTasks,
-  changeTasks,
-  TASK_WRITE_KEY,
-  TASKS_QUERY_KEY,
-} from "../atoms/tasks";
+import { TAG_WRITE_KEY, TAGS_QUERY_KEY, tagsQueryOptions } from "../atoms/tags";
+import { cachedTasks, changeTasks, TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
 import { refreshAfterLastWrite } from "./use-tasks";
-
-// Under the task writes' key: a tag save changes what the task list shows,
-// so a list read waits for it as it does for a task save.
-const TAG_WRITE_KEY = [...TASK_WRITE_KEY, "tags"];
-
-function byName(a: TagSelect, b: TagSelect) {
-  return a.name.localeCompare(b.name);
-}
 
 export function useTags() {
   const queryClient = useQueryClient();
@@ -55,7 +43,9 @@ export function useTags() {
         }
         return {
           ...task,
-          tags: task.tags.map((row) => (row.id === tag.id ? tag : row)),
+          tags: task.tags
+            .map((row) => (row.id === tag.id ? tag : row))
+            .sort(byName),
         };
       })
     );
@@ -106,20 +96,18 @@ export function useTags() {
         return;
       }
       addTag(previous);
-      // Back where each task had it. What else changed on a task stays.
-      const tagIndexByTask = new Map(
-        tasks?.map((task) => [
-          task.id,
-          task.tags.findIndex((tag) => tag.id === id),
-        ])
+      // Back on each task that had it. What else changed on a task stays.
+      const tagged = new Set(
+        tasks
+          ?.filter((task) => task.tags.some((tag) => tag.id === id))
+          .map((task) => task.id)
       );
       changeTasks(queryClient, (current) =>
-        current.map((task) => {
-          const index = tagIndexByTask.get(task.id) ?? -1;
-          return index === -1 || task.tags.some((tag) => tag.id === id)
+        current.map((task) =>
+          !tagged.has(task.id) || task.tags.some((tag) => tag.id === id)
             ? task
-            : { ...task, tags: task.tags.toSpliced(index, 0, previous) };
-        })
+            : { ...task, tags: [...task.tags, previous].sort(byName) }
+        )
       );
     },
   });

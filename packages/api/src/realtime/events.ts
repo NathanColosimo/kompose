@@ -12,8 +12,9 @@ export const googleCalendarSyncEventSchema = z.object({
   type: z.literal("google-calendar"),
 });
 
+/** `tags` when it was a tag that changed: clients read their tags again too. */
 export const tasksSyncEventSchema = z.object({
-  payload: z.object({}).strict(),
+  payload: z.object({ tags: z.literal(true).optional() }).strict(),
   type: z.literal("tasks"),
 });
 

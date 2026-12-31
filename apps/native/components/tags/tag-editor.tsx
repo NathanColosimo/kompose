@@ -19,12 +19,15 @@ import { useLeaveGuard } from "@/components/form/leave-guard";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useKeptState } from "@/hooks/use-kept-state";
+import { changedFields } from "@/hooks/use-task-editor";
 import { endPagePress, prefetchPage } from "@/lib/page-prefetch";
 import { TagColorPicker } from "./tag-color-picker";
 import { TagGlyph } from "./tag-glyph";
 import { TagIconPicker } from "./tag-icon-picker";
 
 type TagDraft = Pick<TagSelect, "color" | "icon" | "name">;
+
+const NEW_TAG: TagDraft = { color: null, icon: "Tag", name: "" };
 
 function TagTasksRow({ tagId }: { tagId: string }) {
   const router = useRouter();
@@ -81,23 +84,27 @@ function TagTasksRow({ tagId }: { tagId: string }) {
 export function TagEditor({ tag }: { tag: TagSelect | null }) {
   const { createTag, deleteTag, updateTag } = useTags();
 
-  const [draft, setDraft] = useKeptState<TagDraft>(
-    "draft",
-    tag ?? { color: null, icon: "Tag", name: "" }
-  );
+  const saved = tag ?? NEW_TAG;
+  // Only what was changed here: the rest follows the tag, which may be
+  // renamed on another device meanwhile.
+  const [edits, setEdits] = useKeptState<Partial<TagDraft>>("edits", {});
+  const draft = { ...saved, ...edits };
   const name = draft.name.trim();
-  const hasChanges = tag
-    ? name !== tag.name || draft.icon !== tag.icon || draft.color !== tag.color
-    : name !== "" || draft.icon !== "Tag" || draft.color !== null;
+  const changes = changedFields(saved, { ...draft, name });
+  const hasChanges = Object.keys(changes).length > 0;
   const canSave = name !== "" && hasChanges;
   const leave = useLeaveGuard(hasChanges);
+
+  function edit(change: Partial<TagDraft>) {
+    setEdits(changedFields(saved, { ...draft, ...change }));
+  }
 
   function save() {
     if (!canSave) {
       return;
     }
     if (tag) {
-      updateTag.mutate({ ...draft, id: tag.id, name });
+      updateTag.mutate({ ...changes, id: tag.id });
     } else {
       createTag.mutate({ ...draft, name });
     }
@@ -133,9 +140,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
                 className="font-sans-medium text-[26px]"
                 focusOnOpen={!tag}
                 maxFontSizeMultiplier={MAX_TITLE_TEXT_SCALE}
-                onChangeText={(next) =>
-                  setDraft((current) => ({ ...current, name: next }))
-                }
+                onChangeText={(next) => edit({ name: next })}
                 onLayout={titleLayout}
                 onSubmitEditing={save}
                 placeholder="Tag name"
@@ -154,9 +159,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
         <FormSection title="Color">
           <FormItem className="p-3">
             <TagColorPicker
-              onChange={(color) =>
-                setDraft((current) => ({ ...current, color }))
-              }
+              onChange={(color) => edit({ color })}
               value={draft.color}
             />
           </FormItem>
@@ -165,7 +168,7 @@ export function TagEditor({ tag }: { tag: TagSelect | null }) {
         <FormSection title="Icon">
           <FormItem className="p-3">
             <TagIconPicker
-              onChange={(icon) => setDraft((current) => ({ ...current, icon }))}
+              onChange={(icon) => edit({ icon })}
               value={draft.icon}
             />
           </FormItem>
