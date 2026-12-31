@@ -20,6 +20,7 @@ import type {
   PositionedWorkout,
   TaskSegment,
 } from "@kompose/state/day-items";
+import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
 import { blockDetail } from "@kompose/state/task-blocks";
 import {
   formatDayLabel,
@@ -626,13 +627,15 @@ export function Agenda({
   // title's place (`SidebarToggle`). A bar shows one set of left items, the
   // one set last, so a resize that set the title again replaced them.
   const hasTitle = useWorkspaceRole() !== "main";
+  // Until the tasks are in, a day without rows isn't known to be free.
+  const { isPending } = useTasksQuery();
 
   const renderRow = ({ item: row }: { item: AgendaRow }) => {
     if (row.type === "day") {
       return (
         <DayHeading
           day={row.day}
-          isEmpty={row.isEmpty && !hasFailed}
+          isEmpty={row.isEmpty && !(hasFailed || isPending)}
           today={today}
         />
       );
@@ -641,7 +644,7 @@ export function Agenda({
       return (
         <DayHeading
           day={row.day}
-          isEmpty={!hasFailed}
+          isEmpty={!(hasFailed || isPending)}
           last={row.last}
           today={today}
         />

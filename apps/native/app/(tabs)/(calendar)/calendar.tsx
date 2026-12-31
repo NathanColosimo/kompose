@@ -172,6 +172,7 @@ import {
 } from "@/hooks/use-event-editor";
 import type { CalendarView } from "@/hooks/use-failed-days";
 import { useFailedDays } from "@/hooks/use-failed-days";
+import { phoneViewAtom, workspaceViewAtom } from "@/lib/calendar-view";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { impactHaptic, selectionHaptic } from "@/lib/haptics";
 import {
@@ -594,11 +595,11 @@ export default function CalendarTab() {
     const { first, last } = eventDays(currentDate);
     return monthWindows(first, last, timeZone);
   }, [currentDate, timeZone]);
-  const [view, setView] = useState<CalendarView>("days");
-  const isAgenda = view === "agenda";
   const isWorkspaceMain = useWorkspaceRole() === "main";
-  // The workspace's calendar, which has the room, opens on the week.
-  const [isWeek, setWeek] = useState(isWorkspaceMain);
+  const [{ isWeek, view }, saveView] = useAtom(
+    isWorkspaceMain ? workspaceViewAtom : phoneViewAtom
+  );
+  const isAgenda = view === "agenda";
   const headerHeight = useHeaderHeight();
   const setBarHeight = useSetAtom(calendarBarHeightAtom);
   useEffect(() => {
@@ -1141,24 +1142,24 @@ export default function CalendarTab() {
   );
   const openWeekDay = useCallback(
     (day: Temporal.PlainDate) => {
-      setWeek(false);
+      saveView({ isWeek: false, view: "days" });
       setFromWeek(true);
       setVisibleDaysCount(1);
       setCurrentDate(day);
     },
-    [setCurrentDate, setVisibleDaysCount]
+    [saveView, setCurrentDate, setVisibleDaysCount]
   );
   const backToWeek = useCallback(() => {
     setChosenSlot(null);
     setFromWeek(false);
-    setWeek(true);
-  }, []);
+    saveView({ isWeek: true, view: "days" });
+  }, [saveView]);
   const openDay = useCallback(
     (day: Temporal.PlainDate) => {
       setCurrentDate(day);
-      setView("days");
+      saveView({ isWeek, view: "days" });
     },
-    [setCurrentDate]
+    [isWeek, saveView, setCurrentDate]
   );
   const today = useAtomValue(todayPlainDateAtom);
   const todayKey = today.toString();
@@ -1259,13 +1260,12 @@ export default function CalendarTab() {
 
   const shows = {
     agenda: () => {
-      setView("agenda");
+      saveView({ isWeek, view: "agenda" });
       setCurrentDate(today);
     },
     days: (days: number) => {
       setChosenSlot(null);
-      setView("days");
-      setWeek(false);
+      saveView({ isWeek: false, view: "days" });
       setFromWeek(false);
       setVisibleDaysCount(days);
     },
@@ -1275,12 +1275,11 @@ export default function CalendarTab() {
       if (pager.date.toPlainYearMonth().equals(today.toPlainYearMonth())) {
         setCurrentDate(today);
       }
-      setView("month");
+      saveView({ isWeek, view: "month" });
     },
     week: () => {
       setChosenSlot(null);
-      setView("days");
-      setWeek(true);
+      saveView({ isWeek: true, view: "days" });
       setFromWeek(false);
     },
   };
