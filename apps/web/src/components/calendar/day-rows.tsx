@@ -1,8 +1,11 @@
 import { dayRowKey } from "@kompose/state/agenda-rows";
+import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import type { DayItem, ItemsByDay } from "@kompose/state/day-items";
 import { dayItemsInOrder } from "@kompose/state/day-items";
-import { useState } from "react";
-import type { Temporal } from "temporal-polyfill";
+import { useAtomValue } from "jotai";
+import { Fragment, useState } from "react";
+import { Temporal } from "temporal-polyfill";
+import { formatTime } from "@/lib/temporal-utils";
 import { DayItemRow } from "./day-item-row";
 import { GridEditContext } from "./time-grid/grid-edit";
 
@@ -55,7 +58,10 @@ export function useOpenRows(items: ItemsByDay) {
   return { keepRow, left, shown };
 }
 
-/** A day's rows, in the agenda and in the month's list. */
+/**
+ * A day's rows, in the agenda and in the month's list. Today's have the time
+ * now between what has begun and the rest.
+ */
 export function DayRows({
   day,
   keepRow,
@@ -67,22 +73,37 @@ export function DayRows({
   rows: DayItem[];
   timeZone: string;
 }) {
+  const now = useAtomValue(nowZonedDateTimeAtom);
+  const nowLine = day.equals(now.toPlainDate()) ? (
+    <li className="flex scroll-mb-[20vh] items-center gap-2 px-3" data-now>
+      <span className="bg-now text-now-foreground rounded-full px-1.5 text-[11px] leading-4 font-medium tabular-nums">
+        {formatTime(now)}
+      </span>
+      <span aria-hidden className="bg-now h-0.5 flex-1" />
+    </li>
+  ) : null;
+  const next = rows.find(
+    ({ item }) =>
+      "segmentStart" in item &&
+      Temporal.ZonedDateTime.compare(item.segmentStart, now) > 0
+  );
   return (
     <ul className="relative py-1">
       {rows.map((row) => {
         const key = dayRowKey(row, rows);
         const hasLeft = left.some((other) => other.row.item === row.item);
         return (
-          <li
-            className={hasLeft ? "invisible absolute w-full" : undefined}
-            key={key}
-          >
-            <GridEditContext value={() => keepRow(day.toString(), key, row)}>
-              <DayItemRow row={row} timeZone={timeZone} />
-            </GridEditContext>
-          </li>
+          <Fragment key={key}>
+            {row === next ? nowLine : null}
+            <li className={hasLeft ? "invisible absolute w-full" : undefined}>
+              <GridEditContext value={() => keepRow(day.toString(), key, row)}>
+                <DayItemRow row={row} timeZone={timeZone} />
+              </GridEditContext>
+            </li>
+          </Fragment>
         );
       })}
+      {next ? null : nowLine}
     </ul>
   );
 }
