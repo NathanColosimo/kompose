@@ -40,11 +40,7 @@ import { Text } from "@/components/ui/text";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
 import { useColorScheme } from "@/lib/color-scheme-context";
-import {
-  InspectorFirstPageContext,
-  SLIDE_MS,
-  useIsInInspector,
-} from "@/lib/layout";
+import { InspectorFirstPageContext } from "@/lib/layout";
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -107,9 +103,6 @@ const BuildQueueContext = React.createContext<
  */
 function useBuildQueue() {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
-  // The inspector's page arrives as its column starts to slide in, and a
-  // picker built then held the slide.
-  const startWait = useIsInInspector() ? SLIDE_MS : 0;
   const waiting = React.useRef<(() => void)[]>([]);
   const isAtRest = React.useRef(false);
   const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -128,17 +121,13 @@ function useBuildQueue() {
     const unsubscribe = navigation.addListener("transitionEnd", () => {
       unsubscribe();
       isAtRest.current = true;
-      if (startWait) {
-        timer.current = setTimeout(buildNext, startWait);
-      } else {
-        buildNext();
-      }
+      buildNext();
     });
     return () => {
       unsubscribe();
       clearTimeout(timer.current);
     };
-  }, [navigation, buildNext, startWait]);
+  }, [navigation, buildNext]);
 
   return React.useCallback(
     (build: () => void) => {

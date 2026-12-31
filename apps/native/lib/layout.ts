@@ -29,8 +29,12 @@ export function usePaneSize(): PaneSize {
   return use(PaneSizeContext) ?? window;
 }
 
-/** How long the sidebar's and the inspector's slides take. */
-export const SLIDE_MS = 280;
+/**
+ * How long the sidebar and the inspector fade in. They go at once: half faded,
+ * their words lay over the calendar's. And they never slide: iOS places a bar's
+ * buttons by where the bar is as it is laid out, and leaves them there.
+ */
+export const FADE_MS = 160;
 
 /** True in the workspace while a page is open in the inspector. */
 export const InspectorOpenContext = createContext(false);
