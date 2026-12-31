@@ -1,3 +1,4 @@
+import { TASK_WRITE_KEY } from "@kompose/state/atoms/tasks";
 import { errorMessage } from "@kompose/state/errors";
 import type { SubscribeToResume } from "@kompose/state/hooks/use-today-tick";
 import { StateProvider } from "@kompose/state/state-provider";
@@ -7,6 +8,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { DesktopAuth } from "@/components/desktop-auth";
+import { useMountEffect } from "@/hooks/use-mount-effect";
 import { createAppQueryClient, orpc } from "@/utils/orpc";
 
 /** Web resume subscriber: refreshes today/now atoms on tab visibility and window focus. */
@@ -46,6 +48,17 @@ export function AppProviders({
   children: React.ReactNode;
   suppressToasts?: boolean;
 }) {
+  const queryClient = getQueryClient({ suppressToasts });
+  // A change that isn't saved yet is only in this page.
+  useMountEffect(() => {
+    const ask = (event: BeforeUnloadEvent) => {
+      if (queryClient.isMutating({ mutationKey: TASK_WRITE_KEY }) > 0) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  });
   const config = useMemo(
     () => ({
       notify: (message: string, takeBack?: () => void) =>
@@ -80,7 +93,7 @@ export function AppProviders({
   );
 
   return (
-    <QueryClientProvider client={getQueryClient({ suppressToasts })}>
+    <QueryClientProvider client={queryClient}>
       <StateProvider
         config={config}
         storage={webStorage}

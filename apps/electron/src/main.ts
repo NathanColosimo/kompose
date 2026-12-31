@@ -26,6 +26,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -206,6 +207,31 @@ app.on("web-contents-created", (_event, contents) => {
     }
   });
   contents.on("will-attach-webview", (event) => event.preventDefault());
+  // Electron asks nothing by itself: the window just wouldn't close.
+  contents.on("will-prevent-unload", (event) => {
+    const leaves = dialog.showMessageBoxSync({
+      buttons: ["Stay", "Leave"],
+      cancelId: 0,
+      defaultId: 0,
+      detail: "If you leave now, they're lost.",
+      message: "Some changes aren't saved yet.",
+      type: "warning",
+    });
+    if (leaves) {
+      event.preventDefault();
+    } else {
+      const stay = () => {
+        quitting = false;
+        showMain();
+      };
+      // Quitting closes the main window even if the shortcut window stays.
+      if (quitting && mainWindow && contents !== mainWindow.webContents) {
+        mainWindow.once("closed", stay);
+      } else {
+        stay();
+      }
+    }
+  });
   // Electron shows no menu for text by itself. Where the page has its own, such
   // as a task's, this event isn't sent.
   contents.on(
