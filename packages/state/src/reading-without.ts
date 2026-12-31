@@ -21,15 +21,17 @@ export type ReadField = keyof typeof FIELD_LABELS;
 
 /**
  * `without` holds `ReadField`s and tag IDs, whose words are title again.
- * With `defaultDay`, a time that names no day of its own ("at 9am") lands
+ * With `day`, a time or repeat that names no day of its own ("at 9am") lands
  * on it instead of today.
  */
 export function readingWithout(
   given: ParsedTask,
   without: ReadonlySet<string>,
   now: Temporal.ZonedDateTime,
-  defaultDay?: Temporal.PlainDate
+  day?: Temporal.PlainDate
 ): ParsedTask {
+  // Added today, "daily at 8am" still starts tomorrow once it's 9.
+  const defaultDay = day?.equals(now.toPlainDate()) ? undefined : day;
   const { text } = given;
   const read = defaultDay
     ? {
