@@ -164,7 +164,9 @@ const CLINICAL_REPEAT = /^q(?<interval>\d+)(?<unit>d|w|wk|m)?$/u;
 const TIMES_SHORTHAND = /^x(?<count>\d+)$/u;
 const RANGE_WORDS = new Set(["to", "until", "through", "-", "–", "and"]);
 const START_WORDS = new Set(
-  "starting start beginning begin begins from effective commencing".split(" ")
+  "starting starts start beginning begin begins from effective commencing".split(
+    " "
+  )
 );
 const UNTIL_WORDS = new Set(["until", "through", "ending", "ends"]);
 const TIME_LEADS = new Set([

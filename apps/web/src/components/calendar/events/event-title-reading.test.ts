@@ -134,6 +134,16 @@ describe("readEventForm", () => {
     });
   });
 
+  test("a weekday and a day it starts on repeat from then on", () => {
+    expect(
+      reading("[T:Choir] [S:tuesday 4pm] starting [S:jan 4]")
+    ).toMatchObject({
+      repeat: ["RRULE:FREQ=WEEKLY"],
+      start: "2027-01-05 16:00",
+      title: "Choir",
+    });
+  });
+
   test("a title with nothing to read leaves the slot as it was", () => {
     expect(reading("[T:Lunch]")).toEqual({
       ...shown(slot),

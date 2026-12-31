@@ -384,6 +384,10 @@ describe("whole days and ranges", () => {
     ["[T:march sale] starting [R:friday till 2pm]", "14:00:00", null],
     ["[T:repeat blood test] [S:friday 2pm] [R:till 3:30pm]", "14:00:00", 90],
     ["[S:fri 2pm] [R:till 4pm] [T:start packing for monday]", "14:00:00", 120],
+    ["[T:kickoff] [S:friday] starting [S:9am]", "09:00:00", null],
+    ["[S:friday 3pm] [T:start january report]", "15:00:00", null],
+    ["[T:pay rent] [S:friday 3pm], [D:lease] from [S:jan 1]", "15:00:00", null],
+    ["[T:gym] [S:friday 2pm] starting [S:monday]", "14:00:00", null],
   ])("%s happens once", (marked, time, minutes) => {
     const result = fields(marked);
     expect([
@@ -398,13 +402,28 @@ describe("whole days and ranges", () => {
     "[T:our weekly sync] [R:friday till 2pm]",
     "[T:gym repeats] [R:friday till 2pm]",
     "[T:gym] [R:friday till 2pm all summer]",
-    "[T:gym] [R:friday 2pm] starting [S:jan 8]",
     "[T:gym] [R:friday mornings from 7 till 8]",
     "[T:gym] [R:fri 7am through dec 18]",
     "[T:gym] [S:fri 7-8am] [R:for 6 weeks]",
     "[T:write] [S:1 to 3] [R:mon - fri]",
   ])("%s repeats", (marked) => {
     expect(fields(marked).recurrence?.freq).toBe("WEEKLY");
+  });
+
+  test.each([
+    ["[T:gym] [R:friday 2pm] starting [S:jan 8]", "2027-01-08", "WEEKLY"],
+    ["[T:choir] [S:tuesday 4pm], starting [S:jan 4]", "2027-01-05", "WEEKLY"],
+    ["[T:choir] [S:sat 9am from saturday jan 9]", "2027-01-09", "WEEKLY"],
+    ["[S:tuesday 4pm] [T:choir starts] in [U:jan]", "2027-01-05", "WEEKLY"],
+    ["starting [S:jan 4] [T:choir] [S:tue 4pm]", "2027-01-05", "WEEKLY"],
+    ["[T:new job] starting [S:jan 12], [S:tuesday 9am]", "2027-01-12", null],
+  ])("%s starts on %s", (marked, start, freq) => {
+    const { dueDate, recurrence, startDate } = fields(marked);
+    expect([startDate, recurrence?.freq ?? null, dueDate]).toEqual([
+      start,
+      freq,
+      null,
+    ]);
   });
 
   test.each([
