@@ -65,7 +65,6 @@
     "tailwindcss": "catalog:",
     "temporal-polyfill": "catalog:",
     "uniwind": "^1.14.1",
-    "uuidv7": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
