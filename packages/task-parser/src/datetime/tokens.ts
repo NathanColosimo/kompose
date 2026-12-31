@@ -432,6 +432,8 @@ const LATE_DAY = new RegExp(
   String.raw`\b(?:tonight|${LATE_DAY_PARTS.join("|")}|p\.?m)\b`,
   "iu"
 );
+/** Already pm by itself: "20:00pm" isn't a clock, and would lose its hour. */
+const AFTERNOON_CLOCK = /(?:1[3-9]|2[0-3]):[0-5]\d$/u;
 
 /** A later bare number can borrow the meridiem written in an earlier span. */
 export function inheritMeridiem(clock: string, day: string) {
@@ -441,5 +443,7 @@ export function inheritMeridiem(clock: string, day: string) {
   if (MORNING.test(day)) {
     return `${clock}am`;
   }
-  return LATE_DAY.test(day) ? `${clock}pm` : clock;
+  return LATE_DAY.test(day) && !AFTERNOON_CLOCK.test(clock)
+    ? `${clock}pm`
+    : clock;
 }
