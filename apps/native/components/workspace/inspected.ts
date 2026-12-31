@@ -1,9 +1,9 @@
 /**
  * The root pages drawn in the inspector, beside the workspace, not over it,
  * each with the pages it opens in the inspector over itself: a tag's page
- * opens its tasks, which open a task. Any other page opened while the
- * inspector shows one takes that one's place, as picking another event in
- * a calendar app shows that one instead.
+ * opens its tasks, which open a task, and a task a new subtask. Any other
+ * page opened while the inspector shows one takes that one's place, as
+ * picking another event in a calendar app shows that one instead.
  */
 const INSPECTED: Record<string, readonly string[]> = {
   event: [],
@@ -11,7 +11,7 @@ const INSPECTED: Record<string, readonly string[]> = {
   "tag/[id]": ["tag/[id]/tasks"],
   "tag/[id]/tasks": ["task/[id]", "task/new"],
   "tag/new": [],
-  "task/[id]": [],
+  "task/[id]": ["task/new"],
   "task/new": [],
   "workout/[id]": [],
 };
