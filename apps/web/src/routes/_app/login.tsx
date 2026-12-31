@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { DesktopHandoff } from "@/components/auth/desktop-handoff";
-import { SessionFeedback } from "@/components/auth/session-feedback";
+import { useWorkspaceSession } from "@/components/auth/session-feedback";
 import { SocialAccountButtons } from "@/components/auth/social-account-buttons";
 import ridge from "@/components/marketing/ridge.webp";
 import { Button } from "@/components/ui/button";
@@ -112,26 +112,16 @@ function LoginPage() {
   // The OAuth provider only sees sessions stored in Postgres, so sessions from
   // before that are sent here; signing in again continues the authorization.
   const [isOAuthSignIn] = useState(hasSignedOAuthQuery);
-  const {
-    data: session,
-    error,
-    isPending,
-    isRefetching,
-    refetch,
-  } = authClient.useSession();
-  if (isPending || (!session?.user && error)) {
+  const { feedback, user } = useWorkspaceSession();
+  if (feedback) {
     return (
       <main className="flex min-h-svh items-center justify-center p-6 text-center text-sm">
-        <SessionFeedback
-          error={Boolean(error)}
-          onRetry={refetch}
-          retrying={isRefetching}
-        />
+        {feedback}
       </main>
     );
   }
 
-  if (session?.user && !isOAuthSignIn) {
+  if (user && !isOAuthSignIn) {
     return <DashboardRedirect />;
   }
 

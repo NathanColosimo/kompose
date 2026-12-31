@@ -4,6 +4,11 @@ import { repo, repositoryUrl } from "./platform";
 
 const releasesUrl = `${repositoryUrl}/releases`;
 const appId = 6_758_686_785;
+const desktopInstallers = [
+  ["mac", "arm64.dmg"],
+  ["windows", "x64.exe"],
+  ["linux", "x86_64.AppImage"],
+] as const;
 
 const releaseSchema = z.object({
   tag_name: z.string().regex(/^v\d+\.\d+\.\d+$/u),
@@ -17,13 +22,8 @@ export function desktopLinks(data: unknown): DownloadLinks {
   const { tag_name: tag, assets } = releaseSchema.parse(data);
   const links: DownloadLinks = {};
   const names = new Set(assets.map((asset) => asset.name));
-  const suffixes = {
-    mac: "arm64.dmg",
-    windows: "x64.exe",
-    linux: "x86_64.AppImage",
-  };
-  for (const platform of ["mac", "windows", "linux"] as const) {
-    const file = `Kompose-${tag.slice(1)}-${suffixes[platform]}`;
+  for (const [platform, suffix] of desktopInstallers) {
+    const file = `Kompose-${tag.slice(1)}-${suffix}`;
     if (names.has(file)) {
       links[platform] = `${releasesUrl}/download/${tag}/${file}`;
     }

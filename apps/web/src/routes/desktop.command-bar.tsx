@@ -7,11 +7,10 @@ import { useAtom, useAtomValue } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect } from "react";
 import { AppProviders } from "@/components/app-providers";
-import { SessionFeedback } from "@/components/auth/session-feedback";
+import { useWorkspaceSession } from "@/components/auth/session-feedback";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
-import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParser } from "@/lib/use-magic-task";
 
@@ -53,23 +52,16 @@ function DesktopCommandBar() {
   // that shrinks the window before the results grow it.
   useAtomValue(tasksQueryAtom);
   const [open, setOpen] = useAtom(commandBarOpenAtom);
-  const {
-    data: session,
-    error: sessionError,
-    isPending: isSessionPending,
-    isRefetching,
-    refetch: refetchSession,
-  } = authClient.useSession();
+  const { feedback, user } = useWorkspaceSession();
   const handleRequestClose = useCallback(() => setOpen(false), [setOpen]);
   const handleShowMainWindow = useCallback(
     () => desktopBridge().showMainWindow(),
     []
   );
   let view: "content" | "feedback" | "signed-out" = "signed-out";
-  // A failed refresh keeps the signed-in session; only show it without one.
-  if (isSessionPending || (!session?.user && sessionError)) {
+  if (feedback) {
     view = "feedback";
-  } else if (session?.user) {
+  } else if (user) {
     view = "content";
   }
 
@@ -168,11 +160,7 @@ function DesktopCommandBar() {
       ) : (
         <div className="bg-popover text-popover-foreground rounded-xl border p-4 text-sm">
           {view === "feedback" ? (
-            <SessionFeedback
-              error={Boolean(sessionError)}
-              onRetry={refetchSession}
-              retrying={isRefetching}
-            />
+            feedback
           ) : (
             <>
               <p>Sign in to use quick actions.</p>

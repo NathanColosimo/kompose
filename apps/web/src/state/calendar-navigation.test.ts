@@ -1,6 +1,10 @@
-/// <reference types="bun" />
-
-import { describe, expect, test } from "bun:test";
+import {
+  describe,
+  expect,
+  onTestFinished,
+  setSystemTime,
+  test,
+} from "bun:test";
 import {
   currentDateAtom,
   todayPlainDateAtom,
@@ -96,7 +100,7 @@ describe("calendar navigation", () => {
     ]);
     store.set(moveDayAtom, 1);
     expect(store.get(currentDateAtom).toString()).toBe("2026-12-10");
-    // The desktop app's first window (1280px) inside a Windows frame.
+    // A 1280px window inside a Windows frame.
     store.set(dashboardViewportWidthAtom, 1264);
     expect(store.get(visibleDaysAtom)[0]?.toString()).toBe("2026-12-06");
   });
@@ -169,7 +173,9 @@ describe("calendar navigation", () => {
     expect(store.get(titleDaysAtom).map(String)).toEqual([today.toString()]);
   });
 
-  test("the month turns by months, opening on the 1st, and opens a day alone", () => {
+  test("paging opens the current month on today and other months on the 1st", () => {
+    setSystemTime(new Date(2026, 2, 13, 12));
+    onTestFinished(() => setSystemTime());
     const store = storeShowing(WEEK_DAYS, 1600);
     store.set(currentDateAtom, date("2026-01-31"));
     store.set(showMonthAtom);
@@ -179,8 +185,11 @@ describe("calendar navigation", () => {
     store.set(moveDayAtom, 1);
     expect(store.get(currentDateAtom).toString()).toBe("2026-02-01");
 
-    store.set(openDayFromMonthAtom, date("2026-02-12"));
+    store.set(turnPageAtom, 1);
+    expect(store.get(currentDateAtom).toString()).toBe("2026-03-13");
+
+    store.set(openDayFromMonthAtom, date("2026-03-12"));
     expect(store.get(calendarViewAtom)).toBe("days");
-    expect(store.get(visibleDaysAtom).map(String)).toEqual(["2026-02-12"]);
+    expect(store.get(visibleDaysAtom).map(String)).toEqual(["2026-03-12"]);
   });
 });

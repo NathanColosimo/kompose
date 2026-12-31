@@ -28,6 +28,12 @@ export function startOfDayZoned(
   });
 }
 
+/** Format a calendar hour using the locale's hour cycle. */
+export function formatHourLabel(hour: number): string {
+  const time = new Temporal.PlainTime(hour, 0);
+  return time.toLocaleString(undefined, { hour: "numeric" });
+}
+
 /** A duration for display: 30 → "30m", 90 → "1h 30m", 120 → "2h". */
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);

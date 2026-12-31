@@ -43,7 +43,6 @@ export function SettingsSection({
   );
 }
 
-/** One linked account or app, with its action on the right. */
 export function SettingsRow({
   action,
   detail,
@@ -79,7 +78,6 @@ export function SettingsRow({
   );
 }
 
-/** Takes a row's account or app away, once the person has said yes. */
 export function RemoveButton({
   description,
   disabled,

@@ -1,3 +1,4 @@
+import { useSettled } from "@kompose/state/hooks/use-settled";
 import { Stack } from "expo-router/stack";
 import type { PrimitiveAtom } from "jotai";
 import { useSetAtom, useStore } from "jotai";
@@ -15,7 +16,6 @@ import {
 } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
-import { useSettled } from "@/hooks/use-settled";
 import { usePaneSize, useWorkspaceRole } from "@/lib/layout";
 import { MAX_BAR_TEXT_SCALE, useWindowButtonsWidth } from "@/lib/stack-options";
 

@@ -1,7 +1,11 @@
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import type { EventTimes } from "@kompose/state/event-reading";
 import { readOnDay } from "@kompose/state/event-reading";
-import { useLinkMetadata } from "@kompose/state/hooks/use-link-metadata";
+import {
+  linkMetadataByUrl,
+  useLinkMetadata,
+  useSettledLinks,
+} from "@kompose/state/hooks/use-link-metadata";
 import type { MagicParser } from "@kompose/state/hooks/use-magic-task";
 import {
   taskParserQuery,
@@ -17,7 +21,6 @@ import { File } from "expo-file-system";
 import { useAtomValue } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import type { EventTitleReading } from "@/hooks/use-event-editor";
-import { useSettled } from "@/hooks/use-settled";
 import type { TitleReading } from "@/hooks/use-task-editor";
 import kernel from "@/modules/task-parser-kernel";
 
@@ -77,15 +80,9 @@ export function useTitleReading({
     ),
     (task) => readingWithout(task, without, now, day)
   );
-  // Settled, so an address typed by hand isn't looked up letter by letter.
-  const addresses = useSettled(reading.parse.task?.links.join("\n") ?? "", 500);
-  const linkQueries = useLinkMetadata(addresses ? addresses.split("\n") : []);
-  return {
-    ...reading,
-    linkMeta: Object.fromEntries(
-      linkQueries.flatMap(({ data, url }) => (data ? [[url, data]] : []))
-    ),
-  };
+  const settled = useSettledLinks(reading.parse.task?.links ?? []);
+  const linkQueries = useLinkMetadata(settled);
+  return { ...reading, linkMeta: linkMetadataByUrl(linkQueries) };
 }
 
 /** The model is offered no tags, so a "#tag" stays in an event's title. */

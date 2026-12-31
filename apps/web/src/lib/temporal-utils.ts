@@ -14,37 +14,23 @@ export function isoStringToZonedDateTime(
   isoString: string,
   timeZone: string
 ): Temporal.ZonedDateTime {
-  if (isoString.endsWith("Z")) {
+  if (isoString.endsWith("Z") || TIMEZONE_OFFSET_PATTERN.test(isoString)) {
     return Temporal.Instant.from(isoString).toZonedDateTimeISO(timeZone);
   }
-
-  if (TIMEZONE_OFFSET_PATTERN.test(isoString)) {
-    return Temporal.Instant.from(isoString).toZonedDateTimeISO(timeZone);
-  }
-
-  // Normalize Postgres format "2025-12-12 03:45:00" to ISO "2025-12-12T03:45:00"
-  const normalized = isoString.includes("T")
-    ? isoString
-    : isoString.replace(" ", "T");
-  const plainDateTime = Temporal.PlainDateTime.from(normalized);
-  return plainDateTime.toZonedDateTime(timeZone);
+  return Temporal.PlainDateTime.from(isoString).toZonedDateTime(timeZone);
 }
 
 export function formatPlainDate(
   date: Temporal.PlainDate,
-  options?: Intl.DateTimeFormatOptions
+  options: Intl.DateTimeFormatOptions
 ) {
-  return date.toLocaleString(undefined, options ?? { dateStyle: "medium" });
+  return date.toLocaleString(undefined, options);
 }
 
-export function formatTime(
-  zdt: Temporal.ZonedDateTime,
-  options?: Intl.DateTimeFormatOptions
-) {
+export function formatTime(zdt: Temporal.ZonedDateTime) {
   return zdt.toLocaleString(undefined, {
     hour: "numeric",
     minute: "2-digit",
-    ...options,
   });
 }
 
@@ -55,14 +41,8 @@ export function isSameDay(
   return a.toPlainDate().equals(b.toPlainDate());
 }
 
-/** Format an hour using the locale's hour cycle. */
-export function formatHourLabel(hour: number): string {
-  const time = new Temporal.PlainTime(hour, 0);
-  return time.toLocaleString(undefined, { hour: "numeric" });
-}
-
 export function zonedDateTimeToDate(zdt: Temporal.ZonedDateTime): Date {
-  return new Date(zdt.toInstant().epochMilliseconds);
+  return new Date(zdt.epochMilliseconds);
 }
 
 /** Day bounds with an exclusive end at the start of the next day. */
@@ -90,10 +70,6 @@ export function clampZonedDateTime(
   return value;
 }
 
-export function minutesFromMidnight(zdt: Temporal.ZonedDateTime): number {
-  return zdt.hour * 60 + zdt.minute;
-}
-
 /** Convert Date to YYYY-MM-DD string in local timezone (for date-only fields) */
 export function dateToDateString(date: Date): string {
   const year = date.getFullYear();
@@ -102,9 +78,7 @@ export function dateToDateString(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
-// Pickers use local calendar dates; preserve their fields without converting time zones.
-
-/** Preserve the calendar date at local midnight for date pickers. */
+/** Pickers use local midnight. Preserve the calendar fields in both directions. */
 export function temporalToPickerDate(date: Temporal.PlainDate): Date {
   return new Date(date.year, date.month - 1, date.day);
 }

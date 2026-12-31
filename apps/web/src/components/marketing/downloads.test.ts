@@ -2,7 +2,7 @@ import { expect, onTestFinished, spyOn, test } from "bun:test";
 import { desktopLinks, getDownloads, iPhoneLink } from "./downloads";
 import { detectPlatform } from "./platform";
 
-test("uses the correct installer even on mobile browsers with desktop user agents", () => {
+test("detects the platform even when iPadOS reports a Mac user agent", () => {
   expect(
     detectPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 0)
   ).toBe("mac");
@@ -46,7 +46,7 @@ test("only offers installers published for the current release", () => {
   });
 });
 
-test("keeps the web fallback until a storefront lists Kompose", () => {
+test("returns an iPhone link only when the App Store lists Kompose", () => {
   expect(iPhoneLink({ results: [] })).toBeUndefined();
   expect(iPhoneLink({ results: [{ trackId: 6_758_686_785 }] })).toBe(
     "https://apps.apple.com/app/id6758686785"
