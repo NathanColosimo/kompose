@@ -1,3 +1,4 @@
+import { settingsInitials } from "@kompose/state/initials";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -15,16 +16,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-
-/** A titled group of settings rows. */
 export function SettingsSection({
   action,
   children,
@@ -75,7 +66,7 @@ export function SettingsRow({
           {RowIcon ? (
             <RowIcon aria-hidden className="size-4" />
           ) : (
-            initials(name)
+            settingsInitials(name)
           )}
         </AvatarFallback>
       </Avatar>

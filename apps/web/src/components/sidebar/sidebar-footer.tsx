@@ -4,6 +4,7 @@ import type {
 } from "@kompose/api/routers/tag/contract";
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useTags } from "@kompose/state/hooks/use-tags";
+import { nameInitials } from "@kompose/state/initials";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { User } from "better-auth";
@@ -124,12 +125,7 @@ function UserMenu({ user }: { user: User }) {
   const avatarSrc = user.image || "";
 
   const initials = user.name
-    ? user.name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
+    ? nameInitials(user.name).toUpperCase().slice(0, 2)
     : "?";
 
   return (
