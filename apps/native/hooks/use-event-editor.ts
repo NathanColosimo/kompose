@@ -641,6 +641,8 @@ export function useEventEditor({
     canSave,
     draft,
     hasChanges,
+    /** The calendar the event is on, whatever is picked in the menu. */
+    ownCalendar: sourceCalendarOption?.accessRole === "owner",
     readOnlyReason,
     repeat: {
       day: repeatDay,

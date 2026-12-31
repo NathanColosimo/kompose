@@ -35,12 +35,20 @@ export function EventReply({
   );
 }
 
-function GuestRow({ guest }: { guest: EventGuest }) {
+function GuestRow({
+  guest,
+  ownCalendar,
+}: {
+  guest: EventGuest;
+  ownCalendar: boolean;
+}) {
   const name = guest.displayName ?? guest.email ?? "Guest";
+  // On a shared calendar, `self` is the person whose calendar it is.
+  const isYou = guest.self && ownCalendar;
   const answer = guestAnswer(guest);
   return (
     <View
-      accessibilityLabel={`${guest.self ? "You" : name}, ${answer}`}
+      accessibilityLabel={`${isYou ? "You" : name}, ${answer}`}
       accessible
       className="bg-card min-h-[52px] flex-row items-center justify-between gap-3 py-2 pr-4 pl-4"
     >
@@ -52,7 +60,7 @@ function GuestRow({ guest }: { guest: EventGuest }) {
           ellipsizeMode={guest.displayName ? "tail" : "middle"}
           numberOfLines={guest.displayName ? 2 : 1}
         >
-          {guest.self ? `${name} (you)` : name}
+          {isYou ? `${name} (you)` : name}
         </Text>
         {guest.displayName && guest.email ? (
           <Text
@@ -71,7 +79,13 @@ function GuestRow({ guest }: { guest: EventGuest }) {
   );
 }
 
-export function EventGuests({ event }: { event: GoogleEvent | undefined }) {
+export function EventGuests({
+  event,
+  ownCalendar,
+}: {
+  event: GoogleEvent | undefined;
+  ownCalendar: boolean;
+}) {
   const people = eventPeople(event?.attendees);
   if (people.length === 0) {
     return null;
@@ -83,7 +97,7 @@ export function EventGuests({ event }: { event: GoogleEvent | undefined }) {
       {people.map((guest) => (
         // Google gives every guest an email.
         <FormItem key={guest.email ?? guest.id ?? guest.displayName ?? ""}>
-          <GuestRow guest={guest} />
+          <GuestRow guest={guest} ownCalendar={ownCalendar} />
         </FormItem>
       ))}
     </FormSection>
