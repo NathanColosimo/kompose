@@ -37,7 +37,7 @@ export default function DayNumbersScreen() {
   const day = dayFromLink(useLocalSearchParams<{ date?: string }>().date);
   const router = useRouter();
   const metricsByDay = useAtomValue(dayMetricsByDayAtom);
-  // In the calendar's stack the content starts under the title bar, so the
+  // This sheet's title bar is solid, so the content starts under it: the
   // padding `useShortSheetScrollProps` adds for the bar isn't taken.
   const { contentContainerStyle, style } = useShortSheetScrollProps();
   const groups = dayMetricGroups(

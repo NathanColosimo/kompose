@@ -5,7 +5,7 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { getSystemTimeZone } from "@kompose/state/temporal-utils";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import { View } from "react-native";
@@ -13,14 +13,17 @@ import { DayPicker } from "@/components/form/day-picker";
 import { useSelectedTasks } from "@/components/tasks/task-selection";
 import { plural } from "@/lib/time-format";
 
+/** For the task with `id`, from its row's menu, or for the selected ones. */
 export default function PickDateScreen() {
+  const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
   const today = useAtomValue(todayPlainDateAtom);
   const tasksQuery = useTasksQuery();
-  const { updateTask } = useTaskMutations();
-  const { selectedTasks: tasks, setSelected } = useSelectedTasks(
-    tasksQuery.data
-  );
+  const { updateTask, updateTaskOrAsk } = useTaskMutations();
+  const { selectedTasks, setSelected } = useSelectedTasks(tasksQuery.data);
+  const tasks = id
+    ? (tasksQuery.data ?? []).filter((task) => task.id === id)
+    : selectedTasks;
 
   return (
     <View className="pb-2">
@@ -38,8 +41,10 @@ export default function PickDateScreen() {
       </Stack.Toolbar>
       <DayPicker
         onChange={(startDate) => {
+          // One question can wait at a time, so tasks moved together don't ask.
+          const send = id ? updateTaskOrAsk : updateTask.mutate;
           for (const task of tasks) {
-            updateTask.mutate({
+            send({
               id: task.id,
               scope: "this",
               task: changesForDay(task, startDate, getSystemTimeZone()),
@@ -49,7 +54,7 @@ export default function PickDateScreen() {
           router.back();
         }}
         today={today}
-        value={null}
+        value={(id && tasks[0]?.startDate) || null}
       />
     </View>
   );

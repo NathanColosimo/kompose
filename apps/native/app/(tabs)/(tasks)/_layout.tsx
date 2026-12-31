@@ -29,17 +29,6 @@ export default function TasksLayout() {
           title: "Tasks",
         }}
       />
-      <Stack.Screen
-        name="pick-date"
-        options={{
-          headerStyle: { backgroundColor },
-          headerTransparent: false,
-          presentation: "formSheet",
-          sheetAllowedDetents: "fitToContents",
-          sheetGrabberVisible: true,
-          title: "Schedule",
-        }}
-      />
     </Stack>
   );
 }

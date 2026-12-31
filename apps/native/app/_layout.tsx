@@ -139,6 +139,7 @@ function RootLayoutContent({
   const RootStack = isWorkspace ? InspectorStack : Stack;
   const pageOptions = usePageScreenOptions();
   const shortSheetOptions = useShortSheetScreenOptions();
+  const barSheetOptions = { ...shortSheetOptions, headerTransparent: false };
 
   // A session saved on the phone shows the app at once, while the check with
   // the server is still running and after one fails.
@@ -174,6 +175,14 @@ function RootLayoutContent({
               name="workout/[id]"
               options={isWorkspace ? pageOptions : shortSheetOptions}
             />
+            {/* Here, not in their tabs' own stacks: pushed there with a page
+                in the inspector, they opened inside that page. */}
+            <Stack.Screen name="day-numbers" options={barSheetOptions} />
+            <Stack.Screen
+              name="go-to-date"
+              options={{ ...barSheetOptions, title: "Go to date" }}
+            />
+            <Stack.Screen name="pick-date" options={barSheetOptions} />
           </RootStack>
           <TaskQuestionAlerts />
         </View>
