@@ -1,7 +1,7 @@
 import { tagInsertSchema, tagSelectSchema } from "@kompose/db/schema/tag";
 import { oc } from "@orpc/contract";
 import z from "zod";
-import { tagColorNames, tagIconNames } from "./colors";
+import { byName, tagColorNames, tagIconNames } from "./colors";
 
 export const tagIconSchema = z.enum(tagIconNames);
 const tagColorSchema = z.enum(tagColorNames);
@@ -10,12 +10,6 @@ export const tagSelectSchemaWithIcon = tagSelectSchema.extend({
   color: tagColorSchema.nullable(),
   icon: tagIconSchema,
 });
-
-export type TagSelect = z.infer<typeof tagSelectSchemaWithIcon>;
-
-export function byName(a: TagSelect, b: TagSelect) {
-  return a.name.localeCompare(b.name);
-}
 
 /** Tags in an answer, the list's and a task's. Postgres may sort capitals first. */
 export const tagsSchema = z
@@ -74,4 +68,5 @@ export const tagContract = {
 
 export type CreateTagInput = z.infer<typeof createTagInputSchema>;
 export type UpdateTagInput = z.infer<typeof updateTagInputSchema>;
+export type TagSelect = z.infer<typeof tagSelectSchemaWithIcon>;
 export type TagColorName = (typeof tagColorNames)[number];

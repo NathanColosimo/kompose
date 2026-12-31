@@ -69,3 +69,7 @@ export function taskTagSwatch(
 ): string | undefined {
   return tagSwatch(tags.find((tag) => tag.color)?.color ?? null);
 }
+
+export function byName(a: TagSelect, b: TagSelect) {
+  return a.name.localeCompare(b.name);
+}
