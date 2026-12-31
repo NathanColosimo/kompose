@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
-import { createContext, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useLayoutEffect, useState } from "react";
 import type {
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -9,7 +9,9 @@ import { View } from "react-native";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
 import type { AnimatedRef, SharedValue } from "react-native-reanimated";
 import Animated, {
+  scrollTo,
   useAnimatedProps,
+  useAnimatedReaction,
   useAnimatedStyle,
   useDerivedValue,
   useScrollOffset,
@@ -29,6 +31,12 @@ export function furthestScrollTop(
 ): number {
   "worklet";
   return Math.max(0, 24 * hourHeight - viewportHeight + tabBarHeight);
+}
+
+/** Where the grid is brought to, as far as its ends let it. */
+export interface GridPlace {
+  animated: boolean;
+  y: number;
 }
 
 /** A pinch takes an hour's height between these, in points. */
@@ -55,6 +63,7 @@ export function TimeGrid({
   initialScrollTop,
   onScroll,
   onZoom,
+  place,
   refreshControl,
   rowsHeight,
   scrollEnabled,
@@ -70,6 +79,8 @@ export function TimeGrid({
   initialScrollTop: () => number;
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   onZoom: (hourHeight: number, scrollTop: number) => void;
+  /** Null once you scroll. */
+  place: SharedValue<GridPlace | null>;
   refreshControl: ReactElement<RefreshControlProps>;
   /** How much of the grid's top the rows cover. */
   rowsHeight: SharedValue<number>;
@@ -90,13 +101,38 @@ export function TimeGrid({
   const animatedProps = useAnimatedProps(() => ({
     contentInset: { bottom: tabBarHeight, top: rowsHeight.get() },
   }));
-  const hasScrolled = useRef(false);
   // `scrollTop` follows scroll events only. Set here, once this grid has
   // replaced the last one: set sooner, the outgoing grid read the new
   // offset against its own scroll and drew other hours until this one came.
   useLayoutEffect(() => {
     scrollTop.set(contentOffset.y);
   }, [contentOffset, scrollTop]);
+  // Again as its ends move: iOS lays out the bars only once the tab is shown,
+  // and until then a grid that's too tall stops short of a place near midnight.
+  useAnimatedReaction(
+    () => {
+      const to = place.get();
+      if (!to || viewportHeight.get() === 0) {
+        return null;
+      }
+      const furthest = furthestScrollTop(
+        hourHeight,
+        viewportHeight.get(),
+        tabBarHeight
+      );
+      return { to, y: Math.max(-rowsHeight.get(), Math.min(to.y, furthest)) };
+    },
+    (next, last) => {
+      if (!next || (next.to === last?.to && next.y === last.y)) {
+        return;
+      }
+      if (!next.to.animated) {
+        // The grid can have stopped there by itself, which sends no event.
+        scrollTop.set(next.y);
+      }
+      scrollTo(scrollRef, 0, next.y, next.to.animated);
+    }
+  );
   // Set from a pinch's first move until the new grid replaces this one.
   const zoom = useSharedValue<Zoom | null>(null);
   const pinchStartHeight = useSharedValue(hourHeight);
@@ -106,6 +142,7 @@ export function TimeGrid({
   const pinch = usePinchGesture({
     onActivate: (event) => {
       "worklet";
+      place.set(null);
       // A second pinch before the new grid is drawn goes on from the first.
       const from = zoom.get() ?? { hourHeight, scrollTop: scrollTop.get() };
       pinchStartHeight.set(from.hourHeight);
@@ -169,22 +206,8 @@ export function TimeGrid({
           className="flex-1"
           contentOffset={contentOffset}
           keyboardShouldPersistTaps="handled"
-          onScroll={(event) => {
-            onScroll(event);
-            // iOS scrolls back a grid it first laid out too tall, before
-            // `useScrollOffset` listens: `scrollTop` kept the start, and drops
-            // landed hours late. This event does come, but behind the UI
-            // thread, so a later one could undo a newer `scrollTop`.
-            if (hasScrolled.current) {
-              return;
-            }
-            hasScrolled.current = true;
-            const { y } = event.nativeEvent.contentOffset;
-            scrollTop.modify((top) => {
-              "worklet";
-              return top === contentOffset.y ? y : top;
-            });
-          }}
+          onScroll={onScroll}
+          onScrollBeginDrag={() => place.set(null)}
           ref={scrollRef}
           refreshControl={refreshControl}
           scrollEnabled={scrollEnabled}

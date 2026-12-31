@@ -6,6 +6,7 @@ import {
   monthWindows,
   timezoneAtom,
   todayPlainDateAtom,
+  todayTickAtom,
   visibleDaysCountAtom,
 } from "@kompose/state/atoms/current-date";
 import {
@@ -144,6 +145,7 @@ import { MonthView, useMonthWindows } from "@/components/calendar/month-view";
 import { SlotChooser } from "@/components/calendar/slot-chooser";
 import type { TrayGrid } from "@/components/calendar/task-tray";
 import { TaskTray } from "@/components/calendar/task-tray";
+import type { GridPlace } from "@/components/calendar/time-grid";
 import { TimeGrid } from "@/components/calendar/time-grid";
 import type { TodayWay } from "@/components/calendar/today-button";
 import { TodayButton } from "@/components/calendar/today-button";
@@ -185,7 +187,6 @@ import { slotTime } from "@/lib/time-format";
 
 /** A day with nothing on it, the same list each time so its column isn't drawn again. */
 const NO_ITEMS: never[] = [];
-const DEFAULT_SCROLL_HOUR = 7;
 /** Past the Month view's list opening (260 ms), so drawing the day's page doesn't stop it. */
 const PICK_SETTLE_MS = 400;
 const HOUR_LABEL_CLEARANCE_PX = 10;
@@ -959,14 +960,31 @@ export default function CalendarTab() {
   const rowsHeight = useDerivedValue(
     () => datesHeight.get() + allDayHeight.get()
   );
-  // Clear of the rows at their tallest: they grow over the hours later.
-  const firstScrollTop =
-    DEFAULT_SCROLL_HOUR * hourHeight -
-    HOUR_LABEL_CLEARANCE_PX -
-    dayHeaderRowHeight(true, textScale) -
-    allDayRowHeight(MAX_ALL_DAY_LANES + 1, textScale);
-  const scrollOffsetRef = useRef(firstScrollTop);
-  const gridScrollTop = useSharedValue(firstScrollTop);
+  const { height: paneHeight } = usePaneSize();
+  /**
+   * Now is near the middle, with no night above it: from 7 AM on, or from an
+   * hour before a now that's earlier.
+   */
+  const nowScrollTop = () => {
+    const now = Temporal.Now.plainTimeISO(timeZone)
+      .since("00:00")
+      .total("hours");
+    return Math.max(
+      now * hourHeight - 0.4 * paneHeight,
+      // Clear of the rows at their tallest: they grow over the hours later.
+      Math.min(now - 1, 7) * hourHeight -
+        HOUR_LABEL_CLEARANCE_PX -
+        dayHeaderRowHeight(true, textScale) -
+        allDayRowHeight(MAX_ALL_DAY_LANES + 1, textScale)
+    );
+  };
+  const [openedAt] = useState(nowScrollTop);
+  const scrollOffsetRef = useRef(openedAt);
+  const gridScrollTop = useSharedValue(openedAt);
+  const gridPlace = useSharedValue<GridPlace | null>({
+    animated: false,
+    y: openedAt,
+  });
   const dragSession = useDragSession({
     active: dragging,
     hourHeight,
@@ -1150,6 +1168,7 @@ export default function CalendarTab() {
     : -1;
   const goToToday = () => {
     setChosenSlot(null);
+    gridPlace.set({ animated: true, y: nowScrollTop() });
     const days = pager.date.until(pager.todayPage).days;
     if (isAgenda && days === 0 && agendaDays.earlier > 0) {
       // Today is somewhere down the list: it goes back to starting there.
@@ -1182,6 +1201,19 @@ export default function CalendarTab() {
         ?.addListener("tabPress", onTabPress),
     [navigation]
   );
+
+  const onTick = useEffectEvent(() => {
+    const day = store.get(todayPlainDateAtom);
+    if (!day.equals(today) && currentDate.equals(today)) {
+      // A calendar left on today goes on to the next one.
+      setCurrentDate(day);
+    } else if (navigation.isFocused() || !gridPlace.get()) {
+      // Its tab is built with the app, and can be opened hours later.
+      return;
+    }
+    gridPlace.set({ animated: false, y: nowScrollTop() });
+  });
+  useEffect(() => store.sub(todayTickAtom, onTick), [store]);
 
   const shownDays = () => {
     if (isAgenda) {
@@ -1439,6 +1471,7 @@ export default function CalendarTab() {
             key={zooms}
             onScroll={handleScroll}
             onZoom={zoomTo}
+            place={gridPlace}
             refreshControl={refreshControl()}
             rowsHeight={rowsHeight}
             scrollEnabled={!dragging}
