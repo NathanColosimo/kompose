@@ -6,10 +6,6 @@ import { fetchJson } from "../fetch";
 import type { LinkResolver } from "../types";
 import { LinkParseError, roundToNearest15Min } from "../types";
 
-// ============================================================================
-// Zod schemas for Substack API responses
-// ============================================================================
-
 const audioItemSchema = z.object({
   audio_url: z.string().nullable(),
   duration: z.number().optional(),
@@ -162,7 +158,6 @@ const parseSubstackLink = Effect.fn("Substack.parseLink")(function* (
 const SUBSTACK_HOST = /^[a-z0-9-]+\.substack\.com$/u;
 const SUBSTACK_POST_PATH = /^\/(?:inbox\/post\/|home\/post\/p-)/u;
 
-/** Custom domains that host Substack publications. Add hostnames as needed. */
 const SUBSTACK_CUSTOM_DOMAINS = new Set([
   "blog.ai-futures.org",
   "blog.redwoodresearch.org",

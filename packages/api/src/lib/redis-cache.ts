@@ -21,19 +21,19 @@ async function deleteKeysWithPrefix(prefix: string) {
   } while (cursor !== "0");
 }
 
+const logAndReturn =
+  <A>(operation: string, fallback: A) =>
+  (message: string) =>
+    Effect.logError("CACHE_ERROR", { message, operation }).pipe(
+      Effect.as(fallback)
+    );
+
 /**
  * Cache failures must not fail requests: log them as `CACHE_ERROR`, treat failed
  * reads as misses and ignore failed writes/deletes. See documents/caching.md.
  */
-export function makeRedisJsonCache() {
-  const logAndReturn =
-    <A>(operation: string, fallback: A) =>
-    (message: string) =>
-      Effect.logError("CACHE_ERROR", { message, operation }).pipe(
-        Effect.as(fallback)
-      );
-
-  const get = <T>(operation: string, key: string, schema: z.ZodType<T>) =>
+export const redisJsonCache = {
+  get: <T>(operation: string, key: string, schema: z.ZodType<T>) =>
     Effect.gen(function* () {
       const raw = yield* Effect.tryPromise({
         catch: String,
@@ -54,20 +54,15 @@ export function makeRedisJsonCache() {
         );
       }
       return Option.some(parsed.data);
-    }).pipe(Effect.catch(logAndReturn(operation, Option.none<T>())));
+    }).pipe(Effect.catch(logAndReturn(operation, Option.none<T>()))),
 
-  const set = (
-    operation: string,
-    key: string,
-    value: unknown,
-    ttlSeconds: number
-  ) =>
+  set: (operation: string, key: string, value: unknown, ttlSeconds: number) =>
     Effect.tryPromise({
       catch: String,
       try: () => redis.set(key, JSON.stringify(value), "EX", ttlSeconds),
-    }).pipe(Effect.asVoid, Effect.catch(logAndReturn(operation, undefined)));
+    }).pipe(Effect.asVoid, Effect.catch(logAndReturn(operation, undefined))),
 
-  const remove = (
+  remove: (
     operation: string,
     { keys = [], prefixes = [] }: { keys?: string[]; prefixes?: string[] }
   ) =>
@@ -82,7 +77,5 @@ export function makeRedisJsonCache() {
           await deleteKeysWithPrefix(prefix);
         }
       },
-    }).pipe(Effect.catch(logAndReturn(operation, undefined)));
-
-  return { get, remove, set };
-}
+    }).pipe(Effect.catch(logAndReturn(operation, undefined))),
+};

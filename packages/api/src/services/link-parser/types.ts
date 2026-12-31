@@ -85,7 +85,6 @@ export function normalizeLinkMetaText<T extends LinkMeta>(meta: T): T {
   return normalized;
 }
 
-/** Round seconds to the nearest 15-minute increment */
 export function roundToNearest15Min(seconds: number): number {
   return Math.round(seconds / FIFTEEN_MINUTES_SECS) * FIFTEEN_MINUTES_SECS;
 }

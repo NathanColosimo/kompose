@@ -43,24 +43,26 @@ const signInLimiter = new RedisRateLimiter({
   window: 60_000,
 });
 
+const userKey = ({ context }: { context: { user: User } }) => context.user.id;
+
 /** The global rate limit. `authed` (index.ts) runs it after `requireAuth` for every router. */
-export const globalRateLimit = ratelimit<{ user: User }, unknown>({
-  key: ({ context }) => context.user.id,
+export const globalRateLimit = ratelimit({
+  key: userKey,
   limiter: globalLimiter,
 });
 
-export const mapsRateLimit = ratelimit<{ user: User }, unknown>({
-  key: ({ context }) => context.user.id,
+export const mapsRateLimit = ratelimit({
+  key: userKey,
   limiter: mapsLimiter,
 });
 
 /** For a route that signs in to another service with what the user typed. */
-export const signInRateLimit = ratelimit<{ user: User }, unknown>({
+export const signInRateLimit = ratelimit({
   // Not a 429: the apps wait that out, and the form would say nothing.
   error: () =>
     new ORPCError("BAD_REQUEST", {
       message: "Too many tries. Wait a minute, then try again.",
     }),
-  key: ({ context }) => context.user.id,
+  key: userKey,
   limiter: signInLimiter,
 });

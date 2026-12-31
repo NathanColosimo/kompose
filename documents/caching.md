@@ -16,7 +16,7 @@ Cache lookup (key scoped to the user and the local account row)
 
 The service is `GoogleCalendarCacheService`
 (`packages/api/src/routers/google-cal/cache.ts`), over the shared
-best-effort JSON cache `makeRedisJsonCache`
+best-effort JSON cache `redisJsonCache`
 (`packages/api/src/lib/redis-cache.ts`). It uses the one `redis` connection
 from `@kompose/redis`, which Better Auth, the rate limiters and sync
 publishes use too.
@@ -35,8 +35,8 @@ publishes use too.
 [Account ID invariant](#account-id-invariant).
 
 - Every request resolves that row with `getLinkedAccount` before it touches
-  Redis. A missing or ambiguous row fails with `LinkedAccountError`, on a
-  cache hit too. A cache hit doesn't fetch or refresh an OAuth token.
+  Redis. A missing row fails with `LinkedAccountError` even when the data
+  is cached. A cache hit doesn't fetch or refresh an OAuth token.
 - Unlinking deletes the row, so later requests can't read what was cached.
   Relinking creates a new row ID and so new keys. An in-flight read keeps
   the row ID it started with when it writes, so it can't fill the new
@@ -67,7 +67,7 @@ publishes use too.
 
 ## Cache failures never fail a request
 
-`makeRedisJsonCache` handles them in one place, so handlers call cache
+`redisJsonCache` handles them in one place, so handlers call cache
 methods with nothing to catch:
 
 - A read that fails (a Redis error, invalid JSON, or a payload the Zod

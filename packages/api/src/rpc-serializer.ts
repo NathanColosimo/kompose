@@ -14,17 +14,17 @@ const temporal = <T>(
   reuse: boolean
 ) => {
   // Sharing one value is safe: a Temporal value never changes.
-  const reused = new Map<string, T>();
+  const reused = reuse ? new Map<string, T>() : undefined;
   return {
     condition: (value: unknown) => value instanceof type,
     deserialize: (raw: unknown) => {
       const text = String(raw);
-      const known = reused.get(text);
+      const known = reused?.get(text);
       if (known !== undefined) {
         return known;
       }
       const value = type.from(text);
-      if (reuse) {
+      if (reused) {
         if (reused.size >= MAX_REUSED) {
           reused.clear();
         }

@@ -3,6 +3,7 @@ import { account } from "@kompose/db/schema/auth";
 import type { WebhookSubscriptionConfig } from "@kompose/db/schema/webhook-subscription";
 import { webhookSubscriptionTable } from "@kompose/db/schema/webhook-subscription";
 import { Temporal } from "temporal-polyfill";
+import { googleAccountValues } from "../lib/google-account-fixture.test";
 import { createTestUser } from "../routers/user-fixture.test";
 
 // Importing the app runtime would open an unused Redis connection.
@@ -10,16 +11,10 @@ mock.module("@kompose/redis", () => ({ createSubscriber: mock(), redis: {} }));
 
 export async function createWatchAccount() {
   const { appRuntime, db, id: userId } = await createTestUser();
-  const now = new Date();
   const linked = {
-    accessToken: "test-token",
-    accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+    ...googleAccountValues(userId),
     accountId: crypto.randomUUID(),
-    createdAt: now,
     id: crypto.randomUUID(),
-    providerId: "google",
-    updatedAt: now,
-    userId,
   };
   await db.insert(account).values(linked);
 

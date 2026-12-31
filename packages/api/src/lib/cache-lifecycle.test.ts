@@ -5,6 +5,7 @@ import {
   unexpectedSubscription,
 } from "../routers/redis-fixture.test";
 import { createTestUser } from "../routers/user-fixture.test";
+import { googleAccountValues } from "./google-account-fixture.test";
 
 // Run with a migrated scratch DATABASE_URL. Only Redis and provider calls are faked.
 describe.skipIf(!process.env.DATABASE_URL)("linked account caches", () => {
@@ -42,20 +43,14 @@ describe.skipIf(!process.env.DATABASE_URL)("linked account caches", () => {
     const { call } = await import("@orpc/server");
     const { googleCalRouter } = await import("../routers/google-cal/router");
     const { context, db, id: userId } = await createTestUser();
-    const now = new Date();
     const accountId = `cache-account-${crypto.randomUUID()}`;
     const insertAccount = (id: string) =>
       db.insert(account).values({
-        accessToken: "test-token",
-        accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+        ...googleAccountValues(userId),
         accountId: "provider",
-        createdAt: now,
         id,
-        providerId: "google",
         refreshToken: "test-refresh",
         scope: "offline",
-        updatedAt: now,
-        userId,
       });
     const read = () =>
       call(

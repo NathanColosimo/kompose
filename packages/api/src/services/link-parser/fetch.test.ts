@@ -46,6 +46,10 @@ describe("fetchText", () => {
     );
   const redirect = (location: string) => () =>
     new Response(null, { headers: { Location: location }, status: 302 });
+  const publicRedirect = {
+    "https://1.1.1.1/page": () => new Response("ok"),
+    "https://8.8.8.8/": redirect("https://1.1.1.1/page"),
+  };
   const run = (url: string) =>
     Effect.runPromiseExit(
       fetchText({
@@ -56,10 +60,7 @@ describe("fetchText", () => {
     );
 
   test("follows a redirect to another public address", async () => {
-    serve({
-      "https://1.1.1.1/page": () => new Response("ok"),
-      "https://8.8.8.8/": redirect("https://1.1.1.1/page"),
-    });
+    serve(publicRedirect);
     expect(await run("https://8.8.8.8/")).toEqual(Exit.succeed("ok"));
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
@@ -87,10 +88,7 @@ describe("fetchText", () => {
   );
 
   test("sends no trace headers, and drops Authorization when a redirect changes origin", async () => {
-    serve({
-      "https://1.1.1.1/page": () => new Response("ok"),
-      "https://8.8.8.8/": redirect("https://1.1.1.1/page"),
-    });
+    serve(publicRedirect);
     await Effect.runPromise(
       fetchText({
         label: "Page",
