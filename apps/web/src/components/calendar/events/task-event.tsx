@@ -216,7 +216,6 @@ export const TaskEvent = memo(function TaskEventInner({
       <div
         className={cn(
           "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px",
-          isDone ? "opacity-60" : "",
           active?.data.current?.itemId === itemId ? "opacity-0" : ""
         )}
         ref={setNodeRef}
