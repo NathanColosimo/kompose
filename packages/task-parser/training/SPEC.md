@@ -9,11 +9,11 @@ labels. Generators, verifiers and the test set all follow it.
 
 | Field | Source |
 | --- | --- |
-| title | `T` spans, joined with a space, with the hour of a deadline ("by 5pm") and the words of an `S`, `U`, `R` or `M` span that say no time. With none: beside a tag the task gets, the `D` words, else those after "Tag:" or "Tag -", else the tag's own; otherwise the whole text without the "#tag"s it gets |
+| title | `T` spans, joined with a space, with the hour of a deadline ("by 5pm") and the words of an `S`, `U`, `R` or `M` span that say no time, or how often right before them ("weekly review"). With none: beside a tag the task gets, the `D` words, else those after "Tag:" or "Tag -", else the tag's own; otherwise the whole text without the "#tag"s it gets |
 | description | `D` spans, joined with a space. None when they are the title |
 | startDate, startTime | `S` span, resolved by the date grammar (src/datetime) |
 | dueDate | `U` span, resolved by the date grammar |
-| recurrence | `R` span (+ `S`/`U` anchor), resolved by the date grammar |
+| recurrence | `R` span (+ `S`/`U` anchor), resolved by the date grammar. One day ("friday till 2pm") happens once unless a word says that it repeats, from when, or how long |
 | durationMinutes | `M` span, resolved by the duration parser |
 | links | `L` spans |
 | tags | chosen from the user's tag list (see Tags) |

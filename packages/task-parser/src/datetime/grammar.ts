@@ -824,10 +824,11 @@ function nthMonthAt(
   i: number
 ): { length: number; month: MonthRef; repeats: boolean } {
   const lead = is(tokens[i], "of", "in");
-  const modifier = lead ? tokens[i + 1] : undefined;
+  const from = i + Number(lead);
+  const modifier = tokens[from];
   const repeats = is(modifier, "each", "every");
   const months = Number(is(modifier, "next"));
-  const at = skipOptional(tokens, i + 1, [
+  const at = skipOptional(tokens, from, [
     "the",
     "this",
     "each",
@@ -835,20 +836,20 @@ function nthMonthAt(
     "a",
     "next",
   ]);
-  const named = lead && monthOf(tokens[at]);
+  const named = monthOf(tokens[at]);
   if (named) {
     const date = withYear(tokens, i, at + 1, { month: named });
     return { length: date.length, month: date.value, repeats };
   }
-  const length = lead && is(tokens[at], "month") ? at + 1 - i : 0;
+  const length = at > i && is(tokens[at], "month") ? at + 1 - i : 0;
   return { length, month: { months }, repeats };
 }
 
 /**
  * Days by position in a month: "the first monday of next month", "last
  * friday of the month", "the last day of october", "2nd and 4th wednesday",
- * "first business day of each month". `requireMonth`: only with "of …
- * month" (outside monthly repeats "the 1st" is a plain day).
+ * "first business day of each month". `requireMonth`: only "first friday" and
+ * with "of … month" (outside monthly repeats "the 1st" is a plain day).
  */
 function readNthOfMonth(
   tokens: Token[],
@@ -872,9 +873,12 @@ function readNthOfMonth(
   const { length, month, repeats } = implicit
     ? { length: 2, month: { months: 0 }, repeats: true }
     : nthMonthAt(tokens, at);
-  // A single bare ordinal is a plain day ("the 15th"), read elsewhere.
+  // A single bare ordinal is a plain day ("the 15th", "13th friday"), read
+  // elsewhere.
   if (
-    (requireMonth && length === 0) ||
+    (requireMonth &&
+      length === 0 &&
+      (typeof day !== "number" || nths.some((nth) => nth > 4))) ||
     (!(implicit || kind) && (nths.length === 1 || nths.some((nth) => nth < 1)))
   ) {
     return null;

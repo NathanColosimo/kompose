@@ -6,7 +6,7 @@ import {
   parsePhrase,
 } from "./datetime/grammar";
 import { OFFSET_TAIL } from "./datetime/lexicon";
-import { crossesMidnight, isDueNext } from "./datetime/resolve";
+import { isDueNext } from "./datetime/resolve";
 import {
   APPROXIMATE_CLOCK_CUE,
   CLOCK_CUE,
@@ -135,6 +135,7 @@ function scheduleJoiner(
 ) {
   const range =
     RANGE_JOINER_PATTERN.test(gap) ||
+    RANGE_LEAD.test(piece.text) ||
     (BETWEEN_PATTERN.test(previous.text) && gap.trim().toLowerCase() === "and");
   const spoken =
     SPOKEN_SEPARATOR_PATTERN.test(gap) &&
@@ -457,30 +458,43 @@ export function oneOffRepeat(spans: Span[]) {
   return when.phrase.repeat ? null : when;
 }
 
+/** "Gym repeats friday", "gym friday, repeat". "Repeat blood test" is one more. */
+const REPEATS_PATTERN =
+  /\b(?:recurring|ongoing|repeat(?:s|ing|\W*$|\W+(?:on\s+)?(?:mon|tue|wed|thu|fri|sat|sun)))/iu;
+
 /**
- * Repeat spans that name one stretch of time and no repeat ("10:30pm til
- * 1am fri", "fri 6pm through sun 6pm") are a start: the model reads some
- * ranges across midnight or days as repeats.
+ * A day happens once, unless something says that it repeats: a word ("every
+ * friday", "weekly sync", "friday all summer"), several days, or when the
+ * repeat starts or ends. The model also takes an hour for the end of a repeat:
+ * "friday till 2pm", "[S:friday 10pm] [R:till 1am]".
  */
-function onceNotRepeat(spans: Span[]) {
-  const when = oneOffRepeat(spans);
-  const day = when?.phrase.day;
-  if (!day) {
+function onceNotRepeat(spans: Span[], text: string) {
+  const dated = spans.filter(({ label }) => label === "S" || label === "R");
+  const words = dated.map((span) => span.text).join(" ");
+  const { phrase, tokens } = readWhen(words);
+  const { day, lastDay } = phrase;
+  const { repeat, unread } = parsePhrase(tokens, true);
+  if (
+    // "All summer". One reading leaves "until" out, the other "until 5".
+    (phrase.unread && unread) ||
+    PLURAL_DAY_PATTERN.test(words) ||
+    readWhen(text).phrase.repeat ||
+    REPEATS_PATTERN.test(text) ||
+    // "Friday 2pm starting jan 8", not "March review starting friday".
+    readWhen(text.slice(dated[0]?.start, dated.at(-1)?.end)).phrase.start ||
+    // "Fri 6pm through sun 6pm" is one stretch, "fri 7am through dec 18" isn't.
+    (lastDay
+      ? lastDay.type !== day?.type
+      : hasWeekdayList(tokens) ||
+        repeat?.until ||
+        repeat?.count ||
+        repeat?.span)
+  ) {
     return spans;
   }
-  const { phrase, tokens } = when;
-  const { lastDay } = phrase;
-  // "fri 7am through dec 18" still repeats until the 18th.
-  const stretch = lastDay
-    ? lastDay.type === day.type
-    : // "mond", still being typed.
-      tokens.length === 1 ||
-      (crossesMidnight(phrase) && !hasWeekdayList(tokens));
-  return stretch
-    ? spans.map(
-        (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
-      )
-    : spans;
+  return spans.map(
+    (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
+  );
 }
 
 // Not "—": "tomorrow at 10 — eow" sets a deadline apart.
@@ -598,6 +612,10 @@ function splitMeal(
   return [title, ...rest].sort((a, b) => a.start - b.start);
 }
 
+/** "Weekly review", "do weekly review": the title's word, and how it repeats. */
+const HOW_OFTEN_PATTERN =
+  /(?:dai|week|fortnight|month|quarter|year|night|hour)ly$/iu;
+
 /**
  * The model's spans as the fields read them: ranges joined, whatever
  * is the title's put back in it, a stretch the model read as a repeat made
@@ -617,7 +635,7 @@ export function prepareSpans(original: Span[], text: string) {
         : span
   );
   // Replace spans in flatMap's new array to leave the model output intact.
-  const spans = joinRanges(onceNotRepeat(typed), text)
+  const spans = joinRanges(onceNotRepeat(typed, text), text)
     .flatMap(splitTail)
     .flatMap((span, index, all) =>
       splitMeal(
@@ -679,7 +697,31 @@ export function prepareSpans(original: Span[], text: string) {
       });
     }
   }
-  return spans;
+  return spans.flatMap((span, i): Span[] => {
+    const next = spans[i + 1];
+    const often =
+      span.label === "R" &&
+      span.start < span.end &&
+      HOW_OFTEN_PATTERN.exec(span.text);
+    if (
+      !often ||
+      next?.label !== "T" ||
+      !SAME_LINE_PATTERN.test(text.slice(span.end, next.start))
+    ) {
+      return [span];
+    }
+    // Not the "9am" of "9am daily standup".
+    const before = span.text.slice(0, often.index);
+    const lead = saysIt(before, true);
+    // Nor the "and 8pm" of "8am and 8pm daily meds".
+    const from =
+      said(before.slice(lead.length)) === said("") ? lead.length : often.index;
+    const words = span.text.slice(from).replace(OPENING_PATTERN, "");
+    return [
+      { ...span, label: "T", start: span.end - words.length, text: words },
+      { ...span, start: span.end },
+    ];
+  });
 }
 
 const ELAPSED_LEAD_PATTERN = new RegExp(
