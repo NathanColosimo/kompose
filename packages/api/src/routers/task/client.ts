@@ -499,17 +499,27 @@ const getTask = Effect.fn("TaskService.getTask")(function* (
 });
 
 // Copies the schedule from the blocks as saved: another client may have
-// changed them since the check.
-const copyScheduleFromBlocks = Effect.fn("copyScheduleFromBlocks")(function* (
-  userId: string,
-  taskId: string,
-  edit: TaskUpdate
-) {
-  const saved = yield* getTask(userId, taskId);
-  const { blocks, ...slot } = blockSchedule(saved.blocks);
-  const [updated] = yield* dbUpdate(userId, taskId, { ...edit, ...slot });
-  return { ...saved, ...updated, blocks };
-});
+// changed them since the check. The row is locked first, so of two copies at
+// once, the last one sees both changes.
+const copyScheduleFromBlocks = Effect.fn("copyScheduleFromBlocks")(
+  function* (userId: string, taskId: string, edit: TaskUpdate) {
+    const db = yield* Database;
+    yield* db
+      .select({ id: taskTable.id })
+      .from(taskTable)
+      .where(eq(taskTable.id, taskId))
+      .for("no key update")
+      .pipe(Effect.orDie);
+    const saved = yield* getTask(userId, taskId);
+    const { blocks, ...slot } = blockSchedule(saved.blocks);
+    const [updated] = yield* dbUpdate(userId, taskId, { ...edit, ...slot });
+    return { ...saved, ...updated, blocks };
+  },
+  (copy) =>
+    Database.use((db) => db.transaction(() => copy)).pipe(
+      Effect.catchTag("SqlError", Effect.die)
+    )
+);
 
 // ============================================================================
 // Subtasks (documents/state.md, "Subtasks")
