@@ -7,6 +7,7 @@ import { TASK_WRITE_KEY } from "./tasks";
 // Under the task writes' key: a tag save changes what the task list shows,
 // so a list read waits for it as it does for a task save.
 export const TAG_WRITE_KEY = [...TASK_WRITE_KEY, "tags"];
+export const NEW_TAG_KEY = ["new-tag"];
 export const TAGS_QUERY_KEY = ["tags", "list"] as const;
 
 /** Tags query shared by the atom below and `useTags`. */
