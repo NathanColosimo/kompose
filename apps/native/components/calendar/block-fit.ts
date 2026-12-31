@@ -257,6 +257,7 @@ export const RAIL_PT = 7;
  */
 const ADVANCES = new Map(
   [
+    // oxlint-disable-next-line typescript/no-misused-spread -- each is one character
     ..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-' :&,./()",
   ].map((letter, index) => [
     letter,

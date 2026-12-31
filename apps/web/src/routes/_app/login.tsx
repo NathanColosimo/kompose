@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { toast } from "sonner";
 import { DesktopHandoff } from "@/components/auth/desktop-handoff";
 import { useWorkspaceSession } from "@/components/auth/session-feedback";
 import { SocialAccountButtons } from "@/components/auth/social-account-buttons";
@@ -30,7 +31,11 @@ function DashboardRedirect() {
     mutationFn: async () => {
       const query = getElectronAuthQuery();
       if (!query) {
-        navigate({ replace: true, search: { date }, to: "/dashboard" });
+        void navigate({
+          replace: true,
+          search: { date },
+          to: "/dashboard",
+        });
         return;
       }
       const { error } = await authClient.electron.transferUser({
@@ -68,7 +73,9 @@ function DashboardRedirect() {
       </Button>
       {handoff.data ? (
         <DesktopHandoff
-          onStay={() => navigate({ replace: true, to: "/dashboard" })}
+          onStay={() => {
+            void navigate({ replace: true, to: "/dashboard" });
+          }}
         />
       ) : null}
     </main>
@@ -81,7 +88,9 @@ function DashboardRedirect() {
  * in hands its session over (DashboardRedirect) instead of repeating OAuth.
  */
 function requestBrowserSignIn() {
-  window.requestAuth();
+  window
+    .requestAuth()
+    .catch(() => toast.error("Couldn't open your browser. Try again."));
 }
 
 function DesktopSignIn() {

@@ -52,6 +52,15 @@ test("blocked localStorage keeps preferences usable in memory", () => {
   }
 });
 
+test("a stored value of another shape falls back to the default", () => {
+  const { mountOnce, storage, store } = createPreferences();
+  storage.set("visible-days-count", '"3"');
+  storage.set("visible-calendars", '[{"accountId":"personal"}]');
+  mountOnce();
+  expect(store.get(visibleDaysCountAtom)).toBe(7);
+  expect(store.get(visibleCalendarsAtom)).toBeNull();
+});
+
 test("a rejected write keeps the selection without an unhandled rejection", async () => {
   setStorageAdapter({
     getItem: () => null,

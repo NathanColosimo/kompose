@@ -1615,13 +1615,13 @@ function EventGuests({
                   <div className="min-w-0 wrap-anywhere">
                     <p className="select-all">
                       {guestName(guest)}
-                      {guest.self && ownCalendar && " (you)"}
+                      {guest.self && ownCalendar ? " (you)" : null}
                     </p>
-                    {guest.displayName && guest.email && (
+                    {guest.displayName && guest.email ? (
                       <p className="text-muted-foreground select-all">
                         {guest.email}
                       </p>
-                    )}
+                    ) : null}
                   </div>
                   <span className="text-muted-foreground shrink-0">
                     {guestAnswer(guest)}

@@ -8,6 +8,7 @@ const LONG_WORD = /\p{L}{6,}/gu;
  */
 export function withSoftHyphens(text: string) {
   return text.replace(LONG_WORD, (word) => {
+    // oxlint-disable-next-line typescript/no-misused-spread -- only letters, never emoji
     const letters = [...word];
     return letters
       .map((letter, i) =>

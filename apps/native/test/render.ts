@@ -3,8 +3,11 @@ import type { ReactElement, ReactNode } from "react";
 import { act } from "react";
 
 // The native workspace ships React DOM without its optional type package.
-export const render: (tree: ReactElement) => string =
-  require("react-dom/server").renderToStaticMarkup;
+export const render = (
+  require("react-dom/server") as {
+    renderToStaticMarkup: (tree: ReactElement) => string;
+  }
+).renderToStaticMarkup;
 
 interface TestRoot {
   render: (tree: ReactNode) => void;
@@ -16,13 +19,16 @@ export function createTestRoot(): TestRoot {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   // oxlint-disable-next-line typescript/no-extraneous-class -- a stand-in, never used
   Reflect.set(globalThis, "window", { HTMLIFrameElement: class {} });
-  const root: TestRoot = require("react-dom/client").createRoot({
+  const { createRoot } = require("react-dom/client") as {
+    createRoot: (container: object) => TestRoot;
+  };
+  const root = createRoot({
     nodeType: 9,
     addEventListener: mock(),
   });
-  onTestFinished(async () => {
+  onTestFinished(() => {
     try {
-      await act(() => root.unmount());
+      act(() => root.unmount());
     } finally {
       Reflect.deleteProperty(globalThis, "window");
       Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");

@@ -214,7 +214,7 @@ export function useTaskEditor({
       return;
     }
     // ✓ can beat the model's first load; wait for its reading of the title.
-    reading.resolve().then(create);
+    void reading.resolve().then(create);
   }
 
   function toggleDone() {

@@ -450,7 +450,9 @@ function toOffset(
         type: "offset",
         unit: "minute",
       };
-    default:
+    case "businessDay":
+    case "month":
+    case "year":
       return null;
   }
 }
@@ -713,7 +715,7 @@ function readPeriod(tokens: Token[], i: number): Read<DaySpec> {
   const offset = Number(is(tokens[at], "next", "following", "coming"));
   const named = offset > 0 || is(tokens[at], "this", "current");
   at += Number(named);
-  const unit = word(tokens[at]);
+  const unit = word(tokens[at]) ?? "";
   const length = at - i + 1;
   if (part === "whole" && !named && unit !== "weekend") {
     return null;

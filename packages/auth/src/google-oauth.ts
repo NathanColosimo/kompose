@@ -24,7 +24,9 @@ export function googleLinkConsent(): BetterAuthPlugin {
             })
           ),
           matcher: (ctx) =>
-            ctx.path === "/link-social" && ctx.body?.provider === "google",
+            ctx.path === "/link-social" &&
+            (ctx.body as { provider?: string } | undefined)?.provider ===
+              "google",
         },
       ],
     },

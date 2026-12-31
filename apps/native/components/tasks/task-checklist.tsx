@@ -12,7 +12,9 @@ import React from "react";
 import { Keyboard, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+import ReanimatedSwipeable, {
+  SwipeDirection,
+} from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated from "react-native-reanimated";
 import {
   FormItem,
@@ -70,7 +72,7 @@ function SwipedItem({
       {...SWIPE_OPTIONS}
       enabled={enabled}
       onSwipeableWillOpen={(direction) => {
-        if (direction === "right") {
+        if (direction === SwipeDirection.RIGHT) {
           // The item stays: it comes back ticked.
           onTick();
           swipeable.current?.close();

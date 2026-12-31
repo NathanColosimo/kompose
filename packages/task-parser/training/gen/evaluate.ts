@@ -99,7 +99,10 @@ function equal(field: Field, expected: Expected, actual: Actual) {
       );
     case "recurrence":
       return isDeepStrictEqual(expected.recurrence ?? null, actual.recurrence);
-    default:
+    case "dueDate":
+    case "durationMinutes":
+    case "startDate":
+    case "startTime":
       return (expected[field] ?? null) === actual[field];
   }
 }

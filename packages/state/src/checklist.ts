@@ -113,10 +113,7 @@ export function showWhileSaving(
       const next = sameItems(shown, sent) ? untouched : [...shown, ...back];
       return next ? { ...rest, checklist: next } : rest;
     });
-  write.then(
-    () => answer(),
-    () => answer(before, item && [item])
-  );
+  write.then(() => answer()).catch(() => answer(before, item && [item]));
 }
 
 /**

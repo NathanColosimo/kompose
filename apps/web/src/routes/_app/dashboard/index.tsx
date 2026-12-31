@@ -55,7 +55,7 @@ function CalendarPage() {
   const isSignedIn = Boolean(authClient.useSession().data);
   useLayoutEffect(() => {
     if (isSignedIn && date !== undefined) {
-      navigate({ replace: true, search: {} });
+      void navigate({ replace: true, search: {} });
     }
   }, [date, isSignedIn, navigate]);
 

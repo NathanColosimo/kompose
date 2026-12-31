@@ -19,7 +19,9 @@ import Sunrise from "lucide-react-native/icons/sunrise";
 import React from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
+import ReanimatedSwipeable, {
+  SwipeDirection,
+} from "react-native-gesture-handler/ReanimatedSwipeable";
 import { FadeOut, LinearTransition } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { TagGlyph } from "@/components/tags/tag-glyph";
@@ -536,17 +538,17 @@ export const TaskRow = React.memo(function TaskRowInner({
       enabled={selected === null}
       onSwipeableClose={() => setSwiped(null)}
       onSwipeableOpen={(direction) => {
-        if (direction === "right") {
+        if (direction === SwipeDirection.RIGHT) {
           setSwiped((was) => was && { ...was, isOff: true });
         }
       }}
       onSwipeableOpenStartDrag={(direction) => {
-        if (direction === "left") {
+        if (direction === SwipeDirection.LEFT) {
           showButtons();
         }
       }}
       onSwipeableWillOpen={(direction) => {
-        if (direction === "right") {
+        if (direction === SwipeDirection.RIGHT) {
           // Let go past half the row. The tick's beat and its write take
           // about as long as the row takes to leave the screen.
           setSwiped({ isOff: false, wasDone: task.status === "done" });

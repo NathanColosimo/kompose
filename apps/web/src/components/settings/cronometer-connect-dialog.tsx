@@ -61,8 +61,8 @@ export function CronometerConnectDialog({
             const fields = new FormData(event.currentTarget);
             connect.mutate(
               {
-                email: String(fields.get("email")),
-                password: String(fields.get("password")),
+                email: fields.get("email") as string,
+                password: fields.get("password") as string,
               },
               {
                 onSuccess: () => {

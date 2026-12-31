@@ -106,8 +106,8 @@ export function usePluginConnections(
    * load, for one that was reconnected.
    */
   const refresh = () => {
-    refreshDayData(queryClient);
-    retryFailedQueries(queryClient);
+    void refreshDayData(queryClient);
+    void retryFailedQueries(queryClient);
   };
 
   const link = useMutation({ mutationFn: linkAccount, onSuccess: refresh });

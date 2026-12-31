@@ -89,6 +89,7 @@ export function useComposer(isOpenAtom: PrimitiveAtom<boolean>) {
   // The first open of a launch has no height to go ahead to: the card rides
   // the keyboard up, its height read on the UI thread each frame.
   const rides = useSharedValue(false);
+  // oxlint-disable-next-line typescript/no-deprecated -- its replacement is another package
   const keyboard = useAnimatedKeyboard();
   useAnimatedReaction(
     () => rides.get() && keyboard.state.get() === KeyboardState.OPEN,

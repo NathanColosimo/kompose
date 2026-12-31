@@ -1,6 +1,6 @@
 import { Temporal } from "temporal-polyfill";
 import { itemKey } from "./agenda-rows";
-import type { DayItem, ItemsByDay } from "./day-items";
+import type { ByDay, DayItem, ItemsByDay } from "./day-items";
 import { dayItemsInOrder } from "./day-items";
 import { weekOf } from "./temporal-utils";
 
@@ -36,7 +36,7 @@ export function nextPlannedDays(
 ): { day: Temporal.PlainDate; rows: DayItem[] }[] {
   const after = day.toString();
   const planned = new Set<string>();
-  for (const byDay of Object.values(items)) {
+  for (const byDay of Object.values<ByDay<unknown>>({ ...items })) {
     for (const [key, list] of byDay) {
       if (key > after && list.length > 0) {
         planned.add(key);
@@ -144,7 +144,9 @@ export function weekBars(
   const saturday = week.at(-1);
   // The day after the row, to know which items run on past it.
   byColumn.push(
-    saturday ? dayBars(saturday.add({ days: 1 }), items) : new Map()
+    saturday
+      ? dayBars(saturday.add({ days: 1 }), items)
+      : new Map<string, MonthBar>()
   );
   const visible = byColumn.slice(0, week.length);
   const placed = weekLines(visible);

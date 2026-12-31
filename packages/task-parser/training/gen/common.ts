@@ -29,7 +29,7 @@ export function rawText(value: string) {
 }
 
 export async function readJson<T>(file: string): Promise<T> {
-  return JSON.parse(await readFile(file, "utf-8"));
+  return JSON.parse(await readFile(file, "utf-8")) as T;
 }
 
 export async function readJsonl<T>(file: string): Promise<T[]> {
@@ -104,7 +104,8 @@ function canonicalRecurrence(recurrence: unknown, startDate: unknown) {
   }
   if (Array.isArray(rule.byDay)) {
     rule.byDay = rule.byDay.toSorted(
-      (a, b) => WEEKDAY_CODES.indexOf(a) - WEEKDAY_CODES.indexOf(b)
+      (a: string, b: string) =>
+        WEEKDAY_CODES.indexOf(a) - WEEKDAY_CODES.indexOf(b)
     );
   }
   return rule;

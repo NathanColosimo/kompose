@@ -73,7 +73,7 @@ const fetchPostIdBySlug = Effect.fn("Substack.fetchPostIdBySlug")(function* (
   parsed: URL,
   url: string
 ) {
-  const slug = parsed.href.match(SUBSTACK_SLUG_PATTERN)?.[1];
+  const slug = SUBSTACK_SLUG_PATTERN.exec(parsed.href)?.[1];
   if (!slug) {
     return yield* new LinkParseError({
       message: "Could not extract post slug or ID from Substack URL",
@@ -128,8 +128,8 @@ const parseSubstackLink = Effect.fn("Substack.parseLink")(function* (
   // An empty `post_id=` falls through to the ID in the path.
   const postId =
     queryId ||
-    parsed.href.match(INBOX_POST_ID_PATTERN)?.[1] ||
-    parsed.href.match(HOME_POST_ID_PATTERN)?.[1] ||
+    INBOX_POST_ID_PATTERN.exec(parsed.href)?.[1] ||
+    HOME_POST_ID_PATTERN.exec(parsed.href)?.[1] ||
     (yield* fetchPostIdBySlug(parsed, url));
   const data = yield* fetchPostById(url, postId);
   return postToLinkMeta(data.post, data.publication);

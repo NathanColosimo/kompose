@@ -355,7 +355,7 @@ test("Add time saves a typed time with the block, or neither, and marking the bl
     "Unable to save",
     "No such block",
   ]);
-  expect(client.getQueryData<unknown>(TASKS_QUERY_KEY)).toEqual(listOf([task]));
+  expect(client.getQueryData(TASKS_QUERY_KEY)).toEqual(listOf([task]));
 });
 
 test("deleting the last parent block cannot strand a subtask before its start", async () => {

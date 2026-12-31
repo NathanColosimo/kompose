@@ -78,11 +78,7 @@ function allDay(id: string, start: string, end = start) {
 function itemsOf(events: ReturnType<typeof allDay>[], tasks: Task[]) {
   const groupedTasks = tasksByDay(tasks, TIME_ZONE);
   return {
-    ...googleEventsByDay(
-      events as Parameters<typeof googleEventsByDay>[0],
-      [],
-      TIME_ZONE
-    ),
+    ...googleEventsByDay(events, [], TIME_ZONE),
     allDayTasks: groupedTasks.allDay,
     tasks: groupedTasks.timed,
     workouts: new Map(),

@@ -119,20 +119,20 @@ function DashboardLayout() {
 
     const bridge = desktopBridge();
     // As the popup sent it: the desktop app doesn't look inside.
-    const unsubscribe = bridge.onOpenTask((pick) =>
-      openPick(pick as CommandBarPick)
+    const unsubscribe = bridge.onOpenTask((pick: CommandBarPick) =>
+      openPick(pick)
     );
     // The hosted dashboard can load before a desktop update installs.
     const stopDays = bridge.onOpenCalendarDay?.((date) => {
       if (!document.querySelector(OPEN_EDITOR)) {
-        navigate({ search: { date }, to: "/dashboard" });
+        void navigate({ search: { date }, to: "/dashboard" });
       }
     });
-    bridge.setTaskListenerReady(true);
+    void bridge.setTaskListenerReady(true);
     return () => {
       stopDays?.();
       unsubscribe();
-      bridge.setTaskListenerReady(false);
+      void bridge.setTaskListenerReady(false);
     };
   }, [navigate, openPick, sessionUser]);
 

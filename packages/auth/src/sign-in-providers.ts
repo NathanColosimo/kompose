@@ -102,7 +102,8 @@ export function keepSignInAccount(): BetterAuthPlugin {
             );
             if (
               signInAccounts.length === 1 &&
-              signInAccounts[0]?.id === ctx.body?.accountId
+              signInAccounts[0]?.id ===
+                (ctx.body as { accountId?: string } | undefined)?.accountId
             ) {
               throw new APIError("BAD_REQUEST", {
                 code: "FAILED_TO_UNLINK_LAST_SIGN_IN_ACCOUNT",

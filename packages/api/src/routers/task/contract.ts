@@ -260,7 +260,7 @@ export const taskContract = {
         message: "Couldn't load details for this link.",
       },
     })
-    .input(z.object({ url: z.string().url() }))
+    .input(z.object({ url: z.url() }))
     .output(linkMetaSchema),
 };
 

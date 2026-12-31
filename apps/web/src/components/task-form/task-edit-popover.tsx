@@ -734,7 +734,7 @@ export function TaskCreateForm({
     if (magic.parse.status === "done") {
       create(magic.parse.task);
     } else {
-      magic.resolve().then(create);
+      void magic.resolve().then(create);
     }
     onClose();
   }

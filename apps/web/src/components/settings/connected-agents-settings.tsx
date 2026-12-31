@@ -42,7 +42,14 @@ export function ConnectedAgentsSettings() {
         <code className="min-w-0 flex-1 font-mono text-xs break-all">
           {mcpUrl}
         </code>
-        <Button onClick={copyUrl} size="sm" type="button" variant="outline">
+        <Button
+          onClick={() => {
+            void copyUrl();
+          }}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
           <Copy />
           Copy
         </Button>

@@ -140,7 +140,12 @@ export function SourcePriorities() {
       {query.isError ? (
         <SettingsEmpty>
           Couldn’t load metric sources.{" "}
-          <Button onClick={() => query.refetch()} variant="link">
+          <Button
+            onClick={() => {
+              void query.refetch();
+            }}
+            variant="link"
+          >
             Retry
           </Button>
         </SettingsEmpty>

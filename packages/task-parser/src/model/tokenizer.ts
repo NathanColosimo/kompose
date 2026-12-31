@@ -67,6 +67,7 @@ export class WordPiece {
   #word(word: string, start: number, pieces: Piece[]) {
     const first = pieces.length;
     const end = start + word.length;
+    // oxlint-disable-next-line typescript/no-misused-spread -- counted as the model's own tokenizer does
     if (word.length <= MAX_WORD_CHARS || [...word].length <= MAX_WORD_CHARS) {
       let from = 0;
       while (from < word.length) {

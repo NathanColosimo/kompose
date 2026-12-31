@@ -242,7 +242,7 @@ export function RecurrenceEditor({
         )}
 
         {/* With one day to choose, there's no choice. */}
-        {pattern.freq === "MONTHLY" && monthlyOptions.length > 1 && (
+        {pattern.freq === "MONTHLY" && monthlyOptions.length > 1 ? (
           <div className="space-y-2">
             <span className="text-muted-foreground text-xs">On</span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -250,7 +250,7 @@ export function RecurrenceEditor({
                 <Button
                   aria-pressed={option.selected}
                   className="h-8 text-xs"
-                  key={`${option.byDay}|${option.monthDays}`}
+                  key={[...option.byDay, "|", ...option.monthDays].join(",")}
                   onClick={() =>
                     onChange({
                       ...pattern,
@@ -267,7 +267,7 @@ export function RecurrenceEditor({
               ))}
             </div>
           </div>
-        )}
+        ) : null}
       </PopoverContent>
     </Popover>
   );

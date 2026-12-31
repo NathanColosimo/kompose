@@ -22,7 +22,7 @@ export interface ResolverRequest {
  * to, so a DNS answer can't change between the check and the connect.
  */
 export const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
-  dns.lookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
+  dns.lookup(hostname, { all: true }, (error, addresses) => {
     const [first] = addresses ?? [];
     if (error || !first) {
       callback(error ?? new Error(`No addresses for ${hostname}`), "");

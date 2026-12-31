@@ -11,7 +11,9 @@ export function useWorkspaceSession() {
     isPending || (!user && error) ? (
       <SessionFeedback
         error={Boolean(error)}
-        onRetry={refetch}
+        onRetry={() => {
+          void refetch();
+        }}
         retrying={isRefetching}
       />
     ) : null;

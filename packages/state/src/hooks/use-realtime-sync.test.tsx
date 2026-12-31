@@ -2,7 +2,6 @@ import { afterEach, expect, mock, test, vi } from "bun:test";
 import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "@kompose/api/realtime/events";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { SyncEvent } from "@kompose/api/routers/sync/contract";
-import type { ClientOptions } from "@orpc/client";
 import { createORPCClient } from "@orpc/client";
 import {
   onlineManager,
@@ -63,11 +62,7 @@ async function setup() {
   const streams: ReadableStreamDefaultController<SyncEvent>[] = [];
   const closed = mock();
   const call = mock(
-    (
-      _path: string[],
-      _input: unknown,
-      { signal }: ClientOptions<Record<never, never>>
-    ) =>
+    (_path: string[], _input: unknown, { signal }: { signal?: AbortSignal }) =>
       Promise.resolve(
         new ReadableStream<SyncEvent>({
           start(controller) {
@@ -396,6 +391,7 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
   call.mockImplementationOnce(
     (_path, _input, { signal }) =>
       new Promise((_resolve, reject) => {
+        // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- a signal's reason is `any`
         signal?.addEventListener("abort", () => reject(signal.reason));
       })
   );

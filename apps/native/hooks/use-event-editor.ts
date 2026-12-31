@@ -584,7 +584,7 @@ export function useEventEditor({
       onClose();
       if (reading && reading.parse.status !== "done") {
         // ✓ can beat the model's first load; wait for its reading of the title.
-        reading.resolve().then(create);
+        void reading.resolve().then(create);
       } else {
         create(reading?.parse.task ?? null);
       }

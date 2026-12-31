@@ -21,7 +21,7 @@ export function SocialAuthButtons({
 }) {
   const lastUsedMethod = authClient.getLastUsedLoginMethod();
   const lastUsed = providers.find(({ id }) => id === lastUsedMethod);
-  const signIn = useMutation<unknown, unknown, SocialProvider>({
+  const signIn = useMutation<unknown, Error, SocialProvider>({
     mutationFn: async (provider) => {
       // Expo resolves normally on cancellation, without a session.
       const { error } = await authClient.signIn.social({
@@ -30,7 +30,9 @@ export function SocialAuthButtons({
         provider: provider.id,
       });
       if (error) {
-        throw error;
+        throw new Error(
+          error.message || `Failed to sign in with ${provider.name}`
+        );
       }
     },
   });
@@ -43,11 +45,7 @@ export function SocialAuthButtons({
       {signIn.isError ? (
         <Alert icon={AlertCircle}>
           <AlertTitle>Sign in failed</AlertTitle>
-          <AlertDescription>
-            {signIn.error instanceof Error
-              ? signIn.error.message
-              : `Failed to sign in with ${signIn.variables.name}`}
-          </AlertDescription>
+          <AlertDescription>{signIn.error.message}</AlertDescription>
         </Alert>
       ) : null}
 

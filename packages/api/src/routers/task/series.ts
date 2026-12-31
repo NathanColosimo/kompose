@@ -213,14 +213,17 @@ export function repeatingTasks(
 // Postgres returns jsonb keys in its own order, and toggling a weekday in an
 // editor reorders `byDay`.
 const comparableJson = (value: unknown) =>
-  JSON.stringify(value ?? null, (_key, part) => {
+  JSON.stringify(value ?? null, (_key, part: unknown) => {
     if (Array.isArray(part)) {
-      return part.every((item) => typeof item === "string")
-        ? [...part].sort()
-        : part;
+      const list: unknown[] = part;
+      return list.every((item) => typeof item === "string")
+        ? [...list].sort()
+        : list;
     }
     return part && typeof part === "object"
-      ? Object.fromEntries(Object.entries(part).sort())
+      ? Object.fromEntries(
+          Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))
+        )
       : part;
   });
 

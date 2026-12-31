@@ -74,7 +74,9 @@ export function SidebarCarry({
         // A new day or time draws it anew, which ends the carry of the
         // task: the calendar draws it now.
         key={`${task.startDate} ${task.startTime}`}
-        onMenu={() => menu.current?.present().catch(() => undefined)}
+        onMenu={() => {
+          menu.current?.present().catch(() => undefined);
+        }}
         task={task}
       >
         {/* Switching every built row to Link.Menu when the grid hides

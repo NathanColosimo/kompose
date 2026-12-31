@@ -42,7 +42,7 @@ import { storage } from "@/lib/state-storage";
 import { NAV_THEME } from "@/lib/theme";
 import { createQueryClient, orpc } from "@/utils/orpc";
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync();
 const appearanceReady = restoreColorScheme();
 
 // Android's Back hides the keyboard and leaves the field its focus. So does a
@@ -216,7 +216,12 @@ function RootLayoutContent({
         message="Kompose couldn't be reached. Check your connection and try again."
         title="Couldn't check your sign-in"
       >
-        <Button loading={isSessionPending} onPress={() => refetchSession()}>
+        <Button
+          loading={isSessionPending}
+          onPress={() => {
+            void refetchSession();
+          }}
+        >
           Try again
         </Button>
       </SessionGateScreen>

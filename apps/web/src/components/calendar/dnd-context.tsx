@@ -223,8 +223,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
       const range = draggedRange(event);
       // Not `event.over`: it comes a render later, so on a quick release it's
       // still what the pointer has left.
-      const target: DroppableContainer | undefined =
-        collisions?.[0]?.data?.droppableContainer;
+      const target = collisions?.[0]?.data?.droppableContainer as
+        | DroppableContainer
+        | undefined;
       const day = target?.data.current as DayDropData | undefined;
       const row = target?.rect.current;
       if (data.type === "task") {

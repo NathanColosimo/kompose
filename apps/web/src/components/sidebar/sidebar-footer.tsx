@@ -178,7 +178,11 @@ function UserMenu({ user }: { user: User }) {
           <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={handleLogout}>
+        <DropdownMenuItem
+          onClick={() => {
+            void handleLogout();
+          }}
+        >
           <LogOut />
           Log out
         </DropdownMenuItem>
@@ -309,7 +313,9 @@ function TagRow({
         </span>
         <Button
           disabled={isDeletePending}
-          onClick={handleDelete}
+          onClick={() => {
+            void handleDelete();
+          }}
           size="xs"
           type="button"
           variant="destructive"
@@ -480,7 +486,7 @@ function UpdatePromptButton() {
     }
     const bridge = desktopBridge();
     const unsubscribe = bridge.onUpdateReady(setReadyVersion);
-    bridge.getReadyUpdate().then((version) => {
+    void bridge.getReadyUpdate().then((version) => {
       if (version) {
         setReadyVersion(version);
       }
@@ -523,7 +529,15 @@ function UpdatePromptButton() {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Later</AlertDialogCancel>
-          <AlertDialogAction onClick={() => desktopBridge().installUpdate()}>
+          <AlertDialogAction
+            onClick={() => {
+              desktopBridge()
+                .installUpdate()
+                .catch(() => {
+                  toast.error("Couldn't restart. Quit Kompose to update it.");
+                });
+            }}
+          >
             Restart now
           </AlertDialogAction>
         </AlertDialogFooter>

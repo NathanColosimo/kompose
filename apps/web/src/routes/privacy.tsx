@@ -20,7 +20,7 @@ export const Route = createFileRoute("/privacy")({
 const SECTION_HEADING_LINE_REGEX = /\n(?=\d+\.\s)/gu;
 
 const updatedAt =
-  privacySource.match(/^Last Updated:\s*(?<updatedAt>.+)$/mu)?.[1] ??
+  /^Last Updated:\s*(?<updatedAt>.+)$/mu.exec(privacySource)?.[1] ??
   "2026-03-16";
 
 const privacyBlocks = splitLegalBlocks(

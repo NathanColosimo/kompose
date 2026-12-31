@@ -5,6 +5,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null &&
   Object.getPrototypeOf(value) === Object.prototype;
 
+const idOf = (item: unknown) => (isRecord(item) ? item.id : undefined);
+
 /**
  * What a refetch left unchanged keeps the object it had, so nothing reading
  * it draws again. TanStack's own `replaceEqualDeep` does this for plain JSON
@@ -17,13 +19,14 @@ export function keepUnchanged(old: unknown, next: unknown): unknown {
     return old;
   }
   if (Array.isArray(old) && Array.isArray(next)) {
-    const oldById = new Map(old.map((item) => [item?.id, item]));
-    const items = next.map((item, index) =>
-      keepUnchanged(
-        item?.id === undefined ? old[index] : oldById.get(item.id),
+    const oldById = new Map(old.map((item: unknown) => [idOf(item), item]));
+    const items = next.map((item: unknown, index) => {
+      const id = idOf(item);
+      return keepUnchanged(
+        id === undefined ? old[index] : oldById.get(id),
         item
-      )
-    );
+      );
+    });
     return old.length === items.length &&
       items.every((item, index) => item === old[index])
       ? old

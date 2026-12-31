@@ -82,32 +82,32 @@ function refreshSyncQueries(
 ) {
   switch (event.type) {
     case "catch-up":
-      refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
-      refreshQueries(queryClient, TAGS_QUERY_KEY, "all");
-      refreshQueries(queryClient, GOOGLE_CALENDARS_QUERY_KEY, "all");
-      refreshQueries(queryClient, GOOGLE_EVENTS_QUERY_KEY);
-      refreshQueries(queryClient, GOOGLE_EVENT_MASTER_QUERY_KEY);
-      refreshDayData(queryClient);
+      void refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      void refreshQueries(queryClient, TAGS_QUERY_KEY, "all");
+      void refreshQueries(queryClient, GOOGLE_CALENDARS_QUERY_KEY, "all");
+      void refreshQueries(queryClient, GOOGLE_EVENTS_QUERY_KEY);
+      void refreshQueries(queryClient, GOOGLE_EVENT_MASTER_QUERY_KEY);
+      void refreshDayData(queryClient);
       return;
     case "google-calendar":
       if (event.payload.calendarId === GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID) {
-        refreshQueries(
+        void refreshQueries(
           queryClient,
           getGoogleCalendarsQueryKey(event.payload.accountId),
           "all"
         );
       } else {
-        invalidateGoogleEventQueries(queryClient, [event.payload]);
+        void invalidateGoogleEventQueries(queryClient, [event.payload]);
       }
       return;
     case "tasks":
-      refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      void refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
       if (event.payload.tags) {
-        refreshQueries(queryClient, TAGS_QUERY_KEY, "all");
+        void refreshQueries(queryClient, TAGS_QUERY_KEY, "all");
       }
       return;
     case "days":
-      refreshDayData(queryClient);
+      void refreshDayData(queryClient);
       break;
     case "keepalive":
     case "reconnect":
@@ -221,7 +221,7 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
           catchUp ? { type: "catch-up" } : next.value
         );
         if (firstEvent) {
-          retryFailedQueries(queryClient);
+          void retryFailedQueries(queryClient);
         }
         firstEvent = false;
 
@@ -231,7 +231,7 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
       }
     };
 
-    const connect = async () => {
+    const stream = async () => {
       if (cancelled || connection || !isForeground()) {
         return;
       }
@@ -265,6 +265,9 @@ export function useRealtimeSync({ foreground, userId }: RealtimeSyncOptions) {
       await closeIterator(iterator);
       connection = undefined;
       scheduleReconnect(reconnectRequested);
+    };
+    const connect = () => {
+      void stream();
     };
 
     connect();

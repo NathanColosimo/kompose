@@ -11,19 +11,14 @@ import { resolvedLinkFields } from "@kompose/state/task-reading";
 import { Image } from "expo-image";
 import Link2 from "lucide-react-native/icons/link-horizontal";
 import X from "lucide-react-native/icons/x";
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, TextInput, View } from "react-native";
 import { FormItem, FormSection } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import type { TaskDraft } from "@/hooks/use-task-editor";
 import { withTypedLink } from "@/hooks/use-task-editor";
+import { openLink } from "@/lib/open-link";
 import { spokenDuration } from "@/lib/time-format";
 
 function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
@@ -47,7 +42,7 @@ function LinkRow({ meta, onRemove }: { meta: LinkMeta; onRemove: () => void }) {
           .join(", ")}
         accessibilityRole="link"
         className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-60"
-        onPress={() => Linking.openURL(meta.url)}
+        onPress={() => openLink(meta.url)}
       >
         {meta.thumbnailUrl ? (
           <Image

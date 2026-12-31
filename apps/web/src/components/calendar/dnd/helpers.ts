@@ -20,7 +20,9 @@ export function ownPresses(
     return listeners;
   }
   return Object.fromEntries(
-    Object.entries(listeners).map(([name, handler]) => [
+    Object.entries(
+      listeners as Record<string, (event: SyntheticEvent) => void>
+    ).map(([name, handler]) => [
       name,
       (event: SyntheticEvent) => {
         // A press's target is always a node; the event type says less.

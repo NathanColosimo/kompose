@@ -20,13 +20,18 @@ function tryStorage<T>(operation: (storage: StorageAdapter) => T) {
   }
 }
 
-/** Missing or invalid JSON falls back to the initial atom value. */
-function parseStoredValue<T>(raw: string | null, fallback: T): T {
+/** What's missing, isn't JSON or has another shape falls back to the initial value. */
+function parseStoredValue<T>(
+  raw: string | null,
+  fallback: T,
+  isValid: (value: unknown) => value is T
+): T {
   if (!raw) {
     return fallback;
   }
   try {
-    return JSON.parse(raw);
+    const value: unknown = JSON.parse(raw);
+    return isValid(value) ? value : fallback;
   } catch {
     return fallback;
   }
@@ -36,7 +41,8 @@ function parseStoredValue<T>(raw: string | null, fallback: T): T {
 export function createPersistedAtom<T>(
   key: string,
   initialValue: T,
-  hydrate: "once" | "until-written"
+  hydrate: "once" | "until-written",
+  isValid: (value: unknown) => value is T
 ) {
   const baseAtom = atom({ value: initialValue, settled: false });
 
@@ -52,7 +58,7 @@ export function createPersistedAtom<T>(
           value:
             raw === undefined
               ? current.value
-              : parseStoredValue(raw, initialValue),
+              : parseStoredValue(raw, initialValue, isValid),
         };
       });
     };
@@ -60,7 +66,7 @@ export function createPersistedAtom<T>(
     const read = tryStorage((storage) => storage.getItem(key));
     if (typeof read === "object" && read !== null) {
       // Give a successful remount in the same turn priority over a failed read.
-      read.then(apply, () => queueMicrotask(apply));
+      read.then(apply).catch(() => apply());
     } else {
       apply(read);
     }

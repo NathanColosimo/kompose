@@ -13,7 +13,7 @@ export const authClient = createAuthClient({
   fetchOptions: { timeout: 20_000 },
   plugins: [
     expoClient({
-      cookiePrefix: Constants.expoConfig?.scheme as string,
+      cookiePrefix: Constants.expoConfig?.scheme,
       scheme: Constants.expoConfig?.scheme as string,
       storage: SecureStore,
       storagePrefix: Constants.expoConfig?.scheme as string,

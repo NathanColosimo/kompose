@@ -223,7 +223,7 @@ export function draggedRange({
   if (!data?.itemId) {
     return null;
   }
-  const slot: DropSlot | undefined = collisions?.[0]?.data?.slot;
+  const slot = collisions?.[0]?.data?.slot as DropSlot | undefined;
   const target = slot && slotDateTime(slot);
   if (data.direction) {
     const range =
