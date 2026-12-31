@@ -7,6 +7,17 @@
       "icon": "configure",
       "runOnWorktreeCreate": true,
       "async": false
+    },
+    {
+      "name": "Start sandbox",
+      "command": "bun sandbox up",
+      "icon": "play"
+    },
+    {
+      "name": "Stop sandbox",
+      "command": "bun run --if-present sandbox down",
+      "icon": "configure",
+      "runOnSettle": true
     }
   ]
 }

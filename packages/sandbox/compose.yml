@@ -1,0 +1,45 @@
+# One Postgres and one Redis for one sandbox. The sandbox passes its own
+# project name and Docker picks free host ports, so any number run side by
+# side. Keep the images the same as packages/db/docker-compose.yml.
+#
+# Both sit on Docker's own bridge network. By default each sandbox would get a
+# network, awake or asleep, and Docker has about 30 to give. Only the host
+# talks to these containers, through the ports below.
+#
+# A health check costs CPU each time it runs: at once a second, eight idle
+# sandboxes used half a core on a Mac and a whole one on Linux. So it runs
+# every second only until the first answer, and then every half minute. A
+# start has two minutes before a failed check counts, for a slow or busy disk.
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    network_mode: bridge
+    environment:
+      POSTGRES_PASSWORD: sandbox
+      POSTGRES_INITDB_ARGS: --no-sync
+    # With the line above, a write doesn't wait for the disk: a first start
+    # took 9 s on a hard disk and not 43 s, and writes are many times faster.
+    # A machine that loses power can lose the last second of writes, or the
+    # whole database if it was only just set up, which `sandbox down` clears.
+    command: [ "postgres", "-c", "synchronous_commit=off" ]
+    ports:
+      - "127.0.0.1::5432"
+    healthcheck:
+      # While it sets up, Postgres answers on its socket but not on TCP.
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres" ]
+      start_period: 2m
+      start_interval: 1s
+      interval: 30s
+      timeout: 5s
+  redis:
+    image: redis:8.4-alpine
+    network_mode: bridge
+    command: [ "redis-server", "--save", "60", "1", "--loglevel", "warning" ]
+    ports:
+      - "127.0.0.1::6379"
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      start_period: 2m
+      start_interval: 1s
+      interval: 30s
+      timeout: 5s
