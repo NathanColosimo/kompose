@@ -1894,7 +1894,13 @@ function readMarker(
   if (text === "as" && is(tokens[i + 1], "of")) {
     return read("start", 2);
   }
-  if (UNTIL_WORDS.has(text) && (phrase.repeat || repeating)) {
+  if (
+    UNTIL_WORDS.has(text) &&
+    (phrase.repeat || repeating) &&
+    // "Every friday 1pm till 2pm" ends that day, "till march" and "till 3 weeks
+    // from now" the repeat.
+    !(phrase.time && readTime(tokens, i + 1, true) && !unitAt(tokens, i + 2))
+  ) {
     const up = is(tokens[i + 1], "on", "to") ? 1 : 0;
     return read(text === "through" ? "through" : "until", 1 + up);
   }

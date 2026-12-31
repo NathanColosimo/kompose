@@ -335,6 +335,7 @@ describe("repeats", () => {
     ["every weekend on saturday mornings at 9am", "2026-10-31", weekly(["SA"])],
     ["mon wed fri 7am", "2026-10-28", weekly(["MO", "WE", "FR"])],
     ["monthly on the 15th", "2026-11-15", monthly(15)],
+    ["monthly on friday", "2026-10-30", monthly(30)],
     ["every year on mar 3", "2027-03-03", yearly],
     ["every 2 quarters", "2026-10-27", monthly(27, 6)],
     ["every half hour", "2026-10-27", null],
