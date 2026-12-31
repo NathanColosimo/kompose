@@ -35,7 +35,17 @@ interface EventDraftBase {
 }
 
 /** Only fields set by hand. The rest follow the event or the typed title. */
-export type EventEdits = Partial<EventDraftBase>;
+export type EventEdits = Partial<EventDraftBase> & {
+  /**
+   * How many days after its start a new event ends, once both its times are
+   * set by hand and its end's day isn't picked: a title can still move the
+   * day it starts. It holds while the title itself gives `titleDays` whole
+   * days and doesn't make the event all day. Otherwise the end's day is
+   * `endDate`, which moving the start can have set too, or else the title's
+   * ("to monday").
+   */
+  endDays?: { days: number; titleDays: number };
+};
 
 export interface CreateEventDraft extends EventDraftBase {
   mode: "create";

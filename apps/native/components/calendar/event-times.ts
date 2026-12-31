@@ -11,10 +11,11 @@ import type {
 
 export function withEventEdits(
   base: EventDraft,
-  edits: EventEdits,
+  given: EventEdits,
   /** The zone the form shows (and picks) times in. */
   timeZone: string
 ): EventDraft {
+  const edits = withEndDay(base, given);
   const draft = { ...base, ...edits };
   if (base.mode === "create" && (edits.startDate || edits.startTime)) {
     const next = {
@@ -58,6 +59,16 @@ export function withEventEdits(
     endDate,
     endTime: endsEarlyThatDay ? draft.startTime : draft.endTime,
   };
+}
+
+/** `edits` with the day `endDays` puts the end on, unless the title says it. */
+function withEndDay(base: EventDraft, { endDays, ...edits }: EventEdits) {
+  const allDayTitle = base.allDay && edits.allDay !== false;
+  if (allDayTitle || endDays?.titleDays !== wholeDays(base)) {
+    return edits;
+  }
+  const startDate = edits.startDate ?? base.startDate;
+  return { ...edits, endDate: startDate.add({ days: endDays.days }) };
 }
 
 /**
@@ -157,6 +168,11 @@ function draftMoments(
 function lengthIn(draft: EventDraft, timeZone: string) {
   const { end, start } = draftMoments(draft, timeZone);
   return end.epochMilliseconds - start.epochMilliseconds;
+}
+
+/** The whole days a draft lasts: none for one that only runs past midnight. */
+export function wholeDays(draft: EventDraft) {
+  return Math.floor(lengthIn(draft, "UTC") / (24 * 60 * 60 * 1000));
 }
 
 /**
