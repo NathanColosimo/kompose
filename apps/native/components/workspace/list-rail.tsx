@@ -5,7 +5,7 @@ import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import CalendarDays from "lucide-react-native/icons/calendar-days";
 import Inbox from "lucide-react-native/icons/inbox";
 import type { ReactNode } from "react";
-import { useRef, useState } from "react";
+import { startTransition, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TagGlyph } from "@/components/tags/tag-glyph";
@@ -14,6 +14,7 @@ import {
   BASE_LISTS,
   LIST_NAMES,
   pickedListAtom,
+  pressedListAtom,
   selectedList,
   showListAtom,
   taskSearchAtom,
@@ -58,6 +59,7 @@ export function ListRail() {
   );
   const item = (id: string, name: string) => ({
     active: list === id,
+    id,
     name,
     onLabel: (shown: boolean) =>
       setLabel(
@@ -139,6 +141,7 @@ export function ListRail() {
 function RailItem({
   active,
   children,
+  id,
   name,
   onLabel,
   onLayout,
@@ -146,11 +149,13 @@ function RailItem({
 }: {
   active: boolean;
   children: ReactNode;
+  id: string;
   name: string;
   onLabel: (shown: boolean) => void;
   onLayout: (top: number) => void;
   onPress: () => void;
 }) {
+  const setPressed = useSetAtom(pressedListAtom);
   return (
     <Pressable
       accessibilityLabel={name}
@@ -169,7 +174,11 @@ function RailItem({
       // Held, it shows its name; let go, it is gone, and the list stays.
       onLongPress={() => onLabel(true)}
       onPress={onPress}
-      onPressOut={() => onLabel(false)}
+      onPressIn={() => startTransition(() => setPressed(id))}
+      onPressOut={() => {
+        onLabel(false);
+        setPressed(null);
+      }}
       style={[HOVER, { height: ITEM_PT, width: ITEM_PT }]}
     >
       {children}

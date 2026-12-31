@@ -14,6 +14,7 @@ import React from "react";
 import type {
   HostInstance,
   LayoutChangeEvent,
+  PressableProps,
   TextInputInstance,
   TextInputProps,
 } from "react-native";
@@ -591,23 +592,23 @@ export function FormDrawer({
 export const VALUE_FILL = "bg-secondary dark:bg-accent";
 
 export function FormChip({
-  accessibilityLabel,
   active = false,
   children,
   disabled,
   muted = false,
-  onPress,
+  ...pressable
 }: {
-  accessibilityLabel?: string;
   active?: boolean;
   children: React.ReactNode;
   disabled?: boolean;
   muted?: boolean;
-  onPress?: () => void;
-}) {
+} & Pick<
+  PressableProps,
+  "accessibilityLabel" | "onLayout" | "onPress" | "onPressIn" | "onPressOut"
+>) {
   return (
     <Pressable
-      accessibilityLabel={accessibilityLabel}
+      {...pressable}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       className={cn(
@@ -617,7 +618,6 @@ export function FormChip({
       )}
       disabled={disabled}
       hitSlop={4}
-      onPress={onPress}
     >
       {typeof children === "string" ? (
         <Text

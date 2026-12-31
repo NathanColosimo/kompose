@@ -33,6 +33,9 @@ export function selectedList(
  */
 export const pickedListAtom = atom("inbox");
 
+/** The list a finger is on, in the chips or the rail: built before it lifts. */
+export const pressedListAtom = atom<string | null>(null);
+
 /**
  * What is typed in the Tasks screen's search field, null while it is
  * closed. Held outside the screen so the workspace's rail can end a search:

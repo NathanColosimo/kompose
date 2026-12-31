@@ -18,16 +18,10 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import React from "react";
-import type { LayoutChangeEvent, ScrollViewInstance } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
-import { GestureDetector, useTapGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import type { SharedValue } from "react-native-reanimated";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-} from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { LayoutAnimationConfig } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { FormChip } from "@/components/form/form";
 import { ListTitle, TabTitle } from "@/components/tab-title";
@@ -38,6 +32,7 @@ import {
   BASE_LISTS,
   LIST_NAMES,
   pickedListAtom,
+  pressedListAtom,
   selectedList,
   showListAtom,
   taskSearchAtom,
@@ -79,7 +74,7 @@ import { cn } from "@/lib/utils";
 
 const KEPT_ROWS = 30;
 /** A screenful. */
-const FIRST_ROWS = 12;
+const FIRST_ROWS = 20;
 
 // Beside the screen, where `removeClippedSubviews` takes a hidden list's rows
 // out of the window but keeps them built (`display: none` takes them down).
@@ -89,71 +84,21 @@ const OFF_SCREEN = {
   top: 0,
   width: "100%",
 } as const;
-
-const staged = (top: number) =>
-  ({ left: 0, position: "absolute", top, width: "100%" }) as const;
-
-/** The chip's `Pressable` still dims it, and is how VoiceOver picks it. */
-function ChipTap({
-  children,
-  id,
-  onLayout,
-  onPick,
-  onStage,
-  swap,
-}: {
-  children: React.ReactElement;
-  id: string;
-  onLayout: (event: LayoutChangeEvent) => void;
-  onPick: (list: string) => void;
-  onStage: (list: string | null) => void;
-  swap: SharedValue<string | null>;
-}) {
-  const tap = useTapGesture({
-    onActivate: () => {
-      "worklet";
-      swap.set(id);
-      scheduleOnRN(onPick, id);
-    },
-    onBegin: () => {
-      "worklet";
-      scheduleOnRN(onStage, id);
-    },
-    onFinalize: (event) => {
-      "worklet";
-      if (event.canceled) {
-        scheduleOnRN(onStage, null);
-      }
-    },
-  });
-  // Inside the detector each chip reports x = 0. Measure in the scroll row.
-  return (
-    <View onLayout={onLayout}>
-      <GestureDetector gesture={tap}>{children}</GestureDetector>
-    </View>
-  );
-}
+/** Back in the window, unseen: bringing the rows back takes 20 ms. */
+const UNDER_FINGER = { ...OFF_SCREEN, left: 0, opacity: 0 } as const;
 
 const CHIP_EDGE = 16;
 
 function ListChips({
   list,
-  onBottom,
   onPick,
-  onStage,
-  swap,
   tags,
 }: {
   list: string;
-  /** Where the row of chips ends, which is where the lists start. */
-  onBottom: (y: number) => void;
   onPick: (list: string) => void;
-  /** A finger came down on a chip (the list's ID), or left it (null). */
-  onStage: (list: string | null) => void;
-  /** The list a tap is showing, set on the UI thread (`ChipTap`). */
-  swap: SharedValue<string | null>;
   tags: TagSelect[];
 }) {
+  const setPressed = useSetAtom(pressedListAtom);
   const scroll = React.useRef<ScrollViewInstance>(null);
   const chips = React.useRef(new Map<string, { width: number; x: number }>());
   const shown = React.useRef({ width: 0, x: 0 });
@@ -181,16 +126,6 @@ function ListChips({
     revealList(list);
   }, [list]);
 
-  /** A chip's place, kept; the active one's moving (a tag added before it) shows it. */
-  function chipLayout(id: string) {
-    return ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
-      chips.current.set(id, layout);
-      if (id === list) {
-        reveal(id, false);
-      }
-    };
-  }
-
   return (
     <ScrollView
       // iOS has no tablist trait; "tabbar" makes VoiceOver say "tab, 1 of 3".
@@ -199,7 +134,6 @@ function ListChips({
       horizontal
       onLayout={({ nativeEvent: { layout } }) => {
         shown.current.width = layout.width;
-        onBottom(layout.y + layout.height);
         reveal(list, false);
       }}
       onScroll={({ nativeEvent: { contentOffset } }) => {
@@ -209,53 +143,42 @@ function ListChips({
       scrollEventThrottle={16}
       showsHorizontalScrollIndicator={false}
     >
-      {BASE_LISTS.map((id) => (
-        <ChipTap
-          id={id}
-          key={id}
-          onLayout={chipLayout(id)}
-          onPick={onPick}
-          onStage={onStage}
-          swap={swap}
-        >
-          <FormChip active={list === id} onPress={() => onPick(id)}>
-            {LIST_NAMES[id]}
-          </FormChip>
-        </ChipTap>
-      ))}
-      {tags.map((tag) => {
-        const active = tag.id === list;
-        return (
-          <ChipTap
-            id={tag.id}
-            key={tag.id}
-            onLayout={chipLayout(tag.id)}
-            onPick={onPick}
-            onStage={onStage}
-            swap={swap}
-          >
+      {[...BASE_LISTS.map((id) => ({ id, name: LIST_NAMES[id] })), ...tags].map(
+        (each) => {
+          const active = each.id === list;
+          return (
             <FormChip
-              accessibilityLabel={tag.name}
+              accessibilityLabel={each.name}
               active={active}
-              onPress={() => onPick(tag.id)}
+              key={each.id}
+              // Its place, kept; the active one's moving (a tag added before it) shows it.
+              onLayout={({ nativeEvent: { layout } }) => {
+                chips.current.set(each.id, layout);
+                if (active) {
+                  reveal(each.id, false);
+                }
+              }}
+              onPress={() => onPick(each.id)}
+              // After the chip has dimmed.
+              onPressIn={() => React.startTransition(() => setPressed(each.id))}
+              onPressOut={() => setPressed(null)}
             >
-              {active ? (
+              {"color" in each && !active && <TagGlyph size={15} tag={each} />}
+              {"color" in each && active && (
                 // The tag's own ink is too dark to see on the dark chip.
                 <Icon
-                  as={tagIconMap[tag.icon]}
+                  as={tagIconMap[each.icon]}
                   className="text-background"
                   size={15}
                 />
-              ) : (
-                <TagGlyph size={15} tag={tag} />
               )}
               <Text className={cn("text-[15px]", active && "text-background")}>
-                {tag.name}
+                {each.name}
               </Text>
             </FormChip>
-          </ChipTap>
-        );
-      })}
+          );
+        }
+      )}
     </ScrollView>
   );
 }
@@ -268,12 +191,18 @@ function EmptyMessage({ children }: { children: string }) {
   );
 }
 
-function TabRows({ isShown, ...props }: TaskRowsProps & { isShown: boolean }) {
+function TabRows({
+  isShown,
+  limit,
+  ...props
+}: TaskRowsProps & { isShown: boolean }) {
   const inSidebar = useWorkspaceRole() === "sidebar";
   // The list the app opens with builds them right after its first draw. A list
   // built out of sight leaves them to a touch: there can be hundreds of rows.
   const [isFirst] = React.useState(isShown);
   const hasButtons = React.useDeferredValue(isFirst, false);
+  // A screenful first, the rest right after.
+  const drawnRows = React.useDeferredValue(limit, FIRST_ROWS);
   // Only the list on screen animates: a hidden row that kept its exit
   // would fade out over the list that replaces it. Search results don't:
   // each letter typed replaces them, and the rows a query dropped faded
@@ -283,6 +212,7 @@ function TabRows({ isShown, ...props }: TaskRowsProps & { isShown: boolean }) {
       {...props}
       animates={isShown && !props.search}
       hasButtons={hasButtons}
+      limit={drawnRows}
       Wrapper={inSidebar ? SidebarCarry : undefined}
     />
   );
@@ -391,25 +321,29 @@ function useActiveList(list: string, search: string, data: ListData) {
 interface TaskListProps {
   actions: TaskRowActions;
   completing: ReadonlySet<string>;
+  isBuiltAhead?: boolean;
+  /** A finger is on its chip. */
+  isPressed?: boolean;
   isShown: boolean;
-  /** "inbox", "today", "upcoming", or a tag's ID. */
-  list: string;
-  /** Where the lists start, while a finger is on this list's chip; else null. */
-  listTop: number | null;
+  /** What the list on screen draws past `KEPT_ROWS`. */
+  moreRows: number;
   onShowButtons: (row: SwipeableMethods) => void;
-  rows: number;
   /** Null when not selecting. */
   selected: ReadonlySet<string> | null;
-  /** The list a chip's tap is showing, ahead of React (`ChipTap`). */
-  swap: SharedValue<string | null>;
 }
 
 function TaskList({
   data,
   itemCountRef,
+  list,
   ...props
-}: TaskListProps & { data: ListData; itemCountRef: React.RefObject<number> }) {
-  const content = useListItems(props.list, "", data);
+}: TaskListProps & {
+  data: ListData;
+  itemCountRef: React.RefObject<number>;
+  /** "inbox", "today", "upcoming", or a tag's ID. */
+  list: string;
+}) {
+  const content = useListItems(list, "", data);
   // Let the shared scroll view page the visible list without building it twice.
   React.useLayoutEffect(() => {
     if (props.isShown) {
@@ -423,56 +357,52 @@ function TaskListBody({
   actions,
   completing,
   content: { empty, hiddenTagId, items, search, today },
+  isBuiltAhead = false,
+  isPressed = false,
   isShown,
-  list,
-  listTop,
+  moreRows,
   onShowButtons,
-  rows,
   selected,
-  swap,
 }: TaskListProps & { content: ReturnType<typeof useListItems> }) {
+  // Kept from then on: taken down, its rows fade out over the next list.
+  const [isBuilt, setIsBuilt] = React.useState(false);
+  if (!isBuilt && (isBuiltAhead || isPressed || isShown)) {
+    setIsBuilt(true);
+  }
+
   const laterItems = React.useDeferredValue(items);
-  const laterRows = React.useDeferredValue(rows);
   const laterSelected = React.useDeferredValue(selected);
   const laterCompleting = React.useDeferredValue(completing);
   const source = isShown ? items : laterItems;
 
-  const waiting = listTop === null ? OFF_SCREEN : staged(listTop);
-  const isStaged = listTop !== null;
-  const swapStyle = useAnimatedStyle(() => {
-    const to = swap.get();
-    if (to === null) {
-      return { opacity: isStaged && !isShown ? 0 : 1 };
-    }
-    return { opacity: to === list ? 1 : 0 };
-  });
-
   return (
-    <Animated.View
-      accessibilityElementsHidden={!isShown}
-      // Without it React Native drops the view while it has no style, and
-      // showing or hiding the list moves every row to another parent.
-      collapsable={false}
-      pointerEvents={isShown ? "auto" : "none"}
-      style={[isShown ? undefined : waiting, swapStyle]}
-    >
-      {source.length === 0 ? (
-        empty
-      ) : (
-        <TabRows
-          actions={actions}
-          completing={isShown ? completing : laterCompleting}
-          hiddenTagId={hiddenTagId}
-          isShown={isShown}
-          items={source}
-          limit={isShown ? Math.max(laterRows, FIRST_ROWS) : laterRows}
-          onShowButtons={onShowButtons}
-          search={search}
-          selected={isShown ? selected : laterSelected}
-          today={today}
-        />
-      )}
-    </Animated.View>
+    // Taken down with its tag, its rows don't fade out over the Inbox.
+    <LayoutAnimationConfig skipExiting>
+      <View
+        accessibilityElementsHidden={!isShown}
+        // Without it React Native drops the view while it has no style, and
+        // showing or hiding the list moves every row to another parent.
+        collapsable={false}
+        pointerEvents={isShown ? "auto" : "none"}
+        style={!isShown && (isPressed ? UNDER_FINGER : OFF_SCREEN)}
+      >
+        {source.length === 0 && empty}
+        {isBuilt && source.length > 0 && (
+          <TabRows
+            actions={actions}
+            completing={isShown ? completing : laterCompleting}
+            hiddenTagId={hiddenTagId}
+            isShown={isShown}
+            items={source}
+            limit={KEPT_ROWS + (isShown ? moreRows : 0)}
+            onShowButtons={onShowButtons}
+            search={search}
+            selected={isShown ? selected : laterSelected}
+            today={today}
+          />
+        )}
+      </View>
+    </LayoutAnimationConfig>
   );
 }
 
@@ -604,9 +534,7 @@ export default function TasksScreen() {
 
   const lists = [...BASE_LISTS, ...tags.map((tag) => tag.id)];
   const [picked, setPicked] = useAtom(pickedListAtom);
-  const [pressedList, setPressedList] = React.useState<string | null>(null);
-  const [listTop, setListTop] = React.useState(0);
-  const swap = useSharedValue<string | null>(null);
+  const pressed = useAtomValue(pressedListAtom);
   const { id: list, name: listTitle } = selectedList(picked, tags);
   const showList = useSetAtom(showListAtom);
   const scrollRef = React.useRef<ScrollViewInstance>(null);
@@ -620,7 +548,6 @@ export default function TasksScreen() {
     if (committedList.current !== list) {
       committedList.current = list;
       grewAt.current = 0;
-      swap.set(null);
       // The rail stays in reach as a list scrolls: the next one opened as far
       // down, with its name out of sight.
       if (inSidebar) {
@@ -631,8 +558,8 @@ export default function TasksScreen() {
   const [grown, setGrown] = React.useState({ list, rows: 0 });
   // Another list, picked here or in the workspace's rail, starts with none.
   const moreRows = grown.list === list ? grown.rows : 0;
-  // The hidden lists are built one per idle callback, in two rounds:
-  // `FIRST_ROWS` each, then the rest of `KEPT_ROWS`.
+  // The hidden lists are built one per timer, which lets the server's answers
+  // in between: idle callbacks run back to back in React Native.
   const [drawnLists, setDrawnLists] = React.useState(0);
   const isLoaded = tasksQuery.data !== undefined;
   // In a workspace drawn as the window resizes, not until its buttons have
@@ -642,13 +569,13 @@ export default function TasksScreen() {
   // The sidebar holds still while something is carried.
   const isDragging = useAtomValue(sidebarDraggingAtom);
   React.useEffect(() => {
-    if (!isLoaded || isWaiting || drawnLists >= 2 * lists.length) {
+    if (!isLoaded || isWaiting || drawnLists >= lists.length) {
       return;
     }
-    const idle = requestIdleCallback(() =>
+    const timer = setTimeout(() =>
       React.startTransition(() => setDrawnLists(drawnLists + 1))
     );
-    return () => cancelIdleCallback(idle);
+    return () => clearTimeout(timer);
   }, [drawnLists, isLoaded, isWaiting, lists.length]);
 
   const [searchText, setSearchText] = useAtom(taskSearchAtom);
@@ -853,16 +780,12 @@ export default function TasksScreen() {
         {search || inSidebar ? null : (
           <ListChips
             list={list}
-            onBottom={setListTop}
             onPick={(next) => {
               closeRowButtons();
               grewAt.current = 0;
               setGrown({ list: next, rows: 0 });
               setPicked(next);
-              setPressedList(null);
             }}
-            onStage={setPressedList}
-            swap={swap}
             tags={tags}
           />
         )}
@@ -872,41 +795,27 @@ export default function TasksScreen() {
             completing={completing}
             content={active}
             isShown
-            list={list}
-            listTop={null}
+            moreRows={moreRows}
             onShowButtons={showRowButtons}
-            rows={KEPT_ROWS + moreRows}
             selected={selected}
-            swap={swap}
           />
         ) : null}
-        {lists.map((each, index) => {
-          const isShown = !search && each === list;
-          let rows = 0;
-          if (isShown) {
-            rows = KEPT_ROWS + moreRows;
-          } else if (index + lists.length < drawnLists) {
-            rows = KEPT_ROWS;
-          } else if (index < drawnLists) {
-            rows = FIRST_ROWS;
-          }
-          return (
-            <TaskList
-              actions={actions}
-              completing={completing}
-              data={data}
-              isShown={isShown}
-              itemCountRef={itemCountRef}
-              key={each}
-              list={each}
-              listTop={pressedList === each ? listTop : null}
-              onShowButtons={showRowButtons}
-              rows={rows}
-              selected={selected}
-              swap={swap}
-            />
-          );
-        })}
+        {lists.map((each, index) => (
+          <TaskList
+            actions={actions}
+            completing={completing}
+            data={data}
+            isBuiltAhead={index < drawnLists}
+            isPressed={each === pressed}
+            isShown={!search && each === list}
+            itemCountRef={itemCountRef}
+            key={each}
+            list={each}
+            moreRows={moreRows}
+            onShowButtons={showRowButtons}
+            selected={selected}
+          />
+        ))}
       </ScrollView>
 
       {/* The last matches can still be scrolled under the bar as they leave. */}
