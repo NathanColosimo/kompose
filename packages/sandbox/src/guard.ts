@@ -9,9 +9,9 @@ import net from "node:net";
 import path from "node:path";
 
 // Nitro copies every value in the checkout's .env files into the environment
-// of a build and of `vite dev`, and Vite puts the VITE_ ones in the browser's
-// code. Neither has a setting for it that can be given from outside. Both look
-// for each file with statSync first, so to them there is none.
+// of a build, and Vite puts the VITE_ ones in the browser's code. Neither has
+// a setting for it that can be given from outside. Both look for each file
+// with statSync first, so to them there is none.
 const { statSync } = fs;
 fs.statSync = ((file, options) =>
   path.basename(`${file}`).startsWith(".env")

@@ -28,13 +28,17 @@ import {
   root,
   routeTo,
   run,
-  STOP_PATH,
   serverEnv,
 } from "./sandbox.ts";
 
 const IDLE_MS = 30 * 60 * 1000;
 
 let server: { port: number; process: ChildProcess } | undefined;
+/**
+ * Whether the containers may be running. A daemon that the service manager
+ * started again after a crash can't know, so it starts as true.
+ */
+let awake = true;
 /** Settles once Portless sends this sandbox's address to this daemon. */
 let routed: Promise<void> | undefined;
 let lastRequest = Date.now();
@@ -83,6 +87,7 @@ async function wake() {
     return server.port;
   }
   await routed;
+  awake = true;
   await compose(name, "--file", composeFile, "up", "--detach", "--wait");
   const env = {
     HOME: process.env.HOME,
@@ -133,29 +138,11 @@ async function stopServer() {
 const sleep = () =>
   inTurn(async () => {
     await stopServer();
+    awake = false;
     await compose(name, "stop");
   });
 
-let leaving = false;
-/** End this process for good. */
-function end() {
-  leaving = true;
-  return leave(PROJECT_PREFIX + name);
-}
-
 const daemon = http.createServer(async (request, response) => {
-  if (request.method === "POST" && request.url === STOP_PATH) {
-    await inTurn(stopServer);
-    // Frees the port for the daemon that `sandbox up` starts next.
-    daemon.close();
-    // A caller that has already left never gets the answer.
-    if (response.destroyed) {
-      end();
-    }
-    response.end(end);
-    return;
-  }
-
   openRequests += 1;
   response.once("close", () => {
     openRequests -= 1;
@@ -203,29 +190,22 @@ routed = routeTo(daemonPort);
 routed.catch(() => undefined);
 
 setInterval(async () => {
+  // Docker may be off when one of these runs. A daemon that failed here
+  // would be started again by the service manager, to fail again.
   if (!existsSync(root)) {
-    // The checkout was deleted without `sandbox down`.
+    // The checkout was deleted without `sandbox down`. Containers that are
+    // still there are removed by the next `bun sandbox` command anywhere.
     await inTurn(stopServer);
-    await remove(name);
-    await end();
+    await remove(name).catch(() => undefined);
+    await leave(PROJECT_PREFIX + name);
   }
-  // An `up` after `.sandbox` was deleted starts a second daemon, and the
-  // later one's port is on file. The other leaves, or it would stop the
-  // containers when idle.
-  const onFile = keeper();
-  if (onFile?.port !== daemonPort) {
-    // With nothing on file, `.sandbox` was deleted and no daemon is left to
-    // stop the containers.
-    await (onFile ? inTurn(stopServer) : sleep());
-    await end();
+  if (!keeper()) {
+    // `.sandbox` was deleted, as by `git clean -xfd`. With nothing on file,
+    // other checkouts' commands take the containers for abandoned.
+    await sleep().catch(() => undefined);
+    await leave(PROJECT_PREFIX + name);
   }
-  if (server && openRequests === 0 && Date.now() - lastRequest > IDLE_MS) {
-    sleep();
+  if (awake && openRequests === 0 && Date.now() - lastRequest > IDLE_MS) {
+    sleep().catch(() => undefined);
   }
 }, 60_000);
-
-// Sent when the machine shuts down, by a plain `kill`, and by launchd to a
-// daemon that asked to end.
-process.once("SIGTERM", () =>
-  leaving ? process.exit() : sleep().finally(() => process.exit())
-);

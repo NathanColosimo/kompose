@@ -25,17 +25,6 @@ export async function start(job: {
 }) {
   await stop(job.name);
   if (launchd) {
-    // The name is taken until the last job under it has ended, and `list`
-    // fails once it has.
-    const listed = () =>
-      run("launchctl", ["list", job.name]).then(
-        () => true,
-        () => false
-      );
-    // biome-ignore lint/performance/noAwaitInLoops: one look at a time
-    while (await listed()) {
-      await wait(50);
-    }
     await run("launchctl", [
       "submit",
       "-l",
@@ -72,6 +61,19 @@ export async function stop(name: string) {
     : run("systemctl", ["--user", "stop", name]);
   // Fails when nothing runs under the name.
   await stopped.catch(() => undefined);
+  if (launchd) {
+    // `remove` only asks. The name is taken until the job has ended, and
+    // `list` fails once it has.
+    const listed = () =>
+      run("launchctl", ["list", name]).then(
+        () => true,
+        () => false
+      );
+    // biome-ignore lint/performance/noAwaitInLoops: one look at a time
+    while (await listed()) {
+      await wait(50);
+    }
+  }
 }
 
 /**
@@ -82,7 +84,6 @@ export async function stop(name: string) {
 export async function leave(name: string) {
   if (launchd) {
     await stop(name);
-    await wait(5000);
   }
   process.exit();
 }

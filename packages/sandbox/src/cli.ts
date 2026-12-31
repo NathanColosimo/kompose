@@ -17,22 +17,8 @@ import {
   remove,
   root,
   run,
-  STOP_PATH,
   url,
 } from "./sandbox.ts";
-
-/** Stop this checkout's daemon and server, if they run. The data stays. */
-async function stopDaemon() {
-  const daemon = keeper();
-  if (!daemon) {
-    return;
-  }
-  // A daemon that is gone refuses the connection, and another sandbox's
-  // daemon that got the same port doesn't know this sandbox's path.
-  await fetch(`http://127.0.0.1:${daemon.port}${STOP_PATH}`, {
-    method: "POST",
-  }).catch(() => undefined);
-}
 
 const job = PROJECT_PREFIX + name;
 
@@ -61,7 +47,7 @@ async function startDaemon() {
   const answer = await fetch(`http://127.0.0.1:${daemon.port}/api/auth/ok`);
   if (!answer.ok) {
     const problem = await answer.text();
-    await stopDaemon();
+    await stop(job);
     await compose(name, "stop").catch(() => undefined);
     throw new Error(problem);
   }
@@ -166,7 +152,6 @@ const commands: Record<string, () => Promise<void>> = {
     if (old) {
       writeFileSync(files.daemon, JSON.stringify({ ...old, pid: process.pid }));
     }
-    await stopDaemon();
     await startDaemon();
     console.log(`\nSandbox ready at ${url}`);
   },
@@ -174,8 +159,6 @@ const commands: Record<string, () => Promise<void>> = {
   /** Stop everything and delete this sandbox's data. */
   async down() {
     oneAtATime();
-    await stopDaemon();
-    // A daemon that no longer answers is still a job.
     await stop(job);
     await remove(name);
     rmSync(files.state, { force: true, recursive: true });

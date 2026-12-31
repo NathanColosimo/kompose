@@ -160,9 +160,6 @@ export async function remove(sandbox: string) {
   }
 }
 
-/** `sandbox up` and `sandbox down` stop the daemon they find by posting here. */
-export const STOP_PATH = `/__sandbox/${name}/stop`;
-
 /**
  * What the build and the server read from their environment, besides the
  * database and Redis addresses. None of these is a real credential, and
