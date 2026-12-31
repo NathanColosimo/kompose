@@ -4,12 +4,16 @@ import { useDroppable } from "@dnd-kit/core";
 import type { Task } from "@kompose/api/routers/task/contract";
 import {
   currentDateAtom,
+  eventWindowsAtom,
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskSections } from "@kompose/state/hooks/use-task-sections";
-import { useTasksQuery } from "@kompose/state/hooks/use-tasks";
+import {
+  useCalendarTasks,
+  useTasksQuery,
+} from "@kompose/state/hooks/use-tasks";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
 import type { User } from "better-auth";
 import { useAtom, useAtomValue } from "jotai";
@@ -226,11 +230,13 @@ export function sectionsWithPins(
       ),
     }))
     .filter((section) => section.tasks.length > 0);
+  // `tasks` has a repeating task's day far from today only once it's changed.
+  const known = [...tasks, ...sections.flatMap((group) => group.tasks)];
   // From the top, since an index counts the pinned rows above it.
   for (const { id, index, label, section, tone } of pins.toSorted(
     (a, b) => a.section - b.section || a.index - b.index
   )) {
-    const task = tasks.find((candidate) => candidate.id === id);
+    const task = known.find((candidate) => candidate.id === id);
     // Deleted, or placed already: an answered row whose editor is open has two.
     if (!task || visible.some((item) => item.tasks.includes(task))) {
       continue;
@@ -448,7 +454,10 @@ export function SidebarLeft({ user }: { user: User }) {
     () => formatDateSidebarTitle(currentDate, today),
     [currentDate, today]
   );
-  const { sections, tasksQuery } = useTaskSections({ targetDate: currentDate });
+  const { sections, tasksQuery } = useTaskSections({
+    targetDate: currentDate,
+    tasks: useCalendarTasks(useAtomValue(eventWindowsAtom)).tasks,
+  });
   const { inboxTasks, overdueTasks, plannedTasks, unplannedTasks, doneTasks } =
     sections;
   const activeTagId =

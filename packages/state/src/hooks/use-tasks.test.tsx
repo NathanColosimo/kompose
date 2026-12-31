@@ -20,6 +20,8 @@ import { TASKS_QUERY_KEY, tasksQueryOptions } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
 import { equalSplit } from "../task-blocks";
 import { todayPlainDate } from "../temporal-utils";
+import type { TaskSections } from "./use-task-sections";
+import { useTaskSections } from "./use-task-sections";
 import {
   useAddTime,
   useCalendarTasks,
@@ -52,6 +54,7 @@ function Row() {
 
 let calendar: ReturnType<typeof useCalendarTasks>;
 let statuses: Record<string, string>;
+let sections: TaskSections;
 let goTo: (date: Temporal.PlainDate) => void;
 function Calendar() {
   goTo = useSetAtom(currentDateAtom);
@@ -60,6 +63,10 @@ function Calendar() {
   statuses = Object.fromEntries(
     calendar.tasks.map(({ id, status }) => [id, status])
   );
+  sections = useTaskSections({
+    targetDate: useAtomValue(currentDateAtom),
+    tasks: calendar.tasks,
+  }).sections;
   return null;
 }
 
@@ -517,4 +524,34 @@ test("a calendar tells when the far days it shows couldn't be read", async () =>
   expect(calendar.hasFailed).toBe(false);
   await act(() => goTo(todayPlainDate().add({ years: 1 })));
   expect(calendar.hasFailed).toBe(true);
+});
+
+test("the sidebar lists a far day's repeating tasks, and one done that day whose own day was long before", async () => {
+  const date = todayPlainDate().subtract({ years: 2 });
+  const late = {
+    ...repeat,
+    completedAt: date.toZonedDateTime(Temporal.Now.timeZoneId()).toInstant(),
+    id: "late",
+    startDate: date.subtract({ months: 3 }),
+    status: "done",
+  };
+  const call = mock((_path: string[], input?: { params?: object }) =>
+    Promise.resolve(
+      input?.params ? [{ ...repeat, id: "planned", startDate: date }] : [late]
+    )
+  );
+  await setup(call, mock(), <Calendar />, date);
+  expect(sections.plannedTasks.map(({ id }) => id)).toEqual(["planned"]);
+  expect(sections.doneTasks.map(({ id }) => id)).toEqual(["late"]);
+});
+
+test("a calendar opened far from today shows what the list has until its days are read", async () => {
+  const date = todayPlainDate().add({ days: 49 });
+  const call = mock((_path: string[], input?: { params?: object }) =>
+    input?.params
+      ? new Promise(mock())
+      : Promise.resolve([{ ...repeat, id: "listed", startDate: date }])
+  );
+  await setup(call, mock(), <Calendar />, date);
+  expect(statuses).toEqual({ listed: "todo" });
 });
