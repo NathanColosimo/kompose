@@ -14,7 +14,7 @@ import net from "node:net";
 import path from "node:path";
 import { pipeline } from "node:stream";
 import { setTimeout as wait } from "node:timers/promises";
-import { leave } from "./job.ts";
+import { stop } from "./job.ts";
 import {
   compose,
   composeFile,
@@ -138,8 +138,8 @@ async function stopServer() {
 const sleep = () =>
   inTurn(async () => {
     await stopServer();
-    awake = false;
     await compose(name, "stop");
+    awake = false;
   });
 
 const daemon = http.createServer(async (request, response) => {
@@ -197,13 +197,13 @@ setInterval(async () => {
     // still there are removed by the next `bun sandbox` command anywhere.
     await inTurn(stopServer);
     await remove(name).catch(() => undefined);
-    await leave(PROJECT_PREFIX + name);
+    await stop(PROJECT_PREFIX + name);
   }
   if (!keeper()) {
     // `.sandbox` was deleted, as by `git clean -xfd`. With nothing on file,
     // other checkouts' commands take the containers for abandoned.
     await sleep().catch(() => undefined);
-    await leave(PROJECT_PREFIX + name);
+    await stop(PROJECT_PREFIX + name);
   }
   if (awake && openRequests === 0 && Date.now() - lastRequest > IDLE_MS) {
     sleep().catch(() => undefined);

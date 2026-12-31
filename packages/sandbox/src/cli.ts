@@ -91,10 +91,9 @@ function isKept(checkout: string) {
 }
 
 /**
- * Wait for any other `sandbox up` or `down` in this checkout to finish. Two
- * `up` at once start two daemons. On a first start only one of them can
- * create the containers and the tables, and the one that fails stops the
- * containers.
+ * Wait for any other `sandbox up` or `down` in this checkout to finish. Each
+ * ends the daemon that runs, which the other may still be waiting for, and
+ * that one would then fail.
  */
 function oneAtATime() {
   // SQLite's lock on a file is the system's, which lets go of it when this

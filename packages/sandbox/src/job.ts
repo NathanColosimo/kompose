@@ -44,7 +44,7 @@ export async function start(job: {
     "--user",
     "--collect",
     "--quiet",
-    // As launchd does for every job, but not after `leave`.
+    // As launchd does for every job.
     "--property=Restart=on-failure",
     `--unit=${job.name}`,
     `--property=StandardOutput=append:${job.log}`,
@@ -54,7 +54,7 @@ export async function start(job: {
   ]);
 }
 
-/** End whatever `start` started as `name`. */
+/** End whatever `start` started as `name`, also when that is the caller. */
 export async function stop(name: string) {
   const stopped = launchd
     ? run("launchctl", ["remove", name])
@@ -74,16 +74,4 @@ export async function stop(name: string) {
       await wait(50);
     }
   }
-}
-
-/**
- * End the calling process, which `start` started as `name`. launchd starts a
- * job again when its process exits, so there the job is removed, which ends
- * the process with a signal.
- */
-export async function leave(name: string) {
-  if (launchd) {
-    await stop(name);
-  }
-  process.exit();
 }
