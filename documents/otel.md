@@ -72,7 +72,7 @@ can't import `@kompose/api`.
   `CONSUMER` rather than `SERVER` keeps it out of the dashboards, which
   count `server` spans as requests.
 - **A crash screen** in a signed-in web or desktop window reports itself with
-  `crashes.report`. The error, both stacks, the page and the browser are in the
+  `crashes.report`. The error, its stacks, the page and the browser are in the
   `events` of a span named `APP_CRASH`:
   `['kompose-api-prod'] | where name == 'APP_CRASH' | project _time, events`.
 
