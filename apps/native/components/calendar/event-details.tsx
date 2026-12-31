@@ -106,7 +106,7 @@ export function EventDetails({
           </FormSection>
         ) : null}
 
-        <EventGuests event={draft.sourceEvent} />
+        <EventGuests event={draft.sourceEvent} ownCalendar={ownCalendar} />
 
         <View className="flex-row items-start gap-2 px-4">
           <Icon as={Lock} className="text-muted-foreground mt-0.5" size={14} />
