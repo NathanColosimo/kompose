@@ -55,6 +55,8 @@ This project uses PostgreSQL with Drizzle ORM.
 
 1. Make sure you have a PostgreSQL database set up.
 2. Update your `apps/web/.env` file with your PostgreSQL connection details.
+   A nonempty `DATABASE_URL` exported in your shell takes precedence.
+   Unset it to use the file, and verify the target database before pushing.
 
 3. Apply the schema to your database:
 

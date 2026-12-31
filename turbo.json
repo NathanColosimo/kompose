@@ -27,10 +27,12 @@
     },
     "db:push": {
       "cache": false,
+      "env": ["DATABASE_URL"],
       "persistent": true
     },
     "db:studio": {
       "cache": false,
+      "env": ["DATABASE_URL"],
       "persistent": true
     },
     "redis:studio": {
