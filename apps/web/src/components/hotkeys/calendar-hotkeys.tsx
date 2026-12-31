@@ -1,5 +1,6 @@
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
-import { useSetAtom } from "jotai";
+import { lastChangeAtom } from "@kompose/state/hooks/use-tasks";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useHotkeys } from "react-hotkeys-hook";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
 import {
@@ -50,6 +51,7 @@ export function CalendarHotkeys() {
   const setCommandBarOpen = useSetAtom(commandBarOpenAtom);
   const goToToday = useSetAtom(goToTodayAtom);
   const requestCreateEvent = useRequestCreateEvent();
+  const lastChange = useAtomValue(lastChangeAtom);
 
   useHotkeys(
     "meta+k",
@@ -59,6 +61,14 @@ export function CalendarHotkeys() {
     },
     { enableOnFormTags: true },
     [setCommandBarOpen]
+  );
+
+  useHotkeys(
+    "mod+z",
+    () => lastChange?.takeBack(),
+    // By its letter, which has another place on some keyboards.
+    { ...hotkeyOptions, preventDefault: true, useKey: true },
+    [lastChange]
   );
 
   // The popover focuses its title during this keydown; without this, the

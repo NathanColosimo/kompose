@@ -20,6 +20,7 @@ These hotkeys work anywhere in the app, except when typing in input fields (unle
 | `→`       | Navigate forward by visible days count (a month in Month, nothing in the agenda) |
 | `Shift+←` | Navigate back 1 day (not in Week or Month) |
 | `Shift+→` | Navigate forward 1 day (not in Week or Month) |
+| `⌘Z`      | Take back the last thing done, if it changed one task: a tick, a move, an edit. After anything else (an event, a time block of a split task, a new or deleted task, a new repeat, a change to more than one task) it does nothing |
 
 In the agenda, `Enter` opens a task. `Space` ticks a task without blocks
 and opens the editor on a block. In Month, the arrow keys move the selected

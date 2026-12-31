@@ -48,8 +48,22 @@ export function AppProviders({
 }) {
   const config = useMemo(
     () => ({
+      notify: (message: string, takeBack?: () => void) =>
+        toast(message, {
+          action: takeBack && {
+            label: "Undo",
+            onClick(event) {
+              // Its own notice takes this one's place.
+              event.preventDefault();
+              takeBack();
+            },
+          },
+          id: "undo",
+        }),
       notifyError: (error: Error) => {
         if (!suppressToasts) {
+          // What it says was done wasn't.
+          toast.dismiss("undo");
           toast.error(errorMessage(error));
         }
       },

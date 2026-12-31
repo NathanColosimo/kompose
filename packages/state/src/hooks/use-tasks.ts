@@ -16,7 +16,11 @@ import type {
   UpdateTaskInput,
 } from "@kompose/api/routers/task/contract";
 import { sortSection } from "@kompose/api/routers/task/presentation";
-import { dayInId, repeatingTasks } from "@kompose/api/routers/task/series";
+import {
+  changedFields,
+  dayInId,
+  repeatingTasks,
+} from "@kompose/api/routers/task/series";
 import {
   isSubtaskInsideParent,
   moveSubtaskInsideParent,
@@ -57,6 +61,9 @@ export function refreshAfterLastWrite(queryClient: QueryClient) {
 
 /** The question `updateTaskOrAsk` is waiting on, for the app's dialog. */
 export const taskQuestionAtom = atom<TaskQuestion | null>(null);
+
+/** The last thing done, if it can be taken back. The web's Ctrl+Z reads it. */
+export const lastChangeAtom = atom<{ takeBack: () => void } | null>(null);
 
 interface UseTasksQueryOptions<T> {
   refetchOnMount?: boolean | "always";
@@ -148,7 +155,8 @@ export function useCalendarTasks(windows: GoogleEventsWindow[]): Task[] {
  */
 export function useTaskMutations() {
   const queryClient = useQueryClient();
-  const { orpc, notifyError } = useStateConfig();
+  const { notify, notifyError, orpc } = useStateConfig();
+  const setLastChange = useSetAtom(lastChangeAtom);
   const setQuestion = useSetAtom(taskQuestionAtom);
   const undo = (
     err: Error,
@@ -156,6 +164,7 @@ export function useTaskMutations() {
     context?: { previous?: TaskList }
   ) => {
     notifyError?.(err);
+    setLastChange(null);
     if (context?.previous) {
       queryClient.setQueryData(TASKS_QUERY_KEY, context.previous);
     }
@@ -312,6 +321,35 @@ export function useTaskMutations() {
             : moved;
         }),
       ]);
+      const { recurrence, status, ...fields } = task;
+      // One day can't leave a new repeat.
+      if (recurrence || completeOpenSubtasks || moveSubtasksInside) {
+        return { previous };
+      }
+      // Mark done in an editor also saves what was typed there. That stays.
+      const written = status ? { status } : fields;
+      const fieldsOf = (t: Task) => ({ ...t, tagIds: t.tags.map((g) => g.id) });
+      const takeBack = () => {
+        const shown = cachedTasks(queryClient)?.find((t) => t.id === id);
+        if (
+          !shown ||
+          Object.keys(changedFields(fieldsOf(shown), written)).length > 0
+        ) {
+          notify?.(`“${before.title}” has changed since, so it stays as it is`);
+          return;
+        }
+        const old = Object.entries(fieldsOf(before)).filter(
+          ([field]) => field in written
+        );
+        updateTask.mutate({ id, scope: "this", task: Object.fromEntries(old) });
+        // It has just made itself the last change, but there's no redo.
+        setLastChange(null);
+        notify?.(`Undone: “${before.title}”`);
+      };
+      setLastChange({ takeBack });
+      if (status === "done") {
+        notify?.(`Completed “${before.title}”`, takeBack);
+      }
       return { previous };
     },
   });

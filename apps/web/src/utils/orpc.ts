@@ -5,6 +5,7 @@ import {
   isUnauthorized,
   recheckSession,
 } from "@kompose/state/errors";
+import { lastChangeAtom } from "@kompose/state/hooks/use-tasks";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -15,6 +16,7 @@ import {
   QueryCache,
   QueryClient,
 } from "@tanstack/react-query";
+import { getDefaultStore } from "jotai";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 
@@ -77,6 +79,14 @@ export function createAppQueryClient({
         });
       },
     }),
+  });
+
+  // Any write is the last thing done now. One that Ctrl+Z can take back says
+  // so itself as it starts.
+  queryClient.getMutationCache().subscribe(({ type }) => {
+    if (type === "added") {
+      getDefaultStore().set(lastChangeAtom, null);
+    }
   });
 
   return queryClient;
