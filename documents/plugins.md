@@ -378,7 +378,7 @@ The sketch below records what was already decided. Check it against the real sec
 - **Every row:** a Kompose `uuidv7` ID, its `connectionId`, a unique `(connectionId, externalId)`, and `providerData` that only the owning plugin reads, for writing back without losing fields.
 - **`calendar`:** `name`, `color`, `isPrimary`, `canEdit`, `visible`, `syncCursor`.
 - **`calendar_event`:** `title`, `description` (sanitized HTML), `location`, start and end (UTC with a time zone, or dates for all-day), `status`, `showAs`, `color`, `conference`, `attendees`, `recurrence` as RFC 5545 strings, `canEdit`, `externalUrl`.
-- **Edits** go to the provider first, and the row is updated from the provider's answer.
+- **Edits** are saved to the row first, then sent to the provider.
 - **Syncs** run on webhooks, when the app connects, and when a screen reads a range that is missing or stale. There is no cron.
 
 ## Later: connecting with an app password

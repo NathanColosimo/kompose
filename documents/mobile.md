@@ -188,7 +188,10 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
   them again on each tap.
 - **All of it needs React Compiler to compile the screen and its lists.**
   It skips a whole component or hook that reads a ref while drawing, tests
-  an optional chain in a comparison, or uses a name before its declaration.
+  an optional chain in a comparison, uses a name before its declaration,
+  assigns with `??=`, or has a `useCallback` that lists `mutation.mutate` as
+  a dependency (list a `mutate` taken out of it) or a ref from a prop whose
+  name doesn't end in `Ref`. Lint, types and tests don't notice.
   Then every row gets new handlers and draws again: 40 to 50 ms a chip. The
   calendar's day columns depend on it the same way.
 - Tried and dropped: React's `<Activity mode="hidden">` (showing one lays
@@ -330,6 +333,24 @@ it; its tests hold the cases.
   and Jotai store.** Resetting queries leaves unmounted atoms holding their
   last result, and a failed save can still roll back into the old client
   after sign-out.
+
+## Traps
+
+- **A `View` with only layout styles has no native view.** When a change
+  gives it something to draw (`opacity`, `pointerEvents="none"`,
+  `overflow-hidden`), one is made and its children move into it: a focused
+  field loses its focus, and a wheel still turning never reports where it
+  stopped. Put `collapsable={false}` on a wrapper whose props change around
+  a live field, wheel or gesture.
+- **A crash in a Release build is often a JavaScript error.** An uncaught
+  one aborts the app from a TurboModule queue while other threads run on, so
+  the crash report blames a random one and looks like broken memory. First
+  look for `ObjCTurboModule` in its `lastExceptionBacktrace`, and for
+  `Unhandled JS` in the device's log.
+- **Hermes lacks things Bun has, so a test passes and the phone fails.**
+  `matchAll` results have no `groups` (read captures by number), and
+  `Array.fromAsync`, `RegExp.escape`, `Intl.RelativeTimeFormat` and
+  `Intl.Locale` are missing. Lint catches only `toSorted`.
 
 ## Running locally
 

@@ -332,6 +332,10 @@ const parseResponse = <T>(schema: z.ZodType<T>, response: unknown) =>
     catch: (cause) => new GoogleCalendarZodError({ cause }),
   });
 
+/**
+ * A script or test that calls this reaches the real Google unless it sets
+ * `GOOGLE_CALENDAR_BASE_URL` or replaces `fetch` first.
+ */
 export function makeGoogleCalendarService(
   accessToken: string
 ): GoogleCalendarService {

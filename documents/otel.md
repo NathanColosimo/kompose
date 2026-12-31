@@ -154,6 +154,16 @@ brackets:
 The endpoint is the URL without its query:
 `extract("^([^?]+)", 1, tostring(['attributes.custom']['http.target']))`.
 
+To ask a question the dashboard doesn't answer, use the `axiom` CLI:
+
+```bash
+axiom query "['kompose-api-prod'] | where name == 'orpc.tasks/list' | summarize count(), avg(toreal(duration / 1us) / 1000.0)" \
+  --start-time <UTC> --end-time <UTC> -f json --no-spinner
+```
+
+- Each API call has a span named `orpc.<router>/<procedure>`.
+- `duration` is a timespan; the division above gives milliseconds.
+
 To change the dashboard, edit the JSON and deploy it with the Axiom v2 API.
 The API creates a new dashboard (there is no update in place), so delete the
 old one in the Axiom UI afterwards.

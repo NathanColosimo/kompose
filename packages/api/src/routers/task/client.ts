@@ -85,7 +85,8 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/gu, "\\$&");
  * The user's stored tasks and rules with their tags, newest first. Params left
  * unset don't filter (Drizzle needs `EmptyFilter` there; `undefined` throws).
  * What a rule's days can differ in is left to `listedTasks`. `filter` never
- * leaves out a rule.
+ * leaves out a rule. The second `OR` branch needs its `isNull`: Drizzle drops
+ * a branch of only `EmptyFilter`s, which would leave out every other task.
  */
 const dbSelect = (
   userId: string,
