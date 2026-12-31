@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ORPCError } from "@orpc/server";
 import { Temporal } from "temporal-polyfill";
+import { uuidv7 } from "uuidv7";
 import { moveSubtaskInsideParent } from "./subtasks";
 import { newUser } from "./user-fixture.test";
 
@@ -82,6 +83,37 @@ describe.skipIf(!process.env.DATABASE_URL)("subtasks", () => {
     expect(
       (await api.search({ parentTaskId: parent.id })).map(({ id }) => id)
     ).toEqual([draft.id]);
+  });
+
+  test("an item made a subtask leaves its parent's checklist, both or neither", async () => {
+    const api = await newUser();
+    const outline = { done: true, text: "Outline" };
+    const draft = { done: false, text: "Draft" };
+    const parent = await api.create({
+      ...project,
+      checklist: [outline, draft],
+    });
+    const items = async () => (await api.get({ id: parent.id })).checklist;
+    const subtask = {
+      id: uuidv7(),
+      parentChecklist: [draft],
+      parentTaskId: parent.id,
+      title: "Outline",
+    };
+    // Postgres can't store this text, so the second of the two writes fails.
+    const refused = [{ ...draft, text: "\u0000" }];
+    await expect(
+      api.create({ ...subtask, parentChecklist: refused })
+    ).rejects.toThrow();
+    expect(await api.search({ parentTaskId: parent.id })).toEqual([]);
+    expect(await items()).toEqual([outline, draft]);
+
+    await api.create(subtask);
+    expect(await items()).toEqual([draft]);
+    // Sent again, it leaves the list as it's become since.
+    await api.update({ id: parent.id, scope: "this", task: { checklist: [] } });
+    await api.create(subtask);
+    expect(await items()).toEqual([]);
   });
 
   test("a subtask's dates must stay inside its parent's", async () => {

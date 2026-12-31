@@ -5,6 +5,7 @@ import {
   oneLine,
   sameItems,
   savesAtOnce,
+  showWhileSaving,
   taskSteps,
   writtenItems,
 } from "./checklist";
@@ -61,4 +62,46 @@ test("a tick saves at once unless other items are unsaved, and a repeating task'
   expect(savesAtOnce(task, [...task.checklist, pack], [...ticked, pack])).toBe(
     false
   );
+});
+
+test("a refused save of the checklist loses no word, and an answered one leaves no edit", async () => {
+  const typed = [{ ...flights, text: "Book two flights" }, passport];
+  const pack = { done: false, text: "Pack" };
+  let edits: { checklist?: typeof typed; title?: string };
+  // The passport is made a subtask over a typed word, which goes with it.
+  async function makeSubtask(isSaved: boolean, meanwhile?: typeof typed) {
+    edits = { checklist: typed, title: "Trip" };
+    const write = Promise.withResolvers<void>();
+    showWhileSaving(
+      (update) => {
+        edits = update(edits);
+      },
+      {
+        before: typed,
+        item: passport,
+        sent: typed.slice(0, 1),
+        write: write.promise,
+      }
+    );
+    expect(edits.checklist).toEqual(typed.slice(0, 1));
+    edits = { ...edits, ...(meanwhile && { checklist: meanwhile }) };
+    if (isSaved) {
+      write.resolve();
+    } else {
+      write.reject(new Error("Refused"));
+    }
+    await write.promise.catch(() => undefined);
+    return edits;
+  }
+
+  expect(await makeSubtask(true)).toEqual({ title: "Trip" });
+  expect(await makeSubtask(false)).toEqual({ checklist: typed, title: "Trip" });
+  expect(await makeSubtask(true, [pack])).toEqual({
+    checklist: [pack],
+    title: "Trip",
+  });
+  expect(await makeSubtask(false, [pack])).toEqual({
+    checklist: [pack, passport],
+    title: "Trip",
+  });
 });

@@ -64,8 +64,8 @@ export function TaskChecklist({
   /** As `onChange`, for an item ticked or moved to another place. */
   onArrange: (items: ChecklistItem[]) => void;
   onChange: (items: ChecklistItem[]) => void;
-  /** Make a subtask titled as an item, which then leaves the checklist. */
-  onMakeSubtask?: (item: ChecklistItem) => void;
+  /** Make a subtask titled as an item, which leaves the list: `items` stay. */
+  onMakeSubtask?: (item: ChecklistItem, items: ChecklistItem[]) => void;
 }) {
   const [rows, setRows] = useState(() => rowsFor(items));
   const [adding, setAdding] = useState("");
@@ -176,13 +176,13 @@ export function TaskChecklist({
                 onEnter={() => addRef.current?.focus()}
                 onMakeSubtask={
                   onMakeSubtask && row.text.trim()
-                    ? () => {
-                        onMakeSubtask({
-                          done: row.done,
-                          text: row.text.trim(),
-                        });
-                        remove(row.key, onArrange);
-                      }
+                    ? () =>
+                        remove(row.key, (left) =>
+                          onMakeSubtask(
+                            { done: row.done, text: row.text.trim() },
+                            left
+                          )
+                        )
                     : undefined
                 }
                 onMove={(by) => move(index, index + by)}

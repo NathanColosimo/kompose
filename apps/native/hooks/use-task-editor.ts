@@ -5,7 +5,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { changedFields as changedTaskFields } from "@kompose/api/routers/task/series";
-import { sameItems, savesAtOnce } from "@kompose/state/checklist";
+import { savesAtOnce, showWhileSaving } from "@kompose/state/checklist";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import {
   useTaskMutations,
@@ -237,23 +237,17 @@ export function useTaskEditor({
 
   function arrangeChecklist(checklist: ChecklistItem[]) {
     if (task && savesAtOnce(task, draft.checklist, checklist)) {
-      updateTask
-        .mutateAsync({ id: task.id, scope: "this", task: { checklist } })
-        // A refused save has shown its alert (`useTaskMutations`).
-        .catch(() => undefined)
-        // It's an edit no more, so the list follows the task again. Not
-        // before: `task` has it a render later than here. And not in
-        // `mutate`'s own callback, which a page built again meanwhile
-        // (`useKeptState`) would never get.
-        .then(() =>
-          setEdits(({ checklist: sent, ...rest }) =>
-            sent && !sameItems(sent, checklist)
-              ? { ...rest, checklist: sent }
-              : rest
-          )
-        );
+      showWhileSaving(setEdits, {
+        sent: checklist,
+        write: updateTask.mutateAsync({
+          id: task.id,
+          scope: "this",
+          task: { checklist },
+        }),
+      });
+    } else {
+      updateDraft((current) => ({ ...current, checklist }));
     }
-    updateDraft((current) => ({ ...current, checklist }));
   }
 
   function requestDelete() {
@@ -276,13 +270,19 @@ export function useTaskEditor({
     deleteTask: deleteTask.mutate,
     draft,
     hasChanges,
-    /** A checklist item becomes a subtask with its text. */
+    /** A checklist item becomes a subtask with its text, and `items` stay. */
     makeSubtask: canNest
-      ? (item: ChecklistItem) =>
-          createTask.mutate({
-            parentTaskId: task.id,
-            status: item.done ? "done" : "todo",
-            title: item.text,
+      ? (item: ChecklistItem, items: ChecklistItem[]) =>
+          showWhileSaving(setEdits, {
+            before: edits.checklist,
+            item,
+            sent: items,
+            write: createTask.mutateAsync({
+              parentChecklist: items,
+              parentTaskId: task.id,
+              status: item.done ? "done" : "todo",
+              title: item.text,
+            }),
           })
       : undefined,
     parent,

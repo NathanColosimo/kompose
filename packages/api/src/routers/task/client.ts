@@ -20,6 +20,7 @@ import { blockSchedule, planBlockWrite } from "./blocks";
 import { completedAtChange } from "./completion";
 import type {
   BlockWrite,
+  ChecklistItem,
   DeleteScope,
   TaskListParams,
   UpdateScope,
@@ -50,6 +51,7 @@ type SystemManagedTaskField = "createdAt" | "updatedAt";
 type TaskInsertInput = Omit<TaskInsert, SystemManagedTaskField | "userId"> & {
   createdAt?: never;
   id?: string;
+  parentChecklist?: ChecklistItem[];
   tagIds?: string[];
   updatedAt?: never;
 };
@@ -683,7 +685,12 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       input: TaskInsertInput
     ) {
       yield* Effect.annotateCurrentSpan("userId", userId);
-      const { id = uuidv7(), tagIds, ...unsafeTaskInput } = input;
+      const {
+        id = uuidv7(),
+        parentChecklist,
+        tagIds,
+        ...unsafeTaskInput
+      } = input;
       const taskInput = {
         ...stripSystemManagedTaskFields(unsafeTaskInput),
         completedAt: input.status === "done" ? Temporal.Now.instant() : null,
@@ -705,11 +712,23 @@ export class TaskService extends Context.Service<TaskService>()("TaskService", {
       }
       const db = yield* Database;
       const made = yield* db
-        .insert(taskTable)
-        .values({ ...row, id, userId })
-        .onConflictDoNothing()
-        .returning({ id: taskTable.id })
-        .pipe(Effect.orDie);
+        .transaction(() =>
+          Effect.gen(function* () {
+            const rows = yield* db
+              .insert(taskTable)
+              .values({ ...row, id, userId })
+              .onConflictDoNothing()
+              .returning({ id: taskTable.id })
+              .pipe(Effect.orDie);
+            if (rows.length > 0 && row.parentTaskId && parentChecklist) {
+              yield* dbUpdate(userId, row.parentTaskId, {
+                checklist: parentChecklist,
+              });
+            }
+            return rows;
+          })
+        )
+        .pipe(Effect.catchTag("SqlError", Effect.die));
       // None when it's sent again, after its answer was lost.
       if (made.length > 0) {
         yield* insertTaskTagsForTasks([id], normalizedTagIds ?? []);
