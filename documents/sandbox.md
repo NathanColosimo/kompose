@@ -19,15 +19,13 @@ Run `bun sandbox up` again after changing code. It needs Docker running
   containers stop. The next request starts them again and is answered about
   2.5 s later. Asleep, a sandbox is one Node process (about 100 MB); awake it
   is about 350 MB.
-- **In T3 Code it stays while the thread's session does.** T3 Code stops what
-  an agent left running a few minutes after the agent goes idle, unless a
-  listening process has the thread's id (`T3CODE_THREAD_ID`) in its
-  environment. The daemon has it from `up`, so T3 Code keeps the session, and
-  with it the sandbox, until `down`. An idle session is about 200 MB. Turbo
-  hands a task only the variables it is told to, so `turbo.json` names this
-  one for `test`, whose script runs `up`. A delegated agent's session ends
-  with its task, and so does a sandbox it started: run `bun sandbox up`
-  yourself before you hand over the address.
+- **It outlives whoever started it.** The user's service manager runs the
+  daemon (launchd on macOS, systemd on Linux), so it is not a child of the
+  shell that ran `up`. An agent's harness ends what the agent started when the
+  agent's session ends, T3 Code included, and the address has to answer after
+  that. The service manager also starts the daemon again if it dies. A CI
+  runner has no service manager for its user, and there the daemon is a
+  detached child of `up`.
 - **Data stays until `down`.** Sleeping, `up` and rebooting keep what is in
   Postgres and Redis. After a reboot the daemon is gone: `ls` says `stopped`
   and the address doesn't answer until the next `bun sandbox up`.
@@ -37,8 +35,9 @@ Run `bun sandbox up` again after changing code. It needs Docker running
   settles (`t3.json`). If a checkout is deleted some other way, its sandbox
   removes its containers within a minute, and every `bun sandbox` command
   removes containers whose checkout is gone. A daemon that is killed takes
-  its server with it, and the next `bun sandbox` command in any checkout
-  stops its containers, since only that daemon would have put them to sleep.
+  its server with it. Where nothing starts it again, as in CI, the next
+  `bun sandbox` command in any checkout stops its containers, since only that
+  daemon would have put them to sleep.
 
 Logs are in `.sandbox/` in the checkout: `server.log` (the server's output,
 replaced at each start) and `daemon.log`.

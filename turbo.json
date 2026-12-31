@@ -20,8 +20,7 @@
     },
     "test": {
       "dependsOn": ["transit"],
-      "outputLogs": "new-only",
-      "passThroughEnv": ["T3CODE_THREAD_ID"]
+      "outputLogs": "new-only"
     },
     "doctor": {},
     "dev": {
