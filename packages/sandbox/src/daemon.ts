@@ -1,0 +1,211 @@
+/**
+ * A sandbox's one long-lived process, started by `sandbox up`. Every request
+ * to the sandbox comes through it, which is how it knows whether the sandbox
+ * is in use: it starts the containers and the server when a request needs
+ * them, and stops both after half an hour without one.
+ */
+import type { ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, openSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import net from "node:net";
+import path from "node:path";
+import { pipeline } from "node:stream";
+import { setTimeout as wait } from "node:timers/promises";
+import { stop } from "./job.ts";
+import {
+  compose,
+  composeFile,
+  files,
+  hasPortless,
+  keeper,
+  name,
+  ownPort,
+  PROJECT_PREFIX,
+  remove,
+  root,
+  routeTo,
+  run,
+  serverEnv,
+} from "./sandbox.ts";
+
+const IDLE_MS = 30 * 60 * 1000;
+
+let server: { port: number; process: ChildProcess } | undefined;
+/**
+ * Whether the containers may be running. A daemon that the service manager
+ * started again after a crash can't know, so it starts as true.
+ */
+let awake = true;
+/** Settles once Portless sends this sandbox's address to this daemon. */
+let routed: Promise<void> | undefined;
+let lastRequest = Date.now();
+let openRequests = 0;
+
+/** Starting and stopping take seconds, so they run one at a time, in order. */
+let turn: Promise<unknown> = Promise.resolve();
+function inTurn<T>(step: () => Promise<T>) {
+  const result = turn.then(step);
+  turn = result.catch(() => undefined);
+  return result;
+}
+
+async function hostPort(service: string, containerPort: number) {
+  const { stdout } = await compose(name, "port", service, `${containerPort}`);
+  return Number(stdout.trim().split(":").at(-1));
+}
+
+function freePort() {
+  const probe = net.createServer().listen(0, "127.0.0.1");
+  return once(probe, "listening").then(() => {
+    const { port } = probe.address() as AddressInfo;
+    probe.close();
+    return port;
+  });
+}
+
+/** Resolves once the server answers. Until it listens, it refuses connections. */
+async function answering(child: ChildProcess, port: number) {
+  while (child.exitCode === null && child.signalCode === null) {
+    // biome-ignore lint/performance/noAwaitInLoops: one try at a time
+    const answer = await fetch(`http://127.0.0.1:${port}/api/auth/ok`).catch(
+      () => undefined
+    );
+    if (answer) {
+      return;
+    }
+    await wait(100);
+  }
+  throw new Error(`The server stopped while starting. See ${files.serverLog}`);
+}
+
+/** Start the containers and the server, unless the server is already up. */
+async function wake() {
+  if (server) {
+    return server.port;
+  }
+  await routed;
+  awake = true;
+  await compose(name, "--file", composeFile, "up", "--detach", "--wait");
+  const env = {
+    HOME: process.env.HOME,
+    PATH: process.env.PATH,
+    ...serverEnv({
+      database: await hostPort("postgres", 5432),
+      redis: await hostPort("redis", 6379),
+    }),
+  };
+  await run("bun", ["run", "db:migrate"], {
+    cwd: path.join(root, "packages/db"),
+    env,
+  }).catch((error: Error & { stdout: string }) => {
+    // drizzle-kit prints why to stdout, which the error's message leaves out.
+    throw new Error(`${error.message}\n${error.stdout}`);
+  });
+  const port = await freePort();
+  const log = openSync(files.serverLog, "w");
+  const child = spawn(process.execPath, [".output/server/index.mjs"], {
+    cwd: path.join(root, "apps/web"),
+    env: { ...env, HOST: "127.0.0.1", PORT: `${port}`, SANDBOX_SERVER: "1" },
+    // The fourth is a channel that closes when the daemon ends, even when
+    // it is killed. guard.ts ends the server then: nothing else would.
+    stdio: ["ignore", log, log, "ipc"],
+  });
+  await answering(child, port);
+  server = { port, process: child };
+  child.once("exit", () => {
+    if (server?.process === child) {
+      server = undefined;
+    }
+  });
+  return port;
+}
+
+async function stopServer() {
+  const child = server?.process;
+  server = undefined;
+  if (child) {
+    // Asked to stop, the server first waits for every open request, and a
+    // sync stream stays open for minutes. It has nothing to save.
+    child.kill("SIGKILL");
+    await once(child, "exit");
+  }
+}
+
+/** Stop the server and the containers. Their data stays. */
+const sleep = () =>
+  inTurn(async () => {
+    await stopServer();
+    await compose(name, "stop");
+    awake = false;
+  });
+
+const daemon = http.createServer(async (request, response) => {
+  openRequests += 1;
+  response.once("close", () => {
+    openRequests -= 1;
+    lastRequest = Date.now();
+  });
+  const port = await inTurn(wake).catch((error: unknown) => {
+    response.writeHead(503, { "content-type": "text/plain" }).end(`${error}`);
+  });
+  // The client may have left while the sandbox woke.
+  if (!port || response.destroyed) {
+    return;
+  }
+  const upstream = http.request(
+    {
+      // The server restarts under the daemon, so no kept connections.
+      agent: false,
+      headers: request.headers,
+      host: "127.0.0.1",
+      method: request.method,
+      path: request.url,
+      port,
+    },
+    (answer) => {
+      response.writeHead(answer.statusCode ?? 502, answer.headers);
+      // Unlike pipe, this ends the client's response when the server is
+      // stopped in the middle of one, as each `sandbox up` does to a stream.
+      pipeline(answer, response, () => undefined);
+    }
+  );
+  upstream.once("error", () => response.destroy());
+  // A client that leaves, as a sync stream does, ends the server's side too.
+  response.once("close", () => upstream.destroy());
+  request.pipe(upstream);
+});
+
+daemon.listen(hasPortless ? 0 : ownPort(name), "127.0.0.1");
+await once(daemon, "listening");
+const daemonPort = (daemon.address() as AddressInfo).port;
+writeFileSync(
+  files.daemon,
+  JSON.stringify({ pid: process.pid, port: daemonPort })
+);
+// A request waits for this, and gets the reason if it fails.
+routed = routeTo(daemonPort);
+routed.catch(() => undefined);
+
+setInterval(async () => {
+  // Docker may be off when one of these runs. A daemon that failed here
+  // would be started again by the service manager, to fail again.
+  if (!existsSync(root)) {
+    // The checkout was deleted without `sandbox down`. Containers that are
+    // still there are removed by the next `bun sandbox` command anywhere.
+    await inTurn(stopServer);
+    await remove(name).catch(() => undefined);
+    await stop(PROJECT_PREFIX + name);
+  }
+  if (!keeper()) {
+    // `.sandbox` was deleted, as by `git clean -xfd`. With nothing on file,
+    // other checkouts' commands take the containers for abandoned.
+    await sleep().catch(() => undefined);
+    await stop(PROJECT_PREFIX + name);
+  }
+  if (awake && openRequests === 0 && Date.now() - lastRequest > IDLE_MS) {
+    sleep().catch(() => undefined);
+  }
+}, 60_000);
