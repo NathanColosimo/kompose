@@ -498,6 +498,23 @@ test("a calendar far from today changes its repeating tasks at once, keeps that 
   expect(shown()).toEqual(["done", "todo", "todo"]);
 });
 
+test("a calendar far from today keeps subtasks under their task, as the list does", async () => {
+  const report = { ...repeat, seriesMasterId: null };
+  const steps = ["outline", "draft"].map((id, index) => ({
+    ...report,
+    createdAt: report.createdAt.add({ hours: index + 1 }),
+    id,
+    parentTaskId: taskId,
+  }));
+  const date = todayPlainDate().add({ years: 1 });
+  await setup(answers([report, ...steps]), mock(), <Calendar />, date);
+  expect(Object.keys(statuses).slice(0, 3)).toEqual([
+    taskId,
+    "outline",
+    "draft",
+  ]);
+});
+
 test("paging shows repeating tasks at once, without a read, and keeps a tick that is still saving", async () => {
   const date = todayPlainDate().add({ years: 1 });
   const later = date.add({ years: 1 });
