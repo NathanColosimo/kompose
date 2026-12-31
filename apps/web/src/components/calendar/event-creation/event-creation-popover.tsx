@@ -10,7 +10,7 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useEditorPlace } from "@/hooks/use-editor-place";
+import { holdTop, useEditorPlace } from "@/hooks/use-editor-place";
 import { formatTimeString, zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import type { CreateRequest } from "../events/event-edit-popover";
@@ -62,8 +62,7 @@ function CreationChooser({
     useEventCreation();
   const { createEvent } = useGoogleEventMutations();
   // The form stays where it opened, so it's held by the slot's place then.
-  const [slotRect] = useState(() => slot.getBoundingClientRect());
-  const anchor = useRef({ getBoundingClientRect: () => slotRect });
+  const [slotRect, setSlotRect] = useState(() => slot.getBoundingClientRect());
   // On the left, the later days stay in view.
   const place = useEditorPlace(true, useRef(slot), "left");
   // With no calendar to write to on opening, it shows Task (the Event tab
@@ -75,6 +74,7 @@ function CreationChooser({
   // Picking an existing task isn't remembered as the last choice, and
   // leaves both drafts as they are.
   const [isPicking, setIsPicking] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
   const eventCloseSaveRequestRef = useRef<(() => CreateRequest) | null>(null);
   const taskSubmitRef = useRef<(() => boolean) | null>(null);
   const eventInteropRef = useRef<CalendarCreateFormInterop | null>(null);
@@ -98,6 +98,7 @@ function CreationChooser({
   );
 
   const handleModeChange = (nextMode: string) => {
+    setSlotRect(holdTop(slotRect, contentRef.current));
     setIsPicking(nextMode === PICK);
     if (nextMode !== "event" && nextMode !== "task") {
       return;
@@ -122,7 +123,6 @@ function CreationChooser({
 
   // The popover stays open ("Saving…") until the create succeeds, so a
   // failed one keeps the draft. Escape and outside clicks wait too.
-  const contentRef = useRef<HTMLDivElement>(null);
   const eventBlocked = shownMode === "event" && eventUnavailableReason !== null;
 
   const handleCancel = useCallback(() => {
@@ -204,7 +204,9 @@ function CreationChooser({
 
   return (
     <Popover open>
-      <PopoverAnchor virtualRef={anchor} />
+      <PopoverAnchor
+        virtualRef={{ current: { getBoundingClientRect: () => slotRect } }}
+      />
       <PopoverContent
         align="start"
         // Fits the space Radix measured, scrolling a long draft rather than
