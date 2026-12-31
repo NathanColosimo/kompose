@@ -398,7 +398,6 @@ function TaskEditForm({
   /** Open and shown, so its keys work. */
   open: boolean;
 }) {
-  useKeepGridLayout();
   const committed = useRef(false);
   const tasksQuery = useTasksQuery();
   const { createTask, deleteTask, updateTask, updateTaskOrAsk } =
@@ -421,6 +420,7 @@ function TaskEditForm({
   const [showTagScopeDialog, setShowTagScopeDialog] = useState(false);
   // Only what's changed here. The other fields show the task as it is now.
   const [edits, setEdits] = useState<Partial<TaskFormValues>>({});
+  useKeepGridLayout(onClose, hidden || Object.keys(edits).length > 0);
   const values = { ...draftFromTask(task), ...edits };
   const { dueDate, recurrence, startDate } = values;
   const adding = useAddTime(task, parent);

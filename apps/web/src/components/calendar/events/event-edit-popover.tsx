@@ -973,10 +973,10 @@ export function EventEditPopover({
             e.preventDefault();
             handleCancel();
           }}
-          // Clicks in a dialog over the editor land outside it.
+          // A question over the editor, its own or a drop's, takes the focus.
           onInteractOutside={(e) => {
             e.preventDefault();
-            if (!dialogOver) {
+            if (!(e.target as Element).closest('[role="alertdialog"]')) {
               handleCancel();
             }
           }}
@@ -2064,7 +2064,6 @@ type EventFormProps = {
 );
 
 export function EventEditForm(props: EventFormProps) {
-  useKeepGridLayout();
   const { accountId, calendarId, start, end, isSaving, onSave, headerContent } =
     props;
   const isCreateMode = props.mode === "create";
@@ -2094,6 +2093,11 @@ export function EventEditForm(props: EventFormProps) {
   );
   // Closing the popover alone discards edits; the wrapper owns saves and dialogs.
   const hasUserEditedRef = useRef(false);
+  useKeepGridLayout(() => {
+    if (!hasUserEditedRef.current) {
+      edit?.onCancel();
+    }
+  });
   /** The user used the Repeat control; only then is the repeat saved. */
   const recurrenceEditedRef = useRef(false);
   // Days in the zone the app shows (and saves) times in.

@@ -1,15 +1,12 @@
 import { useDroppable } from "@dnd-kit/core";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
-import { atom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
 import type { MouseEvent } from "react";
-import { memo, useMemo } from "react";
+import { memo } from "react";
 import type { Temporal } from "temporal-polyfill";
-import { PIXELS_PER_HOUR, SLOT_HEIGHT, wallTimeTop } from "../constants";
-import {
-  dropSlotAtom,
-  slotDateTime,
-  slotIndexAt,
-} from "../dnd/day-column-slots";
+import { PIXELS_PER_HOUR, wallTimeTop } from "../constants";
+import { slotDateTime, slotIndexAt } from "../dnd/day-column-slots";
+import { DragPreview } from "../dnd/drag-preview";
 import type { DayColumnDropData } from "../dnd/types";
 import type { EventCreationActions } from "../event-creation/use-event-creation";
 
@@ -92,16 +89,14 @@ export const DayColumn = memo(function DayColumnInner({
         style={{ right: COLUMN_FREE_STRIP }}
       >
         {overlay}
+        <DragPreview day={date} timeZone={timeZone} />
       </div>
       <CurrentTimeIndicator date={date} part="dot" />
     </div>
   );
 });
 
-/**
- * The column's one droppable, covering exactly the slot area. The highlight
- * re-renders only when the hovered slot in this column changes.
- */
+/** The column's one droppable, covering exactly the hours. */
 function DayColumnDropTarget({
   date,
   timeZone,
@@ -114,25 +109,8 @@ function DayColumnDropTarget({
     data: { date, timeZone, type: "day-column" } satisfies DayColumnDropData,
     id: `day-column-${date}`,
   });
-  const highlightIndexAtom = useMemo(
-    () =>
-      atom((get) => {
-        const slot = get(dropSlotAtom);
-        return slot?.column.date.equals(date) ? slot.index : null;
-      }),
-    [date]
-  );
-  const highlightIndex = useAtomValue(highlightIndexAtom);
-
   return (
-    <div className="pointer-events-none absolute inset-0" ref={setNodeRef}>
-      {highlightIndex === null ? null : (
-        <div
-          className="bg-primary/10 absolute inset-x-0"
-          style={{ height: SLOT_HEIGHT, top: highlightIndex * SLOT_HEIGHT }}
-        />
-      )}
-    </div>
+    <div className="pointer-events-none absolute inset-0" ref={setNodeRef} />
   );
 }
 

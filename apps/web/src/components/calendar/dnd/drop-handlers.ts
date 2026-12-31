@@ -1,3 +1,4 @@
+import type { Active, Collision } from "@dnd-kit/core";
 import type { Task, UpdateScope } from "@kompose/api/routers/task/contract";
 import { isOthersMeeting } from "@kompose/google-cal/event-guests";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
@@ -5,10 +6,7 @@ import {
   canSplitGoogleSeries,
   eventTimeZone,
 } from "@kompose/state/google-event-recurrence";
-import {
-  EVENT_FROM_ROW_MINUTES,
-  withEditedTime,
-} from "@kompose/state/google-event-times";
+import { withEditedTime } from "@kompose/state/google-event-times";
 import type { UpdateGoogleEventInput } from "@kompose/state/hooks/use-google-event-mutations";
 import {
   eventSaveDescription,
@@ -17,8 +15,15 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import type { Temporal } from "temporal-polyfill";
 import { saveFacts } from "../events/event-edit-utils";
-import { durationInMinutes, edgeDay, resizedRange } from "./helpers";
-import type { ActiveGoogleEventData, DragData, DragDirection } from "./types";
+import type { DropSlot } from "./day-column-slots";
+import { slotDateTime } from "./day-column-slots";
+import {
+  durationInMinutes,
+  edgeDay,
+  MINUTES_STEP,
+  resizedRange,
+} from "./helpers";
+import type { DragData, EventDragData, TaskDragData, TimeRange } from "./types";
 
 export interface TaskDropUpdate {
   id: string;
@@ -31,43 +36,15 @@ export interface TaskDropUpdate {
   };
 }
 
-/** A drop back where the task already was changes nothing, so it returns null. */
-export function buildTaskMoveUpdate(
-  task: Task,
-  targetDateTime: Temporal.ZonedDateTime
-): TaskDropUpdate | null {
-  if (
-    task.startDate?.equals(targetDateTime.toPlainDate()) &&
-    task.startTime?.equals(targetDateTime.toPlainTime())
-  ) {
-    return null;
-  }
-  return {
-    id: task.id,
-    // Default scope; CalendarDndProvider asks for scope on recurring tasks.
-    scope: "this",
-    task: {
-      startDate: targetDateTime.toPlainDate(),
-      startTime: targetDateTime.toPlainTime(),
-    },
-  };
-}
-
 /**
- * A drop on the sidebar's list: Today's day without a time, or no day for
- * any other list. A task already there returns null, as a save would still
- * move it to the top of the Inbox.
+ * A drop on the sidebar's list: that day without a time, or no day for any list
+ * but Today. A task already there returns null, as a save would still move it to
+ * the top of the Inbox.
  */
 export function buildTaskUnscheduleUpdate(
-  data: DragData,
-  target?: { sidebarTargetDate?: Temporal.PlainDate }
+  task: Task,
+  startDate: Temporal.PlainDate | null
 ) {
-  // A block keeps a day and a time; it is deleted in the task's editor.
-  if (data.type !== "task" || data.blockId) {
-    return null;
-  }
-  const { task } = data;
-  const startDate = target?.sidebarTargetDate ?? null;
   const sameDay =
     startDate === null
       ? task.startDate === null
@@ -85,45 +62,22 @@ export function buildTaskUnscheduleUpdate(
   };
 }
 
-export function buildTaskResizeUpdate({
-  task,
-  targetDateTime,
-  direction,
-  timeZone,
-}: {
-  task: Task;
-  targetDateTime: Temporal.ZonedDateTime;
-  direction: DragDirection;
-  timeZone: string;
-}): TaskDropUpdate | null {
-  if (!(task.startDate && task.startTime)) {
-    return null;
-  }
-
-  const originalStart = task.startDate.toZonedDateTime({
-    plainTime: task.startTime,
-    timeZone,
-  });
-  const range = resizedRange({
-    direction,
-    end: originalStart.add({ minutes: task.durationMinutes }),
-    start: originalStart,
-    target: targetDateTime,
-  });
-  if (
-    !range ||
-    (range.start.equals(originalStart) &&
-      durationInMinutes(range.start, range.end) === task.durationMinutes)
-  ) {
+/** A drop back where the item already was changes nothing, so it returns null. */
+export function buildTaskUpdate(
+  { direction, task, ...from }: TaskDragData,
+  { end, start }: TimeRange
+): TaskDropUpdate | null {
+  if (from.start?.equals(start) && from.end?.equals(end)) {
     return null;
   }
   return {
     id: task.id,
+    // Default scope; CalendarDndProvider asks for scope on recurring tasks.
     scope: "this",
     task: {
-      durationMinutes: durationInMinutes(range.start, range.end),
-      startDate: range.start.toPlainDate(),
-      startTime: range.start.toPlainTime(),
+      ...(direction && { durationMinutes: durationInMinutes(start, end) }),
+      startDate: start.toPlainDate(),
+      startTime: start.toPlainTime(),
     },
   };
 }
@@ -204,16 +158,13 @@ export function googleDropScopes(
   };
 }
 
-type EventMove = Extract<DragData, { type: "google-event" }>;
-
 function googleUpdate(
-  data: ActiveGoogleEventData,
+  { source: { accountId, calendarId, event } }: EventDragData,
   times: Pick<GoogleEvent, "start" | "end">
 ): UpdateGoogleEventInput {
-  const { event } = data;
   return {
-    accountId: data.accountId,
-    calendarId: data.calendarId,
+    accountId,
+    calendarId,
     eventId: event.id,
     event: {
       ...event,
@@ -223,22 +174,9 @@ function googleUpdate(
   };
 }
 
-function timedUpdate(
-  data: ActiveGoogleEventData,
-  start: Temporal.ZonedDateTime,
-  end: Temporal.ZonedDateTime
-) {
-  const timeZone = eventTimeZone(data.event, start.timeZoneId);
-  const at = (time: Temporal.ZonedDateTime) => ({
-    dateTime: toGoogleDateTime(time.withTimeZone(timeZone)),
-    timeZone,
-  });
-  return googleUpdate(data, { start: at(start), end: at(end) });
-}
-
 /** Shift the whole span, even when only its middle is on screen. Google ends are exclusive. */
-export function buildAllDayUpdate(data: EventMove, days: number) {
-  if (data.event.start.date && days === 0) {
+export function buildAllDayUpdate(data: EventDragData, days: number) {
+  if (data.source.event.start.date && days === 0) {
     return null;
   }
   const first = data.start.toPlainDate();
@@ -251,44 +189,57 @@ export function buildAllDayUpdate(data: EventMove, days: number) {
   });
 }
 
-/** As on iPad, a bar dropped into the hours gets one hour. */
-export function movedEventEnd(data: EventMove, start: Temporal.ZonedDateTime) {
-  return start.add({
-    minutes: data.event.start.date
-      ? EVENT_FROM_ROW_MINUTES
-      : durationInMinutes(data.start, data.end),
-  });
-}
-
 /** A drop back where the event already was changes nothing, so it returns null. */
-export function buildGoogleMoveUpdate(
-  data: EventMove,
-  start: Temporal.ZonedDateTime
+export function buildEventUpdate(
+  data: EventDragData,
+  { end, start }: TimeRange
 ): UpdateGoogleEventInput | null {
-  if (!data.event.start.date && start.equals(data.start)) {
+  const { event } = data.source;
+  if (!event.start.date && start.equals(data.start) && end.equals(data.end)) {
     return null;
   }
-  return timedUpdate(data, start, movedEventEnd(data, start));
+  const timeZone = eventTimeZone(event, start.timeZoneId);
+  const at = (time: Temporal.ZonedDateTime) => ({
+    dateTime: toGoogleDateTime(time.withTimeZone(timeZone)),
+    timeZone,
+  });
+  return googleUpdate(data, { start: at(start), end: at(end) });
 }
 
-export function buildGoogleResizeUpdate({
-  data,
-  targetDateTime,
+/**
+ * The item's times if it's let go now, or null off the hours. Its block shows
+ * them and the drop saves them.
+ */
+export function draggedRange({
+  active,
+  collisions,
 }: {
-  data: Extract<DragData, { type: "google-event-resize" }>;
-  targetDateTime: Temporal.ZonedDateTime;
-}) {
-  const range = resizedRange({
-    direction: data.direction,
-    end: data.end,
-    start: data.start,
-    target: targetDateTime,
-  });
-  if (
-    !range ||
-    (range.start.equals(data.start) && range.end.equals(data.end))
-  ) {
+  active: Active | null;
+  collisions: Collision[] | null;
+}): TimeRange | null {
+  const data = active?.data.current as DragData | undefined;
+  // The item can go while it's held.
+  if (!data?.itemId) {
     return null;
   }
-  return timedUpdate(data, range.start, range.end);
+  const slot: DropSlot | undefined = collisions?.[0]?.data?.slot;
+  const target = slot && slotDateTime(slot);
+  if (data.direction) {
+    const range =
+      target &&
+      resizedRange({
+        ...data,
+        // An end takes in the slot it's on.
+        target:
+          data.direction === "end"
+            ? target.add({ minutes: MINUTES_STEP })
+            : target,
+      });
+    return range ?? data;
+  }
+  if (!target) {
+    return null;
+  }
+  const start = target.subtract({ minutes: data.grabOffsetMinutes ?? 0 });
+  return { end: start.add({ minutes: data.minutes }), start };
 }

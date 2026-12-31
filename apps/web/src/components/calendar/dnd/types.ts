@@ -1,8 +1,13 @@
-import type { Task } from "@kompose/api/routers/task/contract";
-import type { GoogleEventWithSource } from "@kompose/state/atoms/google-data";
+import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
+import type { GoogleEventSource } from "@kompose/state/day-items";
 import type { Temporal } from "temporal-polyfill";
 
 export type DragDirection = "start" | "end";
+
+export interface TimeRange {
+  end: Temporal.ZonedDateTime;
+  start: Temporal.ZonedDateTime;
+}
 
 export interface DayColumnDropData {
   date: Temporal.PlainDate;
@@ -10,57 +15,39 @@ export interface DayColumnDropData {
   type: "day-column";
 }
 
-export interface PreviewRect {
-  height: number;
-  left: number;
-  top: number;
-  width: number;
+/** Outside the hours: the task list. */
+export interface DayDropData {
+  /** The day a task gets here, without a time. */
+  date: Temporal.PlainDate | null;
+  type: "task-list";
 }
 
-/** A drag carries the whole event's times, even when only part of it is drawn. */
-interface GoogleDrag extends GoogleEventWithSource {
-  end: Temporal.ZonedDateTime;
-  start: Temporal.ZonedDateTime;
-}
-
-export type DragData =
-  | {
+export type DragData = {
+  /** One for each day's part of the item, and its row in the task list. */
+  itemId: string;
+} & (
+  | ({ source: GoogleEventSource; type: "event" } & TimeRange)
+  | ({
+      /** Dragged alone, where a task has blocks. */
+      block: TaskBlock | null;
+      task: Task;
       type: "task";
-      /**
-       * Set when one block of the task is dragged: `task` then has that
-       * block's date, time and length in place of its own, and the drop
-       * changes the block.
-       */
-      blockId?: string;
-      task: Task;
-      /**
-       * Minutes from the item's start to the top of the dragged block: zero,
-       * except on a continuation after midnight or a covered start. Unset
-       * for a task from the list.
-       */
-      grabOffsetMinutes?: number;
-    }
-  | {
-      type: "task-resize";
-      blockId?: string;
-      task: Task;
-      direction: DragDirection;
-    }
-  | (GoogleDrag & {
-      type: "google-event";
-      /**
-       * Minutes from the item's start to the top of the dragged block: zero,
-       * except on a continuation after midnight or a covered start. Unset
-       * for an all-day bar.
-       */
-      grabOffsetMinutes?: number;
-    })
-  | (GoogleDrag & {
-      type: "google-event-resize";
-      direction: DragDirection;
-    });
+    } & Partial<TimeRange>)
+) &
+  (
+    | ({ direction: DragDirection } & TimeRange)
+    | {
+        direction?: undefined;
+        /**
+         * Minutes from the item's start to the top of the dragged block: zero,
+         * except on a continuation after midnight or a covered start. Unset
+         * for one from the task list or the all-day row.
+         */
+        grabOffsetMinutes?: number;
+        /** Its length in the hours. */
+        minutes: number;
+      }
+  );
 
-export type ActiveGoogleEventData = Extract<
-  DragData,
-  { type: "google-event" | "google-event-resize" }
->;
+export type EventDragData = Extract<DragData, { type: "event" }>;
+export type TaskDragData = Extract<DragData, { type: "task" }>;

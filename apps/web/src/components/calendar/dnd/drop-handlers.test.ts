@@ -6,17 +6,36 @@ import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import { Temporal } from "temporal-polyfill";
 import {
   buildAllDayUpdate,
-  buildGoogleMoveUpdate,
-  buildGoogleResizeUpdate,
-  buildTaskMoveUpdate,
-  buildTaskResizeUpdate,
+  buildEventUpdate,
   buildTaskUnscheduleUpdate,
+  buildTaskUpdate,
   googleDropScopes,
 } from "./drop-handlers";
 
 const zoned = (iso: string) => Temporal.ZonedDateTime.from(iso);
 
-describe("buildGoogleMoveUpdate", () => {
+const eventData = (
+  event: GoogleEvent,
+  start: Temporal.ZonedDateTime,
+  end: Temporal.ZonedDateTime
+) => ({
+  end,
+  itemId: event.id,
+  minutes: 60,
+  source: {
+    accessRole: "owner",
+    accountId: "acct",
+    calendarBackgroundColor: null,
+    calendarColorId: null,
+    calendarForegroundColor: null,
+    calendarId: "cal",
+    event,
+  },
+  start,
+  type: "event" as const,
+});
+
+describe("buildEventUpdate", () => {
   test("preserves duration and writes the event's time zone", () => {
     const occurrence: GoogleEvent = {
       end: {
@@ -35,16 +54,9 @@ describe("buildGoogleMoveUpdate", () => {
       },
     };
     const start = zoned("2026-11-11T00:30:00+00:00[UTC]");
-    const update = buildGoogleMoveUpdate(
-      {
-        accountId: "acct",
-        calendarId: "cal",
-        end: start.add({ hours: 1 }),
-        event: occurrence,
-        start,
-        type: "google-event",
-      },
-      start.add({ days: 1 })
+    const update = buildEventUpdate(
+      eventData(occurrence, start, start.add({ hours: 1 })),
+      { end: start.add({ days: 1, hours: 1 }), start: start.add({ days: 1 }) }
     );
     expect(update?.event.end.dateTime).toBe("2026-11-11T20:30:00-05:00");
     expect(update?.event.start.timeZone).toBe("America/New_York");
@@ -52,51 +64,30 @@ describe("buildGoogleMoveUpdate", () => {
   });
 });
 
-test("a moved or resized event is sent with its guests", () => {
+test("a dragged event is sent with its guests", () => {
   // The web has no guests UI: a save that left them out would uninvite them.
   const attendees = [
     { email: "me@example.com", organizer: true, self: true },
     { email: "guest@example.com", responseStatus: "accepted" },
   ];
   const start = zoned("2026-11-10T09:00:00-05:00[America/New_York]");
-  const dragged = {
-    accountId: "acct",
-    calendarId: "cal",
-    end: start.add({ hours: 1 }),
-    event: {
-      attendees,
-      end: { dateTime: "2026-11-10T10:00:00-05:00" },
-      id: "review",
-      start: { dateTime: "2026-11-10T09:00:00-05:00" },
-    },
-    start,
+  const end = start.add({ hours: 1 });
+  const event = {
+    attendees,
+    end: { dateTime: "2026-11-10T10:00:00-05:00" },
+    id: "review",
+    start: { dateTime: "2026-11-10T09:00:00-05:00" },
   };
-  const moved = buildGoogleMoveUpdate(
-    { ...dragged, type: "google-event" },
-    start.add({ hours: 2 })
-  );
-  const resized = buildGoogleResizeUpdate({
-    data: { ...dragged, direction: "end", type: "google-event-resize" },
-    targetDateTime: start.add({ hours: 3 }),
+  const update = buildEventUpdate(eventData(event, start, end), {
+    end: end.add({ hours: 2 }),
+    start,
   });
-  expect(moved?.event.attendees).toEqual(attendees);
-  expect(resized?.event.attendees).toEqual(attendees);
+  expect(update?.event.attendees).toEqual(attendees);
 });
 
 describe("calendar drops", () => {
   const start = zoned("2026-11-10T09:00:00-05:00[America/New_York]");
-  const event = {
-    accountId: "acct",
-    calendarId: "cal",
-    end: start.add({ hours: 1 }),
-    event: {
-      end: { dateTime: "2026-11-10T10:00:00-05:00" },
-      id: "sync_20261110T140000Z",
-      recurringEventId: "sync",
-      start: { dateTime: "2026-11-10T09:00:00-05:00" },
-    },
-    start,
-  };
+  const end = start.add({ minutes: 30 });
   const task = {
     durationMinutes: 30,
     id: "task",
@@ -104,99 +95,74 @@ describe("calendar drops", () => {
     startDate: start.toPlainDate(),
     startTime: start.toPlainTime(),
   } as Task;
-  const drag = { type: "task", task } as const;
+
+  const taskData = {
+    block: null,
+    end,
+    itemId: task.id,
+    minutes: 30,
+    start,
+    task,
+    type: "task" as const,
+  };
 
   test("only a resize changes the duration of following occurrences", () => {
-    const moved = buildTaskMoveUpdate(task, start.add({ days: 1, hours: 1 }));
-    expect(moved?.task).toEqual({
+    const later = { days: 1, hours: 1 };
+    const moved = { end: end.add(later), start: start.add(later) };
+    expect(buildTaskUpdate(taskData, moved)?.task).toEqual({
       startDate: Temporal.PlainDate.from("2026-11-11"),
       startTime: Temporal.PlainTime.from("10:00"),
     });
-
-    const resized = buildTaskResizeUpdate({
-      direction: "end",
-      targetDateTime: start.add({ minutes: 45 }),
-      task,
-      timeZone: start.timeZoneId,
-    });
-    expect(resized?.task.durationMinutes).toBe(45);
+    const resized = { end: start.add({ minutes: 45 }), start };
+    expect(
+      buildTaskUpdate({ ...taskData, direction: "end" }, resized)?.task
+        .durationMinutes
+    ).toBe(45);
   });
 
   test("a drop on the sidebar doesn't send the duration, which may be out of date", () => {
     const day = start.toPlainDate();
-    const dateList = { sidebarTargetDate: day };
-    expect(buildTaskUnscheduleUpdate(drag, dateList)?.task).toEqual({
+    expect(buildTaskUnscheduleUpdate(task, day)?.task).toEqual({
       startDate: day,
       startTime: null,
     });
   });
 
   test("drops back where they started build no update", () => {
-    expect(
-      buildGoogleMoveUpdate({ ...event, type: "google-event" }, start)
-    ).toBeNull();
-    expect(
-      buildGoogleResizeUpdate({
-        data: { ...event, direction: "end", type: "google-event-resize" },
-        targetDateTime: event.end,
-      })
-    ).toBeNull();
-    expect(buildTaskMoveUpdate(task, start)).toBeNull();
-    expect(
-      buildTaskResizeUpdate({
-        direction: "start",
-        targetDateTime: start,
-        task,
-        timeZone: "America/New_York",
-      })
-    ).toBeNull();
-  });
-
-  test("only the date list keeps a date, even when a tag is named Today", () => {
-    const tag = { activeTab: "Today", sidebarTargetDate: undefined };
-    const inbox = buildTaskUnscheduleUpdate(drag, tag);
-    expect(inbox?.task.startDate).toBeNull();
-    expect(inbox?.task.startTime).toBeNull();
-
-    const dateList = {
-      sidebarTargetDate: start.add({ days: 2 }).toPlainDate(),
+    const event = {
+      end: { dateTime: "2026-11-10T09:30:00-05:00" },
+      id: "sync",
+      start: { dateTime: "2026-11-10T09:00:00-05:00" },
     };
-    const dated = buildTaskUnscheduleUpdate(drag, dateList);
-    expect(dated?.task.startDate?.toString()).toBe("2026-11-12");
-    expect(dated?.task.startTime).toBeNull();
     expect(
-      buildTaskUnscheduleUpdate({ ...drag, blockId: "block" }, dateList)
+      buildEventUpdate(eventData(event, start, end), { end, start })
     ).toBeNull();
+    expect(buildTaskUpdate(taskData, { end, start })).toBeNull();
   });
 
   test("on the sidebar list the task is already in, build no update", () => {
     // A save would still bump the task to the top of the Inbox.
-    const inbox = {
-      ...drag,
-      task: { ...task, startDate: null, startTime: null },
-    };
-    const unplanned = { ...drag, task: { ...task, startTime: null } };
-    const dateList = { sidebarTargetDate: start.toPlainDate() };
-    expect(buildTaskUnscheduleUpdate(inbox, {})).toBeNull();
-    expect(buildTaskUnscheduleUpdate(unplanned, dateList)).toBeNull();
-    expect(buildTaskUnscheduleUpdate(drag, {})?.task.startDate).toBeNull();
+    const inboxTask = { ...task, startDate: null, startTime: null };
+    const unplannedTask = { ...task, startTime: null };
+    expect(buildTaskUnscheduleUpdate(inboxTask, null)).toBeNull();
+    expect(
+      buildTaskUnscheduleUpdate(unplannedTask, start.toPlainDate())
+    ).toBeNull();
+    expect(buildTaskUnscheduleUpdate(task, null)?.task.startDate).toBeNull();
   });
 });
 
 describe("all-day drops", () => {
   const start = zoned("2026-03-07T00:00-05:00[America/New_York]");
-  const bar = {
-    accountId: "a",
-    calendarId: "c",
-    type: "google-event" as const,
-    start,
-    end: start.add({ days: 3 }),
-    event: {
+  const bar = eventData(
+    {
+      end: { date: "2026-03-10" },
       id: "trip",
       start: { date: "2026-03-07" },
-      end: { date: "2026-03-10" },
     },
-  };
+    start,
+    start.add({ days: 3 })
+  );
   test("a shift across the clock change keeps the whole bar and exclusive end", () => {
     expect(buildAllDayUpdate(bar, 1)?.event).toMatchObject({
       start: { date: "2026-03-08" },
@@ -204,26 +170,28 @@ describe("all-day drops", () => {
     });
     expect(buildAllDayUpdate(bar, 0)).toBeNull();
   });
-  test("dropping into hours gives a bar one hour, even at its original midnight", () => {
-    const timed = buildGoogleMoveUpdate(bar, start)?.event;
+  test("a bar dropped into the hours gets a time, even its original midnight", () => {
+    const timed = buildEventUpdate(bar, {
+      end: start.add({ hours: 1 }),
+      start,
+    })?.event;
     expect(timed?.start.dateTime).toBe("2026-03-07T00:00:00-05:00");
     expect(timed?.end.dateTime).toBe("2026-03-07T01:00:00-05:00");
     expect(timed?.start.date).toBeUndefined();
   });
   test("a timed event includes its last day unless it ends at midnight", () => {
-    const timed = {
-      ...bar,
-      start: start.add({ hours: 22 }),
-      end: start.add({ days: 1 }),
-      event: {
+    const timed = eventData(
+      {
+        end: { dateTime: "2026-03-08T00:00:00-05:00" },
         id: "trip",
         start: {
           dateTime: "2026-03-07T22:00:00-05:00",
           timeZone: "America/New_York",
         },
-        end: { dateTime: "2026-03-08T00:00:00-05:00" },
       },
-    };
+      start.add({ hours: 22 }),
+      start.add({ days: 1 })
+    );
     const same = buildAllDayUpdate(timed, 0);
     expect(same?.event.start).toEqual({
       date: "2026-03-07",

@@ -8,8 +8,8 @@ const MAX_FRAME_MS = 100;
  * task) is held over it near its top or bottom edge, at the phone's speeds,
  * once the pointer has moved toward that edge. Vertical
  * only: the days don't turn mid-drag. The target slot needs nothing here:
- * dnd-kit re-runs collisions as the grid scrolls under a hovered column
- * (its `onDragMove`), and the drop saves the slot the preview shows.
+ * dnd-kit re-runs collisions as the grid scrolls under a hovered column, and
+ * the drop saves the slot the preview shows.
  * Returns the function that stops it.
  */
 export function startEdgeScroll(
