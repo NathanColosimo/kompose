@@ -8,6 +8,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+import { PIXELS_PER_HOUR } from "../constants";
 
 /** Sets --event for the event-surface utility; falls back to the ink color. */
 export function eventColor(color: string | null | undefined) {
@@ -51,21 +52,6 @@ interface BlockContentProps {
    * text fits that part, top-aligned, so it isn't cut off mid-line.
    */
   uncoveredMinutes?: number;
-}
-
-/**
- * Title lines by height. A narrow block gives the title one more line from
- * an hour, with its start time under it from 45 minutes. Narrow is under
- * 4.875rem (78px) of text: see CALENDAR_DAY_MIN_WIDTH_PX before changing it.
- */
-function titleClampClass(isTall: boolean, hasTwoTitleLines: boolean) {
-  if (isTall) {
-    return "@max-[4.875rem]:line-clamp-3 line-clamp-2";
-  }
-  if (hasTwoTitleLines) {
-    return "line-clamp-2";
-  }
-  return "@max-[4.875rem]:line-clamp-2 truncate @max-[4.875rem]:whitespace-normal";
 }
 
 /**
@@ -157,10 +143,10 @@ export function BlockContent({
   struck = false,
   status,
   title,
-  uncoveredMinutes,
+  uncoveredMinutes = Number.POSITIVE_INFINITY,
 }: BlockContentProps) {
   const drawnMinutes = Math.round(end.since(start).total({ unit: "minutes" }));
-  const minutes = Math.min(drawnMinutes, uncoveredMinutes ?? drawnMinutes);
+  const minutes = Math.min(drawnMinutes, uncoveredMinutes);
   const isCovered = minutes < drawnMinutes;
   const titleClass = cn(
     "min-w-0 text-xs leading-4 font-medium",
@@ -196,6 +182,12 @@ export function BlockContent({
   const timeRange = formatTimeRange(shownStart ?? start, shownEnd ?? end);
   // From 45 minutes (60px) a two-line title still leaves room for the time.
   const hasTwoTitleLines = minutes >= 45;
+  // All 16px lines a narrow block has room for, with 23px for its edges and
+  // time. Under 45 minutes it shows no time.
+  const narrowTitleLines = Math.max(
+    2,
+    Math.floor(((minutes / 60) * PIXELS_PER_HOUR - 23) / 16)
+  );
   const detailsBelowTime = (
     <BlockDetails
       description={isCovered ? null : description}
@@ -236,9 +228,10 @@ export function BlockContent({
   }
 
   // In a narrow block (side by side on a busy day) the title is what
-  // matters: it takes the checkbox's room and hyphenates long words, and
-  // the time shortens to the start ("10:25"). The full range and done are
-  // in the editor a click opens.
+  // matters: it takes every line there is, and the time shortens to the
+  // start ("10:25"). The full range is in the editor a click opens. Narrow
+  // is under 4.875rem (78px) of text: see CALENDAR_DAY_MIN_WIDTH_PX before
+  // changing it.
   return (
     <div className="@container flex h-full min-w-0">
       <div className="flex min-w-0 flex-1 flex-col gap-px">
@@ -246,22 +239,21 @@ export function BlockContent({
           className={cn(
             titleClass,
             "sticky top-1 z-1 shrink-0 bg-[var(--block-fill,var(--card))]",
-            // Only soft hyphens break words (manual: the dictionary would
-            // split ordinary words like "re-view"). A word that still can't
-            // fit breaks anywhere rather than being clipped.
-            "[overflow-wrap:break-word] hyphens-manual",
-            titleClampClass(isTall, hasTwoTitleLines)
+            // Only a narrow block breaks words, at their soft hyphens. With
+            // three letters a line it's one line: "Roa-d-…" can't be read.
+            "wrap-break-word hyphens-none @max-[4.875rem]:wrap-normal @max-[4.875rem]:hyphens-manual @max-[2.25rem]:wrap-break-word @max-[2.25rem]:hyphens-none",
+            hasTwoTitleLines
+              ? "line-clamp-2"
+              : "truncate @max-[4.875rem]:whitespace-normal",
+            "@max-[4.875rem]:line-clamp-[calc(var(--title-lines)-var(--checkbox,0))] @max-[2.25rem]:line-clamp-1"
           )}
+          style={{ "--title-lines": narrowTitleLines } as CSSProperties}
         >
-          {/* Wide: words move down whole. Narrow: long words break with a
-              hyphen. Narrowest (about four letters a line, where hyphens
-              read as "Roa-d-…" and a clamped second line loses its
-              ellipsis): one line, cut with an ellipsis ("Revi…"). */}
-          <span className="@max-[4.875rem]:hidden">{title}</span>
-          <span className="hidden @max-[4.875rem]:inline @max-[4rem]:hidden">
+          {/* A narrow task's checkbox stands in the first line. A word that
+              doesn't fit beside it goes under it, so a line is kept free. */}
+          <span className="before:float-left before:h-4 before:w-[calc(var(--checkbox,0)*1.25rem)] before:content-['']">
             {withSoftHyphens(title)}
           </span>
-          <span className="hidden truncate @max-[4rem]:block">{title}</span>
         </span>
         {/* The time comes first: details that don't fit beside it wrap
             onto a hidden second line. A tall block has room to wrap the range
