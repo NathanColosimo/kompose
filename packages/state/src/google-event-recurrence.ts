@@ -213,9 +213,9 @@ export function untilDefaultDay(
 const isRule = (line: string) => line.startsWith("RRULE:");
 
 /**
- * Whether a drop can split the series. Extra rules and exceptions can't move
- * to another day with the pattern. A day that was deleted alone comes back, and
- * a series with a set number of times would have one too many.
+ * Whether a drop can split the series. Extra rules can't move to another day
+ * with the pattern. The server moves the days it leaves out along, but for
+ * those in UTC.
  */
 export function canSplitGoogleSeries(
   recurrence: string[] | undefined,
@@ -223,10 +223,12 @@ export function canSplitGoogleSeries(
   changesDayOrKind: boolean,
   timeZone: string
 ): boolean {
-  const rule = recurrence?.[0];
+  const [rule, ...others] = (recurrence ?? []).filter(
+    (line) => !line.startsWith("EXDATE;")
+  );
   if (
     !rule ||
-    recurrence?.length !== 1 ||
+    others.length > 0 ||
     !isRule(rule) ||
     rule.includes("COUNT=") ||
     (changesDayOrKind && rule.includes("UNTIL="))

@@ -87,8 +87,8 @@ navigation and re-renders on every hovered-slot change.
   shared scope dialog (`eventSaveDisabledScopes`). Updates to the master
   keep its date and all-day setting. This includes This and following
   on the first occurrence. Later splits copy the rule and shorten only its
-  COUNT, and a day that was deleted alone comes back. So drops can split
-  only a single uncounted RRULE that includes the new start.
+  COUNT. So drops can split only a single uncounted RRULE that includes the
+  new start.
   With an UNTIL, a split must also keep the date and all-day setting.
   Recurring tasks ask this-or-following in the same dialog.
 - The series loads from the moment an occurrence's drag starts, so the

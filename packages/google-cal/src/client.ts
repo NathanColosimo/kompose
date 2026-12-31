@@ -5,6 +5,7 @@ import {
   recurrenceAfterSplit,
   sanitizeEventPayload,
   splitRecurrence,
+  withDeletedDays,
 } from "./recurrence-utils";
 import type {
   Calendar,
@@ -640,6 +641,24 @@ export function makeGoogleCalendarService(
       });
     });
 
+  /** Google keeps a day that was deleted alone as a cancelled one, not in the rule. */
+  const getDeletedDays = (calendarId: string, seriesId: string, from: Date) =>
+    Effect.tryPromise({
+      try: () =>
+        client.calendars.events.instances(seriesId, {
+          calendarId,
+          fields: "items(originalStartTime,status)",
+          maxResults: 2500,
+          showDeleted: true,
+          timeMin: from.toISOString(),
+        }),
+      catch: (cause) => new GoogleApiError({ cause }),
+    }).pipe(
+      Effect.map(({ items }) =>
+        (items ?? []).filter(({ status }) => status === "cancelled")
+      )
+    );
+
   const updateEventFollowing = (
     calendarId: string,
     event: CreateEvent,
@@ -683,6 +702,11 @@ export function makeGoogleCalendarService(
         return yield* updateEventAll(calendarId, event, next);
       }
 
+      const deleted = yield* getDeletedDays(
+        calendarId,
+        master.id,
+        occurrenceStart
+      );
       const originalRecurrence = [...master.recurrence];
       const { ended, rest } = splitRecurrence(
         originalRecurrence,
@@ -703,7 +727,15 @@ export function makeGoogleCalendarService(
       // The new series comes first: if Google stops answering half way, the
       // later events are there twice. The other way round they'd be gone. A
       // closed page stops nothing, as all of this is uninterruptible.
-      const created = yield* createEvent(calendarId, newSeriesPayload);
+      const created = yield* createEvent(calendarId, {
+        ...newSeriesPayload,
+        recurrence: withDeletedDays(
+          recurrence,
+          deleted,
+          currentEvent.originalStartTime ?? currentEvent.start,
+          newSeriesPayload.start
+        ),
+      });
       yield* writeEventUpdate({
         calendarId,
         eventId: master.id,
@@ -877,18 +909,15 @@ export function makeGoogleCalendarService(
     yield* Effect.annotateCurrentSpan("scope", scope);
     switch (scope) {
       case "this": {
-        // Preserve the occurrence identity and time bounds when cancelling an exception.
-        const { id, start, end, originalStartTime, recurringEventId } =
-          yield* getOccurrence(calendarId, currentEvent);
+        // All of it, as an update replaces the event: Google's trash and an
+        // email to its guests still say what it was.
+        const { id, ...event } = yield* getOccurrence(calendarId, currentEvent);
         return yield* Effect.tryPromise({
           try: () =>
             client.calendars.events.update(id, {
+              ...event,
               calendarId,
               status: "cancelled",
-              start,
-              end,
-              ...(originalStartTime && { originalStartTime }),
-              ...(recurringEventId && { recurringEventId }),
             }),
           catch: (cause) => new GoogleApiError({ cause }),
         }).pipe(Effect.asVoid);
