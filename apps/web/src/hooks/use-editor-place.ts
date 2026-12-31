@@ -45,3 +45,19 @@ export function useEditorPlace(
     ? ({ side: "bottom" } as const)
     : ({ collisionStrategy: "shift", ...place } as const);
 }
+
+/**
+ * `rect`, to hold an open editor by when a form of another height takes its
+ * form's place: near the window's bottom, a shorter one would drop back to
+ * where `rect` is, away from under the pointer.
+ */
+export function holdTop(rect: DOMRect, editor: HTMLElement | null) {
+  return editor?.dataset.side === "left" || editor?.dataset.side === "right"
+    ? new DOMRect(
+        rect.x,
+        editor.getBoundingClientRect().top,
+        rect.width,
+        rect.height
+      )
+    : rect;
+}

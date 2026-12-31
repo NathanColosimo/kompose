@@ -79,6 +79,7 @@ import { DurationPicker } from "@/components/ui/duration-picker";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -90,7 +91,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useEditorPlace } from "@/hooks/use-editor-place";
+import { holdTop, useEditorPlace } from "@/hooks/use-editor-place";
 import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
 import {
   formatPlainDate,
@@ -164,10 +165,12 @@ export function TaskEditPopover({
   surface,
   triggerRef,
 }: TaskEditPopoverProps) {
-  const [open, setOpen] = useState(false);
+  // Where its row or block was when it opened, which holds the open editor.
+  const [openedAt, setOpenedAt] = useState<DOMRect | null>(null);
   const [openRequest, setOpenRequest] = useAtom(commandBarTaskOpenRequestAtom);
   const matchesOpenRequest =
     openRequest?.taskId === task.id && openRequest.target === surface;
+  const open = openedAt !== null || matchesOpenRequest;
 
   // The task's parent or one of its subtasks, opened from this editor and
   // shown over the task's own form, which keeps its unsaved edits underneath.
@@ -181,19 +184,24 @@ export function TaskEditPopover({
   const today = useAtomValue(todayPlainDateAtom);
   const shown = over ?? task;
 
-  const handleCancel = useCallback(() => {
-    setOpen(false);
+  const close = () => {
+    setOpenedAt(null);
     setOverId(null);
     setIsAddingSubtask(false);
-  }, []);
+  };
   const contentRef = useRef<HTMLDivElement>(null);
+  /** Before another form takes the place of the one that's shown. */
+  const keepTop = () =>
+    setOpenedAt((rect) => rect && holdTop(rect, contentRef.current));
   // When one form takes another's place, the focus would go with the old one,
   // and the next letters would be the calendar's shortcuts.
   const showTask = (id: string) => {
     contentRef.current?.focus();
+    keepTop();
     setOverId(id === task.id ? null : id);
   };
   const showNewSubtask = (isShown: boolean) => {
+    keepTop();
     flushSync(() => setIsAddingSubtask(isShown));
     contentRef.current
       ?.querySelector<HTMLElement>(
@@ -201,40 +209,27 @@ export function TaskEditPopover({
       )
       ?.focus();
   };
-  const place = useEditorPlace(open || matchesOpenRequest, triggerRef);
-  const handleOpenAutoFocus = useCallback(
-    (event: Event) => {
-      // Focus moves into the editor, so Tab reaches its fields, but not to
-      // the title: there Backspace would edit it instead of deleting the task.
-      event.preventDefault();
-      contentRef.current?.focus();
-      if (!matchesOpenRequest) {
-        return;
-      }
-      // Opened from search, the task can be scrolled out of its list or
-      // the calendar's hours; the editor follows it, so bring it into view.
-      bringIntoView(triggerRef.current);
-
-      setOpen(true);
-      setOpenRequest((currentRequest) =>
-        currentRequest?.requestId === openRequest.requestId
-          ? null
-          : currentRequest
-      );
-    },
-    [matchesOpenRequest, openRequest, setOpenRequest, triggerRef]
-  );
+  const place = useEditorPlace(open, triggerRef);
 
   return (
-    <Popover
-      onOpenChange={(nextOpen) => {
-        if (nextOpen) {
-          setOpen(true);
-        }
-      }}
-      open={open || matchesOpenRequest}
-    >
-      {children}
+    <Popover open={open}>
+      {/* The button has a popover of its own: with an anchor in it, Radix
+          would build the button of every row twice. */}
+      <Popover
+        onOpenChange={(nextOpen) => {
+          if (nextOpen && triggerRef.current) {
+            setOpenedAt(triggerRef.current.getBoundingClientRect());
+          }
+        }}
+        open={open}
+      >
+        {children}
+      </Popover>
+      {openedAt ? (
+        <PopoverAnchor
+          virtualRef={{ current: { getBoundingClientRect: () => openedAt } }}
+        />
+      ) : null}
       <PopoverContent
         align="start"
         className={cn(
@@ -252,7 +247,7 @@ export function TaskEditPopover({
           } else if (over) {
             showTask(task.id);
           } else {
-            handleCancel();
+            close();
           }
         }}
         onInteractOutside={(e) => {
@@ -260,11 +255,25 @@ export function TaskEditPopover({
           // A question about the save of a form shown over the task's own
           // takes the focus. The words in the form underneath stay.
           if (!(e.target as Element).closest('[role="alertdialog"]')) {
-            handleCancel();
+            close();
           }
         }}
-        onOpenAutoFocus={handleOpenAutoFocus}
+        onOpenAutoFocus={(event) => {
+          // Focus moves into the editor, so Tab reaches its fields, but not to
+          // the title: there Backspace would edit it instead of deleting the task.
+          event.preventDefault();
+          contentRef.current?.focus();
+          if (matchesOpenRequest && triggerRef.current) {
+            // Opened from search, the task can be scrolled out of its list or
+            // the calendar's hours.
+            bringIntoView(triggerRef.current);
+            setOpenedAt(triggerRef.current.getBoundingClientRect());
+            setOpenRequest(null);
+          }
+        }}
         ref={contentRef}
+        // A smaller window leaves the row's old place outside it.
+        sticky="always"
         {...place}
       >
         <TaskEditForm
@@ -273,7 +282,7 @@ export function TaskEditPopover({
           key={task.id}
           onAddSubtask={() => showNewSubtask(true)}
           onClose={() => {
-            handleCancel();
+            close();
             // A question about the save gives the focus back to what has it.
             triggerRef.current?.focus({ preventScroll: true });
           }}
