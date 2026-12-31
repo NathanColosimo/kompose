@@ -10,8 +10,8 @@ function VercelAnalytics() {
 }
 
 /**
- * What every page needs. The signed-in app's providers live in
- * routes/_app.tsx so public pages don't download them.
+ * What every page needs. The signed-in app's providers are separate, so public
+ * pages don't download them.
  */
 export default function Providers({ children }: { children: React.ReactNode }) {
   return (

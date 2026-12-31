@@ -1,0 +1,74 @@
+import { errorMessage } from "@kompose/state/errors";
+import type { SubscribeToResume } from "@kompose/state/hooks/use-today-tick";
+import { StateProvider } from "@kompose/state/state-provider";
+import { webStorage } from "@kompose/state/storage";
+import type { QueryClient } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { toast } from "sonner";
+import { DesktopAuth } from "@/components/desktop-auth";
+import { createAppQueryClient, orpc } from "@/utils/orpc";
+
+/** Web resume subscriber: refreshes today/now atoms on tab visibility and window focus. */
+const webSubscribeToResume: SubscribeToResume = (refresh) => {
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") {
+      refresh();
+    }
+  };
+  const onFocus = () => refresh();
+
+  document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("focus", onFocus);
+
+  return () => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    window.removeEventListener("focus", onFocus);
+  };
+};
+
+let browserQueryClient: QueryClient | undefined;
+
+/**
+ * One QueryClient per window. Navigating to a public page and back remounts
+ * these providers, and StateProvider gives Jotai's global store only the
+ * first client it sees, so a new client would split the atoms from the hooks.
+ */
+function getQueryClient(options: Parameters<typeof createAppQueryClient>[0]) {
+  browserQueryClient ??= createAppQueryClient(options);
+  return browserQueryClient;
+}
+
+/** Query, app state and desktop sign-in, for the pages behind sign-in. */
+export function AppProviders({
+  children,
+  suppressToasts = false,
+}: {
+  children: React.ReactNode;
+  suppressToasts?: boolean;
+}) {
+  const config = useMemo(
+    () => ({
+      notifyError: (error: Error) => {
+        if (!suppressToasts) {
+          toast.error(errorMessage(error));
+        }
+      },
+      orpc,
+    }),
+    [suppressToasts]
+  );
+
+  return (
+    <QueryClientProvider client={getQueryClient({ suppressToasts })}>
+      <StateProvider
+        config={config}
+        storage={webStorage}
+        subscribeToResume={webSubscribeToResume}
+      >
+        <DesktopAuth />
+        {children}
+      </StateProvider>
+    </QueryClientProvider>
+  );
+}

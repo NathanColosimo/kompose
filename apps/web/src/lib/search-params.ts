@@ -1,26 +1,17 @@
-/**
- * How the router reads a query and writes it back into the address bar. Its
- * own way treats values as JSON, which turns `1e5` into `100000` and joins
- * repeated names. That breaks the signed query Better Auth puts on /login and
- * /oauth/consent, so here every value stays the text it is.
- */
-export function parseSearch(search: string) {
-  const query = new URLSearchParams(search);
-  return Object.fromEntries(
-    [...new Set(query.keys())].map((name) => {
-      const values = query.getAll(name);
-      return [name, values.length > 1 ? values : values[0]];
-    })
-  );
-}
+import { parseSearchWith } from "@tanstack/react-router";
 
-export function stringifySearch(
-  search: Record<string, string | string[] | undefined>
-) {
+/** Keeps values as text. The default reads JSON, so `1e5` becomes `100000`. */
+export const parseSearch = parseSearchWith(String);
+
+/**
+ * TanStack writes one value per name. Better Auth's signed query on /login and
+ * /oauth/consent repeats `ba_param`, and breaks if the address bar loses one.
+ */
+export function stringifySearch(search: Record<string, unknown>) {
   const query = new URLSearchParams(
     Object.entries(search).flatMap(([name, value]) =>
-      [value ?? []].flat().map((item) => [name, item])
+      [value ?? []].flat().map((item) => [name, String(item)])
     )
-  ).toString();
-  return query && `?${query}`;
+  );
+  return query.size ? `?${query}` : "";
 }

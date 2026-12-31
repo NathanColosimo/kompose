@@ -18,11 +18,11 @@ import { Route as AppDashboardRouteRouteImport } from './routes/_app/dashboard/r
 import { Route as AppLoginRouteImport } from './routes/_app/login'
 import { Route as MarketingIndexRouteImport } from './routes/_marketing/index'
 import { Route as MarketingDownloadRouteImport } from './routes/_marketing/download'
+import { Route as DesktopCommandBarRouteImport } from './routes/desktop.command-bar'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
 import { Route as OauthAccountAlreadyLinkedRouteImport } from './routes/oauth/account-already-linked'
 import { Route as AppDashboardIndexRouteImport } from './routes/_app/dashboard/index'
 import { Route as AppDashboardSettingsRouteImport } from './routes/_app/dashboard/settings'
-import { Route as AppDesktopCommandBarRouteImport } from './routes/_app/desktop.command-bar'
 import { Route as AppOauthConsentRouteImport } from './routes/_app/oauth.consent'
 
 const AppRoute = AppRouteImport.update({
@@ -68,6 +68,11 @@ const MarketingDownloadRoute = MarketingDownloadRouteImport.update({
   path: '/download',
   getParentRoute: () => MarketingRoute,
 } as any)
+const DesktopCommandBarRoute = DesktopCommandBarRouteImport.update({
+  id: '/desktop/command-bar',
+  path: '/desktop/command-bar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocsSplatRoute = DocsSplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -89,11 +94,6 @@ const AppDashboardSettingsRoute = AppDashboardSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppDashboardRouteRoute,
 } as any)
-const AppDesktopCommandBarRoute = AppDesktopCommandBarRouteImport.update({
-  id: '/desktop/command-bar',
-  path: '/desktop/command-bar',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppOauthConsentRoute = AppOauthConsentRouteImport.update({
   id: '/oauth/consent',
   path: '/oauth/consent',
@@ -108,10 +108,10 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AppDashboardRouteRouteWithChildren
   '/login': typeof AppLoginRoute
   '/download': typeof MarketingDownloadRoute
+  '/desktop/command-bar': typeof DesktopCommandBarRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/account-already-linked': typeof OauthAccountAlreadyLinkedRoute
   '/dashboard/settings': typeof AppDashboardSettingsRoute
-  '/desktop/command-bar': typeof AppDesktopCommandBarRoute
   '/oauth/consent': typeof AppOauthConsentRoute
   '/dashboard/': typeof AppDashboardIndexRoute
 }
@@ -122,10 +122,10 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/login': typeof AppLoginRoute
   '/download': typeof MarketingDownloadRoute
+  '/desktop/command-bar': typeof DesktopCommandBarRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/account-already-linked': typeof OauthAccountAlreadyLinkedRoute
   '/dashboard/settings': typeof AppDashboardSettingsRoute
-  '/desktop/command-bar': typeof AppDesktopCommandBarRoute
   '/oauth/consent': typeof AppOauthConsentRoute
   '/dashboard': typeof AppDashboardIndexRoute
 }
@@ -139,11 +139,11 @@ export interface FileRoutesById {
   '/_app/dashboard': typeof AppDashboardRouteRouteWithChildren
   '/_app/login': typeof AppLoginRoute
   '/_marketing/download': typeof MarketingDownloadRoute
+  '/desktop/command-bar': typeof DesktopCommandBarRoute
   '/docs/$': typeof DocsSplatRoute
   '/oauth/account-already-linked': typeof OauthAccountAlreadyLinkedRoute
   '/_marketing/': typeof MarketingIndexRoute
   '/_app/dashboard/settings': typeof AppDashboardSettingsRoute
-  '/_app/desktop/command-bar': typeof AppDesktopCommandBarRoute
   '/_app/oauth/consent': typeof AppOauthConsentRoute
   '/_app/dashboard/': typeof AppDashboardIndexRoute
 }
@@ -157,10 +157,10 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/download'
+    | '/desktop/command-bar'
     | '/docs/$'
     | '/oauth/account-already-linked'
     | '/dashboard/settings'
-    | '/desktop/command-bar'
     | '/oauth/consent'
     | '/dashboard/'
   fileRoutesByTo: FileRoutesByTo
@@ -171,10 +171,10 @@ export interface FileRouteTypes {
     | '/terms'
     | '/login'
     | '/download'
+    | '/desktop/command-bar'
     | '/docs/$'
     | '/oauth/account-already-linked'
     | '/dashboard/settings'
-    | '/desktop/command-bar'
     | '/oauth/consent'
     | '/dashboard'
   id:
@@ -187,11 +187,11 @@ export interface FileRouteTypes {
     | '/_app/dashboard'
     | '/_app/login'
     | '/_marketing/download'
+    | '/desktop/command-bar'
     | '/docs/$'
     | '/oauth/account-already-linked'
     | '/_marketing/'
     | '/_app/dashboard/settings'
-    | '/_app/desktop/command-bar'
     | '/_app/oauth/consent'
     | '/_app/dashboard/'
   fileRoutesById: FileRoutesById
@@ -202,6 +202,7 @@ export interface RootRouteChildren {
   MarketingRoute: typeof MarketingRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  DesktopCommandBarRoute: typeof DesktopCommandBarRoute
   OauthAccountAlreadyLinkedRoute: typeof OauthAccountAlreadyLinkedRoute
 }
 
@@ -270,6 +271,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MarketingDownloadRouteImport
       parentRoute: typeof MarketingRoute
     }
+    '/desktop/command-bar': {
+      id: '/desktop/command-bar'
+      path: '/desktop/command-bar'
+      fullPath: '/desktop/command-bar'
+      preLoaderRoute: typeof DesktopCommandBarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs/$': {
       id: '/docs/$'
       path: '/$'
@@ -297,13 +305,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/settings'
       preLoaderRoute: typeof AppDashboardSettingsRouteImport
       parentRoute: typeof AppDashboardRouteRoute
-    }
-    '/_app/desktop/command-bar': {
-      id: '/_app/desktop/command-bar'
-      path: '/desktop/command-bar'
-      fullPath: '/desktop/command-bar'
-      preLoaderRoute: typeof AppDesktopCommandBarRouteImport
-      parentRoute: typeof AppRoute
     }
     '/_app/oauth/consent': {
       id: '/_app/oauth/consent'
@@ -343,14 +344,12 @@ const AppDashboardRouteRouteWithChildren =
 interface AppRouteChildren {
   AppDashboardRouteRoute: typeof AppDashboardRouteRouteWithChildren
   AppLoginRoute: typeof AppLoginRoute
-  AppDesktopCommandBarRoute: typeof AppDesktopCommandBarRoute
   AppOauthConsentRoute: typeof AppOauthConsentRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppDashboardRouteRoute: AppDashboardRouteRouteWithChildren,
   AppLoginRoute: AppLoginRoute,
-  AppDesktopCommandBarRoute: AppDesktopCommandBarRoute,
   AppOauthConsentRoute: AppOauthConsentRoute,
 }
 
@@ -376,6 +375,7 @@ const rootRouteChildren: RootRouteChildren = {
   MarketingRoute: MarketingRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  DesktopCommandBarRoute: DesktopCommandBarRoute,
   OauthAccountAlreadyLinkedRoute: OauthAccountAlreadyLinkedRoute,
 }
 export const routeTree = rootRouteImport

@@ -34,9 +34,6 @@ import {
 
 export const Route = createFileRoute("/_app/dashboard/")({
   component: CalendarPage,
-  validateSearch: ({ date }): { date?: string } => ({
-    date: typeof date === "string" ? date : undefined,
-  }),
 });
 
 function CalendarPage() {

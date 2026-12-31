@@ -15,7 +15,7 @@ import {
   useTasksQuery,
 } from "@kompose/state/hooks/use-tasks";
 import { upcomingDays } from "@kompose/state/upcoming-tasks";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import type { User } from "better-auth";
 import { useAtom, useAtomValue } from "jotai";
 import {
@@ -447,8 +447,6 @@ export function SidebarLeft({ user }: { user: User }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleWidePanel]);
 
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const navigate = useNavigate();
   const { tagsQuery } = useTags();
   const dateTitle = useMemo(
     () => formatDateSidebarTitle(currentDate, today),
@@ -598,18 +596,18 @@ export function SidebarLeft({ user }: { user: User }) {
                 visible way to the calendar, from any page. */}
             {isNarrow ? (
               <Button
-                aria-label="Show calendar"
+                asChild
                 className="text-muted-foreground size-8"
-                onClick={() => {
-                  setOpen(false);
-                  if (pathname !== "/dashboard") {
-                    navigate({ to: "/dashboard" });
-                  }
-                }}
                 size="icon"
                 variant="ghost"
               >
-                <CalendarDays />
+                <Link
+                  aria-label="Show calendar"
+                  onClick={() => setOpen(false)}
+                  to="/dashboard"
+                >
+                  <CalendarDays />
+                </Link>
               </Button>
             ) : null}
           </div>

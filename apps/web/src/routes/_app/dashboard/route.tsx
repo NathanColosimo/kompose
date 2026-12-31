@@ -5,6 +5,7 @@ import { useRealtimeSync } from "@kompose/state/hooks/use-realtime-sync";
 import { deserializeCommandBarTaskOpenRequest } from "@kompose/state/task-search-routing";
 import {
   createFileRoute,
+  Navigate,
   Outlet,
   useLocation,
   useNavigate,
@@ -20,9 +21,7 @@ import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient } from "@/lib/auth-client";
-import { calendarDestination } from "@/lib/calendar-link";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParserAfterData } from "@/lib/use-magic-task";
 import { createEventRequestedAtom } from "@/state/calendar-navigation";
@@ -43,21 +42,6 @@ function TaskParserPreload() {
   const tasks = useAtomValue(tasksQueryAtom);
   const tags = useAtomValue(tagsQueryAtom);
   usePreloadTaskParserAfterData(!(tasks.isPending || tags.isPending));
-  return null;
-}
-
-/**
- * A full page load, not a client navigation: the Jotai store and the query
- * client live as long as the page, and would show this session's data to
- * whoever signs in next.
- */
-function LoginRedirect() {
-  useMountEffect(() => {
-    window.location.replace(
-      calendarDestination("/login", window.location.search)
-    );
-  });
-
   return null;
 }
 
@@ -168,7 +152,17 @@ function DashboardLayout() {
   }
 
   if (!sessionUser) {
-    return <LoginRedirect />;
+    // A full page load: the Jotai store and the query client live as long as
+    // the page, and would show this session's data to whoever signs in next.
+    return (
+      <Navigate
+        from={Route.fullPath}
+        reloadDocument
+        replace
+        search={({ date }) => ({ date })}
+        to="/login"
+      />
+    );
   }
 
   return (

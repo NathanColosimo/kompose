@@ -10,7 +10,7 @@ Kompose is a calendar and task manager with web, iOS, and desktop (macOS, Window
 - **Expo** - Tools for React Native development
 - **Tailwind CSS** - Utility classes
 - **shadcn/ui** - Reusable UI components
-- **oRPC** - End-to-end type-safe APIs with OpenAPI integration
+- **oRPC** - End-to-end type-safe APIs
 - **Drizzle** - TypeScript-first ORM
 - **PostgreSQL** - Database engine
 - **Authentication** - Better Auth

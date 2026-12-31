@@ -6,6 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useAtom, useAtomValue } from "jotai";
 import { useHydrateAtoms } from "jotai/utils";
 import { useCallback, useEffect } from "react";
+import { AppProviders } from "@/components/app-providers";
 import { SessionFeedback } from "@/components/auth/session-feedback";
 import { CommandBarContent } from "@/components/command-bar/command-bar-content";
 import { Button } from "@/components/ui/button";
@@ -14,8 +15,8 @@ import { authClient } from "@/lib/auth-client";
 import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { usePreloadTaskParser } from "@/lib/use-magic-task";
 
-export const Route = createFileRoute("/_app/desktop/command-bar")({
-  component: DesktopCommandBar,
+export const Route = createFileRoute("/desktop/command-bar")({
+  component: CommandBarWindow,
   head: () => ({
     meta: [
       { title: "Command Bar - Kompose" },
@@ -31,7 +32,17 @@ export const Route = createFileRoute("/_app/desktop/command-bar")({
       },
     ],
   }),
+  ssr: "data-only",
 });
+
+/** This window never renders or emits toasts. */
+function CommandBarWindow() {
+  return (
+    <AppProviders suppressToasts>
+      <DesktopCommandBar />
+    </AppProviders>
+  );
+}
 
 /** The native window owns sizing, so render the surface without a dialog shell. */
 function DesktopCommandBar() {

@@ -8,7 +8,6 @@ import ridge from "@/components/marketing/ridge.webp";
 import { Button } from "@/components/ui/button";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { authClient, getElectronAuthQuery } from "@/lib/auth-client";
-import { calendarDestination } from "@/lib/calendar-link";
 import { isDesktopRuntime } from "@/lib/desktop";
 
 export const Route = createFileRoute("/_app/login")({
@@ -25,15 +24,13 @@ export const Route = createFileRoute("/_app/login")({
 });
 
 function DashboardRedirect() {
+  const { date } = Route.useSearch();
   const navigate = useNavigate();
   const handoff = useMutation({
     mutationFn: async () => {
       const query = getElectronAuthQuery();
       if (!query) {
-        navigate({
-          href: calendarDestination("/dashboard", window.location.search),
-          replace: true,
-        });
+        navigate({ replace: true, search: { date }, to: "/dashboard" });
         return;
       }
       const { error } = await authClient.electron.transferUser({

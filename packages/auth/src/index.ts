@@ -216,9 +216,6 @@ export const auth = betterAuth({
     "kompose://",
     `${ELECTRON_AUTH_SCHEME}:/`,
     "https://appleid.apple.com",
-    ...(env.NEXT_PUBLIC_DEPLOYMENT_ENV === "local"
-      ? ["http://localhost:3000"]
-      : []),
   ],
   user: { validateUserInfo: validateSignInProvider },
 });

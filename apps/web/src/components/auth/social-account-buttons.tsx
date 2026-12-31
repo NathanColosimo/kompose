@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
+import { useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import {
@@ -8,7 +9,6 @@ import {
   extractAuthErrorMessage,
   getElectronAuthQuery,
 } from "@/lib/auth-client";
-import { calendarDestination } from "@/lib/calendar-link";
 import { Button } from "../ui/button";
 
 const PROVIDERS = [
@@ -19,18 +19,23 @@ const PROVIDERS = [
 type SocialProvider = (typeof PROVIDERS)[number]["id"];
 
 export function SocialAccountButtons() {
+  const router = useRouter();
+  const { date } = useSearch({ from: "/_app/login" });
   const lastUsedMethod = authClient.getLastUsedLoginMethod();
   const signIn = useMutation({
     mutationFn: async (provider: SocialProvider) => {
       // Runs OAuth in this browser tab. A desktop sign-in request in the URL
       // is forwarded so the app receives the session afterwards.
-      const { origin, search } = window.location;
+      const { origin } = window.location;
+      const search = { date };
       const query = getElectronAuthQuery();
       const result = await authClient.signIn.social({
         provider,
         ...(query ? { fetchOptions: { query } } : {}),
-        callbackURL: origin + calendarDestination("/dashboard", search),
-        errorCallbackURL: origin + calendarDestination("/login", search),
+        callbackURL:
+          origin + router.buildLocation({ search, to: "/dashboard" }).href,
+        errorCallbackURL:
+          origin + router.buildLocation({ search, to: "/login" }).href,
       });
       const authError = extractAuthErrorMessage(result);
       if (authError) {

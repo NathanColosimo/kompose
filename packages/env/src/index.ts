@@ -18,7 +18,6 @@ export const env = createEnv({
     GOOGLE_CLIENT_SECRET: z.string().min(1),
     GOOGLE_MAPS_API_KEY: z.string().min(1),
     GOOGLE_WEBHOOK_TOKEN: z.string().min(1),
-    NEXT_PUBLIC_DEPLOYMENT_ENV: z.enum(["local", "preview", "production"]),
     NEXT_PUBLIC_WEB_URL: z
       .string()
       .min(1)
