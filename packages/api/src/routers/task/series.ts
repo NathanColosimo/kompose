@@ -232,14 +232,16 @@ export function changedFields<Fields extends object>(
   task: Fields,
   edit: Partial<Fields>
 ): Partial<Fields> {
-  // Object.entries and fromEntries widen the keys to string.
-  return Object.fromEntries(
-    Object.entries(edit).filter(
-      ([key, value]) =>
-        value !== undefined &&
-        comparableJson(value) !== comparableJson(task[key as keyof Fields])
-    )
-  ) as Partial<Fields>;
+  const changed: Partial<Fields> = {};
+  for (const key in edit) {
+    if (
+      edit[key] !== undefined &&
+      comparableJson(edit[key]) !== comparableJson(task[key])
+    ) {
+      changed[key] = edit[key];
+    }
+  }
+  return changed;
 }
 
 /** Progress belongs to one occurrence, so later days start unticked. */

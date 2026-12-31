@@ -2,7 +2,6 @@ import type { AppRouterClient } from "@kompose/api/routers/index";
 import { createRpcSerializer } from "@kompose/api/rpc-serializer";
 import { withTimeLimit } from "@kompose/state/connection";
 import { isUnauthorized, recheckSession } from "@kompose/state/errors";
-import type { SessionAnswer } from "@kompose/state/errors";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -33,7 +32,7 @@ export function createQueryClient() {
         if (!isUnauthorized(error)) {
           return;
         }
-        recheckSession(authClient.$store.atoms.session.get() as SessionAnswer);
+        recheckSession(authClient.$store.atoms.session.get());
       },
     }),
   });
@@ -50,6 +49,7 @@ const link = new RPCLink({
       credentials: "omit",
       signal: withTimeLimit(init.signal, path) ?? undefined,
     });
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Expo's own Response type, with what oRPC reads from one
     return response as unknown as Response;
   },
   async headers() {

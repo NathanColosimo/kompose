@@ -9,9 +9,12 @@ import { MIN_QUERY_LENGTH } from "./search";
 
 const AUTOCOMPLETE_URL = "https://places.googleapis.com/v1/places:autocomplete";
 
-const PlacesAutocompleteResponseSchema = z.object({
+const PlacesErrorSchema = z.object({
   error: z.object({ message: z.string().optional() }).optional(),
   message: z.string().optional(),
+});
+
+const PlacesAutocompleteResponseSchema = PlacesErrorSchema.extend({
   suggestions: z
     .array(
       z.object({
@@ -72,13 +75,10 @@ const mapSuggestions = Effect.fnUntraced(function* (
 async function extractPlacesErrorMessage(res: Response): Promise<string> {
   let errorDetails = "";
   try {
-    const errorBody = (await res.json()) as {
-      error?: { message?: string };
-      message?: string;
-    };
-    errorDetails = errorBody.error?.message ?? errorBody.message ?? "";
+    const { error, message } = PlacesErrorSchema.parse(await res.json());
+    errorDetails = error?.message ?? message ?? "";
   } catch {
-    // Keep the HTTP status when the error body isn't JSON.
+    // Keep the HTTP status when the error body isn't what we expect.
   }
   return `Places API error (${res.status})${errorDetails ? `: ${errorDetails}` : ""}`;
 }

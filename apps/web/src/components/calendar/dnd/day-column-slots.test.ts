@@ -38,7 +38,7 @@ function drop(
   pointer: { x: number; y: number }
 ) {
   const collisions = calendarCollisionDetection({
-    active: { data: { current: data } },
+    active: { data: { current: { itemId: "item", ...data } } },
     collisionRect: dragged,
     droppableContainers: TARGETS.map((target) => ({
       data: { current: target.data },

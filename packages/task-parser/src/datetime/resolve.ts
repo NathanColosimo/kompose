@@ -34,6 +34,11 @@ type Weekday = Extract<TaskRecurrence, { freq: "WEEKLY" }>["byDay"][number];
 type SpecOf<T extends DaySpec["type"]> = Extract<DaySpec, { type: T }>;
 const CODES: Weekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 
+/** `days` after Monday, from -7 on. */
+const codeAfterMonday = (days: number) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the remainder is a day of the week
+  CODES[(days + 7) % 7] as Weekday;
+
 function dateIn(year: number, month: number, day: number) {
   return Temporal.PlainDate.from({ day, month, year });
 }
@@ -65,7 +70,7 @@ function monthRuleDate(spec: MonthRule, from: Temporal.PlainDate) {
   const next = fixed
     ? days
     : occurrences(month.add(named ? { years: 1 } : { months: 1 }));
-  // Every month rule has at least one ordinal.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- every month rule has at least one ordinal
   return next[0] as Temporal.PlainDate;
 }
 
@@ -314,7 +319,7 @@ function toRecurrence(
     const days = repeat.byDay.length ? repeat.byDay : [date.dayOfWeek];
     const byDay = [...days]
       .sort((a, b) => a - b)
-      .map((day) => CODES[day - 1] as Weekday);
+      .map((day) => codeAfterMonday(day - 1));
     return { ...end, byDay, freq, interval };
   }
   return freq === "MONTHLY"
@@ -709,8 +714,8 @@ function finish(when: When, phrase: Phrase, now: Temporal.ZonedDateTime): When {
   let recurrence = when.recurrence;
   // "weekdays at 6:30pm ET" from Sydney is Tuesday to Saturday there.
   if (days !== 0 && recurrence?.freq === "WEEKLY") {
-    const shifted = recurrence.byDay.map(
-      (code) => CODES[(CODES.indexOf(code) + days + 7) % 7] as Weekday
+    const shifted = recurrence.byDay.map((code) =>
+      codeAfterMonday(CODES.indexOf(code) + days)
     );
     recurrence = {
       ...recurrence,

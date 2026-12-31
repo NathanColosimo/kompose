@@ -6,7 +6,6 @@ import {
   isUnauthorized,
   recheckSession,
 } from "@kompose/state/errors";
-import type { SessionAnswer } from "@kompose/state/errors";
 import { lastChangeAtom } from "@kompose/state/hooks/use-tasks";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
@@ -62,9 +61,7 @@ export function createAppQueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => {
         if (isUnauthorized(error)) {
-          recheckSession(
-            authClient.$store.atoms.session.get() as SessionAnswer
-          );
+          recheckSession(authClient.$store.atoms.session.get());
           return;
         }
         if (suppressToasts) {

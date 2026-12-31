@@ -19,6 +19,7 @@ const mcpHandler = createMcpHandler(async (request: McpRequestContext) => {
         "Kompose is the user's calendar and task manager. Use these tools to find, create, update, and delete the user's tasks. Dates are YYYY-MM-DD and times are the user's local time.",
     }
   );
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `handleMcpRequest` puts it there
   const user = request.authInfo?.extra?.user as User | undefined;
   await mcpRegistrar.register(server, {
     context: async () => ({

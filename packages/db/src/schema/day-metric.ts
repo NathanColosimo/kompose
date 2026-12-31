@@ -20,12 +20,14 @@ import { plainDate, plainDateSchema } from "./temporal";
  */
 export type { DayMetric } from "@kompose/plugins/metrics";
 
-// Drizzle needs nonempty tuples. Both lists come from the fixed catalog.
+// Drizzle needs nonempty tuples.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- both lists come from the fixed catalog
 export const dayMetrics = Object.keys(readingNames) as [
   DayMetric,
   ...DayMetric[],
 ];
 type Priority = ReturnType<typeof priorityMetric>;
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- as above
 export const priorityMetrics = [...new Set(dayMetrics.map(priorityMetric))] as [
   Priority,
   ...Priority[],

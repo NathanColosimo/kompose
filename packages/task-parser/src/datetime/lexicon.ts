@@ -92,6 +92,7 @@ export const TIME_UNITS = {
 
 export type Unit = keyof typeof TIME_UNITS;
 
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.entries widens the keys to string
 const UNIT_ENTRIES = Object.entries(TIME_UNITS) as [
   Unit,
   (typeof TIME_UNITS)[Unit],

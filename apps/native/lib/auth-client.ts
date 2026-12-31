@@ -7,21 +7,21 @@ import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { env } from "@/lib/env";
 
+// Expo also allows a list of them.
+const [scheme] = [Constants.expoConfig?.scheme].flat();
+
 export const authClient = createAuthClient({
   baseURL: env.EXPO_PUBLIC_SERVER_URL,
   // On a connection that died without a word, Expo would wait for good.
   fetchOptions: { timeout: 20_000 },
   plugins: [
     expoClient({
-      cookiePrefix: Constants.expoConfig?.scheme,
-      scheme: Constants.expoConfig?.scheme as string,
+      cookiePrefix: scheme,
+      scheme,
       storage: SecureStore,
-      storagePrefix: Constants.expoConfig?.scheme as string,
+      storagePrefix: scheme,
     }),
-    lastLoginMethodClient({
-      storage: SecureStore,
-      storagePrefix: Constants.expoConfig?.scheme as string,
-    }),
+    lastLoginMethodClient({ storage: SecureStore, storagePrefix: scheme }),
     inferAdditionalFields<typeof auth>(),
   ],
 });

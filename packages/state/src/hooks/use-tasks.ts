@@ -96,12 +96,12 @@ const NO_TASKS: Task[] = [];
 
 const everyTask = (tasks: Task[]) => tasks;
 
-export function useTasksQuery(
-  options?: TasksQueryOptions
-): UseQueryResult<Task[]>;
 export function useTasksQuery<T>(
   options: TasksQueryOptions & TasksQuerySelect<T>
 ): UseQueryResult<T>;
+export function useTasksQuery(
+  options?: TasksQueryOptions & { select?: never }
+): UseQueryResult<Task[]>;
 export function useTasksQuery({
   // Not written out here, where it makes React Compiler skip the hook.
   select = everyTask,

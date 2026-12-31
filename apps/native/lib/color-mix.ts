@@ -18,9 +18,9 @@ function parseHex(hex: string): Rgb {
           .map((digit) => digit + digit)
           .join("")
       : hex.slice(1);
-  return [0, 2, 4].map(
-    (start) => Number.parseInt(digits.slice(start, start + 2), 16) / 255
-  ) as Rgb;
+  const channel = (start: number) =>
+    Number.parseInt(digits.slice(start, start + 2), 16) / 255;
+  return [channel(0), channel(2), channel(4)];
 }
 
 function parseHsl(hue: number, saturation: number, lightness: number): Rgb {
@@ -109,11 +109,11 @@ export function mixColor(color: string, base: string, amount: number): string {
   if (!(top && bottom)) {
     return base;
   }
-  const a = toOklab(top);
-  const b = toOklab(bottom);
-  return fromOklab(
-    a.map((channel, index) => channel * amount + b[index] * (1 - amount)) as Rgb
-  );
+  const over = toOklab(top);
+  const under = toOklab(bottom);
+  const mixed = (channel: 0 | 1 | 2) =>
+    over[channel] * amount + under[channel] * (1 - amount);
+  return fromOklab([mixed(0), mixed(1), mixed(2)]);
 }
 
 /** Fade through the same hue. A fade to `transparent` passes through grey. */

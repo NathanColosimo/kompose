@@ -207,6 +207,17 @@ export function draftFromEvent(
 const startOf = ({ start }: Pick<GoogleEvent, "start">) =>
   Date.parse(start.dateTime ?? start.date ?? "");
 
+interface SavedUpdate {
+  saved: GoogleEvent;
+  sent: UpdateGoogleEventVariables;
+}
+
+/** Only an update has a `recurrenceScope`. */
+const isUpdate = (sent: unknown): sent is UpdateGoogleEventVariables =>
+  sent instanceof Object &&
+  "recurrenceScope" in sent &&
+  Boolean(sent.recurrenceScope);
+
 /** `draft` as its event is now: it can change while its page is open. */
 export function useLatestDraft(draft: EventDraft | null) {
   const timeZone = useAtomValue(timezoneAtom);
@@ -224,19 +235,14 @@ export function useLatestDraft(draft: EventDraft | null) {
   });
   const drag = useMutationState({
     filters: {
-      predicate: ({ state }) => {
-        // Only an update has a `recurrenceScope`.
-        const sent = state.variables as UpdateGoogleEventVariables | undefined;
-        return Boolean(
-          sent?.recurrenceScope && sent.eventId === opened?.eventId
-        );
-      },
+      predicate: ({ state }) =>
+        isUpdate(state.variables) &&
+        state.variables.eventId === opened?.eventId,
       status: "success",
     },
-    select: ({ state }) => ({
-      saved: state.data as GoogleEvent,
-      sent: state.variables as UpdateGoogleEventVariables,
-    }),
+    select: ({ state }) =>
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- all it gets are updates, by the filter
+      ({ saved: state.data, sent: state.variables }) as SavedUpdate,
   }).at(-1);
   const latest =
     events.find(({ event }) => event.id === opened?.eventId) ??

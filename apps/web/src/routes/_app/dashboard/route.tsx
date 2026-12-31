@@ -177,15 +177,13 @@ function DashboardLayout() {
     <SidebarProvider
       className="h-svh"
       data-dashboard-layout
-      style={
-        {
-          // Keep a stable left-sidebar width while the calendar region
-          // clamps itself. In a narrow window there's no room for both,
-          // so the open task panel takes the whole width (a list), and
-          // its rail icon goes back to the calendar.
-          "--sidebar-width": isNarrow ? "100vw" : SIDEBAR_LEFT_WIDTH,
-        } as React.CSSProperties
-      }
+      style={{
+        // Keep a stable left-sidebar width while the calendar region clamps
+        // itself. In a narrow window there's no room for both, so the open
+        // task panel takes the whole width (a list), and its rail icon goes
+        // back to the calendar.
+        "--sidebar-width": isNarrow ? "100vw" : SIDEBAR_LEFT_WIDTH,
+      }}
     >
       {/* DndContext wraps both sidebar (drag source) and content (drop target) */}
       <CalendarDndProvider>

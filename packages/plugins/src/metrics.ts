@@ -31,13 +31,17 @@ export const readingNames = {
 };
 export type DayMetric = keyof typeof readingNames;
 
+const isIn = <Group extends object>(
+  group: Group,
+  metric: PropertyKey
+): metric is keyof Group => metric in group;
+
 export function priorityMetric(metric: DayMetric) {
-  if (metric in sleep) {
+  if (isIn(sleep, metric)) {
     return "sleep" as const;
   }
-  if (metric in nutritionIntake || metric in nutritionTargets) {
+  if (isIn(nutritionIntake, metric) || isIn(nutritionTargets, metric)) {
     return "nutrition_intake" as const;
   }
-  // The three groups above exhaust the non-individual readings.
-  return metric as keyof typeof individual;
+  return metric;
 }

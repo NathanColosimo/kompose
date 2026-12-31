@@ -137,8 +137,8 @@ function DesktopCommandBar() {
           key={timesOpened}
           listsUnsaved
           onPick={(pick) => {
-            // The desktop app hands it to the main window without reading it.
             desktopBridge()
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the desktop app hands it to the main window without reading it
               .openTask(pick as DesktopTaskSelection)
               .catch((error: unknown) => {
                 console.warn("Failed to open a pick in Kompose.", error);

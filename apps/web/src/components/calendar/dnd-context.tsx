@@ -1,8 +1,4 @@
-import type {
-  DragEndEvent,
-  DragStartEvent,
-  DroppableContainer,
-} from "@dnd-kit/core";
+import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import {
   DndContext,
   PointerSensor,
@@ -34,7 +30,7 @@ import { useAtomValue } from "jotai";
 import { useCallback, useRef, useState } from "react";
 import type { ScopeDialogSubject } from "@/components/recurrence-scope-dialog";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
-import { calendarCollisionDetection } from "./dnd/day-column-slots";
+import { calendarCollisionDetection, dropTarget } from "./dnd/day-column-slots";
 import { DragHand } from "./dnd/drag-preview";
 import type { TaskDropUpdate } from "./dnd/drop-handlers";
 import {
@@ -46,13 +42,8 @@ import {
   googleDropScopes,
 } from "./dnd/drop-handlers";
 import { startEdgeScroll } from "./dnd/edge-scroll";
-import { ignoreRelease } from "./dnd/helpers";
-import type {
-  DayDropData,
-  DragData,
-  EventDragData,
-  TaskDragData,
-} from "./dnd/types";
+import { draggedItem, ignoreRelease, pressPlace } from "./dnd/helpers";
+import type { EventDragData, TaskDragData } from "./dnd/types";
 import { eventForScope, eventScopeSubject } from "./events/event-edit-utils";
 
 /** A recurring task's drop, waiting for its scope. */
@@ -203,13 +194,13 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
 
   const handleDragStart = useCallback(
     ({ active, activatorEvent }: DragStartEvent) => {
-      const data = active.data.current as DragData;
-      if (data.type === "event") {
+      const data = draggedItem(active);
+      if (data?.type === "event") {
         setDragged(data);
       }
       stopEdgeScrollRef.current = startEdgeScroll(
-        (activatorEvent as PointerEvent).clientY,
-        !data.direction
+        pressPlace(activatorEvent).clientY,
+        !data?.direction
       );
     },
     []
@@ -219,16 +210,14 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
     (event: DragEndEvent) => {
       endDrag();
       const { active, activatorEvent, collisions } = event;
-      const data = active.data.current as DragData;
+      const data = draggedItem(active);
       const range = draggedRange(event);
       // Not `event.over`: it comes a render later, so on a quick release it's
       // still what the pointer has left.
-      const target = collisions?.[0]?.data?.droppableContainer as
-        | DroppableContainer
-        | undefined;
-      const day = target?.data.current as DayDropData | undefined;
+      const { droppableContainer: target } = dropTarget(collisions);
+      const day = target?.data.current;
       const row = target?.rect.current;
-      if (data.type === "task") {
+      if (data?.type === "task") {
         if (range) {
           saveTaskDrop(data, buildTaskUpdate(data, range));
         } else if (day) {
@@ -237,10 +226,9 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
             updateTaskOrAsk(update);
           }
         }
-        // One deleted while it was held has no data left.
-      } else if (data.type === "event" && range) {
+      } else if (data && range) {
         saveGoogleDrop(data, buildEventUpdate(data, range));
-      } else if (data.type === "event" && row) {
+      } else if (data && row) {
         saveGoogleDrop(
           data,
           buildAllDayUpdate(
@@ -248,7 +236,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
             // Whole columns between the press and the drop, even on a
             // clipped bar.
             -Math.floor(
-              ((activatorEvent as PointerEvent).clientX - row.left) / row.width
+              (pressPlace(activatorEvent).clientX - row.left) / row.width
             )
           )
         );

@@ -52,10 +52,12 @@ function getReconnectDelayMs(attempt: number): number {
 }
 
 function getRealtimeDocument(): RealtimeDocument | undefined {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a phone has none
   return (globalThis as { document?: RealtimeDocument }).document;
 }
 
 function getRealtimeWindow(): RealtimeWindow | undefined {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a phone has none
   return (globalThis as { window?: RealtimeWindow }).window;
 }
 

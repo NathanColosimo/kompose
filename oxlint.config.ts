@@ -112,6 +112,7 @@ export default defineConfig({
         "typescript/no-floating-promises": "off",
         "typescript/no-misused-promises": "off",
         "typescript/no-unnecessary-type-parameters": "off",
+        "typescript/no-unsafe-type-assertion": "off",
       },
     },
     {
@@ -137,7 +138,7 @@ export default defineConfig({
       // `act` waits only for an async callback, `withResolvers<void>()` is a
       // promise with no value, a helper reads best beside the test that uses it,
       // and a test sends values through JSON and reads mocks' `any` on purpose.
-      files: ["**/*.test.{ts,tsx}"],
+      files: ["**/*.test.{ts,tsx}", "apps/native/test/**"],
       rules: {
         "node/callback-return": "off",
         "react/globals": "off",
@@ -151,6 +152,7 @@ export default defineConfig({
         "typescript/no-unsafe-call": "off",
         "typescript/no-unsafe-member-access": "off",
         "typescript/no-unsafe-return": "off",
+        "typescript/no-unsafe-type-assertion": "off",
         "typescript/no-invalid-void-type": "off",
         "unicorn/consistent-function-scoping": "off",
         "unicorn/prefer-structured-clone": "off",
@@ -166,9 +168,13 @@ export default defineConfig({
       rules: { "oxc/no-accumulating-spread": "off" },
     },
     {
-      // It copies typed arrays, which a spread would turn into plain ones.
+      // It copies typed arrays, which a spread would turn into plain ones, and
+      // it reads them only within their length, where no item is missing.
       files: ["packages/task-parser/src/model/**"],
-      rules: { "unicorn/prefer-spread": "off" },
+      rules: {
+        "typescript/no-unsafe-type-assertion": "off",
+        "unicorn/prefer-spread": "off",
+      },
     },
     {
       // These talk through a MessagePort. It has no origin to name, and setting
@@ -180,9 +186,11 @@ export default defineConfig({
       },
     },
     {
-      // Its random numbers come from 32-bit arithmetic.
+      // Its random numbers come from 32-bit arithmetic, and it reads back the
+      // files it wrote.
       files: ["packages/task-parser/training/**"],
       rules: {
+        "typescript/no-unsafe-type-assertion": "off",
         "no-await-in-loop": "off",
         "no-bitwise": "off",
         "unicorn/prefer-math-trunc": "off",
@@ -295,8 +303,6 @@ export default defineConfig({
     // It flags apostrophes in text, and Bun 1.5.0 takes no options for it.
     "react/no-unescaped-entities": "off",
     "typescript/consistent-return": "off", // An effect may have no cleanup.
-    // Most hits read a typed array or a DOM event's target, which are safe.
-    "typescript/no-unsafe-type-assertion": "off",
     "typescript/non-nullable-type-assertion-style": "off", // It asks for `!`.
     // For objects `||` and `??` are the same. On text we mean `||`: an empty
     // title takes the fallback.

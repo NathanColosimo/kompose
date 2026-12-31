@@ -2,7 +2,7 @@ import type { ClientRect, Collision, CollisionDetection } from "@dnd-kit/core";
 import { pointerWithin } from "@dnd-kit/core";
 import { Temporal } from "temporal-polyfill";
 import { SLOT_HEIGHT } from "../constants";
-import { MINUTES_STEP } from "./helpers";
+import { draggedItem, MINUTES_STEP } from "./helpers";
 import type { DayColumnDropData, DayDropData, DragData } from "./types";
 
 const SLOTS_PER_DAY = (24 * 60) / MINUTES_STEP;
@@ -10,11 +10,24 @@ const SLOTS_PER_DAY = (24 * 60) / MINUTES_STEP;
 const HOUR_LABELS_WIDTH = 64;
 
 /** The 15-minute slot a drag targets within a day column droppable. */
-export interface DropSlot {
+interface DropSlot {
   column: DayColumnDropData;
   /** 0 = midnight. */
   index: number;
 }
+
+/** What `calendarCollisionDetection` found. dnd-kit types it `any`. */
+interface DropTarget {
+  /** The all-day row's day or the task list. */
+  droppableContainer?: {
+    data: { current?: DayDropData };
+    rect: { current: ClientRect | null };
+  };
+  slot?: DropSlot;
+}
+
+export const dropTarget = (collisions: Collision[] | null): DropTarget =>
+  collisions?.[0]?.data ?? {};
 
 /** Above or below the column, its first or last slot. */
 export const slotIndexAt = (y: number, column: { top: number }) =>
@@ -57,7 +70,7 @@ function aim(
  * the agenda and the month.
  */
 export const calendarCollisionDetection: CollisionDetection = (args) => {
-  const data = args.active.data.current as DragData | undefined;
+  const data = draggedItem(args.active);
   const pointer = args.pointerCoordinates;
   if (!(data && pointer)) {
     return [];
@@ -96,6 +109,7 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
       continue;
     }
     const slot: DropSlot = {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit types it `any`, and `ofType` checked it
       column: column.data.current as DayColumnDropData,
       index: slotIndexAt(y, rect),
     };

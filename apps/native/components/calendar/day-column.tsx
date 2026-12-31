@@ -748,20 +748,20 @@ function sameDayProps<Props extends object>(
   previous: Props,
   next: Props
 ): boolean {
-  return (Object.keys({ ...previous, ...next }) as (keyof Props)[]).every(
-    (key) => {
-      const was = previous[key];
-      const is = next[key];
-      return (
-        was === is ||
-        (Array.isArray(was) &&
-          Array.isArray(is) &&
-          was.length === is.length &&
-          was.every((item, index) => item === is[index]))
-      );
+  for (const key in { ...previous, ...next }) {
+    if (!isSameProp(previous[key], next[key])) {
+      return false;
     }
-  );
+  }
+  return true;
 }
+
+const isSameProp = (was: unknown, is: unknown) =>
+  was === is ||
+  (Array.isArray(was) &&
+    Array.isArray(is) &&
+    was.length === is.length &&
+    was.every((item, index) => item === is[index]));
 
 // Keep the original segments for rails and menus. A hidden block may
 // resume in a lane that frees up partway through it.

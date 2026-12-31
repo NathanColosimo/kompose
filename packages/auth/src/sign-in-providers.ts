@@ -78,6 +78,8 @@ export const validateSignInProvider: ValidateUserInfo = async ({ source }) => {
   };
 };
 
+const unlinkSchema = z.object({ accountId: z.string() });
+
 /**
  * Better Auth's `/unlink-account` refuses to unlink a user's last account.
  * An account that can't sign in doesn't count: this also refuses to unlink
@@ -103,7 +105,7 @@ export function keepSignInAccount(): BetterAuthPlugin {
             if (
               signInAccounts.length === 1 &&
               signInAccounts[0]?.id ===
-                (ctx.body as { accountId?: string } | undefined)?.accountId
+                unlinkSchema.safeParse(ctx.body).data?.accountId
             ) {
               throw new APIError("BAD_REQUEST", {
                 code: "FAILED_TO_UNLINK_LAST_SIGN_IN_ACCOUNT",

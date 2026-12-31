@@ -38,8 +38,8 @@ export function isUnauthorized(error: Error): boolean {
   return error instanceof ORPCError && error.code === "UNAUTHORIZED";
 }
 
-/** What Better Auth's session store holds, which it types `any`. */
-export interface SessionAnswer {
+/** What Better Auth's session store holds. */
+interface SessionAnswer {
   data: unknown;
   isRefetching: boolean;
   refetch: () => void;
@@ -47,7 +47,9 @@ export interface SessionAnswer {
 
 // A burst of unauthorized queries can mean the session ended on the server.
 // Refetch cancels any check in flight, so only the first failure starts one.
-export function recheckSession(session: SessionAnswer) {
+export function recheckSession(answer: unknown) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Better Auth types it `any`
+  const session = answer as SessionAnswer;
   if (session.data && !session.isRefetching) {
     session.refetch();
   }
