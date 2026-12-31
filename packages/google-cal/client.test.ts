@@ -177,7 +177,7 @@ test.each([
   const recurrence = ["RRULE:FREQ=DAILY;COUNT=6"];
   const master = { ...day(14), id: "series", recurrence };
   spyOn(Events.prototype, "retrieve").mockResolvedValue(master);
-  spyOn(Events.prototype, "update").mockResolvedValue(master);
+  const update = spyOn(Events.prototype, "update").mockResolvedValue(master);
   const create = spyOn(Events.prototype, "create").mockResolvedValue(master);
   const google = makeGoogleCalendarService("test-token");
 
@@ -191,6 +191,14 @@ test.each([
     )
   );
 
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledWith(
+    "series",
+    expect.objectContaining({
+      calendarId: "primary",
+      recurrence: ["RRULE:FREQ=DAILY;UNTIL=20261215"],
+    })
+  );
   expect(create.mock.calls[0]).toMatchObject([
     "primary",
     { ...day(16), recurrence: [made], summary: "Edited" },

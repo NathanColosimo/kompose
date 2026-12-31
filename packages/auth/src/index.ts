@@ -176,7 +176,6 @@ export const auth = betterAuth({
     // Sends the cookies a server function's call sets. Better Auth wants it last.
     tanstackStartCookies(),
   ],
-  /** Rate limiting for auth endpoints (sign-in, token refresh, etc.). */
   rateLimit: {
     enabled: true,
     max: 100,

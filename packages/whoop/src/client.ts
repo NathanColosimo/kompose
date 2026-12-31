@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { Temporal } from "temporal-polyfill";
-import type z from "zod";
+import z from "zod";
 import { WhoopApiError, WhoopParseError } from "./errors";
 import type {
   WhoopCycle,
@@ -107,7 +107,7 @@ function fetchPage<T>(
     const parsed = schema.safeParse(json);
     if (!parsed.success) {
       return yield* new WhoopParseError({
-        cause: parsed.error.flatten(),
+        cause: z.flattenError(parsed.error),
         message: `Schema validation failed during ${operation}`,
         operation,
       });

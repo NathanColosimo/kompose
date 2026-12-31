@@ -37,14 +37,7 @@ function eventDetails(event: GoogleEvent): BlockDetail[] {
 }
 
 export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
-  source: {
-    accountId,
-    calendarId,
-    event,
-    accessRole,
-    calendarBackgroundColor,
-    calendarForegroundColor,
-  },
+  source: { accountId, calendarId, event, accessRole, calendarBackgroundColor },
   start: shownStart,
   end: shownEnd,
   segmentStart: start,
@@ -122,7 +115,6 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   );
   const { background: backgroundColor } = resolveGoogleEventColors({
     calendarBackgroundColor,
-    calendarForegroundColor,
     colorId: event.colorId,
     palette: normalizedPalette?.event,
   });
@@ -240,7 +232,6 @@ export const GoogleCalendarEventPreview = memo(
     );
     const { background: backgroundColor } = resolveGoogleEventColors({
       calendarBackgroundColor: calendar?.calendar.backgroundColor,
-      calendarForegroundColor: calendar?.calendar.foregroundColor,
       colorId: event.colorId,
       palette: normalizedPalette?.event,
     });

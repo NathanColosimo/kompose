@@ -3,13 +3,13 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { genericOAuth, testUtils } from "better-auth/plugins";
 import { DrizzleQueryError } from "drizzle-orm";
+import { BASE_URL, postAuth, startOAuth } from "../test/oauth";
 import {
   handleLinkConflict,
   keepSignInAccount,
   validateSignInProvider,
 } from "./sign-in-providers";
 
-const BASE_URL = "http://localhost:3000";
 const SETTINGS_URL = `${BASE_URL}/dashboard/settings`;
 
 interface Row {
@@ -93,25 +93,13 @@ async function signedInAsAda(): Promise<Headers> {
   return helpers.getAuthHeaders({ userId: ada.id });
 }
 
-function post(path: string, body: object, headers?: Headers) {
-  const requestHeaders = new Headers(headers);
-  requestHeaders.set("content-type", "application/json");
-  requestHeaders.set("origin", BASE_URL);
-  return auth.handler(
-    new Request(`${BASE_URL}/api/auth${path}`, {
-      body: JSON.stringify(body),
-      headers: requestHeaders,
-      method: "POST",
-    })
-  );
-}
-
 /** Starts at `path`, approves at WHOOP, and returns Better Auth's answer to the callback. */
 async function returnFromWhoop(
   path: "/sign-in/social" | "/link-social",
   headers?: Headers
 ): Promise<Response> {
-  const started = await post(
+  const { callback } = await startOAuth(
+    auth.handler,
     path,
     {
       callbackURL: SETTINGS_URL,
@@ -120,18 +108,7 @@ async function returnFromWhoop(
     },
     headers
   );
-  const { url } = (await started.json()) as { url: string };
-  const state = new URL(url).searchParams.get("state");
-  const stateCookies = started.headers
-    .getSetCookie()
-    .map((cookie) => cookie.split(";")[0])
-    .join("; ");
-  return auth.handler(
-    new Request(
-      `${BASE_URL}/api/auth/callback/whoop?code=test-code&state=${state}`,
-      { headers: { cookie: stateCookies } }
-    )
-  );
+  return callback();
 }
 
 test("a linked WHOOP account can't sign in", async () => {
@@ -231,7 +208,8 @@ test("with WHOOP linked, the last sign-in account can't be unlinked, and no clie
   database.account.push(whoop);
   const headers = await signedInAsAda();
 
-  const overHttp = await post(
+  const overHttp = await postAuth(
+    auth.handler,
     "/unlink-account",
     { accountId: whoop.id },
     headers

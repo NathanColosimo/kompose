@@ -93,7 +93,6 @@ export function EventListRow({
   );
   const { background } = resolveGoogleEventColors({
     calendarBackgroundColor: item.source.calendarBackgroundColor,
-    calendarForegroundColor: item.source.calendarForegroundColor,
     colorId: event.colorId,
     palette: palette?.event,
   });

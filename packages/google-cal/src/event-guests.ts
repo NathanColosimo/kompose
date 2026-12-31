@@ -23,11 +23,15 @@ export function eventReply(
   );
 }
 
-export function isInvitation(
-  event: Pick<GoogleEvent, "attendees" | "organizer">
-): boolean {
+type EventWithGuests = Pick<GoogleEvent, "attendees" | "organizer">;
+
+function invitationReply(event: EventWithGuests) {
   // Google leaves `self` out of the organizer unless it is true.
-  return eventReply(event) !== null && event.organizer?.self !== true;
+  return event.organizer?.self ? null : eventReply(event);
+}
+
+export function isInvitation(event: EventWithGuests): boolean {
+  return invitationReply(event) !== null;
 }
 
 /**
@@ -35,9 +39,7 @@ export function isInvitation(
  * invited. An imported event can have another organizer and no guests. On a
  * shared calendar the calendar itself organizes what is added there.
  */
-export function isOthersMeeting(
-  event: Pick<GoogleEvent, "attendees" | "organizer"> | undefined
-): boolean {
+export function isOthersMeeting(event: EventWithGuests | undefined): boolean {
   return Boolean(
     event?.attendees?.length && event.organizer && !event.organizer.self
   );
@@ -63,11 +65,9 @@ export function guestAnswer(guest: EventGuest) {
 
 /** On a shared calendar the reply belongs to its owner. */
 export function invitationAnswer(
-  event: Pick<GoogleEvent, "attendees" | "organizer"> | undefined,
+  event: EventWithGuests | undefined,
   ownCalendar: boolean
 ) {
-  if (!(ownCalendar && event && isInvitation(event))) {
-    return null;
-  }
-  return ANSWERED[eventReply(event) ?? ""] ?? "Not answered";
+  const reply = ownCalendar && event ? invitationReply(event) : null;
+  return reply === null ? null : (ANSWERED[reply] ?? "Not answered");
 }
