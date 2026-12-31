@@ -11,7 +11,9 @@ export function getRouter() {
     defaultPreload: "intent",
     parseSearch,
     routeTree,
-    scrollRestoration: true,
+    // The calendar keeps its own place. Restoring it here would undo the scroll
+    // that brings an opened task into view.
+    scrollRestoration: ({ location }) => location.pathname !== "/dashboard",
     stringifySearch,
   });
 }
