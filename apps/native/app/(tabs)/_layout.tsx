@@ -1,3 +1,4 @@
+import { visibleDaysCountAtom } from "@kompose/state/atoms/current-date";
 import { NativeTabs } from "expo-router/native-tabs";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
@@ -5,6 +6,7 @@ import { isSelectingTasksAtom } from "@/components/tasks/task-selection";
 import { Workspace } from "@/components/workspace/workspace";
 import { useAppleHealthSync } from "@/hooks/use-apple-health-sync";
 import { useColor } from "@/hooks/use-color";
+import { isWorkspaceViewReadAtom } from "@/lib/calendar-view";
 import { useIsWorkspace } from "@/lib/layout";
 
 export const unstable_settings = { initialRouteName: "(tasks)" };
@@ -16,10 +18,14 @@ export default function TabLayout() {
   const isSelectingTasks = useAtomValue(isSelectingTasksAtom);
   const [focusedTab, setFocusedTab] = useState("(tasks)");
   const isWorkspace = useIsWorkspace();
+  // The day count is read here too, so it's in before the view is.
+  useAtomValue(visibleDaysCountAtom);
+  const isViewRead = useAtomValue(isWorkspaceViewReadAtom);
 
   // A wide window lays the same routes out side by side.
   if (isWorkspace) {
-    return <Workspace />;
+    // Drawn sooner, it showed the week before the saved view.
+    return isViewRead ? <Workspace /> : null;
   }
 
   // Labels are hidden, not left out: a hidden label is still the tab's name
