@@ -164,7 +164,7 @@ export interface GoogleCalendarService {
    *
    * - `this`: moves just the instance/eventId
    * - `all`: moves the series master
-   * - `following`: truncates the original series and creates a new series in the destination
+   * - `following`: an error, as Google moves a series only as a whole
    *
    * If `scope !== \"this\"` and the event is not recurring, this returns an error.
    */
@@ -588,17 +588,6 @@ export function makeGoogleCalendarService(
         rest
       );
 
-      const truncatedPayload = sanitizeEventPayload({
-        ...master,
-        recurrence: ended,
-      });
-      yield* writeEventUpdate({
-        calendarId,
-        eventId: master.id,
-        event: truncatedPayload,
-        scope: "following-truncate",
-      });
-
       const newSeriesPayload = sanitizeEventPayload({
         ...next,
         ...event,
@@ -607,39 +596,29 @@ export function makeGoogleCalendarService(
         ...settingsKeptInGoogle(next),
         recurrence,
       });
-      const createRequest = createEventRequest(calendarId, newSeriesPayload);
-
-      const restorePayload = sanitizeEventPayload({
-        ...master,
-        recurrence: originalRecurrence,
-      });
-      const restoreConferenceDataVersion =
-        getConferenceDataVersion(restorePayload);
-
-      const restoreMasterRecurrence = Effect.tryPromise({
-        try: () =>
-          client.calendars.events.update(master.id, {
-            ...restorePayload,
-            calendarId,
-            ...(restoreConferenceDataVersion
-              ? { conferenceDataVersion: restoreConferenceDataVersion }
-              : {}),
-          }),
-        catch: (restoreCause) => new GoogleApiError({ cause: restoreCause }),
+      // The new series comes first: if Google stops answering half way, the
+      // later events are there twice. The other way round they'd be gone. A
+      // closed page stops nothing, as all of this is uninterruptible.
+      const created = yield* createEvent(calendarId, newSeriesPayload);
+      yield* writeEventUpdate({
+        calendarId,
+        eventId: master.id,
+        event: sanitizeEventPayload({ ...master, recurrence: ended }),
+        scope: "following-truncate",
       }).pipe(
-        Effect.catch(() => Effect.succeed(undefined)),
-        Effect.asVoid
-      );
-
-      const createResponse = yield* createRequest.pipe(
-        Effect.catch((createError) =>
-          // Best-effort rollback; keep the create failure even if restoring recurrence fails.
-          restoreMasterRecurrence.pipe(Effect.andThen(Effect.fail(createError)))
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            // It may have ended with only the answer lost.
+            const { recurrence: now } = yield* getEvent(calendarId, master.id);
+            if (String(now) === String(originalRecurrence)) {
+              yield* deleteEvent(calendarId, created.id, "all", created);
+              return yield* Effect.fail(error);
+            }
+          })
         )
       );
-
-      return yield* parseResponse(EventSchema, createResponse);
-    });
+      return created;
+    }).pipe(Effect.uninterruptible);
 
   /**
    * The event that "this" writes to. An app shows a series it has just made as
@@ -859,93 +838,6 @@ export function makeGoogleCalendarService(
         currentEvent.recurringEventId || currentEvent.id,
         destinationCalendarId
       );
-    }
-
-    if (scope === "following") {
-      const master = yield* getMasterRecurrence(calendarId, currentEvent);
-      if (!master.recurrence?.length) {
-        return yield* Effect.fail(
-          new GoogleApiError({
-            cause: new Error("Event is not a recurring event"),
-          })
-        );
-      }
-
-      const originalStartIso =
-        currentEvent.originalStartTime?.dateTime ??
-        currentEvent.originalStartTime?.date ??
-        currentEvent.start.dateTime ??
-        currentEvent.start.date;
-
-      if (!originalStartIso) {
-        return yield* Effect.fail(
-          new GoogleApiError({
-            cause: new Error("Event start is not a date or dateTime"),
-          })
-        );
-      }
-
-      const occurrenceStart = new Date(originalStartIso);
-
-      // 1) Cut off the original series up to the edited occurrence.
-      const originalRecurrence = [...master.recurrence];
-      const { ended, rest } = splitRecurrence(
-        master.recurrence,
-        master.start,
-        occurrenceStart
-      );
-
-      const truncatedMasterResponse = yield* Effect.tryPromise({
-        try: () =>
-          client.calendars.events.update(master.id, {
-            ...sanitizeEventPayload({
-              ...master,
-              recurrence: ended,
-            }),
-            calendarId,
-          }),
-        catch: (cause) => new GoogleApiError({ cause }),
-      });
-
-      yield* parseResponse(EventSchema, truncatedMasterResponse);
-
-      // 2) Create a new series in the destination calendar starting at this occurrence.
-      const newSeriesPayload = sanitizeEventPayload({
-        ...master,
-        ...currentEvent,
-        recurrence: recurrenceAfterSplit(originalRecurrence, rest),
-      });
-
-      const restoreMasterRecurrence = Effect.tryPromise({
-        try: () =>
-          client.calendars.events.update(master.id, {
-            ...sanitizeEventPayload({
-              ...master,
-              recurrence: originalRecurrence,
-            }),
-            calendarId,
-          }),
-        catch: (restoreCause) => new GoogleApiError({ cause: restoreCause }),
-      }).pipe(
-        Effect.catch(() => Effect.succeed(undefined)),
-        Effect.asVoid
-      );
-
-      const createResponse = yield* Effect.tryPromise({
-        try: () =>
-          client.calendars.events.create(
-            destinationCalendarId,
-            newSeriesPayload
-          ),
-        catch: (cause) => new GoogleApiError({ cause }),
-      }).pipe(
-        Effect.catch((createError) =>
-          // Best-effort rollback; keep the create failure even if restoring recurrence fails.
-          restoreMasterRecurrence.pipe(Effect.andThen(Effect.fail(createError)))
-        )
-      );
-
-      return yield* parseResponse(EventSchema, createResponse);
     }
 
     return yield* Effect.fail(

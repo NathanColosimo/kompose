@@ -338,6 +338,42 @@ test.each([
   ]);
 });
 
+test.each([
+  ["refused, takes the new series back", "RRULE:FREQ=WEEKLY", ["new"]],
+  ["done without an answer, stays", "RRULE:FREQ=WEEKLY;UNTIL=20261227", []],
+])(
+  "a split whose end of the old series is %s",
+  async (_, inGoogle, removed) => {
+    const day = (start: number) => ({
+      start: { date: `2026-12-${start}` },
+      end: { date: `2026-12-${start + 1}` },
+    });
+    const old = { ...day(14), id: "series", recurrence: ["RRULE:FREQ=WEEKLY"] };
+    spyOn(Events.prototype, "retrieve")
+      .mockResolvedValueOnce(old)
+      .mockResolvedValueOnce({ ...old, recurrence: [inGoogle] });
+    spyOn(Events.prototype, "update").mockRejectedValue(new Error("No answer"));
+    spyOn(Events.prototype, "create").mockResolvedValue({ ...old, id: "new" });
+    const remove = spyOn(Events.prototype, "delete").mockResolvedValue(
+      undefined
+    );
+    const google = makeGoogleCalendarService("test-token");
+
+    const result = await Effect.runPromise(
+      google
+        .updateEvent("primary", "third", day(28), "following", {
+          ...day(28),
+          id: "third",
+          recurringEventId: old.id,
+        })
+        .pipe(Effect.catch(() => Effect.succeed(null)))
+    );
+
+    expect(remove.mock.calls.map(([id]) => id)).toEqual(removed);
+    expect(result?.id).toBe(removed.length > 0 ? undefined : "new");
+  }
+);
+
 test("deleting a series uses the checked occurrence's series ID without another read", async () => {
   const retrieve = spyOn(Events.prototype, "retrieve").mockRejectedValue(
     new Error("unexpected read")
