@@ -22,6 +22,14 @@ export default defineConfig({
     fumadocsMdx(),
     tailwindcss(),
     tanstackStart({
+      // The build fails if server code would reach the browser, also through
+      // our own packages, which TanStack doesn't check by default.
+      importProtection: {
+        client: {
+          files: ["**/*.server.*", "**/packages/{auth,db,redis}/src/**"],
+        },
+        include: ["src/**", "**/packages/*/src/**"],
+      },
       // Every other page is a file made at build time.
       prerender: {
         enabled: true,
