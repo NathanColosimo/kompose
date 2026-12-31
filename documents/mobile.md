@@ -119,7 +119,7 @@ from its route params and clears them:
 - **Shared screens size to their column** (`usePaneSize`), not the window.
 - **The sidebar is beside the calendar while the calendar keeps 540 pt.**
   Narrower, it is drawn over the calendar and starts hidden, as iPadOS draws
-  a sidebar in a narrow window. Each place keeps its own choice.
+  a sidebar in a narrow window, unless the task list is in use.
 - **Header buttons are drawn once the window's width has held still for
   50 ms.** Set during a resize, iOS folds them into one "•••" and keeps them
   folded.

@@ -15,7 +15,7 @@ import MapPin from "lucide-react-native/icons/map-pin";
 import TextAlignStart from "lucide-react-native/icons/text-align-start";
 import type { ReactNode } from "react";
 import { useCallback, useMemo } from "react";
-import { FlatList, Keyboard, Pressable, View } from "react-native";
+import { FlatList, Pressable, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
 import { LoadFailed } from "@/components/ui/load-failed";
@@ -203,10 +203,7 @@ export function HeaderSearch({
       <SearchHeader label="Search events" textAtom={searchTextAtom} />
       <EventSearchResults
         {...events}
-        onOpen={(source) => {
-          Keyboard.dismiss();
-          onOpen(source);
-        }}
+        onOpen={onOpen}
         query={text.trim()}
         today={today}
       />
