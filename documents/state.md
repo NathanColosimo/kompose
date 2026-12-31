@@ -8,10 +8,8 @@ file's own comments.
 
 ## Session and sign-out
 
-- **The first queries run alongside the session check.** While the web
-  dashboard waits for the session, `DashboardQueries`
-  (`apps/web/src/components/dashboard-queries.tsx`) subscribes to its first
-  queries (tasks, tags, plugin connections, calendars, events, day data).
+- **The first queries run alongside the session check.** The web dashboard is
+  drawn, and asks for its data, while the session is still pending.
   A signed-out visitor's requests fail as oRPC `UNAUTHORIZED`; the web query
   client neither retries nor toasts these, and the layout redirects to
   `/login`. The same error with a session loaded means the session ended, so

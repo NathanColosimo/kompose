@@ -35,8 +35,11 @@ const CALENDAR_TIME_GUTTER_WIDTH_PX = 64; // w-16
  */
 const CALENDAR_DAY_MIN_WIDTH_PX = 130;
 
-/** Zero until the dashboard measures the window after mount. */
-export const dashboardViewportWidthAtom = atom(0);
+/** Kept up to date by the dashboard layout. */
+export const dashboardViewportWidthAtom = atom(
+  // The server loads this module, but never draws the dashboard.
+  typeof window === "undefined" ? 0 : window.innerWidth
+);
 
 /** The saved choice, from wide windows only. */
 const sidebarLeftPreferenceAtom = atomWithStorage<boolean>(
