@@ -70,18 +70,12 @@ export const CreationPreview = memo(function CreationPreviewComponent({
     popoverTimes,
   ]);
 
-  // Register preview element when popover should be shown (for positioning)
+  // The form opens beside it.
   const isPopoverPreview = previewData?.type === "creating" && state.popover;
   useEffect(() => {
     if (isPopoverPreview && previewRef.current) {
       actions.setPreviewElement(previewRef.current);
     }
-    return () => {
-      // Only clear if this was the one that set it
-      if (isPopoverPreview) {
-        actions.setPreviewElement(null);
-      }
-    };
   }, [isPopoverPreview, actions]);
 
   if (!previewData) {
@@ -102,9 +96,9 @@ export const CreationPreview = memo(function CreationPreviewComponent({
     <div
       aria-hidden
       className={cn(
-        "pointer-events-none absolute right-0 left-0 z-10 mx-0.5 rounded-md transition-all",
+        "pointer-events-none absolute right-0 left-0 z-10 mx-0.5 rounded-md",
         type === "hover"
-          ? "border-primary/30 bg-primary/5 border"
+          ? "border-primary/30 bg-primary/5 border transition-all"
           : "border-primary/50 bg-primary/15 border-2"
       )}
       ref={previewRef}

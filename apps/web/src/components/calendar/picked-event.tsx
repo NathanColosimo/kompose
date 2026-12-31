@@ -6,7 +6,6 @@ import { useRef } from "react";
 import { Temporal } from "temporal-polyfill";
 import { useMountEffect } from "@/hooks/use-mount-effect";
 import { bringIntoView } from "@/lib/popover-trigger";
-import { cn } from "@/lib/utils";
 import type { PickedEvent as Picked } from "@/state/command-bar";
 import { pickedEventAtom } from "@/state/command-bar";
 import { wallTimeTop } from "./constants";
@@ -71,11 +70,9 @@ function PickedEventEditor({ picked, top }: { picked: Picked; top: number }) {
     <EventEditPopover {...picked} onOpenChange={() => setPicked(null)} open>
       <div
         // An all-day event is above the hours, wherever they're scrolled to.
-        // The editor has no room beside a day as wide as the Day view's.
-        className={cn(
-          "max-w-56",
+        className={
           picked.event.start.date ? "sticky top-0" : "absolute inset-x-0"
-        )}
+        }
         ref={anchorRef}
         style={picked.event.start.date ? undefined : { top }}
       />

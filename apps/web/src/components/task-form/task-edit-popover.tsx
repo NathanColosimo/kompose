@@ -87,6 +87,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useEditorPlace } from "@/hooks/use-editor-place";
 import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
 import {
   formatPlainDate,
@@ -96,7 +97,6 @@ import {
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
-import { isNarrowViewportAtom } from "@/state/sidebar";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
@@ -159,7 +159,6 @@ export function TaskEditPopover({
   triggerRef,
 }: TaskEditPopoverProps) {
   const [open, setOpen] = useState(false);
-  const isNarrow = useAtomValue(isNarrowViewportAtom);
   const [openRequest, setOpenRequest] = useAtom(commandBarTaskOpenRequestAtom);
   const matchesOpenRequest =
     openRequest?.taskId === task.id && openRequest.target === surface;
@@ -196,6 +195,7 @@ export function TaskEditPopover({
       )
       ?.focus();
   };
+  const place = useEditorPlace(open || matchesOpenRequest, triggerRef);
   const handleOpenAutoFocus = useCallback(
     (event: Event) => {
       // Focus moves into the editor, so Tab reaches its fields, but not to
@@ -259,9 +259,7 @@ export function TaskEditPopover({
         }}
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
-        // A phone has no room beside the task, and Radix only slides a side
-        // placement up or down, so the editor opens below it instead.
-        side={isNarrow ? "bottom" : "right"}
+        {...place}
       >
         <TaskEditForm
           editorRef={contentRef}
