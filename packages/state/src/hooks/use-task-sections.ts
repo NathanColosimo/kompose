@@ -22,7 +22,7 @@ export interface TaskSections {
   unplannedTasks: Task[];
 }
 
-export function getTaskSections(
+function getTaskSections(
   tasks: readonly Task[],
   context: TaskPresentationContext
 ): TaskSections {

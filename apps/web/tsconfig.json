@@ -3,7 +3,7 @@
   "compilerOptions": {
     "checkers": 1,
     "lib": ["dom", "dom.iterable", "esnext"],
-    "types": ["bun", "node", "vite/client"],
+    "types": ["node", "vite/client"],
     "noEmit": true,
     "jsx": "react-jsx",
     "incremental": true,
