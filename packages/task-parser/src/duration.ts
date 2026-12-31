@@ -27,7 +27,7 @@ const FILLER =
 function durationTokens(phrase: string) {
   return phrase
     .toLowerCase()
-    .replace(/\bor\s+so\b/gu, " ")
+    .replaceAll(/\bor\s+so\b/gu, " ")
     .replace(MIXED_FRACTION, (_match, whole: string, glyph: string) =>
       String(Number(whole) + vulgarFractionValue(glyph))
     )
@@ -36,10 +36,10 @@ function durationTokens(phrase: string) {
         ? String(Number(whole ?? 0) + Number(top) / Number(bottom))
         : match
     )
-    .replace(/(?<=\d)(?=[a-z])|(?<=[a-z])(?=\d)/gu, " ")
+    .replaceAll(/(?<=\d)(?=[a-z])|(?<=[a-z])(?=\d)/gu, " ")
     .replace(HYPHENATED_CARDINAL, "$1 $2")
     .replace(QUARTER_HYPHEN, " ")
-    .replace(/[-–—]/gu, " - ")
+    .replaceAll(/[-–—]/gu, " - ")
     .split(TOKEN_SEPARATOR)
     .filter((token) => !FILLER.test(token));
 }

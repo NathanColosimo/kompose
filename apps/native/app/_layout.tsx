@@ -257,7 +257,12 @@ function SessionProviders({ children }: { children: React.ReactNode }) {
   React.useEffect(
     () => () => {
       for (const change of queryClient.getMutationCache().getAll()) {
-        change.setOptions({ mutationFn: () => new Promise(() => undefined) });
+        change.setOptions({
+          mutationFn: () =>
+            new Promise(() => {
+              // Never answers, so it never goes out.
+            }),
+        });
       }
     },
     [queryClient]

@@ -43,7 +43,10 @@ const PAGE = 65_536;
 const CHUNK = 16 * PAGE;
 
 export function instantiateKernel(base64: string): KernelModule | null {
-  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const bytes = Uint8Array.from(
+    atob(base64),
+    (char) => char.codePointAt(0) ?? 0
+  );
   if (!WebAssembly.validate(bytes)) {
     return null;
   }

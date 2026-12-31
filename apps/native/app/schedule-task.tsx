@@ -72,6 +72,14 @@ function TaskChoice({
   );
 }
 
+const sectionRows = (heading: string, of: Task[]): Row[] =>
+  of.length > 0
+    ? [
+        { count: of.length, heading, key: heading, type: "heading" },
+        ...of.map((task) => ({ key: task.id, task, type: "task" as const })),
+      ]
+    : [];
+
 function ScheduleTask({
   day,
   time,
@@ -91,13 +99,6 @@ function ScheduleTask({
   const query = text.trim();
 
   const offered = slotTasks(tasks, today, day);
-  const section = (heading: string, of: Task[]): Row[] =>
-    of.length > 0
-      ? [
-          { count: of.length, heading, key: heading, type: "heading" },
-          ...of.map((task) => ({ key: task.id, task, type: "task" as const })),
-        ]
-      : [];
   const rows: Row[] = query
     ? searchSlotTasks(offered, query).map((task) => ({
         key: task.id,
@@ -105,9 +106,9 @@ function ScheduleTask({
         type: "task",
       }))
     : [
-        ...section("Overdue and today", offered.due),
-        ...section("Inbox", offered.inbox),
-        ...section("Later", offered.later),
+        ...sectionRows("Overdue and today", offered.due),
+        ...sectionRows("Inbox", offered.inbox),
+        ...sectionRows("Later", offered.later),
       ];
 
   const place = (task: Task) => {

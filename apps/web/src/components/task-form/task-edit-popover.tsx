@@ -716,19 +716,21 @@ export function TaskCreateForm({
   // The save would miss a tag that's still being made.
   const isMakingTag = useIsMutating({ mutationKey: NEW_TAG_KEY }) > 0;
   const saveBlocked = datesError !== null || isMakingTag;
+
+  function create(parsed: ParsedTask | null) {
+    const final = resolveDraft(parsed);
+    createTask.mutate({
+      ...final.values,
+      description: final.values.description.trim() || null,
+      title: final.title,
+    });
+  }
+
   function submit() {
     if (submitted.current || saveBlocked) {
       return;
     }
     submitted.current = true;
-    function create(parsed: ParsedTask | null) {
-      const final = resolveDraft(parsed);
-      createTask.mutate({
-        ...final.values,
-        description: final.values.description.trim() || null,
-        title: final.title,
-      });
-    }
     if (magic.parse.status === "done") {
       create(magic.parse.task);
     } else {

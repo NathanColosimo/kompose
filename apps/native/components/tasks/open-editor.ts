@@ -2,14 +2,14 @@ import { usePathname } from "expo-router";
 import React from "react";
 
 /** Where the editors of a task, a tag and an event open. */
-const EDITORS = ["task", "tag", "event"];
+const EDITORS = new Set(["task", "tag", "event"]);
 
 let isEditorOpen = false;
 
 export function useWatchEditors() {
   const pathname = usePathname();
   React.useEffect(() => {
-    isEditorOpen = EDITORS.includes(pathname.split("/")[1] ?? "");
+    isEditorOpen = EDITORS.has(pathname.split("/")[1] ?? "");
   }, [pathname]);
 }
 

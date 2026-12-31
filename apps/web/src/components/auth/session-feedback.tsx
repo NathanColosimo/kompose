@@ -30,9 +30,9 @@ function SessionFeedback({
   const handleRetry = useCallback(() => onRetry(), [onRetry]);
   if (!error) {
     return (
-      <p className="animate-[appears_200ms_1s_backwards]" role="status">
+      <output className="animate-[appears_200ms_1s_backwards]">
         Loading your workspace…
-      </p>
+      </output>
     );
   }
 

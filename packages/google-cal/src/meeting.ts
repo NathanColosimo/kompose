@@ -63,6 +63,9 @@ function* meetingUrls(event: Partial<GoogleEvent>) {
 export const extractMeetingLink = (event: Partial<GoogleEvent>) =>
   firstMeeting(meetingUrls(event));
 
+const isMeeting = (url: string) =>
+  ruleIndex(new URL(url).hostname) !== OTHER_MEETING;
+
 /**
  * For the web, where a link in the notes has a button of its own: only one on
  * a known host is a meeting there.
@@ -70,8 +73,6 @@ export const extractMeetingLink = (event: Partial<GoogleEvent>) =>
 export function eventLinks(event: Partial<GoogleEvent>) {
   const { description, ...rest } = event;
   const inNotes = linksIn(description ?? "").filter((url) => URL.canParse(url));
-  const isMeeting = (url: string) =>
-    ruleIndex(new URL(url).hostname) !== OTHER_MEETING;
   const meetingLink = firstMeeting([
     ...meetingUrls(rest),
     ...inNotes.filter(isMeeting),

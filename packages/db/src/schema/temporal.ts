@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { customType } from "drizzle-orm/pg-core";
 import { Temporal } from "temporal-polyfill";
-import z from "zod";
+import { z } from "zod";
 
 /** A `date` column, read and written as a `Temporal.PlainDate`. */
 export const plainDate = customType<{

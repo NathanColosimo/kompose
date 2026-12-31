@@ -3,22 +3,23 @@ import type { Colors } from "./schema";
 const PASTEL_MAX_SATURATION = 0.55;
 const PASTEL_MIN_LIGHTNESS = 0.78;
 
+const normalizeRecord = (record: Colors["event"]) => {
+  if (!record) {
+    return;
+  }
+  return Object.fromEntries(
+    Object.entries(record).map(([id, color]) => [
+      id,
+      {
+        background: pastelizeColor(color.background),
+        foreground: color.foreground ?? "#1d1d1d",
+      },
+    ])
+  );
+};
+
 /** The palette with every background softened to a pastel. */
 export function normalizeGoogleColors(data: Colors): Colors {
-  const normalizeRecord = (record: Colors["event"]) => {
-    if (!record) {
-      return;
-    }
-    return Object.fromEntries(
-      Object.entries(record).map(([id, color]) => [
-        id,
-        {
-          background: pastelizeColor(color.background),
-          foreground: color.foreground ?? "#1d1d1d",
-        },
-      ])
-    );
-  };
   return {
     ...data,
     calendar: normalizeRecord(data.calendar),

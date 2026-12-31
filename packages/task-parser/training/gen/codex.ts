@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import * as Bun from "bun";
 
 export function itemsSchema(properties: Record<string, object>) {
@@ -32,11 +32,11 @@ export async function codexJson<T>({
   prompt: string;
   schema: object;
 }): Promise<T> {
-  const dir = await mkdtemp(join(tmpdir(), "codex-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "codex-"));
   try {
-    const output = join(dir, "out.json");
-    const stderr = Bun.file(join(dir, "stderr"));
-    const schemaFile = join(dir, "schema.json");
+    const output = path.join(dir, "out.json");
+    const stderr = Bun.file(path.join(dir, "stderr"));
+    const schemaFile = path.join(dir, "schema.json");
     await Bun.write(schemaFile, JSON.stringify(schema));
     const { ELECTRON_RUN_AS_NODE: _, ...env } = process.env;
     const child = Bun.spawn(

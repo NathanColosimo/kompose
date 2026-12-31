@@ -350,10 +350,12 @@ function countIn(
       ? [...new Set(repeat.byDay)]
       : [first.dayOfWeek];
     const cycle = 7 * interval;
-    return weekdays.reduce((count, day) => {
+    let count = 0;
+    for (const day of weekdays) {
       const offset = (day - first.dayOfWeek + cycle) % cycle;
-      return count + Math.ceil((days - offset) / cycle);
-    }, 0);
+      count += Math.ceil((days - offset) / cycle);
+    }
+    return count;
   }
   const last = first.add({ days: days - 1 });
   const months = (last.year - first.year) * 12 + last.month - first.month;
@@ -638,7 +640,8 @@ function firstOccurrence(
     }
     return date;
   });
-  return next.reduce((a, b) => (before(b, a) ? b : a));
+  const [soonest = first] = next.sort(Temporal.PlainDate.compare);
+  return soonest;
 }
 
 function resolveRepeat(

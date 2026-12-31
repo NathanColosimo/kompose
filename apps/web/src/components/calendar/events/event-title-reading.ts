@@ -76,20 +76,21 @@ export function editsAfterTaskTab(
   );
 }
 
+const pickerTime = (value: Temporal.PlainTime | null, kept: string) =>
+  value ? value.toString({ smallestUnit: "minute" }) : kept;
+
 /**
  * A day read as all day keeps the slot's times in the form, for turning
  * all day off again. A time the reading moved loses the slot's moment.
  */
 function valuesOf(times: EventTimes, base: WhenValues): WhenValues {
-  const time = (value: Temporal.PlainTime | null, kept: string) =>
-    value ? value.toString({ smallestUnit: "minute" }) : kept;
   const values: WhenValues = {
     allDay: times.allDay,
     endDate: temporalToPickerDate(times.endDate),
-    endTime: time(times.endTime, base.endTime),
+    endTime: pickerTime(times.endTime, base.endTime),
     recurrence: times.recurrence,
     startDate: temporalToPickerDate(times.startDate),
-    startTime: time(times.startTime, base.startTime),
+    startTime: pickerTime(times.startTime, base.startTime),
   };
   const moved = changedFields(base, values);
   return {

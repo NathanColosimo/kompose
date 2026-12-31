@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { $ } from "bun";
 
 // Both builds and the hash come from one copy, so an edit saved mid-build
@@ -17,12 +17,12 @@ const rowTile = /^#define ROW_TILE (?<rows>\d+)$/mu.exec(code.toString())
 if (!rowTile) {
   throw new Error("Missing ROW_TILE in kernel.c");
 }
-const directory = await mkdtemp(join(tmpdir(), "task-parser-kernel-"));
-const source = join(directory, "kernel.c");
+const directory = await mkdtemp(path.join(tmpdir(), "task-parser-kernel-"));
+const source = path.join(directory, "kernel.c");
 await writeFile(source, code);
 
 async function compile(features: string[]) {
-  const out = join(directory, `${features.length}.wasm`);
+  const out = path.join(directory, `${features.length}.wasm`);
   await $`uvx --from ziglang==0.17.1 python -m ziglang cc ${[
     "-target",
     "wasm32-freestanding",

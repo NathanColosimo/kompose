@@ -74,7 +74,9 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   const pendingRef = useRef(false);
   const confirmation = useMutation({
     networkMode: "always",
-    mutationFn: async () => onConfirm(),
+    mutationFn: async () => {
+      await onConfirm();
+    },
     onSuccess: () => onOpenChange(false),
     onSettled: () => {
       pendingRef.current = false;

@@ -8,7 +8,7 @@ const LONG_WORD = /\p{L}{6,}/gu;
  */
 export function withSoftHyphens(text: string) {
   return text.replace(LONG_WORD, (word) => {
-    const letters = Array.from(word);
+    const letters = [...word];
     return letters
       .map((letter, i) =>
         i >= 3 && i <= letters.length - 3 ? `\u00AD${letter}` : letter

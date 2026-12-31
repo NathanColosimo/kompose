@@ -52,11 +52,11 @@ function CloseCountdown({ onStay }: { onStay: () => void }) {
   return (
     <div className="flex max-w-sm flex-col items-center gap-4 text-center">
       <h1 className="text-2xl font-semibold tracking-tight">Kompose is open</h1>
-      <p className="text-muted-foreground text-sm" role="status">
+      <output className="text-muted-foreground text-sm">
         {secondsLeft > 0
           ? `You can carry on in the desktop app. This tab will close in ${secondsLeft} ${secondsLeft === 1 ? "second" : "seconds"}.`
           : "You can carry on in the desktop app and close this tab."}
-      </p>
+      </output>
       <Button onClick={onStay} type="button" variant="outline">
         Stay in the browser
       </Button>

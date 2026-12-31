@@ -166,6 +166,8 @@ export function formatTimeRange(
   return formatRange(timeRange(start, end), locale);
 }
 
+const isPeriod = (part: Intl.DateTimeFormatPart) => part.type === "dayPeriod";
+
 function formatRange(
   { start, end, sameDay, withDate }: ReturnType<typeof timeRange>,
   locale?: string
@@ -180,7 +182,6 @@ function formatRange(
   const endParts = format.formatToParts(end.epochMilliseconds);
   const startParts = format.formatToParts(start.epochMilliseconds);
   // Say AM or PM once when both ends share it on the same day.
-  const isPeriod = (part: Intl.DateTimeFormatPart) => part.type === "dayPeriod";
   const shared =
     sameDay &&
     startParts.find(isPeriod)?.value === endParts.find(isPeriod)?.value;

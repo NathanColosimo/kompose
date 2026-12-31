@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { Temporal } from "temporal-polyfill";
-import z from "zod";
+import { z } from "zod";
 import { WhoopApiError, WhoopParseError } from "./errors";
 import type {
   WhoopCycle,

@@ -15,7 +15,7 @@ export function getLinkTitle(meta: LinkMeta): string {
   return (
     meta.title ||
     // As text: a saved link can be one the URL parser refuses.
-    meta.url.replace(
+    meta.url.replaceAll(
       /^https?:[\\/]*(?:[^\\/?#]*@)?(?:www\.)?|\/?(?:[?#].*)?$/giu,
       ""
     )

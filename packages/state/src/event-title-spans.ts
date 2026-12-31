@@ -299,7 +299,7 @@ function withUntil(
       DASH_BEFORE.test(text.slice(0, last.start)) &&
       !readWhen(start.text).phrase.time
     ) {
-      spans = spans.with(-1, { ...last, label: "S" });
+      spans = [...spans.slice(0, -1), { ...last, label: "S" }];
     }
     return { spans, until };
   }

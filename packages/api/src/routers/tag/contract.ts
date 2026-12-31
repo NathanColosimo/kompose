@@ -1,6 +1,6 @@
 import { tagInsertSchema, tagSelectSchema } from "@kompose/db/schema/tag";
 import { oc } from "@orpc/contract";
-import z from "zod";
+import { z } from "zod";
 import { byName, tagColorNames, tagIconNames } from "./colors";
 
 export const tagIconSchema = z.enum(tagIconNames);

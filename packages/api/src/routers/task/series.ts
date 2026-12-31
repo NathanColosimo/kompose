@@ -210,29 +210,31 @@ export function repeatingTasks(
     }));
 }
 
+// Postgres returns jsonb keys in its own order, and toggling a weekday in an
+// editor reorders `byDay`.
+const comparableJson = (value: unknown) =>
+  JSON.stringify(value ?? null, (_key, part) => {
+    if (Array.isArray(part)) {
+      return part.every((item) => typeof item === "string")
+        ? [...part].sort()
+        : part;
+    }
+    return part && typeof part === "object"
+      ? Object.fromEntries(Object.entries(part).sort())
+      : part;
+  });
+
 /** The fields of `edit` that `task` has another value for. */
 export function changedFields<Fields extends object>(
   task: Fields,
   edit: Partial<Fields>
 ): Partial<Fields> {
-  // Postgres returns jsonb keys in its own order, and toggling a weekday in an
-  // editor reorders `byDay`.
-  const text = (value: unknown) =>
-    JSON.stringify(value ?? null, (_key, part) => {
-      if (Array.isArray(part)) {
-        return part.every((item) => typeof item === "string")
-          ? [...part].sort()
-          : part;
-      }
-      return part && typeof part === "object"
-        ? Object.fromEntries(Object.entries(part).sort())
-        : part;
-    });
   // Object.entries and fromEntries widen the keys to string.
   return Object.fromEntries(
     Object.entries(edit).filter(
       ([key, value]) =>
-        value !== undefined && text(value) !== text(task[key as keyof Fields])
+        value !== undefined &&
+        comparableJson(value) !== comparableJson(task[key as keyof Fields])
     )
   ) as Partial<Fields>;
 }

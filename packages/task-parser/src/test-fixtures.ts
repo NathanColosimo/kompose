@@ -13,5 +13,5 @@ export function shippedWeights(): ArrayBuffer {
 /** A file in training/testset/parity (written by training/model/dump_*.py). */
 export function parityFixture<T>(name: string): T {
   const url = new URL(`../training/testset/parity/${name}`, import.meta.url);
-  return JSON.parse(readFileSync(url, "utf8")) as T;
+  return JSON.parse(readFileSync(url, "utf-8")) as T;
 }

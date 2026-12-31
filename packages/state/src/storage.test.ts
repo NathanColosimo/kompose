@@ -60,7 +60,9 @@ test("a rejected write keeps the selection without an unhandled rejection", asyn
   const store = createStore();
   store.set(visibleCalendarsAtom, []);
   // Let the runtime report any unhandled rejection before this test ends.
-  await new Promise<void>((resolve) => setImmediate(resolve));
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
   store.sub(visibleCalendarsAtom, () => undefined)();
   expect(store.get(visibleCalendarsAtom)).toEqual([]);
 });

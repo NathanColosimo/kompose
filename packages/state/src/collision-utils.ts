@@ -331,9 +331,9 @@ function layoutGroup(
         columnSpan: 1,
         continuesFrom: null,
         hiddenBy: behind,
-        rail: rail >= 0 ? rail : null,
+        rail: rail === -1 ? null : rail,
         uncoveredMinutes:
-          rail >= 0 ? member.endMinutes - member.startMinutes : 0,
+          rail === -1 ? 0 : member.endMinutes - member.startMinutes,
         zIndex: member.zIndex,
       });
       continue;

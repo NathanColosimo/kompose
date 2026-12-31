@@ -1,5 +1,5 @@
 import { Temporal } from "temporal-polyfill";
-import z from "zod";
+import { z } from "zod";
 
 const whoopDateTimeSchema = z.iso
   .datetime({ offset: true })

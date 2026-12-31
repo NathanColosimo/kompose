@@ -12,6 +12,8 @@ const config: KnipConfig = {
     "apps/native/fingerprint.config.js": ["exports"],
     // @bacons/apple-targets loads each target's config the same way.
     "apps/native/targets/*/expo-target.config.js": ["exports"],
+    // Metro takes these in place of the file they're named after.
+    "apps/native/**/*.android.ts": ["files"],
     // Nitro finds each handler and plugin by its path.
     "apps/web/server/**": ["exports"],
     // Schemas, and the contract pieces built from them, stay exported for

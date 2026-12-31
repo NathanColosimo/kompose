@@ -33,7 +33,9 @@ export function without(span: Span, start: number, end: number): Span[] {
   ];
 }
 
-export class MarkupError extends Error {}
+export class MarkupError extends Error {
+  override name = "MarkupError";
+}
 
 const LABEL_SET = new Set<string>(LABELS);
 

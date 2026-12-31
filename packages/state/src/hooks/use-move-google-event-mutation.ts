@@ -24,7 +24,7 @@ export function moveGoogleEventMutationOptions(
 ) {
   return {
     networkMode: HELD_WRITE_NETWORK_MODE,
-    mutationFn: async ({
+    mutationFn: ({
       failureMessage: _failureMessage,
       ...variables
     }: MoveEventInput & HeldSave) => orpc.googleCal.events.move(variables),

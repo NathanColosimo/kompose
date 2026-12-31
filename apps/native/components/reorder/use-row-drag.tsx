@@ -113,7 +113,7 @@ export function useRowDrag({
   const [drag, setDrag] = useState<Drag | null>(null);
 
   // The list has taken a dropped row's move once its rows have changed.
-  const runKey = drag ? run.join() : null;
+  const runKey = drag ? run.join(",") : null;
   if (drag?.droppedOn != null && drag.droppedOn !== runKey) {
     setDrag(null);
   }
@@ -211,7 +211,7 @@ export function useRowDrag({
       return row && localY >= row.y && localY < row.y + row.height;
     });
     // A row still settling from the last drag is dropped before the next.
-    if (from < 0 || isHeld) {
+    if (from === -1 || isHeld) {
       return;
     }
     const id = run[from];
@@ -243,7 +243,8 @@ export function useRowDrag({
           return;
         }
         setDrag(
-          (current) => current && { ...current, droppedOn: current.run.join() }
+          (current) =>
+            current && { ...current, droppedOn: current.run.join(",") }
         );
         move.current(movedTo(run, from, to), id);
       },

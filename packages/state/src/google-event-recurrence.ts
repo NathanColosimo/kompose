@@ -142,8 +142,8 @@ export function buildGoogleEventRecurrenceRule(
   const previous = base?.options();
   const frequencyChanged = previous?.freq !== freq;
   const daysChanged =
-    byDay.join() !== (previous?.byDay ?? []).join() ||
-    monthDays.join() !== (previous?.byMonthDay ?? []).join();
+    byDay.join(",") !== (previous?.byDay ?? []).join(",") ||
+    monthDays.join(",") !== (previous?.byMonthDay ?? []).join(",");
   const until =
     end.type === "until"
       ? new RRuleTemporal({
@@ -181,13 +181,14 @@ export const WEEKDAY_CODES = GOOGLE_EVENT_WEEKDAYS.map(
   (weekday) => weekday.value
 );
 
+const weekdayRank = (code: string) => WEEKDAY_CODES.indexOf(code.slice(-2));
+
 /**
  * BYDAY codes in Monday-first order ("TH,MO" becomes "MO,TH").
  * A weekday of the month sorts by its weekday ("1FR" after "3MO").
  */
 export function weekOrdered(days: string[]): string[] {
-  const rank = (code: string) => WEEKDAY_CODES.indexOf(code.slice(-2));
-  return [...days].sort((a, b) => rank(a) - rank(b));
+  return [...days].sort((a, b) => weekdayRank(a) - weekdayRank(b));
 }
 
 /** The BYDAY weekday `date` falls on: "TU". */
@@ -343,6 +344,9 @@ export function occurrenceRepeatShown(params: {
   return params.seriesRecurrence ?? [];
 }
 
+const comparableRules = (lines: string[]) =>
+  JSON.stringify(lines.map(sortedRuleParts));
+
 /**
  * Whether an editor's repeat now differs from the series' (what a save
  * sends): the user touched it and it isn't the series' own list, so a
@@ -355,11 +359,9 @@ export function repeatChanged(params: {
   /** The series' recurrence (the event's own, or its master's). */
   source: string[];
 }): boolean {
-  const normalized = (lines: string[]) =>
-    JSON.stringify(lines.map(sortedRuleParts));
   return (
     params.edited &&
-    normalized(params.recurrence ?? []) !== normalized(params.source)
+    comparableRules(params.recurrence ?? []) !== comparableRules(params.source)
   );
 }
 

@@ -401,6 +401,13 @@ export function EventEditPopover({
   );
 }
 
+const dayOf = (date: Date) => temporalToPickerDate(pickerDateToTemporal(date));
+
+const momentOf = (date: Date) =>
+  Temporal.Instant.fromEpochMilliseconds(date.getTime())
+    .toZonedDateTimeISO(Temporal.Now.timeZoneId())
+    .toString();
+
 /** What the form shows of an event, or of the slot for a new one. */
 function eventFormValues({
   accountId,
@@ -441,19 +448,14 @@ function eventFormValues({
       startTime: "09:00",
     };
   }
-  const day = (date: Date) => temporalToPickerDate(pickerDateToTemporal(date));
-  const moment = (date: Date) =>
-    Temporal.Instant.fromEpochMilliseconds(date.getTime())
-      .toZonedDateTimeISO(Temporal.Now.timeZoneId())
-      .toString();
   return {
     ...shared,
     allDay: false,
-    endDate: day(end),
-    endMoment: moment(end),
+    endDate: dayOf(end),
+    endMoment: momentOf(end),
     endTime: formatTimeString(end),
-    startDate: day(start),
-    startMoment: moment(start),
+    startDate: dayOf(start),
+    startMoment: momentOf(start),
     startTime: formatTimeString(start),
   };
 }
@@ -1150,6 +1152,12 @@ function EventFields({
 const endsAnotherDay = ({ endDate, startDate }: EventFormValues) =>
   !pickerDateToTemporal(startDate).equals(pickerDateToTemporal(endDate));
 
+const clockText = (time: string) =>
+  Temporal.PlainTime.from(time).toLocaleString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
 /** "Today at 2:15 – 2:45 PM" or "Today – Fri, Dec 25 all day", each part to press. */
 function EventWhen({
   endRef,
@@ -1170,11 +1178,6 @@ function EventWhen({
   const day = pickerDateToTemporal(values.startDate);
   const endDay = pickerDateToTemporal(values.endDate);
   const hasEndDay = showsEndDay || endsAnotherDay(values);
-  const clock = (time: string) =>
-    Temporal.PlainTime.from(time).toLocaleString(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-    });
   const move = (next: {
     date?: Temporal.PlainDate;
     time?: Temporal.PlainTime;
@@ -1206,7 +1209,7 @@ function EventWhen({
               ? formatClockTime(
                   day.toZonedDateTime({ plainTime: startTime, timeZone: "UTC" })
                 )
-              : clock(startTime)}
+              : clockText(startTime)}
           </EditorValue>
         </TimePicker>
       )}
@@ -1258,7 +1261,7 @@ function EventWhen({
           ) : (
             <>
               <span className="sr-only">End time </span>
-              {hasEndDay ? "at" : "–"} {clock(endTime)}
+              {hasEndDay ? "at" : "–"} {clockText(endTime)}
             </>
           )}
         </EditorValue>
@@ -1425,10 +1428,10 @@ function EventRepeat({
           words={showsRule ? words : null}
         />
       ) : null}
-      <span className="text-muted-foreground not-empty:py-1" role="status">
+      <output className="text-muted-foreground not-empty:py-1">
         {/* Filled after it mounts, or it often isn't announced. */}
         {useDeferredValue(status, null)}
-      </span>
+      </output>
       {series?.ruleFailed ? (
         <EditorValue className={EDITOR_ASIDE} onClick={series.retry}>
           Retry
@@ -1563,6 +1566,9 @@ const REPLIED = {
   tentative: "you said maybe",
 };
 
+const guestName = (guest: EventGuest) =>
+  guest.displayName ?? guest.email ?? "Guest";
+
 /** The user's own answer, how many come, and who doesn't or hasn't said. */
 function EventGuests({
   accountId,
@@ -1580,8 +1586,6 @@ function EventGuests({
   const organizer = event.organizer?.displayName ?? event.organizer?.email;
   // An invitation's own line says what the user answered.
   const others = reply ? people.filter((guest) => !guest.self) : people;
-  const nameOf = (guest: EventGuest) =>
-    guest.displayName ?? guest.email ?? "Guest";
   return (
     <>
       {reply ? (
@@ -1610,7 +1614,7 @@ function EventGuests({
                 >
                   <div className="min-w-0 wrap-anywhere">
                     <p className="select-all">
-                      {nameOf(guest)}
+                      {guestName(guest)}
                       {guest.self && ownCalendar && " (you)"}
                     </p>
                     {guest.displayName && guest.email && (
@@ -1629,7 +1633,7 @@ function EventGuests({
             NOT_GOING.map(([status, label]) => {
               const names = others
                 .filter((guest) => guest.responseStatus === status)
-                .map(nameOf);
+                .map(guestName);
               return names.length > 0 ? (
                 <p className="w-full pb-1 text-xs wrap-anywhere" key={status}>
                   <span className="text-muted-foreground">{label}:</span>{" "}

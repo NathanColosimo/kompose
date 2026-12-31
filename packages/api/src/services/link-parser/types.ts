@@ -55,7 +55,7 @@ function decodeEntity(entity: string): string {
 }
 
 export function decodeHtmlEntities(value: string): string {
-  return value.replace(
+  return value.replaceAll(
     /&(?<entity>#x?[0-9a-fA-F]+|[a-zA-Z]+);/gu,
     (_, entity: string) => decodeEntity(entity)
   );

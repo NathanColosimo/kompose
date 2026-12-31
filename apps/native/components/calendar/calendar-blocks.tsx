@@ -19,6 +19,7 @@ import { Pressable, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
 import Animated, {
+  createAnimatedComponent,
   useAnimatedStyle,
   useDerivedValue,
   useReducedMotion,
@@ -1052,7 +1053,7 @@ const HANDLE_BAR_PT = 6;
 
 const NOT_RESIZED = { lengthen: 0, minutes: 0 };
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const AnimatedPressable = createAnimatedComponent(Pressable);
 
 export interface BlockDrag {
   carry: Omit<Carry, "hours">;

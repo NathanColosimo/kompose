@@ -153,12 +153,9 @@ function AgendaList({ start }: { start: Temporal.PlainDate }) {
       <div className="relative mx-auto max-w-3xl px-2 pb-6">
         {/* Beside the first heading, so rows don't move up when it goes. */}
         {isLoading && later === AGENDA_PAGE_DAYS ? (
-          <p
-            className="text-muted-foreground absolute top-4 right-5 z-20 text-xs"
-            role="status"
-          >
+          <output className="text-muted-foreground absolute top-4 right-5 z-20 text-xs">
             Loading events…
-          </p>
+          </output>
         ) : null}
         {sections.map(({ heading, rows }) => (
           <section data-day={heading.day.toString()} key={heading.key}>

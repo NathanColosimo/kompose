@@ -17,7 +17,7 @@ const SECTION_HEADING = /^\d+\.\s/u;
 /** Splits a plain-text legal document at its blank lines and drops indentation. */
 export function splitLegalBlocks(source: string) {
   return source.split(BLANK_LINE).flatMap((block) => {
-    const text = block.replace(/^\s+/gmu, "").trim();
+    const text = block.replaceAll(/^\s+/gmu, "").trim();
     return text ? [text] : [];
   });
 }

@@ -1,5 +1,5 @@
 import { asyncIteratorObject, oc } from "@orpc/contract";
-import z from "zod";
+import { z } from "zod";
 import { syncEventSchema } from "../../realtime/events";
 
 export type { SyncEvent } from "../../realtime/events";

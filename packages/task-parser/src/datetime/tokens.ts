@@ -55,17 +55,17 @@ function normalizeText(text: string) {
   return (
     normalized
       .toLowerCase()
-      .replace(/[’‘]/gu, "'")
-      .replace(/\b(?<meridiem>[ap])\.m\b\.?/gu, "$1m")
-      .replace(/-ish\b/gu, "ish")
-      .replace(/\bleap day\b/gu, "february 29")
-      .replace(
+      .replaceAll(/[’‘]/gu, "'")
+      .replaceAll(/\b(?<meridiem>[ap])\.m\b\.?/gu, "$1m")
+      .replaceAll(/-ish\b/gu, "ish")
+      .replaceAll(/\bleap day\b/gu, "february 29")
+      .replaceAll(
         /\b(?:close of business|end of (?:the )?(?:business |work(?:ing)? )?day)\b/gu,
         "eod"
       )
       // Separators typed instead of spaces: "oct+28", "next_tue".
-      .replace(/(?<=[\p{L}\d])[+_](?=[\p{L}\d])/gu, " ")
-      .replace(
+      .replaceAll(/(?<=[\p{L}\d])[+_](?=[\p{L}\d])/gu, " ")
+      .replaceAll(
         /\b(?<tens>twenty|thirty)[- ](?<unit>first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/gu,
         (_m, tens: string, unit: string) =>
           `${(tens === "twenty" ? 20 : 30) + (lookup(ORDINAL_WORDS, unit) ?? 0)}th`

@@ -76,7 +76,7 @@ test("a row added at the front leaves the others as they were", () => {
 test("a reordered list is new, and holds the rows it had", () => {
   const old = tasks();
 
-  const kept = keepUnchanged(old, tasks().reverse()) as typeof old;
+  const kept = keepUnchanged(old, tasks().toReversed()) as typeof old;
 
   expect(kept[0]).toBe(old[1]);
   expect(kept[1]).toBe(old[0]);

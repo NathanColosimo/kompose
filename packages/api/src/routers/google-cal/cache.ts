@@ -53,6 +53,7 @@ export class GoogleCalendarCacheService extends Context.Service<GoogleCalendarCa
   "GoogleCalendarCacheService",
   {
     make: Effect.sync(() => {
+      // oxlint-disable-next-line unicorn/consistent-function-scoping -- The service's methods below are built on it
       const readThrough =
         <A>(
           resource: string,

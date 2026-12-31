@@ -99,7 +99,7 @@ const readSnapshotCalendars = Effect.fn("Widgets.readSnapshotCalendars")(
         }),
       { concurrency: "unbounded" }
     );
-    return accounts.flat(2);
+    return accounts.flat().flat();
   }
 );
 

@@ -85,7 +85,7 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     // Tab through the day's appointments and counts in time order.
     return {
       hidden: hiddenRows,
-      blocks: [...live.visible, ...live.overflow].sort(
+      blocks: [...live.visible, ...live.overflow].toSorted(
         (a, b) => a.start - b.start
       ),
       front: rows.length + 1,

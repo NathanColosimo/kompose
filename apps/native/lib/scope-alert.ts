@@ -51,7 +51,7 @@ function askScope<TScope extends string>({
     message,
     // Android shows three buttons, the last one on top. With three scopes
     // Back is its Cancel.
-    Platform.OS === "android" ? buttons.slice(0, 3).reverse() : buttons,
+    Platform.OS === "android" ? buttons.slice(0, 3).toReversed() : buttons,
     { cancelable: true }
   );
 }

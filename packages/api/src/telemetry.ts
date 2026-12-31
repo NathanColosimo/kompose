@@ -55,8 +55,8 @@ class ExportSpanProcessor extends BatchSpanProcessor {
       // Keep Vercel alive until this span's export finishes. Vercel has to be
       // asked before the response is sent. See documents/otel.md.
       waitUntil(
-        new Promise<void>((exported) => {
-          this.#exported.set(span.spanContext().spanId, exported);
+        new Promise<void>((resolve) => {
+          this.#exported.set(span.spanContext().spanId, resolve);
         })
       );
     }

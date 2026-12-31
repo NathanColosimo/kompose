@@ -13,7 +13,7 @@ import { instantSchema, plainDateSchema } from "@kompose/db/schema/temporal";
 import type { InferSchemaOutput, ProcedureContract } from "@orpc/contract";
 import { oc } from "@orpc/contract";
 import { uuidv7 } from "uuidv7";
-import z from "zod";
+import { z } from "zod";
 import { tagsSchema } from "../tag/contract";
 
 // Re-export types for frontend use (native app lacks @kompose/db dependency)

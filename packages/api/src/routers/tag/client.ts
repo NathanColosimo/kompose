@@ -17,7 +17,7 @@ import {
 import { InvalidTagError, TagConflictError, TagNotFoundError } from "./errors";
 
 export class TagService extends Context.Service<TagService>()("TagService", {
-  make: Effect.gen(function* () {
+  make: Effect.sync(() => {
     const listTags = Effect.fn("TagService.listTags")(function* (
       userId: string
     ) {

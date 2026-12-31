@@ -29,11 +29,11 @@ export function rawText(value: string) {
 }
 
 export async function readJson<T>(file: string): Promise<T> {
-  return JSON.parse(await readFile(file, "utf8"));
+  return JSON.parse(await readFile(file, "utf-8"));
 }
 
 export async function readJsonl<T>(file: string): Promise<T[]> {
-  return (await readFile(file, "utf8"))
+  return (await readFile(file, "utf-8"))
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line) as T);
@@ -52,7 +52,9 @@ export async function writeBatch(file: string, batch: object) {
 
 /** The .json files in `dir`, sorted. */
 export async function jsonFiles(dir: string) {
-  return (await readdir(dir)).filter((file) => file.endsWith(".json")).sort();
+  return (await readdir(dir))
+    .filter((file) => file.endsWith(".json"))
+    .toSorted();
 }
 
 /** Resolved task fields as JSON, with the chosen tags' names. */
@@ -101,7 +103,7 @@ function canonicalRecurrence(recurrence: unknown, startDate: unknown) {
     }
   }
   if (Array.isArray(rule.byDay)) {
-    rule.byDay = [...rule.byDay].sort(
+    rule.byDay = rule.byDay.toSorted(
       (a, b) => WEEKDAY_CODES.indexOf(a) - WEEKDAY_CODES.indexOf(b)
     );
   }

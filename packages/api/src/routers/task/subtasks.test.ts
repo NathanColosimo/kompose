@@ -7,14 +7,14 @@ import { newUser } from "./user-fixture.test";
 
 /** The error a call failed with, for a call expected to fail. */
 async function failure(promise: Promise<unknown>) {
-  const error = await promise.then(
+  const failed = await promise.then(
     () => expect.unreachable(),
-    (caught: unknown) => caught
+    (error: unknown) => error
   );
-  if (!(error instanceof ORPCError)) {
-    throw error;
+  if (!(failed instanceof ORPCError)) {
+    throw failed;
   }
-  return error;
+  return failed;
 }
 
 const byId = <T extends { id: string }>(tasks: T[], id: string) =>

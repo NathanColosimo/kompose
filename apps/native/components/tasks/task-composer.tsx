@@ -59,7 +59,7 @@ export interface TaskComposerHandle {
 
 type Chip = {
   /** What the tap takes off: a part of the reading, or a tag's ID. */
-  field: ReadField | (string & {});
+  field: ReadField | (string & Record<never, never>);
   label: string;
   spoken?: string;
 } & ({ tag: TagSelect } | { icon: LucideIcon });

@@ -239,12 +239,10 @@ for (const row of matrix) {
             status: done ? "done" : "todo",
           });
           const ctx = { ...context, targetDate: target.date };
-          let expectedSection: Section;
-          if (target.section === "todaySections") {
-            expectedSection = row.todaySections[dueIndex] ?? null;
-          } else {
-            expectedSection = row[target.section];
-          }
+          let expectedSection: Section =
+            target.section === "todaySections"
+              ? (row.todaySections[dueIndex] ?? null)
+              : row[target.section];
           if (done) {
             expectedSection = target.date.equals(today) ? "done" : null;
           }

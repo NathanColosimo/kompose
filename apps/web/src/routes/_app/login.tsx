@@ -55,9 +55,9 @@ function DashboardRedirect() {
       {handoff.isError ? (
         <p role="alert">{handoff.error.message}</p>
       ) : (
-        <p className="text-muted-foreground" role="status">
+        <output className="text-muted-foreground">
           Opening your workspace…
-        </p>
+        </output>
       )}
       <Button
         disabled={handoff.isPending}

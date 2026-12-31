@@ -102,7 +102,7 @@ function createHarness(
             PLUGIN_CONNECTIONS_QUERY_KEY
           );
           return answered === undefined
-            ? new Promise<never>(() => undefined)
+            ? Promise.withResolvers<never>().promise
             : Promise.resolve(answered);
         }
         const { promise, resolve } = Promise.withResolvers<DayData>();

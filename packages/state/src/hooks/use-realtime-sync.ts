@@ -108,10 +108,10 @@ function refreshSyncQueries(
       return;
     case "days":
       refreshDayData(queryClient);
-      return;
+      break;
     case "keepalive":
     case "reconnect":
-      return;
+      break;
     default:
       event satisfies never;
   }

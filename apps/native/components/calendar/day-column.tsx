@@ -763,6 +763,27 @@ function sameDayProps<Props extends object>(
   );
 }
 
+// Keep the original segments for rails and menus. A hidden block may
+// resume in a lane that frees up partway through it.
+const shownPart = <Block extends DayBlock>(
+  block: Block,
+  from: number | null
+): Block => {
+  if (from === null) {
+    return block;
+  }
+  const { segment } = block;
+  return {
+    ...block,
+    segment: {
+      ...segment,
+      segmentStart: segment.segmentStart.add({
+        minutes: from - minutesFromMidnight(segment.segmentStart),
+      }),
+    },
+  };
+};
+
 /** Memoized: its props must stay the same while the calendar pages. */
 export const DayColumn = memo(function DayColumnInner({
   dayKey,
@@ -881,26 +902,6 @@ export const DayColumn = memo(function DayColumnInner({
     }
     return { ...block, layout };
   });
-  // Keep the original segments for rails and menus. A hidden block may
-  // resume in a lane that frees up partway through it.
-  const shownPart = <Block extends DayBlock>(
-    block: Block,
-    from: number | null
-  ): Block => {
-    if (from === null) {
-      return block;
-    }
-    const { segment } = block;
-    return {
-      ...block,
-      segment: {
-        ...segment,
-        segmentStart: segment.segmentStart.add({
-          minutes: from - minutesFromMidnight(segment.segmentStart),
-        }),
-      },
-    };
-  };
   const drawn = placed.flatMap((block) => {
     const { continuesFrom, hiddenBy, rail } = block.layout;
     if (rail !== null || (hiddenBy !== null && continuesFrom === null)) {

@@ -223,7 +223,7 @@ export function EventEditor({
     initialDraft.startTime,
     initialDraft.endDate,
     initialDraft.endTime,
-  ].join();
+  ].join(",");
   const [lastTime, setLastTime] = useKeptState("time", time);
   if (time !== lastTime) {
     // The event was moved, which is newer than a time typed before it.

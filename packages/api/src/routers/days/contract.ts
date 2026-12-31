@@ -7,7 +7,7 @@ import { plainDateSchema } from "@kompose/db/schema/temporal";
 import { devicePluginIdSchema, pluginIdSchema } from "@kompose/plugins";
 import { oc } from "@orpc/contract";
 import { Temporal } from "temporal-polyfill";
-import z from "zod";
+import { z } from "zod";
 
 const MAX_RANGE_DAYS = 62;
 

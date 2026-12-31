@@ -969,6 +969,12 @@ function prosePart(
 /** "At" only right after a field: not in "bed hold expires at [U:3]". */
 const DUE_CUE = /(?:^\s*at|(?<![^\s,(])(?:by|before|b4|due(?: by| at)?))\s+$/iu;
 
+/** The hour that `part` names, comparable. */
+const clockIn = (part: string) => {
+  const { time, zone } = readWhen(part).phrase;
+  return time && JSON.stringify([time, zone]);
+};
+
 /** "by 5pm" of "by friday 5pm": a due date is a day, so the words keep its hour. */
 function appendDueClock(
   prose: { D: string; T: string },
@@ -980,10 +986,6 @@ function appendDueClock(
   const field = fieldAt(spans, index);
   const gap = text.slice(spans[index - 1]?.end ?? 0, due.start);
   const cue = DUE_CUE.exec(gap)?.[0].trim();
-  const clockIn = (part: string) => {
-    const { time, zone } = readWhen(part).phrase;
-    return time && JSON.stringify([time, zone]);
-  };
   const clock = due.text
     .split(" ")
     .flatMap((_, i, words) => [words.slice(0, i + 1), words.slice(-i - 1)])
@@ -1201,12 +1203,11 @@ function titleAndNote(
       ? rest.replace(LOOSE_ENDS_PATTERN, "")
       : named.text;
   } else if (tags.length > 0) {
-    words = tags
-      .reduce(
-        (left, tag) => left.replace(tag.text, "").replace("  ", " "),
-        text
-      )
-      .replace(LOOSE_ENDS_PATTERN, "");
+    words = text;
+    for (const tag of tags) {
+      words = words.replace(tag.text, "").replace("  ", " ");
+    }
+    words = words.replace(LOOSE_ENDS_PATTERN, "");
   }
   return {
     description: null,
