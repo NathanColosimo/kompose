@@ -22,11 +22,11 @@ import { leave } from "./job.ts";
 import {
   compose,
   composeFile,
-  DAEMON_PORT,
   files,
   hasPortless,
   keeper,
   name,
+  ownPort,
   PROJECT_PREFIX,
   remove,
   root,
@@ -296,7 +296,7 @@ if (isDev) {
   });
 }
 
-daemon.listen(hasPortless ? 0 : DAEMON_PORT, "127.0.0.1");
+daemon.listen(hasPortless ? 0 : ownPort(name), "127.0.0.1");
 await once(daemon, "listening");
 const daemonPort = (daemon.address() as AddressInfo).port;
 writeFileSync(

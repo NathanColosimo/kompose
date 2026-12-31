@@ -113,5 +113,5 @@ registers the name. Install it globally, version 0.19 or later.
   sudo doesn't write. Run `sudo portless hosts sync` once, or start the proxy
   with `bun run portless:proxy` (after `portless proxy stop` if one is
   running). Sandboxes keep working under either.
-- **Without Portless**, as in CI, the address is `http://localhost:4747` and
-  only one sandbox can run on the machine.
+- **Without Portless**, as in CI, the address is `http://localhost:<port>`.
+  The port is made from the sandbox's name, so each sandbox keeps its own.

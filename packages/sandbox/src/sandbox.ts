@@ -91,10 +91,14 @@ const alias = (sandbox: string) => `${sandbox}.kompose`;
 const hostname = (sandbox: string) => `${alias(sandbox)}.localhost`;
 
 /**
- * Without Portless the daemon's own address is the sandbox's, so its port is
- * fixed and one sandbox runs at a time.
+ * Without Portless the daemon's own address is the sandbox's. Its port comes
+ * from the hash that ends the sandbox's name, so it is the same at every
+ * start and known from the name alone. The range is below the ports a system
+ * hands out by itself. Two sandboxes on one machine get the same port about
+ * once in 20,000 pairs, and the second one's daemon then fails to start.
  */
-export const DAEMON_PORT = 4747;
+export const ownPort = (sandbox: string) =>
+  10_000 + (Number.parseInt(sandbox.slice(-4), 16) % 20_000);
 
 export const hasPortless = (await portless("--version")) !== undefined;
 
@@ -105,7 +109,7 @@ export const hasPortless = (await portless("--version")) !== undefined;
 export const address = (sandbox: string) =>
   hasPortless
     ? `https://${hostname(sandbox)}`
-    : `http://localhost:${DAEMON_PORT}`;
+    : `http://localhost:${ownPort(sandbox)}`;
 
 export const url = address(name);
 
