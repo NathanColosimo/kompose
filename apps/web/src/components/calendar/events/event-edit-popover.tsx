@@ -40,7 +40,10 @@ import {
   weekdayCodeOf,
   weekOrdered,
 } from "@kompose/state/google-event-recurrence";
-import { withEditedTime } from "@kompose/state/google-event-times";
+import {
+  eventStartDay,
+  withEditedTime,
+} from "@kompose/state/google-event-times";
 import {
   EVENT_CREATE_FAILURE_MESSAGE,
   SAVE_FAILURE_MESSAGE,
@@ -148,8 +151,8 @@ import {
   buildTemporalPayload,
   eventForScope,
   eventScopeSubject,
-  eventStartDay,
   eventWhen,
+  formBlockedReason,
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
@@ -928,7 +931,7 @@ export function EventEditPopover({
     }
     const request = buildCloseSaveRequestRef.current?.() ?? { type: "none" };
     if (request.type === "invalid") {
-      // The form says why (it, or its repeat, ends before it starts).
+      // The form says why.
       return;
     }
     if (request.type === "none") {
@@ -1152,26 +1155,8 @@ export function EventEditPopover({
   );
 }
 
-function repeatEndsBeforeStart(
-  rule: string | undefined,
-  start: Temporal.PlainDate | null,
-  timeZone: string
-) {
-  if (!(rule && start)) {
-    return false;
-  }
-  const { end } = parseGoogleEventRecurrenceRule(rule);
-  const lastDay =
-    end.type === "until" ? recurrenceEndDay(end.date, timeZone) : null;
-  return lastDay !== null && Temporal.PlainDate.compare(lastDay, start) < 0;
-}
-
 function buildCreatePayload(
   values: EventFormValues,
-  clampToStartIfNeeded: (
-    s: Date | null,
-    e: Date | null
-  ) => { start: Date | null; end: Date | null },
   conferenceData: GoogleEvent["conferenceData"] | null | undefined,
   calendarTimeZone?: string
 ): CloseSaveRequest {
@@ -1180,9 +1165,10 @@ function buildCreatePayload(
     return { type: "none" };
   }
 
-  const temporalPayload = buildTemporalPayload(values, clampToStartIfNeeded, {
-    timeZone: values.recurrence?.length ? calendarTimeZone : undefined,
-  });
+  const temporalPayload = buildTemporalPayload(
+    values,
+    values.recurrence?.length ? calendarTimeZone : undefined
+  );
   if (!temporalPayload) {
     return { type: "none" };
   }
@@ -1195,10 +1181,10 @@ function buildCreatePayload(
         colorId: values.colorId ?? undefined,
         conferenceData: conferenceData ?? undefined,
         description: values.description?.trim() || undefined,
-        end: temporalPayload.endPayload,
+        end: temporalPayload.end,
         location: values.location?.trim() || undefined,
         recurrence: values.recurrence?.length ? values.recurrence : undefined,
-        start: temporalPayload.startPayload,
+        start: temporalPayload.start,
         summary: trimmedTitle,
       },
     },
@@ -1211,10 +1197,6 @@ function buildEditPayload(
   ctx: {
     accountId: string;
     calendarId: string;
-    clampToStartIfNeeded: (
-      s: Date | null,
-      e: Date | null
-    ) => { start: Date | null; end: Date | null };
     conferenceData: GoogleEvent["conferenceData"] | null | undefined;
     calendarTimeZone?: string;
     event: GoogleEvent | undefined;
@@ -1232,16 +1214,12 @@ function buildEditPayload(
   }
   const temporalPayload = buildTemporalPayload(
     values,
-    ctx.clampToStartIfNeeded,
-    {
-      timeZone:
-        values.recurrence?.length ||
-        ctx.event?.recurringEventId ||
-        ctx.event?.recurrence?.length ||
-        ctx.masterRecurrence?.length
-          ? (ctx.calendarTimeZone ?? ctx.timeZone)
-          : undefined,
-    }
+    values.recurrence?.length ||
+      ctx.event?.recurringEventId ||
+      ctx.event?.recurrence?.length ||
+      ctx.masterRecurrence?.length
+      ? (ctx.calendarTimeZone ?? ctx.timeZone)
+      : undefined
   );
   if (!temporalPayload) {
     return { type: "none" };
@@ -1272,11 +1250,11 @@ function buildEditPayload(
       colorId: values.colorId ?? undefined,
       conferenceData: ctx.conferenceData ?? undefined,
       description: values.description ?? "",
-      end: withEditedTime(ctx.event?.end, temporalPayload.endPayload),
+      end: withEditedTime(ctx.event?.end, temporalPayload.end),
       id: ctx.event?.id ?? "",
       location: values.location ?? "",
       recurrence: patternChanged ? values.recurrence : undefined,
-      start: withEditedTime(ctx.event?.start, temporalPayload.startPayload),
+      start: withEditedTime(ctx.event?.start, temporalPayload.start),
       summary: values.summary.trim(),
     },
     eventId: ctx.event?.id ?? "",
@@ -2126,41 +2104,6 @@ function applyMovedStart(
   setValue("endMoment", moved.endMoment, dirty);
 }
 
-/** Whether the form ends before it starts (Save stays off, with a reason). */
-function endsBeforeStart(values: Partial<EventFormValues>): boolean {
-  if (!(values.startDate && values.endDate)) {
-    return false;
-  }
-  if (values.allDay || !values.startTime || !values.endTime) {
-    return (
-      Temporal.PlainDate.compare(
-        pickerDateToTemporal(values.endDate),
-        pickerDateToTemporal(values.startDate)
-      ) < 0
-    );
-  }
-  const payload = buildTemporalPayload(
-    values as EventFormValues,
-    (start, end) => ({ start, end })
-  );
-  const startInstant = payload?.startPayload.dateTime;
-  const endInstant = payload?.endPayload.dateTime;
-  return Boolean(
-    startInstant &&
-      endInstant &&
-      Temporal.Instant.compare(
-        Temporal.Instant.from(endInstant),
-        Temporal.Instant.from(startInstant)
-      ) < 0
-  );
-}
-
-function EndsBeforeStartNote({ values }: { values: Partial<EventFormValues> }) {
-  return endsBeforeStart(values) ? (
-    <p className="text-destructive text-xs">Ends before it starts.</p>
-  ) : null;
-}
-
 function EventFormActionRow({
   isCreateMode,
   saveDisabled = false,
@@ -2577,36 +2520,23 @@ export function EventEditForm({
   const buildCloseSaveRequest = useCallback(
     (values: EventFormValues): CloseSaveRequest => {
       // Every save path (Save, Cmd+Enter, Add Meet, the create popover)
-      // comes through here, so none can write an end before the start.
-      if (endsBeforeStart(values)) {
+      // comes through here, so none can write what the form says is wrong.
+      if (formBlockedReason(values, recurrenceSource, seriesTimeZone)) {
         return { type: "invalid" };
       }
       const resolvedConference =
         pendingConferenceRef.current ?? pendingConference;
       if (isCreateMode) {
-        const request = buildCreatePayload(
+        return buildCreatePayload(
           { ...values, summary: savedTitle(values.summary) },
-          clampToStartIfNeeded,
           resolvedConference,
           calendar?.calendar.timeZone
         );
-        if (
-          request.type === "create" &&
-          repeatEndsBeforeStart(
-            getPrimaryRecurrenceRule(request.payload.event.recurrence),
-            eventStartDay(request.payload.event.start, seriesTimeZone),
-            seriesTimeZone
-          )
-        ) {
-          return { type: "invalid" };
-        }
-        return request;
       }
       return buildEditPayload(values, {
         accountId,
         calendarId,
         calendarTimeZone: calendar?.calendar.timeZone,
-        clampToStartIfNeeded,
         conferenceData: resolvedConference ?? event?.conferenceData,
         event,
         hasEdits: hasUserEditedRef.current,
@@ -2619,12 +2549,12 @@ export function EventEditForm({
       timeZone,
       accountId,
       calendarId,
-      clampToStartIfNeeded,
       event,
       isCreateMode,
       calendar?.calendar.timeZone,
       masterQuery.data,
       pendingConference,
+      recurrenceSource,
       savedTitle,
       seriesTimeZone,
     ]
@@ -2682,11 +2612,15 @@ export function EventEditForm({
     settle: settleTitle,
   }));
 
-  const repeatStart = buildTemporalPayload(
+  const formStartDay = eventStartDay(
+    buildTemporalPayload(watchedValues)?.start,
+    seriesTimeZone
+  );
+  const blockedReason = formBlockedReason(
     watchedValues,
-    clampToStartIfNeeded
-  )?.startPayload;
-  const formStartDay = eventStartDay(repeatStart, seriesTimeZone);
+    recurrenceSource,
+    seriesTimeZone
+  );
   const startTimeValue = watchedValues.allDay ? "" : watchedValues.startTime;
   const endTimeValue = watchedValues.allDay ? "" : watchedValues.endTime;
   const recurrenceRule = getPrimaryRecurrenceRule(watchedValues.recurrence);
@@ -2799,12 +2733,6 @@ export function EventEditForm({
         seriesStart={formStartDay}
         seriesTimeZone={seriesTimeZone}
       />
-      {isCreateMode &&
-        repeatEndsBeforeStart(recurrenceRule, formStartDay, seriesTimeZone) && (
-          <p className="text-destructive text-xs" role="alert">
-            Choose a repeat end date on or after the start date.
-          </p>
-        )}
       <div className="grid grid-cols-2 gap-2">
         <Controller
           control={control}
@@ -2918,7 +2846,11 @@ export function EventEditForm({
           />
         </div>
       )}
-      <EndsBeforeStartNote values={watchedValues} />
+      {blockedReason ? (
+        <p className="text-destructive text-xs" role="alert">
+          {blockedReason}
+        </p>
+      ) : null}
       <MeetingSection
         isConferencePending={isConferencePending}
         meetingLink={meetingLink}
@@ -2941,7 +2873,7 @@ export function EventEditForm({
           onCancel={onCancel}
           onDelete={onDelete}
           onSave={onSave}
-          saveDisabled={endsBeforeStart(watchedValues)}
+          saveDisabled={blockedReason !== null}
           saving={isSaving}
         />
       ) : null}

@@ -184,7 +184,7 @@ function CreationChooser({
         type: "none",
       };
       if (request.type === "invalid") {
-        // The form says why ("Ends before it starts.").
+        // The form says why.
         return;
       }
       if (request.type !== "create") {

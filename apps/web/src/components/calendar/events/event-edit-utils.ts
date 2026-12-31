@@ -2,6 +2,11 @@ import type {
   Event as GoogleEvent,
   RecurrenceScope,
 } from "@kompose/google-cal/schema";
+import { repeatChanged } from "@kompose/state/google-event-recurrence";
+import {
+  eventSaveBlockedReason,
+  eventStartDay,
+} from "@kompose/state/google-event-times";
 import type { EventSaveChanges } from "@kompose/state/recurrence-scope-options";
 import { seriesEditFields } from "@kompose/state/series-edit";
 import {
@@ -84,17 +89,12 @@ export function moveEventFormStart(
   };
 }
 
-interface TemporalPayload {
-  endPayload: { date?: string; dateTime?: string; timeZone?: string };
-  startPayload: { date?: string; dateTime?: string; timeZone?: string };
-}
-
 function buildDateTimeValue(
-  date: Date | null,
+  date: Date,
   time: string,
   moment?: string
 ): Date | null {
-  if (!(date && time)) {
+  if (!time) {
     return null;
   }
   if (moment) {
@@ -116,61 +116,52 @@ function buildDateTimeValue(
   return result;
 }
 
+/** The form's start and end as Google takes them, or null with no start day. */
 export function buildTemporalPayload(
   values: TemporalFormValues,
-  clamp: (
-    start: Date | null,
-    end: Date | null
-  ) => {
-    start: Date | null;
-    end: Date | null;
-  },
-  options?: {
-    timeZone?: string;
-  }
-): TemporalPayload | null {
-  const isAllDayEvent = values.allDay;
-  const startDate = values.startDate;
-  const endDate = values.endDate ?? values.startDate;
+  timeZone?: string
+): Pick<GoogleEvent, "end" | "start"> | null {
+  const { startDate } = values;
   if (!startDate) {
     return null;
   }
-
-  const resolvedTimes = clamp(startDate, endDate);
-
-  const startDateTime = buildDateTimeValue(
-    resolvedTimes.start,
-    values.startTime,
-    values.startMoment
-  );
-  const endDateTime = buildDateTimeValue(
-    resolvedTimes.end,
-    values.endTime,
-    values.endMoment
-  );
-
-  const startPayload = isAllDayEvent
-    ? { date: dateToDateString(startDate) }
-    : {
-        dateTime: startDateTime?.toISOString(),
-        ...(options?.timeZone ? { timeZone: options.timeZone } : {}),
-      };
-
-  const endPayload = isAllDayEvent
-    ? {
-        date: resolvedTimes.end
-          ? pickerDateToTemporal(resolvedTimes.end).add({ days: 1 }).toString()
-          : undefined,
-      }
-    : {
-        dateTime: endDateTime?.toISOString(),
-        ...(options?.timeZone ? { timeZone: options.timeZone } : {}),
-      };
-
+  const endDate = values.endDate ?? startDate;
+  if (values.allDay) {
+    return {
+      end: {
+        date: pickerDateToTemporal(endDate).add({ days: 1 }).toString(),
+      },
+      start: { date: dateToDateString(startDate) },
+    };
+  }
+  const at = (date: Date, time: string, moment?: string) => ({
+    dateTime: buildDateTimeValue(date, time, moment)?.toISOString(),
+    ...(timeZone ? { timeZone } : {}),
+  });
   return {
-    endPayload,
-    startPayload,
+    end: at(endDate, values.endTime, values.endMoment),
+    start: at(startDate, values.startTime, values.startMoment),
   };
+}
+
+/** Why the form can't be saved as it is, or null. */
+export function formBlockedReason(
+  values: EventFormValues,
+  /** The event's or its series' repeat; none for a new event. */
+  savedRecurrence: string[],
+  /** The zone the repeat's end day is picked in. */
+  timeZone: string
+): string | null {
+  const times = buildTemporalPayload(values);
+  // A save leaves out a repeat that's still the series' own.
+  const recurrence = repeatChanged({
+    edited: true,
+    recurrence: values.recurrence,
+    source: savedRecurrence,
+  })
+    ? values.recurrence
+    : undefined;
+  return times && eventSaveBlockedReason({ ...times, recurrence }, timeZone);
 }
 
 /** An occurrence gets the full edit; a series gets only the changed details. */
@@ -225,18 +216,6 @@ export function eventScopeSubject(
   return when
     ? { moved, name: event.summary || "(No title)", when }
     : undefined;
-}
-
-export function eventStartDay(
-  start: GoogleEvent["start"] | undefined,
-  timeZone: string
-) {
-  if (start?.date) {
-    return Temporal.PlainDate.from(start.date);
-  }
-  return start?.dateTime
-    ? isoStringToZonedDateTime(start.dateTime, timeZone).toPlainDate()
-    : null;
 }
 
 /** A day move would be lost when Entire series keeps the first event's date. */

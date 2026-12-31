@@ -7,6 +7,7 @@ import { Temporal } from "temporal-polyfill";
 import {
   buildTemporalPayload,
   eventForScope,
+  formBlockedReason,
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
@@ -158,28 +159,47 @@ test("a start move keeps the repeated-hour offset through another move and savin
     { date: Temporal.PlainDate.from("2026-11-01") },
     zone
   );
-  const payload = buildTemporalPayload(
-    moved,
-    (start, end) => ({ start, end }),
-    { timeZone: zone }
-  );
-  expect(payload?.startPayload.dateTime).toBe("2026-11-01T04:00:00.000Z");
-  expect(payload?.endPayload.dateTime).toBe("2026-11-01T06:00:00.000Z");
+  const payload = buildTemporalPayload(moved, zone);
+  expect(payload?.start.dateTime).toBe("2026-11-01T04:00:00.000Z");
+  expect(payload?.end.dateTime).toBe("2026-11-01T06:00:00.000Z");
   const again = moveEventFormStart(
     moved,
     { time: Temporal.PlainTime.from("00:30") },
     zone
   );
-  const savedAgain = buildTemporalPayload(
-    again,
-    (start, end) => ({ start, end }),
-    { timeZone: zone }
+  const savedAgain = buildTemporalPayload(again, zone);
+  expect(savedAgain?.end.dateTime).toBe("2026-11-01T06:30:00.000Z");
+  const editedEnd = buildTemporalPayload({ ...moved, endTime: "02:00" }, zone);
+  expect(editedEnd?.end.dateTime).toBe("2026-11-01T07:00:00.000Z");
+});
+
+test("the form says why its times can't be saved", () => {
+  const repeat = ["RRULE:FREQ=DAILY;UNTIL=20260613T035959Z"];
+  const values = {
+    allDay: false,
+    description: "",
+    endDate: new Date(2026, 5, 15),
+    endTime: "10:00",
+    location: "",
+    recurrence: repeat,
+    selectedAccountId: "account",
+    selectedCalendarId: "calendar",
+    startDate: new Date(2026, 5, 15),
+    startTime: "09:00",
+    summary: "Standup",
+  };
+  // A new event, or one that didn't repeat, moved past its repeat's end.
+  expect(formBlockedReason(values, [], zone)).toBe(
+    "Choose a repeat end date on or after the start date."
   );
-  expect(savedAgain?.endPayload.dateTime).toBe("2026-11-01T06:30:00.000Z");
-  const editedEnd = buildTemporalPayload(
-    { ...moved, endTime: "02:00" },
-    (start, end) => ({ start, end }),
-    { timeZone: zone }
-  );
-  expect(editedEnd?.endPayload.dateTime).toBe("2026-11-01T07:00:00.000Z");
+  // An occurrence moved past the end of its series: its repeat isn't sent.
+  expect(formBlockedReason(values, repeat, zone)).toBeNull();
+  // Picked by day, so nothing moves the end along.
+  expect(
+    formBlockedReason(
+      { ...values, allDay: true, endDate: new Date(2026, 5, 14) },
+      repeat,
+      zone
+    )
+  ).toBe("Ends before it starts.");
 });
