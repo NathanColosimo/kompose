@@ -101,7 +101,7 @@ const mcpRouter = {
   }),
   splitTask: tool(taskRouter.split, {
     annotations: create,
-    description: `Schedule a task that has no blocks yet as two or more blocks, replacing its current slot, for example a 4-hour task as two 2-hour sessions. ${BLOCKS} Repeating tasks can't have blocks. Returns the task.`,
+    description: `Schedule a task that has no blocks yet as one or more blocks, replacing its current slot, for example a 4-hour task as two 2-hour sessions. ${BLOCKS} Repeating tasks can't have blocks. Returns the task.`,
     name: "split_task",
     title: "Split task into blocks",
   }),

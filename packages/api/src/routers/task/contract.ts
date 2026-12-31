@@ -213,7 +213,7 @@ export const taskContract = {
     .input(
       z.object({
         taskId: z.uuidv7(),
-        blocks: z.array(newBlockSchema).min(2).max(50),
+        blocks: z.array(newBlockSchema).min(1).max(50),
       })
     )
     .output(taskSchema),

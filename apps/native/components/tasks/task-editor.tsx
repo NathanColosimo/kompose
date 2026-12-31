@@ -539,9 +539,18 @@ function TaskForm({
 
         {task ? (
           <TaskTimeRows
-            draftRepeats={Boolean(draft.recurrence)}
             parent={parent}
-            task={task}
+            task={
+              task.blocks.length > 0
+                ? task
+                : {
+                    ...task,
+                    durationMinutes: draft.durationMinutes,
+                    recurrence: draft.recurrence,
+                    startDate: draft.startDate,
+                    startTime: draft.startTime,
+                  }
+            }
           />
         ) : null}
 

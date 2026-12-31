@@ -41,14 +41,16 @@ import { Text } from "@/components/ui/text";
 import { durationOptionsFor, formatPlainTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
-/** Each change acts on the task as saved. See documents/task-blocks.md. */
+/**
+ * Each change to a block acts on the task as saved. The first ones take the
+ * time shown, saved or not. See documents/task-blocks.md.
+ */
 export function TaskTimeRows({
-  draftRepeats,
   parent,
   task,
 }: {
-  draftRepeats: boolean;
   parent?: Task;
+  /** With the time and repeat shown, saved or not. */
   task: Task;
 }) {
   const now = useAtomValue(nowZonedDateTimeAtom);
@@ -57,9 +59,6 @@ export function TaskTimeRows({
   const { durationMinutes, startDate, startTime } = task;
   // The server refuses blocks on a repeating task.
   if (!(startDate && startTime) || task.recurrence || task.seriesMasterId) {
-    return null;
-  }
-  if (draftRepeats && task.blocks.length === 0) {
     return null;
   }
   const slot = { durationMinutes, startDate, startTime };

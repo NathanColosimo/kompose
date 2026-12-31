@@ -425,15 +425,19 @@ function TaskEditForm({
   const [edits, setEdits] = useState<Partial<TaskFormValues>>({});
   useKeepGridLayout(onClose, hidden || Object.keys(edits).length > 0);
   const values = { ...draftFromTask(task), ...edits };
-  const { dueDate, recurrence, startDate } = values;
-  const adding = useAddTime(task, parent);
-  // A repeating task has no blocks, and adding one saves at once.
-  const canAddTime = !recurrence || task.blocks.length > 0;
+  const { dueDate, durationMinutes, recurrence, startDate, startTime } = values;
+  // With the time and repeat shown, saved or not.
+  const shown =
+    task.blocks.length > 0
+      ? task
+      : { ...task, durationMinutes, recurrence, startDate, startTime };
+  const adding = useAddTime(shown, parent);
   const shortcutsEnabled =
     open &&
     !showTagScopeDialog &&
     !showDeleteConfirm &&
-    !(canAddTime && adding.block);
+    // Add time, which isn't there for a repeating task.
+    !(adding.block && !recurrence);
   const [tagScope, setTagScope] = useState<UpdateScope>("this");
   /** The status to save with the edits, also after the scope dialog. */
   const statusRef = useRef<"done" | "todo">(undefined);
@@ -622,9 +626,7 @@ function TaskEditForm({
             ) : null
           }
           timeSection={
-            canAddTime && (
-              <TaskTimeSection adding={adding} parent={parent} task={task} />
-            )
+            <TaskTimeSection adding={adding} parent={parent} task={shown} />
           }
           values={values}
         />
