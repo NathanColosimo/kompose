@@ -36,6 +36,7 @@ describe("resolveWhen", () => {
     ["tmrw 3", "2026-10-28", "15:00"],
     ["next tue morning", "2026-11-03", "09:00"],
     ["tuesday", "2026-10-27", null],
+    ["starting oct 20", "2027-10-20", null],
     ["next tuesday", "2026-11-03", null],
     ["monday week", "2026-11-09", null],
     ["friday after next", "2026-11-06", null],
@@ -353,6 +354,18 @@ describe("repeats", () => {
     ["every sunday starting next week", "2026-11-08", weekly(["SU"])],
     // The day after "starting" is the start, not a day it repeats on.
     ["every day starting monday", "2026-11-02", daily()],
+    // A start that has just passed is this one, not next year's.
+    ["every tuesday starting oct 20", "2026-10-27", weekly(["TU"])],
+    ["every other tuesday starting oct 20", "2026-11-03", weekly(["TU"], 2)],
+    ["every mon and wed starting oct 26", "2026-10-28", weekly(["MO", "WE"])],
+    ["monthly starting oct 1", "2026-11-01", monthly(1)],
+    ["every tuesday starting jul 20", "2027-07-20", weekly(["TU"])],
+    ["every tuesday starting oct 20 2026", "2026-10-20", weekly(["TU"])],
+    [
+      "every friday from sep 4 until oct 9",
+      "2027-09-10",
+      { ...weekly(["FR"]), until: "2027-10-09" },
+    ],
     ["fri 2pm every 2 weeks", "2026-10-30", weekly(["FR"], 2)],
     [
       "every evening this week",
@@ -405,6 +418,8 @@ describe("repeats", () => {
     ["first business day of each month", "2026-11-02"],
     ["the first tuesday of each month", "2026-11-03"],
     ["every 2nd and 4th wednesday", "2026-10-28"],
+    ["first monday of every month starting oct 1", "2026-11-02"],
+    ["every 0 days starting oct 20", "2026-10-27"],
   ])("%p keeps only its first date", (text, date) => {
     const when = resolveWhen(text, { now, repeating: true });
     expect(when?.date.toString()).toBe(date);

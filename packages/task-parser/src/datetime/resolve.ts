@@ -512,7 +512,17 @@ export function resolvePhrase(
   if (phrase.day && !date) {
     return null;
   }
-  const start = phrase.start ? resolveDay(phrase.start, today) : null;
+  let start = phrase.start ? resolveDay(phrase.start, today) : null;
+  // "Every tuesday starting jan 12", typed on the 14th, began this week. But
+  // "starting aug 3", typed in January, is next summer's, and "from jan 5 until
+  // jan 9", typed on the 14th, is next year's.
+  if (repeat && phrase.start?.type === "date") {
+    const nearest = resolveDay(phrase.start, today.subtract({ months: 3 }));
+    const until = repeat.until && resolveDay(repeat.until, today);
+    if (nearest && !(until && before(nearest.add({ years: 1 }), until))) {
+      start = nearest;
+    }
+  }
   const context: Context = { date, end, local, start, time, today };
   const when = repeat
     ? resolveRepeat(phrase, repeat, context, repeatCutoff)
@@ -617,6 +627,24 @@ function firstOccurrence(
   return from;
 }
 
+/** The next day of a repeat that began on `first`, unless its year is typed. */
+function nextOccurrence(
+  rule: RepeatSpec,
+  first: Temporal.PlainDate | null,
+  start: Phrase["start"],
+  today: Temporal.PlainDate
+) {
+  let next = first;
+  while (next && before(next, today) && start?.type === "date" && !start.year) {
+    next =
+      rule.byDay.length > 1 || rule.monthRule
+        ? firstOccurrence(rule, today, null)
+        : // "P2W": every other week is counted from the first one.
+          next.add(`P${rule.interval || 1}${rule.freq[0]}`);
+  }
+  return next;
+}
+
 function resolveRepeat(
   phrase: Phrase,
   repeat: RepeatSpec,
@@ -648,7 +676,12 @@ function resolveRepeat(
   if (rule.freq === "MONTHLY" && phrase.start?.type === "monthDay") {
     rule.byMonthDay ??= phrase.start.day;
   }
-  let first = firstOccurrence(rule, from, yearly);
+  let first = nextOccurrence(
+    rule,
+    firstOccurrence(rule, from, yearly),
+    phrase.start,
+    today
+  );
   const cutoff = time ?? repeatCutoff;
   if (
     first?.equals(today) &&
