@@ -5,7 +5,7 @@ import type {
 import { commandBarOpenAtom } from "@kompose/state/atoms/command-bar";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import type { User } from "better-auth";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
@@ -102,7 +102,6 @@ export function SearchButton() {
 }
 
 function UserMenu({ user }: { user: User }) {
-  const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
 
   const handleLogout = async () => {
@@ -166,11 +165,11 @@ function UserMenu({ user }: { user: User }) {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem
-            onClick={() => navigate({ to: "/dashboard/settings" })}
-          >
-            <Settings />
-            Settings
+          <DropdownMenuItem asChild>
+            <Link to="/dashboard/settings">
+              <Settings />
+              Settings
+            </Link>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
