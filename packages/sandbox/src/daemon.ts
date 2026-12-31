@@ -18,6 +18,7 @@ import { text } from "node:stream/consumers";
 import { setTimeout as wait } from "node:timers/promises";
 import { createEmulator, filePersistence } from "emulate";
 import { GOOGLE_HOSTS, google } from "./google.ts";
+import { leave } from "./job.ts";
 import {
   compose,
   composeFile,
@@ -26,6 +27,7 @@ import {
   hasPortless,
   keeper,
   name,
+  PROJECT_PREFIX,
   remove,
   root,
   routeTo,
@@ -50,6 +52,8 @@ const googleEmulator = await createEmulator({
 });
 
 let server: { port: number; process: ChildProcess } | undefined;
+/** Settles once Portless sends this sandbox's address to this daemon. */
+let routed: Promise<void> | undefined;
 let lastRequest = Date.now();
 let openRequests = 0;
 
@@ -95,6 +99,7 @@ async function wake() {
   if (server) {
     return server.port;
   }
+  await routed;
   await compose(name, "--file", composeFile, "up", "--detach", "--wait");
   const env = {
     HOME: process.env.HOME,
@@ -162,6 +167,13 @@ const sleep = () =>
     await compose(name, "stop");
   });
 
+let leaving = false;
+/** End this process for good. */
+function end() {
+  leaving = true;
+  return leave(PROJECT_PREFIX + name);
+}
+
 const daemon = http.createServer(async (request, response) => {
   if (request.method === "POST" && request.url === STOP_PATH) {
     await inTurn(stopServer);
@@ -169,9 +181,9 @@ const daemon = http.createServer(async (request, response) => {
     daemon.close();
     // A caller that has already left never gets the answer.
     if (response.destroyed) {
-      process.exit();
+      end();
     }
-    response.end(() => process.exit());
+    response.end(end);
     return;
   }
 
@@ -266,24 +278,16 @@ writeFileSync(
   files.daemon,
   JSON.stringify({ pid: process.pid, port: daemonPort })
 );
-
-// `sandbox up` waits for one message: nothing, or why the sandbox can't start.
-try {
-  await routeTo(daemonPort);
-  await inTurn(wake);
-  // The callback takes the error of an `up` that was interrupted and is gone.
-  process.send?.("", () => undefined);
-} catch (error) {
-  await compose(name, "stop").catch(() => undefined);
-  process.send?.(`${error}`, () => process.exit(1));
-}
+// A request waits for this, and gets the reason if it fails.
+routed = routeTo(daemonPort);
+routed.catch(() => undefined);
 
 setInterval(async () => {
   if (!existsSync(root)) {
     // The checkout was deleted without `sandbox down`.
     await inTurn(stopServer);
     await remove(name);
-    process.exit();
+    await end();
   }
   // An `up` after `.sandbox` was deleted starts a second daemon, and the
   // later one's port is on file. The other leaves, or it would stop the
@@ -293,12 +297,15 @@ setInterval(async () => {
     // With nothing on file, `.sandbox` was deleted and no daemon is left to
     // stop the containers.
     await (onFile ? inTurn(stopServer) : sleep());
-    process.exit();
+    await end();
   }
   if (server && openRequests === 0 && Date.now() - lastRequest > IDLE_MS) {
     sleep();
   }
 }, 60_000);
 
-// Sent when the machine shuts down, or by a plain `kill`.
-process.once("SIGTERM", () => sleep().finally(() => process.exit()));
+// Sent when the machine shuts down, by a plain `kill`, and by launchd to a
+// daemon that asked to end.
+process.once("SIGTERM", () =>
+  leaving ? process.exit() : sleep().finally(() => process.exit())
+);

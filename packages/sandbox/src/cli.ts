@@ -1,16 +1,11 @@
 /** `bun sandbox <command>`: this checkout's own copy of the whole app. */
-import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
-import {
-  existsSync,
-  mkdirSync,
-  openSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as wait } from "node:timers/promises";
+import { start, stop } from "./job.ts";
 import {
   address,
   buildEnv,
@@ -39,26 +34,37 @@ async function stopDaemon() {
   }).catch(() => undefined);
 }
 
+const job = PROJECT_PREFIX + name;
+
 async function startDaemon() {
   mkdirSync(files.state, { recursive: true });
-  const log = openSync(files.daemonLog, "a");
-  const daemon = spawn(
-    process.execPath,
-    [path.join(import.meta.dirname, "daemon.ts")],
-    { detached: true, stdio: ["ignore", log, log, "ipc"] }
-  );
-  // One message: nothing once the sandbox answers, or why it can't start.
-  const [problem] = await Promise.race([
-    once(daemon, "message"),
-    once(daemon, "exit").then(() => [
-      `The daemon stopped. See ${files.daemonLog}`,
-    ]),
-  ]);
-  if (problem) {
+  // `up` puts its own process on file while it swaps daemons.
+  const before = keeper()?.pid;
+  await start({
+    command: [process.execPath, path.join(import.meta.dirname, "daemon.ts")],
+    log: files.daemonLog,
+    name: job,
+  });
+  // The daemon puts its port on file once it listens.
+  const deadline = Date.now() + 30_000;
+  let daemon = keeper();
+  while ((!daemon || daemon.pid === before) && Date.now() < deadline) {
+    // biome-ignore lint/performance/noAwaitInLoops: one look at a time
+    await wait(50);
+    daemon = keeper();
+  }
+  if (!daemon || daemon.pid === before) {
+    await stop(job);
+    throw new Error(`The daemon didn't start. See ${files.daemonLog}`);
+  }
+  // Its first answer is the sandbox's, or why the sandbox can't start.
+  const answer = await fetch(`http://127.0.0.1:${daemon.port}/api/auth/ok`);
+  if (!answer.ok) {
+    const problem = await answer.text();
+    await stopDaemon();
+    await compose(name, "stop").catch(() => undefined);
     throw new Error(problem);
   }
-  daemon.disconnect();
-  daemon.unref();
 }
 
 /** Every sandbox on this machine that has containers, by name. */
@@ -180,6 +186,8 @@ const commands: Record<string, () => Promise<void>> = {
   async down() {
     oneAtATime();
     await stopDaemon();
+    // A daemon that no longer answers is still a job.
+    await stop(job);
     await remove(name);
     rmSync(files.state, { force: true, recursive: true });
   },
