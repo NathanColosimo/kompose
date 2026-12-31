@@ -118,13 +118,20 @@ export function useCalendarTasks(windows: GoogleEventsWindow[]) {
     // A live update reads every cached list again, so only the days on screen.
     gcTime: 0,
     // Until other days are read, their list has the ones on screen, for an
-    // edit to change.
+    // edit to change. The calendar and the sidebar can each have read some.
     initialData:
       farDays &&
-      (() =>
-        queryClient
-          .getQueriesData<Task[]>({ queryKey: TASKS_QUERY_KEY, type: "active" })
-          .at(-1)?.[1]),
+      list.data &&
+      (() => [
+        ...new Map(
+          queryClient
+            .getQueriesData<Task[]>({
+              queryKey: TASKS_QUERY_KEY,
+              type: "active",
+            })
+            .flatMap(([, listed = []]) => listed.map((task) => [task.id, task]))
+        ).values(),
+      ]),
     initialDataUpdatedAt: 0,
   });
   const tasks = useMemo(() => {

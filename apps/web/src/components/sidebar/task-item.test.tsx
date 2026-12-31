@@ -86,6 +86,11 @@ test("a pinned row stays in a list its task has left", () => {
   expect(sectionsWithPins(sections, [pin], [])).toEqual(sections);
 });
 
+test("a pinned row far from today stays, though the task list doesn't have it", () => {
+  const sections = [{ label: "Overdue", tasks: [task, other] }];
+  expect(sectionsWithPins(sections, [pin], [])).toEqual(sections);
+});
+
 test("pinned rows keep their places when their tasks move to another section", () => {
   const second = { ...task, id: "second" };
   expect(
