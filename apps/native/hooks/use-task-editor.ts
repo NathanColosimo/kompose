@@ -93,10 +93,9 @@ export function useTaskEditor({
   editsState: [TaskEdits, Dispatch<SetStateAction<TaskEdits>>];
   initialDraft: TaskDraft;
   onClose: () => void;
-  /** `created` resolves to the task, the first of one that repeats. */
   onCreate?: (
     task: Pick<TaskDraft, "recurrence" | "startDate" | "startTime" | "tagIds">,
-    created: Promise<Task[]>
+    id: string
   ) => void;
   /** The task's parent; for a new task, the one it's added to. */
   parentTaskId?: string | null;
@@ -191,16 +190,14 @@ export function useTaskEditor({
       { ...withReading(initialDraft, finalRead, linkMeta), ...edits },
       typedLink
     );
-    const created = createTask.mutateAsync({
+    const id = createTask.mutate({
       ...final,
       description: final.description.trim() || null,
       parentTaskId,
       status: "todo",
       title: resolvedTitle(final, finalRead),
     });
-    // A failed add has shown its alert (`useTaskMutations`).
-    created.catch(() => undefined);
-    onCreate?.(final, created);
+    onCreate?.(final, id);
   }
 
   function save() {

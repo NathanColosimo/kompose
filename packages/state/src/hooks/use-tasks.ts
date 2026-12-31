@@ -278,7 +278,11 @@ export function useTaskMutations() {
   });
   // With an ID from the start, a task can be changed before the server has it.
   const createTask = {
-    mutate: (task: CreateTaskInput) => create.mutate({ ...task, id: uuidv7() }),
+    mutate: (task: CreateTaskInput) => {
+      const id = uuidv7();
+      create.mutate({ ...task, id });
+      return id;
+    },
     mutateAsync: (task: CreateTaskInput) =>
       create.mutateAsync({ ...task, id: uuidv7() }),
   };

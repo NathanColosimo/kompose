@@ -455,19 +455,31 @@ test("an item made a subtask leaves the checklist at once, and comes back if it'
   );
   const shown = () =>
     cachedTasks(client)?.map((t) => [t.title, t.checklist.length]);
-  await act(() =>
+  await act(() => {
     mutations.createTask.mutate({
       parentChecklist: checklist.slice(1),
       parentTaskId: taskId,
       title: "Outline",
-    })
-  );
+    });
+  });
   expect(shown()).toEqual([
     ["Report", 1],
     ["Outline", 0],
   ]);
   await act(() => request.reject(new ORPCError("BAD_REQUEST")));
   expect(shown()).toEqual([["Report", 2]]);
+});
+
+test("an add taken back without a connection leaves the list at once", async () => {
+  const call = mock(() => new Promise(() => undefined));
+  const client = await setup(call);
+  client.setQueryData(TASKS_QUERY_KEY, listOf([]));
+  await act(() => {
+    const id = mutations.createTask.mutate({ title: "Buy milk" });
+    mutations.deleteTask.mutate({ id, scope: "this" });
+  });
+  expect(cachedTasks(client)).toEqual([]);
+  expect(call).toHaveBeenCalledTimes(1);
 });
 
 test("a new subtask stays under its task when its save answers", async () => {
