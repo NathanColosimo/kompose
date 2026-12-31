@@ -303,7 +303,7 @@ export function CalendarDndProvider({ children }: CalendarDndProviderProps) {
         // space to pick up" instructions would be wrong.
         accessibility={{
           screenReaderInstructions: {
-            draggable: "Press Enter to open. Drag with a pointer to move.",
+            draggable: "Press Enter to open. Drag with a mouse to move.",
           },
         }}
         autoScroll={false}

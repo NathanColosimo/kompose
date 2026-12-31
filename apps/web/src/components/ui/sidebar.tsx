@@ -50,7 +50,9 @@ function Sidebar({
         data-slot="sidebar-gap"
       />
       <div
-        className="fixed inset-y-0 left-0 z-10 flex w-(--sidebar-width) overflow-clip border-r group-data-[state=collapsed]/sidebar:w-(--sidebar-width-icon)"
+        // Not `overflow-clip`: past the edge Safari hides what's in here but
+        // still gives it a finger's scroll, and it lies over the hours.
+        className="fixed inset-y-0 left-0 z-10 flex w-(--sidebar-width) border-r contain-paint group-data-[state=collapsed]/sidebar:w-(--sidebar-width-icon)"
         data-slot="sidebar-container"
       >
         <div
