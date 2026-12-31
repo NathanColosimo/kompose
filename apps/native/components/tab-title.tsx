@@ -1,4 +1,6 @@
+import { isOfflineAtom } from "@kompose/state/connection";
 import { Stack } from "expo-router/stack";
+import { useAtomValue } from "jotai";
 import type { ReactElement } from "react";
 import { useWindowDimensions } from "react-native";
 import { MAX_TITLE_TEXT_SCALE } from "@/components/form/form";
@@ -99,6 +101,7 @@ export function TabTitle({
   leading?: ReactElement[];
 }) {
   const pane = useWorkspacePane();
+  const isOffline = useAtomValue(isOfflineAtom);
   const sidebarButton = useSidebarButton();
   const { showsLeading, showsTitle, titleWidth } = useTitleFit({
     buttons,
@@ -139,6 +142,10 @@ export function TabTitle({
               style={{ maxWidth: titleWidth, paddingLeft: inset }}
             >
               {children}
+              {/* In the workspace, once: over the calendar. */}
+              {isOffline && (!pane || pane.role === "main") ? (
+                <Text className="text-muted-foreground text-xs"> Offline</Text>
+              ) : null}
             </Text>
           </Stack.Toolbar.View>
         ) : null}

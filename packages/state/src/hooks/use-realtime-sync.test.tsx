@@ -5,6 +5,7 @@ import type { SyncEvent } from "@kompose/api/routers/sync/contract";
 import type { ClientOptions } from "@orpc/client";
 import { createORPCClient } from "@orpc/client";
 import {
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   QueryObserver,
@@ -85,11 +86,18 @@ async function setup() {
       )
   );
   const close = mock((_input: unknown) => Promise.resolve());
+  const listTags = mock(() => Promise.resolve([]));
   const store = createStore();
   store.set(stateConfigAtom, {
     orpc: createORPCClient<AppRouterClient>({
-      call: (path, input, options) =>
-        path.at(-1) === "close" ? close(input) : call(path, input, options),
+      call: (path, input, options) => {
+        if (path[0] === "tags") {
+          return listTags();
+        }
+        return path.at(-1) === "close"
+          ? close(input)
+          : call(path, input, options);
+      },
     }),
   });
   const render = async (options: RealtimeSyncOptions = {}) => {
@@ -117,7 +125,7 @@ async function setup() {
       vi.advanceTimersByTime(ms);
     });
   };
-  return { advance, call, close, closed, render, send, streams };
+  return { advance, call, close, closed, listTags, render, send, streams };
 }
 
 const work = { accountId: "a", calendarId: "work" };
@@ -248,6 +256,23 @@ test("refreshes changes missed during a broken connection after the replacement 
   await send();
   await answer(...reads);
   expectRefreshed(reads);
+});
+
+test("reads wait while Kompose can't be reached, and go on by themselves", async () => {
+  const { advance, listTags, send, streams } = await setup();
+  await send();
+  // Only the live stream is blocked.
+  await act(() => streams[0]?.error(new TypeError("offline")));
+  expect(onlineManager.isOnline()).toBe(true);
+  await advance(1000);
+  listTags.mockRejectedValueOnce(new TypeError("offline"));
+  await act(() => streams[1]?.error(new TypeError("offline")));
+  const read = hold(TASKS_QUERY_KEY);
+  await advance(1999);
+  expect(read.requests).toHaveLength(0);
+  await advance(1);
+  await send();
+  expect(read.requests).toHaveLength(1);
 });
 
 test("the first connection tries again only what failed to load", async () => {
@@ -391,8 +416,8 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
   expect(call).toHaveBeenCalledTimes(4);
 });
 
-test("empty streams stop after ten retries until the app returns", async () => {
-  const { advance, call, render, streams } = await setup();
+test("empty streams are retried less often, but never given up on", async () => {
+  const { call, streams } = await setup();
   const delays: number[] = [];
   let last = Date.now();
   call.mockImplementation(() => {
@@ -412,12 +437,7 @@ test("empty streams stop after ten retries until the app returns", async () => {
     });
   }
   expect(delays).toEqual([
-    1000, 2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000, 30_000, 30_000,
+    1000, 2000, 4000, 8000, 10_000, 10_000, 10_000, 10_000, 10_000, 10_000,
+    10_000, 10_000,
   ]);
-
-  await render({ foreground: false });
-  await render({ foreground: true });
-  await advance(0);
-  await advance(1000);
-  expect(call).toHaveBeenCalledTimes(13);
 });

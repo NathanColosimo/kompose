@@ -32,6 +32,8 @@ export function taskParserQuery(loadParser: () => Promise<MagicParser>) {
   return queryOptions({
     gcTime: Number.POSITIVE_INFINITY,
     queryFn: loadParser,
+    // A save waits for the model, so offline it must fail instead of wait.
+    networkMode: "always",
     queryKey: [PARSER_QUERY_SCOPE, "model"],
     retry: 1,
     staleTime: Number.POSITIVE_INFINITY,

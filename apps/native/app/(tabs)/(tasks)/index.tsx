@@ -1,6 +1,7 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type { Task } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
+import { isOfflineAtom } from "@kompose/state/connection";
 import { hasFailedToLoad } from "@kompose/state/failed-queries";
 import { useTagTaskSections } from "@kompose/state/hooks/use-tag-task-sections";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -712,6 +713,7 @@ export default function TasksScreen() {
   ]);
 
   const [isRefreshing, setIsRefreshing] = React.useState(false);
+  const isOffline = useAtomValue(isOfflineAtom);
 
   function handleRefresh() {
     setIsRefreshing(true);
@@ -838,7 +840,7 @@ export default function TasksScreen() {
         refreshControl={
           <RefreshControl
             onRefresh={handleRefresh}
-            refreshing={isRefreshing}
+            refreshing={isRefreshing && !isOffline}
             tintColor={refreshTint}
           />
         }

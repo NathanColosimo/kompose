@@ -20,6 +20,7 @@ import {
 } from "@kompose/state/atoms/google-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "@kompose/state/atoms/plugin-connections";
 import { cachedTasks } from "@kompose/state/atoms/tasks";
+import { isOfflineAtom } from "@kompose/state/connection";
 import type {
   AllDayItem,
   AllDayTask,
@@ -987,6 +988,7 @@ export default function CalendarTab() {
     []
   );
 
+  const isOffline = useAtomValue(isOfflineAtom);
   const refresh = useMutation({
     mutationFn: () =>
       Promise.allSettled([
@@ -1272,7 +1274,7 @@ export default function CalendarTab() {
           refresh.mutate();
         }
       }}
-      refreshing={refresh.isPending}
+      refreshing={refresh.isPending && !isOffline}
       tintColor={refreshTint}
     />
   );

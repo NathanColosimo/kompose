@@ -15,6 +15,7 @@ import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { CommandBar } from "@/components/command-bar/command-bar";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
+import { OfflineNotice } from "@/components/offline-notice";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -169,6 +170,7 @@ function DashboardLayout() {
         <CommandBar onPick={openPick} />
         <TaskQuestionDialog />
         <RecurringDeleteDialog />
+        <OfflineNotice />
         <TaskParserPreload />
         <SidebarLeft user={sessionUser} />
         <SidebarInset

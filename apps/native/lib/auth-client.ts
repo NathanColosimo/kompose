@@ -9,6 +9,8 @@ import { env } from "@/lib/env";
 
 export const authClient = createAuthClient({
   baseURL: env.EXPO_PUBLIC_SERVER_URL,
+  // On a connection that died without a word, Expo would wait for good.
+  fetchOptions: { timeout: 20_000 },
   plugins: [
     expoClient({
       cookiePrefix: Constants.expoConfig?.scheme as string,

@@ -13,6 +13,8 @@ import { createAuthClient } from "better-auth/react";
 import { isDesktopRuntime } from "./desktop";
 
 export const authClient = createAuthClient({
+  // On a connection that died without a word, a browser waits for minutes.
+  fetchOptions: { timeout: 20_000 },
   plugins: [
     inferAdditionalFields<typeof auth>(),
     lastLoginMethodClient({ cookieName: "kompose.last_used_login_method" }),
