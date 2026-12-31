@@ -5,7 +5,7 @@ import ChevronLeft from "lucide-react-native/icons/chevron-left";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import React from "react";
 import type { ScrollViewInstance } from "react-native";
-import { Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -135,6 +135,10 @@ const MonthPage = React.memo(function MonthPageInner({
                       pressed && !isChosen && VALUE_FILL,
                       disabled && "opacity-30"
                     )}
+                    // Android squares a fill that comes after the view is built.
+                    key={
+                      Platform.OS === "android" && isChosen ? "chosen" : "day"
+                    }
                     style={{ height: DAY_PT, width: DAY_PT }}
                   >
                     <Text
@@ -406,6 +410,9 @@ export function DayPicker({
             }
             contentOffset={frame?.start}
             horizontal
+            // Android takes an offset only as the view is built, so it is
+            // built again once the pages have their width.
+            key={Platform.OS === "android" && frame ? "months" : "month"}
             onLayout={({ nativeEvent: { layout } }) => {
               if (layout.width !== frame?.width) {
                 setFrame({

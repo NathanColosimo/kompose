@@ -54,7 +54,7 @@ function useStackTheme() {
 
 export function useTabStackOptions(): NativeStackNavigationOptions {
   const theme = useStackTheme();
-  const { right } = useSafeAreaInsets();
+  const { bottom, right } = useSafeAreaInsets();
   return {
     ...theme,
     // A border, not padding, which holds back what a page draws over its
@@ -67,7 +67,20 @@ export function useTabStackOptions(): NativeStackNavigationOptions {
     headerBackButtonDisplayMode: "minimal",
     headerTransparent: true,
     scrollEdgeEffects: TAB_SCROLL_EDGE_EFFECTS,
+    // Android insets no scroll view, so a page there is between its bar and
+    // the navigation bar, not behind them.
+    ...(Platform.OS === "android" && {
+      contentStyle: { ...theme.contentStyle, paddingBottom: bottom },
+      headerStyle: theme.contentStyle,
+      headerTransparent: false,
+    }),
   };
+}
+
+/** How much of a page's top is behind its bar. */
+export function useBarOverlap() {
+  const headerHeight = useHeaderHeight();
+  return Platform.OS === "android" ? 0 : headerHeight;
 }
 
 /**
@@ -99,8 +112,13 @@ const SHORT_SHEET_MAX_HEIGHT = 0.85;
 /** Spread `useShortSheetScrollProps()` onto the sheet's scroll view. */
 export function useShortSheetScreenOptions(): NativeStackNavigationOptions {
   const theme = useStackTheme();
+  const { bottom } = useSafeAreaInsets();
   return {
     ...theme,
+    // iOS keeps the content above the indicator by itself.
+    ...(Platform.OS === "android" && {
+      contentStyle: { ...theme.contentStyle, paddingBottom: bottom },
+    }),
     headerStyle: theme.contentStyle,
     presentation: "formSheet",
     sheetAllowedDetents: "fitToContents",
@@ -113,15 +131,16 @@ export function useShortSheetScreenOptions(): NativeStackNavigationOptions {
  * title bar, so the content is padded by the bar's height.
  */
 export function useShortSheetScrollProps() {
-  const headerHeight = useHeaderHeight();
+  const barOverlap = useBarOverlap();
   const insets = useSafeAreaInsets();
   // On iPad the sheet floats, clear of the home indicator.
   const indicator = useIsWorkspace() ? 0 : insets.bottom;
   const { height } = useWindowDimensions();
   return {
     contentContainerStyle: {
-      paddingBottom: Math.max(16 - indicator, 0),
-      paddingTop: headerHeight,
+      paddingBottom:
+        Platform.OS === "android" ? 16 : Math.max(16 - indicator, 0),
+      paddingTop: barOverlap,
     },
     style: { maxHeight: height * SHORT_SHEET_MAX_HEIGHT },
   };

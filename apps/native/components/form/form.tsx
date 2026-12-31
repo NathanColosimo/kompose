@@ -45,6 +45,7 @@ import { useColor } from "@/hooks/use-color";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import { useColorScheme } from "@/lib/color-scheme-context";
 import { InspectorFirstPageContext } from "@/lib/layout";
+import { useBarOverlap } from "@/lib/stack-options";
 import { dateToPlainTime, plainTimeToDate } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
@@ -162,17 +163,18 @@ export function FormScroll({
   title: string;
 }) {
   const headerHeight = useHeaderHeight();
+  const barOverlap = useBarOverlap();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const offset = useScrollOffset(scroll);
   const rowScroll = React.useMemo(
     () => ({
-      bars: { bottom: insets.bottom, top: headerHeight },
+      bars: { bottom: insets.bottom, top: barOverlap },
       offset,
       ref: scroll,
     }),
-    [headerHeight, insets.bottom, offset, scroll]
+    [barOverlap, insets.bottom, offset, scroll]
   );
   const [openedAt] = React.useState({ x: 0, y: -headerHeight });
   // The bar's height changes as a page opens and as an iPad turns. A page at
@@ -197,7 +199,7 @@ export function FormScroll({
       const bottom = Keyboard.metrics()?.screenY ?? frame.bottom;
       // A row taller than the screen shows from its top, under the bar.
       const by = Math.min(
-        rect.top - frame.top - headerHeight,
+        rect.top - frame.top - barOverlap,
         Math.max(rect.bottom + 16 - Math.min(frame.bottom, bottom), 0)
       );
       // As a field loses focus, React Native scrolls to it, however far away.
@@ -206,7 +208,7 @@ export function FormScroll({
         view.scrollTo({ animated: true, y: view.scrollTop + by });
       }
     },
-    [headerHeight, scroll]
+    [barOverlap, scroll]
   );
   return (
     <>
@@ -353,6 +355,7 @@ export function FormTextArea({
 }) {
   const placeholderColor = useColor("textMuted");
   const textColor = useColor("text");
+  const selectionColor = useColor("selection");
   const font = cn(className, !props.value && "font-sans");
   const field = React.useRef<TextInputInstance>(null);
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
@@ -379,7 +382,8 @@ export function FormTextArea({
         {`${props.value || props.placeholder || ""}\u200b`}
       </Text>
       <TextInput
-        className={cn("absolute inset-0", font)}
+        // Android's field has room of its own, and centres its text.
+        className={cn("android:p-0 android:align-top absolute inset-0", font)}
         multiline
         placeholderTextColor={placeholderColor}
         ref={field}
@@ -387,7 +391,7 @@ export function FormTextArea({
         // field keeps the touch, and takes the keyboard when the drag ends.
         rejectResponderTermination={false}
         scrollEnabled={false}
-        selectionColor={textColor}
+        selectionColor={selectionColor}
         style={{ color: textColor }}
         {...props}
       />
@@ -918,7 +922,8 @@ export function FormWheel<TValue extends string>({
   value: TValue;
 }) {
   return (
-    <View style={WHEEL_SLOT}>
+    // Android's picker is a field that opens a menu.
+    <View style={Platform.OS === "android" ? { padding: 12 } : WHEEL_SLOT}>
       <Picker onValueChange={onChange} selectedValue={value}>
         {options.map((option) => (
           <Picker.Item
