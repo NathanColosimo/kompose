@@ -30,7 +30,7 @@ const LINK_PATTERN = new RegExp(
   `(?:https?://|www\\.)${URL_CHAR}+|\\b[a-z0-9][a-z0-9-]*(?:\\.[a-z0-9-]+)*\\.(?:${TLDS})\\b(?:/${URL_CHAR}*)?`,
   "giu"
 );
-const TRAILING_LINK_PUNCT = /[.,;:!?)\]'"]+$/u;
+const TRAILING_LINK_PUNCT = /[.,;:!?)\]']+$/u;
 const WHITESPACE = /^\s$/u;
 const HAS_DIGIT = /\p{Nd}/u;
 const ALL_DIGITS = /^\p{Nd}+$/u;

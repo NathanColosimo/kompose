@@ -367,8 +367,8 @@ void task_parser_attention(const float *qkv, int32_t n, int32_t dim,
   int32_t size = dim / heads;
   size_t stride = (size_t)dim * 3;
   float scale = (float)(1.0 / __builtin_sqrt((double)size));
-  // Scores are exponentiated and summed four at a time. Padding lanes past n
-  // with -1e30 makes their contribution negligible even after the -87 clamp.
+  // Scores are exponentiated and summed four at a time; the lanes past n
+  // hold -1e30, which exponentiate to 0.
   float *scores = out + (size_t)n * dim;
   store4(scores + n, splat(-1e30f));
   for (int32_t h = 0; h < heads; h += 1) {
