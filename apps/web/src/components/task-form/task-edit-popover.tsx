@@ -251,7 +251,11 @@ export function TaskEditPopover({
         }}
         onInteractOutside={(e) => {
           e.preventDefault();
-          handleCancel();
+          // A question about the save of a form shown over the task's own
+          // takes the focus. The words in the form underneath stay.
+          if (!(e.target as Element).closest('[role="alertdialog"]')) {
+            handleCancel();
+          }
         }}
         onOpenAutoFocus={handleOpenAutoFocus}
         ref={contentRef}
@@ -264,7 +268,11 @@ export function TaskEditPopover({
           hidden={over !== undefined || isAddingSubtask}
           key={task.id}
           onAddSubtask={() => showNewSubtask(true)}
-          onClose={handleCancel}
+          onClose={() => {
+            handleCancel();
+            // A question about the save gives the focus back to what has it.
+            triggerRef.current?.focus({ preventScroll: true });
+          }}
           onShowTask={showTask}
           open={open && !over && !isAddingSubtask}
           task={task}

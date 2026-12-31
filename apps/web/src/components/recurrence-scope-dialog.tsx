@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useGiveFocusBack } from "@/hooks/use-give-focus-back";
 import { isPlainEnter, isTypedOn } from "@/lib/keyboard";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +68,7 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
   options: readonly RecurrenceScopeOption<S>[];
 }) {
   const idBase = useId();
+  const { giveBack, remember } = useGiveFocusBack();
   // One confirm at a time: a held Cmd+Enter or a double click on Delete
   // would otherwise send the change twice while the first is running.
   const pendingRef = useRef(false);
@@ -104,7 +106,9 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
     <Dialog onOpenChange={requestOpenChange} open={open}>
       <DialogContent
         className="sm:max-w-[420px]"
-        onCloseAutoFocus={onCloseAutoFocus}
+        onBlur={remember}
+        onCloseAutoFocus={onCloseAutoFocus ?? giveBack}
+        onFocus={remember}
         // Enter on a choice confirms it. So does Cmd+Enter anywhere, as it
         // saves the editor behind, but not a delete.
         onKeyDown={(e) => {
