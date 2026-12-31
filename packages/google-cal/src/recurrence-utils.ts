@@ -79,6 +79,57 @@ export function splitRecurrence(
 }
 
 /**
+ * The recurrence of a series that goes from `old`'s time to `next`'s, without
+ * the days that were deleted: those it leaves out already, and `deleted`. A
+ * line that names another time than the series' hides nothing.
+ */
+export function withDeletedDays(
+  recurrence: string[],
+  deleted: Pick<Event, "originalStartTime">[],
+  old: Event["start"],
+  next: Event["start"]
+) {
+  // Without a rule they'd be left out of a single event.
+  if (recurrence.length === 0) {
+    return recurrence;
+  }
+  const timeZone = next.timeZone ?? old.timeZone ?? "UTC";
+  const clock = ({ date, dateTime }: Event["start"]) =>
+    dateTime
+      ? Temporal.Instant.from(dateTime)
+          .toZonedDateTimeISO(timeZone)
+          .toPlainDateTime()
+      : Temporal.PlainDateTime.from(date ?? "");
+  // When the first event goes to another day, so do the others, unless the rule
+  // names their days ("BYDAY=MO").
+  const change = recurrence.some((line) => line.includes("BY"))
+    ? clock(old).toPlainTime().until(clock(next).toPlainTime())
+    : clock(old).until(clock(next));
+  const without = (day: Temporal.PlainDateTime) => {
+    const at = day
+      .add(change)
+      .toString({ smallestUnit: "second" })
+      .replace(STRIP_TIME_SEPARATORS, "");
+    return next.date
+      ? `EXDATE;VALUE=DATE:${at.slice(0, 8)}`
+      : `EXDATE;TZID=${timeZone}:${at}`;
+  };
+  return [
+    ...recurrence.flatMap((line) => {
+      const [name, days = ""] = line.split(":");
+      return name === "EXDATE;VALUE=DATE" || name === `EXDATE;TZID=${timeZone}`
+        ? days
+            .split(",")
+            .map((day) => without(Temporal.PlainDateTime.from(day)))
+        : line;
+    }),
+    ...deleted.map(({ originalStartTime }) =>
+      without(clock(originalStartTime ?? {}))
+    ),
+  ];
+}
+
+/**
  * The lines the new series gets, from the old ones or from an edit in the same
  * save. An edit keeps the COUNT of the rule it changes: the whole series'.
  */

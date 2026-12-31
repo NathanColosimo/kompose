@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { recurrenceAfterSplit, splitRecurrence } from "./recurrence-utils";
+import {
+  recurrenceAfterSplit,
+  splitRecurrence,
+  withDeletedDays,
+} from "./recurrence-utils";
 
 const newYork = (dateTime: string) => ({
   dateTime,
@@ -87,4 +91,23 @@ test("a repeat edited in the same save keeps what's left, unless its count chang
   expect(recurrenceAfterSplit([`${everyOtherDay}9`], rest)).toEqual([
     `${everyOtherDay}9`,
   ]);
+});
+
+test.each([
+  // From Monday 23:30 to Tuesday 00:30, or to all of that Monday.
+  ["FREQ=WEEKLY", newYork("2026-12-22T00:30:00-05:00"), "20270105T003000"],
+  [
+    "FREQ=WEEKLY;BYDAY=MO",
+    newYork("2026-12-22T00:30:00-05:00"),
+    "20270104T003000",
+  ],
+  ["FREQ=WEEKLY", { date: "2026-12-21" }, "20270104"],
+])("%s from %j on leaves out %s", (rule, next, day) => {
+  const lines = withDeletedDays(
+    [rule],
+    [{ originalStartTime: newYork("2027-01-04T23:30:00-05:00") }],
+    newYork("2026-12-21T23:30:00-05:00"),
+    next
+  );
+  expect(lines[1]?.split(":")[1]).toBe(day);
 });

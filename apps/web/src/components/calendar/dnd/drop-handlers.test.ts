@@ -367,7 +367,7 @@ test("a split needs one rule that includes the dropped day", () => {
   expect(disabled([`${monday},TU`])).toEqual({ all: true, following: false });
   expect(disabled(["EXDATE;VALUE=DATE:20261222", `${monday},TU`])).toEqual({
     all: true,
-    following: true,
+    following: false,
   });
   expect(disabled([monday, tuesday])).toEqual({ all: true, following: true });
 });
