@@ -1,6 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import { extractMeetingLink } from "@kompose/google-cal/meeting";
+import { eventLinks } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import type { PositionedGoogleEvent } from "@kompose/state/day-items";
 import { eventKey } from "@kompose/state/day-items";
@@ -25,7 +25,7 @@ import { useEventBackground } from "./use-event-background";
 
 /** The meeting provider, or else the place, shown under an event's time. */
 function eventDetails(event: GoogleEvent): BlockDetail[] {
-  const meeting = extractMeetingLink(event);
+  const meeting = eventLinks(event).meetingLink;
   if (meeting) {
     return [{ icon: Video, label: meeting.label }];
   }

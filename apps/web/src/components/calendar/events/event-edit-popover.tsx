@@ -12,7 +12,7 @@ import {
 } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type { MeetingLink } from "@kompose/google-cal/meeting";
-import { extractMeetingLink } from "@kompose/google-cal/meeting";
+import { eventLinks } from "@kompose/google-cal/meeting";
 import type {
   Event as GoogleEvent,
   RecurrenceScope,
@@ -957,7 +957,7 @@ function EventFields({
     setHadRepeat(null);
   }
   const endRef = useRef<HTMLButtonElement>(null);
-  const meetingLink = extractMeetingLink({ ...event, ...values });
+  const { meetingLink, notesLink } = eventLinks({ ...event, ...values });
   const isMeetingAsked = Boolean(values.conferenceData?.createRequest);
   const hasPlace = showsPlace || values.location !== "";
   const repeats =
@@ -1037,7 +1037,10 @@ function EventFields({
           </EditorLine>
         ) : null}
         {children}
-        <EditorLine icon={<TextAlignStart />}>
+        <EditorLine
+          className="flex-nowrap items-start"
+          icon={<TextAlignStart />}
+        >
           <textarea
             aria-label="Notes"
             className={cn(EDITOR_FIELD, "py-1")}
@@ -1046,6 +1049,7 @@ function EventFields({
             rows={rowsOf(values.description)}
             value={values.description}
           />
+          {notesLink ? <OpenLink href={notesLink} /> : null}
         </EditorLine>
         {repeats ? repeat : null}
         <EditorLine icon={<CalendarDays />}>
@@ -1282,7 +1286,7 @@ function isCallNow(event: GoogleEvent, now: Temporal.ZonedDateTime) {
   const start = Date.parse(event.start.dateTime ?? "");
   const end = Date.parse(event.end.dateTime ?? "");
   return (
-    extractMeetingLink(event) !== null &&
+    eventLinks(event).meetingLink !== null &&
     start - JOIN_EARLY_MS <= now.epochMilliseconds &&
     now.epochMilliseconds < end
   );
@@ -1490,7 +1494,12 @@ function EventPlace({
         }
         spellCheck={false}
       />
-      {place.trim() ? <MapLink place={place.trim()} /> : null}
+      {place.trim() ? (
+        <OpenLink
+          href={getMapsSearchUrl(place.trim())}
+          label="Open in Google Maps"
+        />
+      ) : null}
       <ComboboxContent>
         <ComboboxList>
           {suggestions.map((suggestion) => (
@@ -1522,7 +1531,8 @@ function EventPlace({
   );
 }
 
-function MapLink({ place }: { place: string }) {
+function OpenLink({ href, label }: { href: string; label?: string }) {
+  const name = label ?? `Open ${href}`;
   return (
     <Button
       asChild
@@ -1531,11 +1541,11 @@ function MapLink({ place }: { place: string }) {
       variant="ghost"
     >
       <a
-        aria-label="Open in Google Maps"
-        href={getMapsSearchUrl(place)}
+        aria-label={name}
+        href={href}
         rel="noreferrer"
         target="_blank"
-        title="Open in Google Maps"
+        title={name}
       >
         <ArrowUpRight />
       </a>
@@ -1674,9 +1684,9 @@ function ReadOnlyEventDetails({
   // Google keeps birthdays on the primary calendar; name what they are.
   const calendarName =
     event.eventType === "birthday" ? "Birthdays" : calendar?.summary;
-  const meetingLink = extractMeetingLink(event);
+  const { meetingLink, notesLink } = eventLinks(event);
   const place = event.location?.trim();
-  const notes = event.description?.trim();
+  const notes = event.description?.trim() ?? "";
   return (
     <>
       <div className={EDITOR_BODY}>
@@ -1707,7 +1717,10 @@ function ReadOnlyEventDetails({
           {place ? (
             <EditorLine className="flex-nowrap items-start" icon={<MapPin />}>
               <p className="min-w-0 flex-1 py-1 wrap-anywhere">{place}</p>
-              <MapLink place={place} />
+              <OpenLink
+                href={getMapsSearchUrl(place)}
+                label="Open in Google Maps"
+              />
             </EditorLine>
           ) : null}
           <EventGuests
@@ -1716,10 +1729,14 @@ function ReadOnlyEventDetails({
             event={event}
           />
           {notes ? (
-            <EditorLine icon={<TextAlignStart />}>
-              <p className="min-w-0 py-1 wrap-anywhere whitespace-pre-wrap">
+            <EditorLine
+              className="flex-nowrap items-start"
+              icon={<TextAlignStart />}
+            >
+              <p className="min-w-0 flex-1 py-1 wrap-anywhere whitespace-pre-wrap">
                 {notes}
               </p>
+              {notesLink ? <OpenLink href={notesLink} /> : null}
             </EditorLine>
           ) : null}
           {repeats ? (

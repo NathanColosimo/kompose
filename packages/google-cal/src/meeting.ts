@@ -41,6 +41,14 @@ const URL_REGEX =
   /\bhref\s*=\s*(?<quote>["'])\s*(?<href>https?:\/\/[^\s<>]+?)\s*\k<quote>|https?:\/\/(?:\([^\s<>"()]*\)|[^\s<>"()])*(?:\([^\s<>"()]*\)|[^\s<>"().,;:!?'\]])/giu;
 const HTML_AMPERSAND = /&(?:amp|#0*38|#x0*26);/giu;
 
+/** The web addresses in a text, in its order. */
+const linksIn = (text: string) =>
+  Array.from(
+    text.matchAll(URL_REGEX),
+    // By number: on the phone (Hermes) `matchAll` gives no `groups`.
+    (match) => match[2]?.replace(HTML_AMPERSAND, "&") ?? match[0]
+  );
+
 function* meetingUrls(event: Partial<GoogleEvent>) {
   for (const entry of event.conferenceData?.entryPoints ?? []) {
     if (entry?.uri) {
@@ -48,22 +56,37 @@ function* meetingUrls(event: Partial<GoogleEvent>) {
     }
   }
 
-  for (const text of [event.location, event.description]) {
-    if (!text) {
-      continue;
-    }
-    for (const match of text.matchAll(URL_REGEX)) {
-      // By number: on the phone (Hermes) `matchAll` gives no `groups`.
-      yield match[2]?.replace(HTML_AMPERSAND, "&") ?? match[0];
-    }
-  }
+  yield* linksIn(event.location ?? "");
+  yield* linksIn(event.description ?? "");
 }
 
-export function extractMeetingLink(
-  event: Partial<GoogleEvent>
-): MeetingLink | null {
+export const extractMeetingLink = (event: Partial<GoogleEvent>) =>
+  firstMeeting(meetingUrls(event));
+
+/**
+ * For the web, where a link in the notes has a button of its own: only one on
+ * a known host is a meeting there.
+ */
+export function eventLinks(event: Partial<GoogleEvent>) {
+  const { description, ...rest } = event;
+  const inNotes = linksIn(description ?? "").filter((url) => URL.canParse(url));
+  const isMeeting = (url: string) =>
+    ruleIndex(new URL(url).hostname) !== OTHER_MEETING;
+  const meetingLink = firstMeeting([
+    ...meetingUrls(rest),
+    ...inNotes.filter(isMeeting),
+  ]);
+  return {
+    meetingLink,
+    notesLink: inNotes.find(
+      (url) => !isMeeting(url) && url !== meetingLink?.url
+    ),
+  };
+}
+
+function firstMeeting(urls: Iterable<string>): MeetingLink | null {
   let best: { rule: number; url: string } | null = null;
-  for (const url of meetingUrls(event)) {
+  for (const url of urls) {
     let parsed: URL;
     try {
       parsed = new URL(url);

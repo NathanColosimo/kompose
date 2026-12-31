@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { extractMeetingLink } from "./meeting";
+import { eventLinks, extractMeetingLink } from "./meeting";
 
 test("a quoted Zoom href keeps the password without the HTML quotes", () => {
   const url = "https://us02web.zoom.us/j/123?pwd=Ab+C%2F=";
@@ -64,4 +64,34 @@ test("invalid hosts and non-HTTP entry points leave the first web link as fallba
       description: `${url} https://another.example.org`,
     })
   ).toEqual({ label: "Meeting link", url });
+});
+
+test("on the web, a link in the notes is a meeting only on a known host", () => {
+  const agenda = "https://docs.example.com/agenda";
+  const zoom = "https://us02web.zoom.us/j/123?pwd=Ab&uname=Pat";
+  const uri = "https://meet.google.com/abc-defg-hij";
+  expect(
+    eventLinks({
+      description: `<a href="${zoom.replace("&", "&amp;")}">${zoom.replace("&", "&amp;")}</a> Find your local number: https://us02web.zoom.us/u/kd1 Agenda: ${agenda}`,
+    })
+  ).toEqual({ meetingLink: { label: "Zoom", url: zoom }, notesLink: agenda });
+  expect(
+    eventLinks({
+      conferenceData: { entryPoints: [{ uri }] },
+      description: `${uri}?authuser=0 ${agenda}`,
+    })
+  ).toEqual({
+    meetingLink: { label: "Google Meet", url: uri },
+    notesLink: agenda,
+  });
+  expect(eventLinks({ description: agenda })).toEqual({
+    meetingLink: null,
+    notesLink: agenda,
+  });
+  // As a place, it's where the event is.
+  const room = "https://calls.example.com/room";
+  expect(eventLinks({ description: room, location: room })).toEqual({
+    meetingLink: { label: "Meeting link", url: room },
+    notesLink: undefined,
+  });
 });

@@ -1,6 +1,6 @@
 import { eventReply } from "@kompose/google-cal/event-guests";
 import { eventTitle } from "@kompose/google-cal/event-title";
-import { extractMeetingLink } from "@kompose/google-cal/meeting";
+import { eventLinks } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
 import {
   monthWindows,
@@ -73,7 +73,7 @@ export function NextEvent() {
   }
 
   const title = eventTitle(next.event);
-  const meeting = extractMeetingLink(next.event);
+  const meeting = eventLinks(next.event).meetingLink;
   return (
     <div className="mx-3 hidden min-w-0 flex-1 justify-center @4xl:flex">
       <div className="bg-card flex h-8 min-w-0 items-center gap-2 rounded-lg border px-3 text-sm has-[a]:pr-1">

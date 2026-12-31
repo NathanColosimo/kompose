@@ -11,6 +11,8 @@ first, then at URLs in `event.location`, then in `event.description`.
 - Hosts come from the `MEETING_RULES` table. A new provider is one more rule.
 - Rule order is the priority (Google Meet, Zoom, Microsoft Teams, Webex).
   Any other URL is an unrecognized "Meeting link" and comes last.
+- On the web (`eventLinks`) that isn't so for a URL in the notes, which has a
+  button of its own there. The iPhone app has none, so it keeps Join.
 
 ## Creating a Google Meet link
 
