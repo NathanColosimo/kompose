@@ -164,6 +164,7 @@ import {
   SidebarToggle,
   useWorkspacePane,
 } from "@/components/workspace/workspace";
+import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
 import {
   draftFromEvent,
@@ -1105,6 +1106,8 @@ export default function CalendarTab() {
       []
     )
   );
+  useBack(chosenSlot !== null, () => setChosenSlot(null));
+  useBack(lifted !== null, () => setLifted(null));
 
   const holdBlock = useCallback(
     (

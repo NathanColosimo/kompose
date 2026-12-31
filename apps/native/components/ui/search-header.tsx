@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { Icon } from "@/components/ui/icon";
+import { useBack } from "@/hooks/use-back";
 import { useColor } from "@/hooks/use-color";
 import { BAR_ICONS } from "@/lib/bar-icons";
 import { usePaneSize, useWorkspaceRole } from "@/lib/layout";
@@ -99,6 +100,7 @@ function SearchField({ closesEmpty, label, textAtom }: SearchHeaderProps) {
   const setText = useSetAtom(textAtom);
   const [first] = useState(() => store.get(textAtom) ?? "");
   const [hasText, setHasText] = useState(first !== "");
+  useBack(true, () => setText(null));
   return (
     <>
       <Stack.Toolbar placement="left">

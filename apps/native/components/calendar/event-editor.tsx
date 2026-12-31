@@ -46,7 +46,7 @@ import { Text } from "@/components/ui/text";
 import type { EventTitleReading } from "@/hooks/use-event-editor";
 import { calendarKey, useEventEditor } from "@/hooks/use-event-editor";
 import { useKeptState } from "@/hooks/use-kept-state";
-import { useEventTitleReading } from "@/hooks/use-magic-task";
+import { readsTitles, useEventTitleReading } from "@/hooks/use-magic-task";
 import { cn } from "@/lib/utils";
 
 function EventLocationRows({
@@ -348,7 +348,7 @@ function EventForm({
     );
   }
 
-  const titleExample = reading ? EVENT_TITLE_EXAMPLE : undefined;
+  const titleExample = reading && readsTitles ? EVENT_TITLE_EXAMPLE : undefined;
   return (
     <>
       <FormScroll

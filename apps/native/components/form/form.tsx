@@ -40,6 +40,7 @@ import type { RowScroll } from "@/components/reorder/use-row-drag";
 import { Icon } from "@/components/ui/icon";
 import { ScrolledBar, useTitleRoom } from "@/components/ui/scrolled-bar";
 import { Text } from "@/components/ui/text";
+import { useKeyboardHeight } from "@/components/ui/undo-notice";
 import { useShortcuts } from "@/components/workspace/shortcuts";
 import { useColor } from "@/hooks/use-color";
 import { BAR_ICONS } from "@/lib/bar-icons";
@@ -186,6 +187,7 @@ export function FormScroll({
     }
   }, [headerHeight, scroll]);
   const titleRoom = useTitleRoom();
+  const keyboardHeight = useKeyboardHeight();
   const openingsBefore = React.useRef(openings);
   const reveal = React.useCallback(
     (row: HostInstance, hasOpened: boolean) => {
@@ -234,6 +236,12 @@ export function FormScroll({
         keyboardShouldPersistTaps="handled"
         ref={scroll}
         scrollIndicatorInsets={{ bottom: insets.bottom, top: headerHeight }}
+        // Android insets nothing. Made shorter, the page scrolls to the field.
+        style={
+          Platform.OS === "android"
+            ? { marginBottom: keyboardHeight }
+            : undefined
+        }
       >
         <BuildQueueContext value={useBuildQueue()}>
           <RevealContext value={reveal}>

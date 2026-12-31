@@ -3,7 +3,7 @@ import Menu from "lucide-react-native/icons/menu";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LayoutChangeEvent, ViewStyle } from "react-native";
-import { View } from "react-native";
+import { Keyboard, Platform, TextInput, View } from "react-native";
 import {
   GestureStateManager,
   usePanGesture,
@@ -222,8 +222,22 @@ export function useRowDrag({
     runTop.current = Math.min(
       ...run.map((each) => layouts.current.get(each)?.y ?? Number.MAX_VALUE)
     );
+    const typedIn = TextInput.State.currentlyFocusedInput();
     listener.current = {
       onDrop: (to) => {
+        // React Native reorders rows by taking some out of the page. Android
+        // then gives a field's focus to the first one in view.
+        if (
+          Platform.OS === "android" &&
+          TextInput.State.currentlyFocusedInput() !== typedIn
+        ) {
+          // An empty checklist item was removed as it lost the focus.
+          if (typedIn?.isConnected) {
+            typedIn.focus();
+          } else {
+            Keyboard.dismiss();
+          }
+        }
         if (to === from) {
           setDrag(null);
           return;

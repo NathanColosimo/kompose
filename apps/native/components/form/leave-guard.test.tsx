@@ -29,7 +29,10 @@ let state: StackNavigationState<ParamListBase> = {
 let ask: (event: { repeat: () => void }) => void;
 const alert = mock(() => state.routes.map(({ key }) => key));
 
-mock.module("react-native", () => ({ Alert: { alert } }));
+mock.module("react-native", () => ({
+  Alert: { alert },
+  Platform: { OS: "ios" },
+}));
 mock.module("@/lib/layout", () => ({ useIsInInspector: () => true }));
 mock.module("expo-router/react-navigation", () => ({ StackActions }));
 mock.module("expo-router", () => ({

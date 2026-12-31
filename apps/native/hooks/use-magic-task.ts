@@ -38,6 +38,9 @@ async function loadParser(): Promise<MagicParser> {
 
 const parserQuery = taskParserQuery(loadParser);
 
+/** Not on Android yet, so nothing there suggests typing a day. */
+export const readsTitles = kernel !== null;
+
 /** The model loads on first use: once `isWanted`, for a caller mounted early. */
 function useMagicTask(text: string, tags: TagOption[], isWanted?: boolean) {
   return useMagicParse(parserQuery, text, tags, isWanted);

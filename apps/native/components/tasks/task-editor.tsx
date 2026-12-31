@@ -48,7 +48,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useKeptState } from "@/hooks/use-kept-state";
-import { useTitleReading } from "@/hooks/use-magic-task";
+import { readsTitles, useTitleReading } from "@/hooks/use-magic-task";
 import type {
   TaskDraft,
   TaskEdits,
@@ -451,7 +451,7 @@ function TaskForm({
 
   const { closePicker, openPicker, togglePicker } = useFormPicker<OpenPicker>();
 
-  const titleExample = task ? undefined : TASK_TITLE_EXAMPLE;
+  const titleExample = task || !readsTitles ? undefined : TASK_TITLE_EXAMPLE;
   return (
     <>
       <FormScroll

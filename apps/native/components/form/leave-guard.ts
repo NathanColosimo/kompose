@@ -5,7 +5,7 @@ import {
   useRouter,
 } from "expo-router";
 import { StackActions } from "expo-router/react-navigation";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 import { useIsInInspector } from "@/lib/layout";
 
 let isAsking = false;
@@ -29,16 +29,17 @@ export function askDiscard(discard: () => void) {
 /**
  * In the inspector a page is also left by Esc, ⌘W, or another page opened
  * in its place, so its unsaved changes are guarded wherever it goes; it
- * returns the way out once they are saved or deleted. A phone keeps iOS's
- * own Back, which the guard would take over, and asks from its own Back
- * (`LeaveButton`).
+ * returns the way out once they are saved or deleted. So are they on
+ * Android, whose Back is the system's. An iPhone keeps iOS's own Back, which
+ * the guard would take over, and asks from its own Back (`LeaveButton`).
  */
 export function useLeaveGuard(hasChanges: boolean) {
   const router = useRouter();
   const navigation = useNavigation();
   const { name, params } = useRoute();
+  const isInInspector = useIsInInspector();
   const allow = usePreventRemove(
-    useIsInInspector() && hasChanges,
+    (isInInspector || Platform.OS === "android") && hasChanges,
     ({ repeat }) => {
       // Asked about a page under another: the one over it has nothing to lose
       // or was just let go, and goes first, so the question is about the page
