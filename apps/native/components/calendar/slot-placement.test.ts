@@ -8,10 +8,11 @@ const visible = { bottom: 800, top: 100 };
 const above = { bottom: 290, top: 200 };
 const below = { bottom: 400, top: 340 };
 /** The wide bar and the narrow column, over the blocks each would cover. */
-const forms = (wide: (typeof above)[], narrow: (typeof above)[]) => [
-  { blocks: wide, height: 50 },
-  { blocks: narrow, height: 110 },
-];
+const forms = (wide: (typeof above)[], narrow: (typeof above)[]) =>
+  [
+    { blocks: wide, height: 50 },
+    { blocks: narrow, height: 110 },
+  ] as const;
 
 test("the wide bar goes above a slot with nothing around it", () => {
   expect(chooserBarPlace({ forms: forms([], []), slot, visible })).toEqual({
@@ -44,7 +45,7 @@ test("the column covers a block above when its own day is busy on both sides", (
   ).toEqual({ form: 1, side: "above" });
 });
 
-test("the bar stays in view, and off the block there", () => {
+test("the bar uses the visible side and falls back to the column when blocked", () => {
   // The top of the grid is just above the slot: only below is in view.
   const atTop = { bottom: 800, top: 280 };
   expect(

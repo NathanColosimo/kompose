@@ -13,7 +13,6 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
-import { taskSteps } from "@kompose/state/checklist";
 import type {
   DayItem,
   GoogleEventSource,
@@ -29,7 +28,6 @@ import {
 } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import type { LucideIcon } from "lucide-react-native";
-import ListChecks from "lucide-react-native/icons/list-checks";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import {
   cloneElement,
@@ -56,7 +54,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Temporal } from "temporal-polyfill";
 import { TabTitle } from "@/components/tab-title";
-import { WorkedButton } from "@/components/tasks/task-row";
+import { taskStepDetail, WorkedButton } from "@/components/tasks/task-row";
 import { BottomFade } from "@/components/ui/bottom-fade";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
@@ -136,6 +134,18 @@ export function useAgendaDays(start: Temporal.PlainDate, timeZone: string) {
   };
 }
 
+export function DayHeadingDate({ day }: { day: Temporal.PlainDate }) {
+  return (
+    <Text className="text-muted-foreground text-[13px]">
+      {day.toLocaleString(undefined, {
+        day: "numeric",
+        month: "short",
+        weekday: "short",
+      })}
+    </Text>
+  );
+}
+
 /** With `last`, the heading of a run of days with nothing on them. */
 export function DayHeading({
   day,
@@ -150,7 +160,7 @@ export function DayHeading({
 }) {
   const daysAway = today.until(day).days;
   const isRun = !last.equals(day);
-  const isNamed = !isRun && daysAway >= -1 && daysAway <= 1;
+  const isNamed = !isRun && Math.abs(daysAway) <= 1;
   return (
     <View
       accessibilityLabel={[
@@ -164,7 +174,7 @@ export function DayHeading({
         .join(", ")}
       accessibilityRole="header"
       accessible
-      // Stays at the top while its items scroll under it; the line marks its edge.
+      // The line marks the edge when an Agenda heading sticks above its items.
       className="border-border bg-background flex-row flex-wrap items-baseline gap-1.5 px-4 pt-4 pb-1.5"
       style={{ borderBottomWidth: isEmpty ? 0 : StyleSheet.hairlineWidth }}
     >
@@ -179,15 +189,7 @@ export function DayHeading({
             })}`
           : formatDayLabel(day, today)}
       </Text>
-      {isNamed ? (
-        <Text className="text-muted-foreground text-[13px]">
-          {day.toLocaleString(undefined, {
-            day: "numeric",
-            month: "short",
-            weekday: "short",
-          })}
-        </Text>
-      ) : null}
+      {isNamed ? <DayHeadingDate day={day} /> : null}
       {isEmpty ? (
         <Text className="text-muted-foreground ml-auto text-[13px]">
           Nothing planned
@@ -366,13 +368,9 @@ export function TaskRow({
       label: formatDue(task.dueDate, today),
     });
   }
-  const steps = taskSteps(task, subtasks);
+  const steps = taskStepDetail(task, subtasks);
   if (steps) {
-    details.push({
-      icon: ListChecks,
-      label: `${steps.done}/${steps.total}`,
-      spoken: `${steps.done} of ${steps.total} steps done`,
-    });
+    details.push(steps);
   }
   return (
     <ItemRow

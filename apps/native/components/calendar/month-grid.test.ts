@@ -76,12 +76,16 @@ test("a jump shows the new month in the slot the old one had", () => {
   };
   const jumped = jumpedMonthStrip(paged, month("2026-12"));
   expect(jumped.origin.toString()).toBe("2026-10");
-  // Months already drawn stay.
+  expect(jumped.drawn).toHaveLength(5);
   expect(steps(jumped)).toEqual([]);
 
   const far = jumpedMonthStrip(resting, month("2027-08"));
   expect(drawn(far)).toEqual([...drawn(resting), "2027-08"]);
   expect(steps(far).map(drawn)[0]).toEqual(["2027-08", "2027-09"]);
+
+  // Two swipes before the neighbours are drawn still leave August in reach.
+  const turned = { ...far, center: month("2027-09"), month: month("2027-10") };
+  expect(drawn(turned)).toContain("2027-08");
 });
 
 test("the Month has loaded up to two months past the day's own", () => {

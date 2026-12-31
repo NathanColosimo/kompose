@@ -229,18 +229,20 @@ export function EventComposer({
     };
   }
 
+  function expandedDraft() {
+    return { ...initialDraft, calendar: draft.calendar };
+  }
+
   // The draft the page is built on as ⤢ is pressed, which it then opens on.
   const expanding = React.useRef<EventDraft | null>(null);
   function prepareExpand() {
-    expanding.current = { ...initialDraft, calendar: draft.calendar };
+    expanding.current = expandedDraft();
     setEventEditorDraft(expanding.current);
     prefetchPage(expandedPage());
   }
 
   function expand() {
-    setEventEditorDraft(
-      expanding.current ?? { ...initialDraft, calendar: draft.calendar }
-    );
+    setEventEditorDraft(expanding.current ?? expandedDraft());
     expanding.current = null;
     router.push(expandedPage());
     composer.handOff(clear);

@@ -16,9 +16,30 @@ import type { Temporal } from "temporal-polyfill";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { formatShortDate, plural } from "@/lib/time-format";
-import { DayHeading, DayItemRow, TaskRow } from "./agenda";
+import { DayHeading, DayHeadingDate, DayItemRow, TaskRow } from "./agenda";
 
 const CLOSE_PULL_PT = 48;
+
+export function describeMonthDay({
+  count,
+  day,
+  hasFailed,
+  isToday,
+}: {
+  count: number;
+  day: Temporal.PlainDate;
+  hasFailed: boolean;
+  isToday: boolean;
+}) {
+  const date = formatLongDay(day);
+  const emptyText = hasFailed ? "Not loaded" : "Nothing planned";
+  const detail = count === 0 ? emptyText.toLowerCase() : plural(count, "item");
+  return {
+    date,
+    emptyText,
+    label: `${isToday ? "Today, " : ""}${date}, ${detail}`,
+  };
+}
 
 export function MonthDayList({
   bottomInset,
@@ -62,8 +83,12 @@ export function MonthDayList({
   undated: Task[];
 }) {
   const daysAway = today.until(day).days;
-  const spoken = formatLongDay(day);
-  const emptyText = hasDayFailed ? "Not loaded" : "Nothing planned";
+  const { date, emptyText, label } = describeMonthDay({
+    count: rows.length,
+    day,
+    hasFailed: hasDayFailed,
+    isToday: daysAway === 0,
+  });
   const itemRow = (row: DayItem) => (
     <DayItemRow
       key={itemKey(row)}
@@ -80,15 +105,7 @@ export function MonthDayList({
         <View className="border-border flex-row items-center border-b pr-2 pl-4">
           <Pressable
             accessibilityHint="Opens this day"
-            accessibilityLabel={[
-              daysAway === 0 ? "Today" : null,
-              spoken,
-              rows.length === 0
-                ? emptyText.toLowerCase()
-                : plural(rows.length, "item"),
-            ]
-              .filter(Boolean)
-              .join(", ")}
+            accessibilityLabel={label}
             accessibilityRole="button"
             className="min-w-0 flex-1 flex-row items-center gap-1.5 py-3 active:opacity-60"
             onPress={() => onOpenDay(day)}
@@ -99,15 +116,7 @@ export function MonthDayList({
             >
               {formatDayLabel(day, today)}
             </Text>
-            {Math.abs(daysAway) <= 1 ? (
-              <Text className="text-muted-foreground text-[13px]">
-                {day.toLocaleString(undefined, {
-                  day: "numeric",
-                  month: "short",
-                  weekday: "short",
-                })}
-              </Text>
-            ) : null}
+            {Math.abs(daysAway) <= 1 ? <DayHeadingDate day={day} /> : null}
             <Icon
               as={ChevronRight}
               className="text-muted-foreground"
@@ -116,7 +125,7 @@ export function MonthDayList({
           </Pressable>
           {rows.length > 0 ? (
             <Pressable
-              accessibilityLabel={`New event or task on ${spoken}`}
+              accessibilityLabel={`New event or task on ${date}`}
               accessibilityRole="button"
               className="size-11 items-center justify-center active:opacity-60"
               onPress={() => onCreate(day)}

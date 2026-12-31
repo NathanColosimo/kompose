@@ -9,6 +9,7 @@ import {
   weekdayCodeOf,
   weekOrdered,
 } from "@kompose/state/google-event-recurrence";
+import { recurrenceIntervalUnit } from "@kompose/state/recurrence-interval";
 import { formatDayLabel } from "@kompose/state/temporal-utils";
 import type { Temporal } from "temporal-polyfill";
 import type { EventPicker } from "@/components/calendar/calendar-editor-types";
@@ -38,13 +39,6 @@ const FREQUENCY_OPTIONS: readonly {
 
 /** A rule the editor can't shape (hourly, say): shown, and kept as it is. */
 const CUSTOM_OPTION = { label: "Custom", value: "custom" } as const;
-
-const UNITS = {
-  DAILY: ["day", "days"],
-  MONTHLY: ["month", "months"],
-  WEEKLY: ["week", "weeks"],
-  YEARLY: ["year", "years"],
-} as const;
 
 const END_OPTIONS = [
   { label: "Never", value: "none" },
@@ -253,7 +247,7 @@ export function EventRepeatRows(props: RepeatRowsProps) {
               value={pattern.interval}
             />
             <Text className="min-w-14 text-[15px]">
-              {UNITS[freq][pattern.interval === 1 ? 0 : 1]}
+              {recurrenceIntervalUnit(freq, pattern.interval)}
             </Text>
           </>
         }

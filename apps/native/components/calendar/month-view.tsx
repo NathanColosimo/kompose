@@ -22,7 +22,6 @@ import {
   weekBars,
 } from "@kompose/state/month-grid";
 import { slotTasks } from "@kompose/state/slot-tasks";
-import { formatLongDay } from "@kompose/state/temporal-utils";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useAtom, useStore } from "jotai";
 import type { ComponentProps } from "react";
@@ -56,7 +55,6 @@ import { Text } from "@/components/ui/text";
 import { EASE_OUT } from "@/lib/easing";
 import { selectionHaptic } from "@/lib/haptics";
 import { usePaneSize } from "@/lib/layout";
-import { plural } from "@/lib/time-format";
 import {
   MAX_CALENDAR_TEXT_SCALE,
   TaskMark,
@@ -71,7 +69,7 @@ import {
   PAGE_VERTICAL_TOLERANCE_PT,
   SETTLE_SPRING,
 } from "./day-strip";
-import { MonthDayList } from "./month-day-list";
+import { describeMonthDay, MonthDayList } from "./month-day-list";
 import type { MonthStrip } from "./month-grid";
 import {
   jumpedMonthStrip,
@@ -233,7 +231,7 @@ function DayNumber({
   isToday: boolean;
   scale: number;
 }) {
-  const emptyText = hasFailed ? "not loaded" : "nothing planned";
+  const { label } = describeMonthDay({ count, day, hasFailed, isToday });
   return (
     <View
       className={`flex-1 ${isOutside ? "opacity-40" : ""}`}
@@ -243,13 +241,7 @@ function DayNumber({
         accessibilityHint={
           isSelected ? "Opens this day" : "Lists what is on this day"
         }
-        accessibilityLabel={[
-          isToday ? "Today" : null,
-          formatLongDay(day),
-          count === 0 ? emptyText : plural(count, "item"),
-        ]
-          .filter(Boolean)
-          .join(", ")}
+        accessibilityLabel={label}
         accessibilityRole="button"
         accessibilityState={{ selected: isSelected }}
         accessible
@@ -331,7 +323,7 @@ const WeekRow = memo(function WeekRowInner({
     >
       {week.map((day, column) => (
         <DayNumber
-          count={days[column]?.count ?? 0}
+          count={days[column].count}
           day={day}
           hasFailed={hasDayFailed(day)}
           isOutside={day.month !== month.month}
@@ -378,8 +370,8 @@ const WeekRow = memo(function WeekRowInner({
         {days.map(({ more, moreLine }, column) =>
           more > 0 ? (
             <Text
-              className={`text-muted-foreground absolute pl-1.5 text-[10px] ${week[column]?.month === month.month ? "" : "opacity-40"}`}
-              key={week[column]?.day}
+              className={`text-muted-foreground absolute pl-1.5 text-[10px] ${week[column].month === month.month ? "" : "opacity-40"}`}
+              key={week[column].day}
               maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
               style={{
                 left: daysWide(column),
@@ -407,8 +399,8 @@ const WeekRow = memo(function WeekRowInner({
       >
         {days.map(({ dots }, column) => (
           <View
-            className={`flex-1 flex-row justify-center gap-[3px] ${week[column]?.month === month.month ? "" : "opacity-40"}`}
-            key={week[column]?.day}
+            className={`flex-1 flex-row justify-center gap-[3px] ${week[column].month === month.month ? "" : "opacity-40"}`}
+            key={week[column].day}
           >
             {dots.map((dot) =>
               "task" in dot.item ? (
@@ -437,21 +429,24 @@ const MonthPage = memo(function MonthPageInner({
   const month = Temporal.PlainYearMonth.from(monthKey);
   return (
     <>
-      {monthGridWeeks(month).map((week, index) => (
-        <WeekRow
-          index={index}
-          key={week[0]?.toString()}
-          monthKey={monthKey}
-          // Only its own week is drawn again when the day changes.
-          selectedKey={
-            week.some((day) => day.toString() === selectedKey)
-              ? selectedKey
-              : null
-          }
-          weekKey={week[0]?.toString() ?? ""}
-          {...row}
-        />
-      ))}
+      {monthGridWeeks(month).map((week, index) => {
+        const weekKey = week[0].toString();
+        return (
+          <WeekRow
+            index={index}
+            key={weekKey}
+            monthKey={monthKey}
+            // Only its own week is drawn again when the day changes.
+            selectedKey={
+              week.some((day) => day.toString() === selectedKey)
+                ? selectedKey
+                : null
+            }
+            weekKey={weekKey}
+            {...row}
+          />
+        );
+      })}
     </>
   );
 });
@@ -505,7 +500,7 @@ export function MonthView({
   const [list, setList] = useState(() => ({ date, isOpen: listsOnOpen }));
   let isOpen = list.isOpen;
   if (!list.date.equals(date)) {
-    // The date was set from outside (Today, a picked date): list that day.
+    // Today and dates picked outside Month restore the default for this width.
     isOpen = listsOnOpen;
     setList({ date, isOpen: listsOnOpen });
   }
@@ -611,8 +606,9 @@ export function MonthView({
   // Shared values: a tapped day is marked and its list starts to open in
   // the frame the finger lifts, while React is still drawing the list.
   const weeks = monthGridWeeks(month);
+  const weekdays = weeks[0];
   const dateKey = date.toString();
-  const daysIntoPage = weeks[0]?.[0]?.until(date).days ?? 0;
+  const daysIntoPage = weekdays[0].until(date).days;
   const dateWeek = Math.floor(daysIntoPage / 7);
   const dateColumn = daysIntoPage % 7;
   const open = useSharedValue(isOpen ? 1 : 0);
@@ -636,32 +632,29 @@ export function MonthView({
     return rowHeight - shrink * opened;
   };
   const dayWidth = (width - 2 * ROW_INSET_PT) / 7;
-  const chosenStyle = useAnimatedStyle(() => {
-    const height = rowHeightAt(open.get());
+  const cellStyle = (column: number, week: number, opened: number) => {
+    "worklet";
+    const height = rowHeightAt(opened);
     return {
       height,
-      opacity: isChosen.get() ? 1 : 0,
       transform: [
-        { translateX: ROW_INSET_PT + chosenColumn.get() * dayWidth },
-        { translateY: chosenWeek.get() * height },
+        { translateX: ROW_INSET_PT + column * dayWidth },
+        { translateY: week * height },
       ],
     };
-  });
+  };
+  const chosenStyle = useAnimatedStyle(() => ({
+    ...cellStyle(chosenColumn.get(), chosenWeek.get(), open.get()),
+    opacity: isChosen.get() ? 1 : 0,
+  }));
 
   const pressedColumn = useSharedValue(0);
   const pressedWeek = useSharedValue(0);
   const lit = useSharedValue(0);
-  const litStyle = useAnimatedStyle(() => {
-    const height = rowHeightAt(open.get());
-    return {
-      height,
-      opacity: lit.get(),
-      transform: [
-        { translateX: ROW_INSET_PT + pressedColumn.get() * dayWidth },
-        { translateY: pressedWeek.get() * height },
-      ],
-    };
-  });
+  const litStyle = useAnimatedStyle(() => ({
+    ...cellStyle(pressedColumn.get(), pressedWeek.get(), open.get()),
+    opacity: lit.get(),
+  }));
   const pickPressedDay = (week: number, column: number) => {
     const day = weeks[week]?.[column];
     if (!day) {
@@ -785,7 +778,6 @@ export function MonthView({
   };
 
   const todayKey = today.toString();
-  const weekdays = weeks[0] ?? [];
   const dayRows = dayItemsInOrder(dateKey, items);
   const planned =
     dayRows.length === 0 ? nextPlannedDays(date, items, NEXT_DAYS) : [];

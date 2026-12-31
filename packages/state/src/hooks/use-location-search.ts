@@ -9,10 +9,11 @@ const DEBOUNCE_MS = 250;
 export function useLocationSearch(query: string) {
   const { orpc } = useStateConfig();
   const trimmed = query.trim();
+  const canSearch = trimmed.length >= MIN_QUERY_LENGTH;
   const [debounced, setDebounced] = useState("");
 
   useEffect(() => {
-    if (trimmed.length < MIN_QUERY_LENGTH) {
+    if (!canSearch) {
       setDebounced(trimmed);
       return;
     }
@@ -21,9 +22,9 @@ export function useLocationSearch(query: string) {
       setDebounced(trimmed);
     }, DEBOUNCE_MS);
     return () => clearTimeout(handle);
-  }, [trimmed]);
+  }, [canSearch, trimmed]);
 
-  return useQuery<LocationSuggestion[]>({
+  const results = useQuery<LocationSuggestion[]>({
     enabled: debounced.length >= MIN_QUERY_LENGTH,
     gcTime: 10 * 60 * 1000,
     placeholderData: keepPreviousData,
@@ -31,4 +32,6 @@ export function useLocationSearch(query: string) {
     queryKey: ["maps-search", debounced],
     staleTime: 5 * 60 * 1000,
   });
+  // Hide previous results as soon as the typed query is too short.
+  return { canSearch, results };
 }

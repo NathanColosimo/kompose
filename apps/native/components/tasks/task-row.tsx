@@ -265,6 +265,18 @@ export const tagDetails = (
     </View>
   ));
 
+export function taskStepDetail(task: Task, subtasks: SubtaskFacts | undefined) {
+  const steps = taskSteps(task, subtasks);
+  if (!steps) {
+    return null;
+  }
+  return {
+    icon: ListChecks,
+    label: `${steps.done}/${steps.total}`,
+    spoken: `${steps.done} of ${steps.total} steps done`,
+  };
+}
+
 function TaskDetails({
   asked,
   isPastDue,
@@ -287,7 +299,7 @@ function TaskDetails({
   timeZone: string;
   today: Temporal.PlainDate;
 }) {
-  const steps = taskSteps(task, subtasks);
+  const steps = taskStepDetail(task, subtasks);
   const duration = asked ? null : taskRowDuration(task);
   const size = useRowSize();
   const { fontScale } = useWindowDimensions();
@@ -344,11 +356,8 @@ function TaskDetails({
           </TaskDetail>
         ) : null}
         {steps ? (
-          <TaskDetail
-            icon={ListChecks}
-            label={`${steps.done} of ${steps.total} steps done`}
-          >
-            {`${steps.done}/${steps.total}`}
+          <TaskDetail icon={steps.icon} label={steps.spoken}>
+            {steps.label}
           </TaskDetail>
         ) : null}
         {task.seriesMasterId ? (

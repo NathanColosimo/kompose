@@ -6,6 +6,7 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { Temporal } from "temporal-polyfill";
 import { RECURRENCE_DAYS } from "./recurrence-days";
+import { recurrenceIntervalUnit } from "./recurrence-interval";
 
 export const TASK_RECURRENCE_DAYS = RECURRENCE_DAYS;
 
@@ -126,18 +127,11 @@ export function buildTaskRecurrence(
   };
 }
 
-const INTERVAL_UNITS: Record<TaskRecurrenceFrequency, [string, string]> = {
-  DAILY: ["day", "days"],
-  MONTHLY: ["month", "months"],
-  WEEKLY: ["week", "weeks"],
-  YEARLY: ["year", "years"],
-};
-
 export function getTaskRecurrenceIntervalLabel(
   freq: TaskRecurrenceFrequency,
   interval: number
 ): string {
-  return INTERVAL_UNITS[freq][normalizePositiveInt(interval) === 1 ? 0 : 1];
+  return recurrenceIntervalUnit(freq, normalizePositiveInt(interval));
 }
 
 export function getTaskRecurrenceDisplayText(
@@ -151,7 +145,7 @@ export function getTaskRecurrenceDisplayText(
   const frequency = (singular: string) =>
     interval === 1
       ? singular
-      : `Every ${interval} ${INTERVAL_UNITS[value.freq][1]}`;
+      : `Every ${interval} ${recurrenceIntervalUnit(value.freq, interval)}`;
 
   switch (value.freq) {
     case "DAILY":

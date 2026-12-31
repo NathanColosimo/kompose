@@ -287,6 +287,11 @@ export function isRecurringGoogleEvent(params: {
   );
 }
 
+/** An original start alone can identify an occurrence when asking which events to change. */
+export function eventNeedsScope(event: GoogleEvent): boolean {
+  return isRecurringGoogleEvent({ event }) || Boolean(event.originalStartTime);
+}
+
 /**
  * What an occurrence's repeat row shows. While the series' rule can't be
  * used (loading, refreshing, or its refresh failed), the row still shows

@@ -1,17 +1,15 @@
 import { eventTitle } from "@kompose/google-cal/event-title";
-import type { MeetingLink } from "@kompose/google-cal/meeting";
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
-import { describeEventRecurrence } from "@kompose/state/event-recurrence-words";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import Lock from "lucide-react-native/icons/lock";
 import MapPin from "lucide-react-native/icons/map-pin";
+import type { ReactElement } from "react";
 import { Linking, Pressable, View } from "react-native";
-import type { EventDraft } from "@/components/calendar/calendar-editor-types";
+import type { EditEventDraft } from "@/components/calendar/calendar-editor-types";
 import { EventGuests, EventReply } from "@/components/calendar/event-guests";
 import { describeWhen } from "@/components/calendar/event-times";
 import {
-  FormChip,
   FormHeading,
   FormItem,
   FormRow,
@@ -21,36 +19,27 @@ import {
 } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import type { EventRepeat } from "@/hooks/use-event-editor";
 
 export function EventDetails({
   calendarColor,
   calendarName,
   draft,
+  joinChip,
   mapsUrl,
-  meetingLink,
   ownCalendar,
   reason,
-  repeat,
+  repeats,
 }: {
   calendarColor: string | undefined;
   calendarName: string | undefined;
-  draft: EventDraft;
+  draft: EditEventDraft;
+  joinChip: ReactElement | null;
   mapsUrl: string | null;
-  meetingLink: MeetingLink | null;
   ownCalendar: boolean;
   reason: string;
-  repeat: EventRepeat;
+  repeats: string | null;
 }) {
   const timeZone = useAtomValue(timezoneAtom);
-  const source = draft.mode === "edit" ? draft.sourceEvent : undefined;
-  const repeats = describeEventRecurrence({
-    eventType: source?.eventType,
-    recurringEventId: source?.recurringEventId,
-    rules: repeat.shown,
-    start: repeat.day,
-    timeZone: repeat.timeZone,
-  });
   const location = draft.location.trim();
   const description = draft.description.trim();
 
@@ -89,16 +78,7 @@ export function EventDetails({
               }
             />
           ) : null}
-          {meetingLink ? (
-            <FormRow
-              label="Video call"
-              trailing={
-                <FormChip onPress={() => Linking.openURL(meetingLink.url)}>
-                  {`Join ${meetingLink.label}`}
-                </FormChip>
-              }
-            />
-          ) : null}
+          {joinChip ? <FormRow label="Video call" trailing={joinChip} /> : null}
           {mapsUrl ? (
             <FormItem>
               <Pressable
@@ -114,7 +94,7 @@ export function EventDetails({
           ) : null}
         </FormSection>
 
-        <EventReply event={source} ownCalendar={ownCalendar} />
+        <EventReply event={draft.sourceEvent} ownCalendar={ownCalendar} />
 
         {description ? (
           <FormSection title="Notes">
@@ -126,7 +106,7 @@ export function EventDetails({
           </FormSection>
         ) : null}
 
-        <EventGuests event={source} />
+        <EventGuests event={draft.sourceEvent} />
 
         <View className="flex-row items-start gap-2 px-4">
           <Icon as={Lock} className="text-muted-foreground mt-0.5" size={14} />

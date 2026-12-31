@@ -4,6 +4,11 @@ interface Span {
   top: number;
 }
 
+interface ChooserForm {
+  blocks: Span[];
+  height: number;
+}
+
 /**
  * `forms` are the shapes the chooser can take, most wanted first, each with
  * its height (the gap to the slot included) and the blocks of the days it
@@ -15,7 +20,7 @@ export function chooserBarPlace({
   slot,
   visible,
 }: {
-  forms: { blocks: Span[]; height: number }[];
+  forms: readonly [ChooserForm, ...ChooserForm[]];
   slot: Span;
   /** The part of the grid on screen. */
   visible: Span;
@@ -42,6 +47,6 @@ export function chooserBarPlace({
   const last = forms.length - 1;
   return {
     form: last,
-    side: sidesInView(forms[last]?.height ?? 0)[0]?.side ?? "below",
+    side: sidesInView(forms[last].height)[0]?.side ?? "below",
   };
 }
