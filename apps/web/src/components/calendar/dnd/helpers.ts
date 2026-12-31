@@ -106,18 +106,6 @@ export function resizedRange({
   return { end: clampZonedDateTime(earliest, target, dayEnd), start };
 }
 
-/** The part of a range inside one day, for drawing it in that day's column. */
-export function clipToDay(
-  range: { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime },
-  day: Temporal.PlainDate
-): { end: Temporal.ZonedDateTime; start: Temporal.ZonedDateTime } {
-  const { dayEnd, dayStart } = getDayBoundsZoned(day, range.start.timeZoneId);
-  return {
-    end: clampZonedDateTime(range.end, dayStart, dayEnd),
-    start: clampZonedDateTime(range.start, dayStart, dayEnd),
-  };
-}
-
 export function durationInMinutes(
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime

@@ -20,7 +20,7 @@ the column gives the slot (`slotIndexAt`).
 
 `calendarCollisionDetection` works the slot out from geometry
 (`dnd/day-column-slots.ts`) and puts it on the column's collision as
-`data.slot`; `getDropSlot(collisions)` reads it back.
+`data.slot`.
 
 - **The pointer picks the day.** A block can be narrower than its column or
   as wide as the task list, so its own middle can be a day away.
@@ -54,13 +54,11 @@ the column gives the slot (`slotIndexAt`).
 
 ## Preview
 
-- `handleDragMove` (dnd-kit's `onDragMove`) reads the slot from the top
-  collision and builds the preview (`computePreviewForDrag`). It skips
-  moves whose slot and column rect are unchanged. `onDragOver` isn't used:
-  it fires only when the hovered column changes.
-- The hovered slot is written to `dropSlotAtom`, and each column draws one
-  highlight that re-renders only when its own slot changes.
-- The preview follows the same snapping and clamping as the drop.
+- **Where a drag is comes only from dnd-kit's own state.** `draggedRange`
+  turns its collisions into the item's times, for the block drawn in the hours
+  (`DragPreview`) and for the drop. Don't keep a copy: when the preview had one
+  and drew it a frame later, about four in ten releases while the hours
+  scrolled saved 15 minutes past what it showed.
 
 ## Scrolling at the grid's edges
 
@@ -71,14 +69,10 @@ the column gives the slot (`slotIndexAt`).
   only: the days never turn mid-drag.
 - **The slot needs no help from the scroll.** dnd-kit listens to the
   scrollers above the hovered column, so a scroll re-runs collisions and
-  fires `onDragMove`. Its droppable rects follow their scroller (its `Rect`
+  redraws the preview. Its droppable rects follow their scroller (its `Rect`
   adjusts by the scroll since it measured), while the dragged rect (the
-  overlay, or a resize handle's rect from the drag's start plus the
-  pointer's travel) stays under the pointer.
-- **A drop saves the slot the drawn preview shows,** not its own
-  collisions. The preview is drawn on the next frame, and while the grid
-  scrolls the drop's collisions can already be a slot further on: about
-  four in ten releases mid-scroll saved 15 minutes past the preview.
+  block's or the resize handle's from the drag's start, plus the pointer's
+  travel) stays under the pointer.
 
 ## Saving a drop
 

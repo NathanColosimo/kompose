@@ -2,10 +2,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { taskTagSwatch } from "@kompose/api/routers/tag/colors";
 import { mirroredBlock } from "@kompose/api/routers/task/blocks";
 import type { Task, TaskBlock } from "@kompose/api/routers/task/contract";
-import {
-  nowZonedDateTimeAtom,
-  timezoneAtom,
-} from "@kompose/state/atoms/current-date";
+import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import type { TaskSegment } from "@kompose/state/day-items";
 import {
   useTaskBlocks,
@@ -27,9 +24,8 @@ import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import { PopoverTrigger } from "../../ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
-import { PIXELS_PER_HOUR } from "../constants";
-import { ownPresses } from "../dnd/helpers";
-import { taskItemKey, useIsItemMoving } from "../dnd/moving-item";
+import { durationInMinutes, ownPresses } from "../dnd/helpers";
+import type { DragData } from "../dnd/types";
 import { GRIP_PROPS } from "../event-position";
 import { BlockContent, eventColor } from "./block-content";
 
@@ -145,29 +141,22 @@ export const TaskEvent = memo(function TaskEventInner({
   // task's two parts need their own. Each block of a task moves by itself.
   const itemId = block?.id ?? task.id;
   const dragId = `event-${itemId}-${segmentStart.toPlainDate()}`;
-  const isMoving = useIsItemMoving(taskItemKey(itemId));
-  // A drag moves or resizes the block alone (see `DragData`).
   const dragged = {
-    blockId: block?.id,
-    task: block
-      ? {
-          ...task,
-          durationMinutes: block.durationMinutes,
-          startDate: block.startDate,
-          startTime: block.startTime,
-        }
-      : task,
-  };
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    block,
+    end: taskEnd,
+    itemId,
+    start: taskStart,
+    task,
+    type: "task",
+  } as const;
+  const { active, attributes, listeners, setNodeRef } = useDraggable({
     attributes: { roleDescription: "task" },
     data: {
       ...dragged,
       // Moving an overnight task's second-day part shifts the whole task.
-      grabOffsetMinutes: segmentStart
-        .since(taskStart)
-        .total({ unit: "minutes" }),
-      type: "task",
-    },
+      grabOffsetMinutes: durationInMinutes(taskStart, segmentStart),
+      minutes: durationInMinutes(taskStart, taskEnd),
+    } satisfies DragData,
     id: dragId,
   });
 
@@ -176,7 +165,7 @@ export const TaskEvent = memo(function TaskEventInner({
     listeners: startListeners,
     setNodeRef: setStartHandleRef,
   } = useDraggable({
-    data: { ...dragged, direction: "start", type: "task-resize" },
+    data: { ...dragged, direction: "start" } satisfies DragData,
     id: `${dragId}-resize-start`,
   });
 
@@ -185,7 +174,7 @@ export const TaskEvent = memo(function TaskEventInner({
     listeners: endListeners,
     setNodeRef: setEndHandleRef,
   } = useDraggable({
-    data: { ...dragged, direction: "end", type: "task-resize" },
+    data: { ...dragged, direction: "end" } satisfies DragData,
     id: `${dragId}-resize-end`,
   });
 
@@ -227,8 +216,8 @@ export const TaskEvent = memo(function TaskEventInner({
       <div
         className={cn(
           "group pointer-events-auto relative h-full cursor-grab rounded-md pt-px",
-          isDragging || isMoving ? "opacity-0" : "",
-          isDone ? "opacity-60" : ""
+          isDone ? "opacity-60" : "",
+          active?.data.current?.itemId === itemId ? "opacity-0" : ""
         )}
         ref={setNodeRef}
         title={task.title}
@@ -321,41 +310,3 @@ export const TaskEvent = memo(function TaskEventInner({
     </TaskActionMenu>
   );
 });
-
-export function TaskEventPreview({ task }: { task: Task }) {
-  const timeZone = useAtomValue(timezoneAtom);
-  const surface = taskSurface(task);
-  const isShortTask = task.durationMinutes <= 15;
-  const shortTaskHeight = (15 / 60) * PIXELS_PER_HOUR;
-
-  const startZdt =
-    task.startDate && task.startTime
-      ? task.startDate.toZonedDateTime({ plainTime: task.startTime, timeZone })
-      : null;
-
-  return (
-    <div
-      className="w-48 cursor-grabbing rounded-md shadow-lg"
-      style={isShortTask ? { height: shortTaskHeight } : undefined}
-    >
-      <div
-        className={cn(
-          "rounded-[5px] pr-1.5",
-          surface.className,
-          isShortTask ? "h-full py-0" : "py-1"
-        )}
-        style={surface.style}
-      >
-        {startZdt ? (
-          <BlockContent
-            end={startZdt.add({ minutes: task.durationMinutes })}
-            start={startZdt}
-            title={task.title}
-          />
-        ) : (
-          <div className="truncate text-xs font-medium">{task.title}</div>
-        )}
-      </div>
-    </div>
-  );
-}

@@ -7,8 +7,9 @@ import type {
   AllDayItem,
   ItemsByDay,
 } from "@kompose/state/day-items";
-import { allDayKey } from "@kompose/state/day-items";
+import { allDayKey, eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
+import { EVENT_FROM_ROW_MINUTES } from "@kompose/state/google-event-times";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
 import { startOfDayZoned } from "@kompose/state/temporal-utils";
 import { useMemo, useRef, useState } from "react";
@@ -19,7 +20,6 @@ import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
 import { TaskActionMenu } from "../task-form/task-action-menu";
 import { ownPresses } from "./dnd/helpers";
-import { googleItemKey, taskItemKey, useIsItemMoving } from "./dnd/moving-item";
 import type { DragData } from "./dnd/types";
 import { barEnds } from "./event-position";
 import { eventColor } from "./events/block-content";
@@ -162,10 +162,15 @@ function AllDayTarget({ date }: { date: Temporal.PlainDate }) {
 function AllDayTaskChip({ task }: { task: Task }) {
   const editorButtonRef = useRef<HTMLButtonElement>(null);
   const { updateTaskOrAsk } = useTaskMutations();
-  const isMoving = useIsItemMoving(taskItemKey(task.id));
-  const { attributes, listeners, setNodeRef } = useDraggable({
-    data: { task, type: "task" } satisfies DragData,
-    id: `bar-${taskItemKey(task.id)}`,
+  const { active, attributes, listeners, setNodeRef } = useDraggable({
+    data: {
+      block: null,
+      itemId: task.id,
+      minutes: task.durationMinutes,
+      task,
+      type: "task",
+    } satisfies DragData,
+    id: `bar-${task.id}`,
   });
   const isDone = task.status === "done";
   const surface = taskSurface(task);
@@ -180,7 +185,7 @@ function AllDayTaskChip({ task }: { task: Task }) {
           "relative flex cursor-grab items-center gap-1 rounded-[4px] py-0.5 text-[11px] leading-4 font-medium",
           surface.className,
           isDone && "line-through opacity-60",
-          isMoving && "opacity-0"
+          active?.data.current?.itemId === task.id && "opacity-0"
         )}
         ref={setNodeRef}
         style={surface.style}
@@ -241,20 +246,18 @@ function AllDayEventChip({
 
   const start = startOfDayZoned(date, timeZone);
   const end = startOfDayZoned(endDate, timeZone);
-  const { accountId, calendarId, event } = source;
-  const key = googleItemKey(accountId, calendarId, event.id);
-  const moving = useIsItemMoving(key);
+  const itemId = eventKey(source);
   const ends = barEnds({ continuesAfter, continuesBefore });
-  const { setNodeRef, listeners, attributes } = useDraggable({
-    id: `bar-${key}`,
+  const { active, setNodeRef, listeners, attributes } = useDraggable({
+    id: `bar-${itemId}`,
     disabled: readOnlyReason !== null,
     data: {
-      type: "google-event",
-      accountId,
-      calendarId,
-      event,
-      start,
       end,
+      itemId,
+      minutes: EVENT_FROM_ROW_MINUTES,
+      source,
+      start,
+      type: "event",
     } satisfies DragData,
   });
   return (
@@ -271,7 +274,7 @@ function AllDayEventChip({
         {...ownPresses(listeners)}
         aria-describedby={attributes["aria-describedby"]}
         className={cn(
-          moving && "opacity-0",
+          active?.data.current?.itemId === itemId && "opacity-0",
           !readOnlyReason && "cursor-grab",
           "event-surface block w-full max-w-full truncate rounded-[4px] py-0.5 pr-1.5 pl-2 text-left text-[11px] leading-4 font-medium",
           ends.className
@@ -279,7 +282,7 @@ function AllDayEventChip({
         style={{ ...eventColor(background), ...ends.style }}
         type="button"
       >
-        {eventTitle(event)}
+        {eventTitle(source.event)}
       </button>
     </EventEditPopover>
   );

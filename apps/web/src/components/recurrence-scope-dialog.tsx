@@ -127,6 +127,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
             }
           }
         }}
+        // An editor under it looks for this, and stays open.
+        role="alertdialog"
         // Its own close button, which shows it does nothing while a
         // confirm runs, as Cancel does.
         showCloseButton={false}

@@ -293,7 +293,7 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
       </div>
 
       <div
-        className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto [&::-webkit-scrollbar]:hidden"
+        className="min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto select-none [&::-webkit-scrollbar]:hidden"
         // A drag held near its top or bottom scrolls it (dnd/edge-scroll.ts).
         data-hours-scroller=""
         onScroll={({ currentTarget: grid }) => {

@@ -29,6 +29,7 @@ import {
 import type { ComponentProps, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Temporal } from "temporal-polyfill";
+import type { DayDropData } from "@/components/calendar/dnd/types";
 import { GridEditContext } from "@/components/calendar/time-grid/grid-edit";
 import { TagGlyph } from "@/components/tags/tag-glyph";
 import { CreateTaskForm } from "@/components/task-form/create-task-form";
@@ -58,8 +59,6 @@ import {
 } from "@/state/sidebar";
 import { SearchButton, SidebarFooter } from "./sidebar-footer";
 import { TaskItem } from "./task-item";
-
-export const SIDEBAR_TASK_LIST_DROPPABLE_ID = "sidebar-task-list";
 
 type SidebarNavItem = SidebarLeftViewSelection & {
   icon: ReactNode;
@@ -507,15 +506,16 @@ export function SidebarLeft({ user }: { user?: User }) {
 
   const { setNodeRef, isOver } = useDroppable({
     data: {
-      sidebarTargetDate:
+      date:
         activeViewSelection.type === "base" &&
         activeViewSelection.id === "today"
           ? currentDate
-          : undefined,
-    },
+          : null,
+      type: "task-list",
+    } satisfies DayDropData,
     // Folded, the list still lies unseen under the first days.
     disabled: !open,
-    id: SIDEBAR_TASK_LIST_DROPPABLE_ID,
+    id: "task-list",
   });
 
   const content = useMemo(

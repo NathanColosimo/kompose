@@ -1,10 +1,9 @@
 import type { ClientRect, Collision, CollisionDetection } from "@dnd-kit/core";
 import { pointerWithin } from "@dnd-kit/core";
-import { atom } from "jotai";
 import { Temporal } from "temporal-polyfill";
 import { SLOT_HEIGHT } from "../constants";
 import { MINUTES_STEP } from "./helpers";
-import type { DayColumnDropData, DragData } from "./types";
+import type { DayColumnDropData, DayDropData, DragData } from "./types";
 
 const SLOTS_PER_DAY = (24 * 60) / MINUTES_STEP;
 /** The hour labels beside the first day (w-16) count as that day. */
@@ -13,14 +12,9 @@ const HOUR_LABELS_WIDTH = 64;
 /** The 15-minute slot a drag targets within a day column droppable. */
 export interface DropSlot {
   column: DayColumnDropData;
-  /** The column droppable's measured rect; dnd-kit keeps it scroll-adjusted. */
-  columnRect: ClientRect;
   /** 0 = midnight. */
   index: number;
 }
-
-/** The slot under the current calendar drag, for the column highlight. */
-export const dropSlotAtom = atom<DropSlot | null>(null);
 
 /** Above or below the column, its first or last slot. */
 export const slotIndexAt = (y: number, column: { top: number }) =>
@@ -36,7 +30,7 @@ function aim(
   pointer: { x: number; y: number },
   hoursTop: number
 ) {
-  if ("direction" in data) {
+  if (data.direction) {
     // The edge goes to its nearest slot line. A third of its grip is past it.
     // Pulled over the header for earlier hours, it stays with those in sight.
     return {
@@ -68,22 +62,24 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
   if (!(data && pointer)) {
     return [];
   }
-  const ofType = (type: string | undefined) =>
-    args.droppableContainers.filter((c) => c.data.current?.type === type);
+  const ofType = (
+    type: "all-day" | DayColumnDropData["type"] | DayDropData["type"]
+  ) => args.droppableContainers.filter((c) => c.data.current?.type === type);
   const allDay = ofType("all-day");
-  const list =
-    data.type === "task" && data.grabOffsetMinutes !== undefined
-      ? ofType(undefined)
-      : [];
+  const isTask = data.type === "task";
   const over = pointerWithin({
     ...args,
-    droppableContainers: data.type === "google-event" ? allDay : list,
+    // An edge, and one of a task's blocks, always has a time.
+    droppableContainers:
+      data.direction || (isTask && (data.block || !data.start))
+        ? []
+        : ofType(isTask ? "task-list" : "all-day"),
   });
   // Above the hours, a miss must not snap to a slot behind the header.
   const header = allDay[0] && args.droppableRects.get(allDay[0].id);
   if (
     over.length > 0 ||
-    (header && pointer.y < header.bottom && !("direction" in data))
+    (header && pointer.y < header.bottom && !data.direction)
   ) {
     return over;
   }
@@ -102,7 +98,6 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
     }
     const slot: DropSlot = {
       column: column.data.current as DayColumnDropData,
-      columnRect: rect,
       index: slotIndexAt(y, rect),
     };
     distance = away;
@@ -110,13 +105,6 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
   }
   return nearest;
 };
-
-/** The day-column slot of the winning collision, if it is a day column. */
-export function getDropSlot(
-  collisions: Collision[] | null
-): DropSlot | undefined {
-  return collisions?.[0]?.data?.slot;
-}
 
 export function slotDateTime({
   column,

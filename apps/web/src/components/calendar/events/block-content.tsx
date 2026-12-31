@@ -174,10 +174,11 @@ export function BlockContent({
     return (
       <div className="@container flex h-full min-w-0 items-center gap-1">
         {/* One visible line: the time wraps onto a hidden second line when
-            it doesn't fit beside the whole title, so the title wins. */}
+            it doesn't fit beside the whole title, so the title wins. While
+            it's dragged the time does. */}
         <div
           className={cn(
-            "flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden",
+            "flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden in-data-dragged:flex-nowrap",
             isCovered ? "sticky top-1 mt-px self-start" : "self-center"
           )}
         >
@@ -185,7 +186,9 @@ export function BlockContent({
           <span className={cn("shrink-0 tabular-nums", META)}>
             {formatTime(shownStart ?? start)}
           </span>
-          <span className={cn("contents", META)}>{detailsInline}</span>
+          <span className={cn("contents in-data-dragged:hidden", META)}>
+            {detailsInline}
+          </span>
         </div>
         {status}
       </div>

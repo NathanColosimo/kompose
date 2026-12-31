@@ -1,16 +1,12 @@
 import { useDraggable } from "@dnd-kit/core";
-import { resolveGoogleEventColors } from "@kompose/google-cal/colors";
 import { eventTitle } from "@kompose/google-cal/event-title";
 import { extractMeetingLink } from "@kompose/google-cal/meeting";
 import type { Event as GoogleEvent } from "@kompose/google-cal/schema";
-import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
-import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import type { PositionedGoogleEvent } from "@kompose/state/day-items";
+import { eventKey } from "@kompose/state/day-items";
 import { calendarEventEditBlockReason } from "@kompose/state/google-event-editability";
-import { useAtomValue } from "jotai";
 import { Lock, MapPin, Video } from "lucide-react";
 import { memo, useMemo } from "react";
-import type { Temporal } from "temporal-polyfill";
 import {
   Tooltip,
   TooltipContent,
@@ -19,9 +15,8 @@ import {
 import { openOnEnterOrSpace } from "@/lib/keyboard";
 import { zonedDateTimeToDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import { PIXELS_PER_HOUR } from "../constants";
-import { ownPresses } from "../dnd/helpers";
-import { googleItemKey, useIsItemMoving } from "../dnd/moving-item";
+import { durationInMinutes, ownPresses } from "../dnd/helpers";
+import type { DragData } from "../dnd/types";
 import { GRIP_PROPS } from "../event-position";
 import type { BlockDetail } from "./block-content";
 import { BlockContent, eventColor } from "./block-content";
@@ -56,22 +51,22 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   const hasEndEdge = end.equals(shownEnd);
   // One per drawn day: dnd-kit keeps one node per id, so an overnight
   // event's two parts need their own.
-  const dragId = `google-event-${accountId}-${calendarId}-${event.id}-${start.toPlainDate()}`;
-
-  const isMoving = useIsItemMoving(
-    googleItemKey(accountId, calendarId, event.id)
-  );
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const itemId = eventKey(source);
+  const dragId = `${itemId}-${start.toPlainDate()}`;
+  const dragged = {
+    end: shownEnd,
+    itemId,
+    source,
+    start: shownStart,
+    type: "event",
+  } as const;
+  const { active, attributes, listeners, setNodeRef } = useDraggable({
     attributes: { roleDescription: "event" },
     data: {
-      accountId,
-      calendarId,
-      end: shownEnd,
-      event,
-      grabOffsetMinutes: start.since(shownStart).total({ unit: "minutes" }),
-      start: shownStart,
-      type: "google-event",
-    },
+      ...dragged,
+      grabOffsetMinutes: durationInMinutes(shownStart, start),
+      minutes: durationInMinutes(shownStart, shownEnd),
+    } satisfies DragData,
     disabled: !isEditable,
     id: dragId,
   });
@@ -81,15 +76,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     listeners: startListeners,
     setNodeRef: setStartHandleRef,
   } = useDraggable({
-    data: {
-      accountId,
-      calendarId,
-      direction: "start",
-      end: shownEnd,
-      event,
-      start: shownStart,
-      type: "google-event-resize",
-    },
+    data: { ...dragged, direction: "start" } satisfies DragData,
     disabled: !(isEditable && hasStartEdge),
     id: `${dragId}-resize-start`,
   });
@@ -99,15 +86,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     listeners: endListeners,
     setNodeRef: setEndHandleRef,
   } = useDraggable({
-    data: {
-      accountId,
-      calendarId,
-      direction: "end",
-      end: shownEnd,
-      event,
-      start: shownStart,
-      type: "google-event-resize",
-    },
+    data: { ...dragged, direction: "end" } satisfies DragData,
     disabled: !(isEditable && hasEndEdge),
     id: `${dragId}-resize-end`,
   });
@@ -124,7 +103,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
         "group pointer-events-auto relative rounded-md pt-px",
         "focus-visible:ring-ring/60 h-full focus-visible:ring-2 focus-visible:outline-none",
         isEditable ? "cursor-grab" : "cursor-default opacity-90",
-        isDragging || isMoving ? "opacity-0" : ""
+        active?.data.current?.itemId === itemId ? "opacity-0" : ""
       )}
       ref={setNodeRef}
       title={title}
@@ -202,55 +181,3 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
     </EventEditPopover>
   );
 });
-
-export const GoogleCalendarEventPreview = memo(
-  function GoogleCalendarEventPreviewInner({
-    event,
-    start,
-    end,
-    accountId,
-    calendarId,
-  }: {
-    event: GoogleEvent;
-    start: Temporal.ZonedDateTime;
-    end: Temporal.ZonedDateTime;
-    accountId: string;
-    calendarId: string;
-  }) {
-    const normalizedPalette = useAtomValue(
-      normalizedGoogleColorsAtomFamily(accountId)
-    );
-    const calendars = useAtomValue(googleCalendarsDataAtom);
-    const calendar = calendars.find(
-      (c) => c.accountId === accountId && c.calendar.id === calendarId
-    );
-    const { background: backgroundColor } = resolveGoogleEventColors({
-      calendarBackgroundColor: calendar?.calendar.backgroundColor,
-      colorId: event.colorId,
-      palette: normalizedPalette?.event,
-    });
-    const durationMinutes = Math.max(
-      1,
-      Math.round(end.since(start).total({ unit: "minutes" }))
-    );
-    const isShortEvent = durationMinutes <= 15;
-    const shortEventHeight = (15 / 60) * PIXELS_PER_HOUR;
-
-    return (
-      <div
-        className="w-48 cursor-grabbing rounded-md shadow-lg"
-        style={isShortEvent ? { height: shortEventHeight } : undefined}
-      >
-        <div
-          className={cn(
-            "event-surface rounded-[5px] pr-1.5 pl-2",
-            isShortEvent ? "h-full py-0" : "py-1"
-          )}
-          style={eventColor(backgroundColor)}
-        >
-          <BlockContent end={end} start={start} title={eventTitle(event)} />
-        </div>
-      </div>
-    );
-  }
-);

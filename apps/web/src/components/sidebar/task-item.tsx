@@ -18,6 +18,7 @@ import type { ContextType, MouseEvent, RefObject } from "react";
 import { memo, useContext, useId, useRef } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { ownPresses } from "@/components/calendar/dnd/helpers";
+import type { DragData } from "@/components/calendar/dnd/types";
 import { GridEditContext } from "@/components/calendar/time-grid/grid-edit";
 import { formatPlainDate, formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
@@ -67,9 +68,12 @@ export const TaskItem = memo(function TaskItemInner({
   const canDrag = task.blocks.length === 0;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     data: {
+      block: null,
+      itemId: task.id,
+      minutes: task.durationMinutes,
       task,
       type: "task",
-    },
+    } satisfies DragData,
     disabled: !canDrag,
     id: `task-${task.id}`,
   });
@@ -108,7 +112,6 @@ export const TaskItem = memo(function TaskItemInner({
         className={cn(
           "group/task relative flex cursor-grab items-start gap-2.5 rounded-md py-2 pl-2 transition-colors",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-          // Hide original when dragging - DragOverlay shows the preview
           isDragging ? "opacity-0" : ""
         )}
         ref={setNodeRef}

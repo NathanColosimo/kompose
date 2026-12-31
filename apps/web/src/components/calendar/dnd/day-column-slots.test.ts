@@ -3,11 +3,7 @@
 import { expect, test } from "bun:test";
 import type { ClientRect, CollisionDetection } from "@dnd-kit/core";
 import { Temporal } from "temporal-polyfill";
-import {
-  calendarCollisionDetection,
-  getDropSlot,
-  slotDateTime,
-} from "./day-column-slots";
+import { calendarCollisionDetection, slotDateTime } from "./day-column-slots";
 
 type Args = Parameters<CollisionDetection>[0];
 
@@ -23,7 +19,7 @@ const rect = (left: number, top: number, width: number, height: number) =>
 
 /** A list, the hour labels, then Monday and Tuesday scrolled to 5 AM (80px an hour). */
 const TARGETS = [
-  { data: {}, id: "list", rect: rect(48, 88, 268, 812) },
+  { data: { type: "task-list" }, id: "list", rect: rect(48, 88, 268, 812) },
   { data: { type: "all-day" }, id: "all-day", rect: rect(380, 60, 300, 28) },
   ...["2026-11-09", "2026-11-10"].map((day, index) => ({
     data: {
@@ -51,13 +47,13 @@ function drop(
     droppableRects: new Map(TARGETS.map((target) => [target.id, target.rect])),
     pointerCoordinates: pointer,
   } as unknown as Args);
-  const slot = getDropSlot(collisions);
+  const slot = collisions[0]?.data?.slot;
   return slot
     ? slotDateTime(slot).toPlainDateTime().toString({ smallestUnit: "minute" })
     : collisions[0]?.id;
 }
 
-const block = { grabOffsetMinutes: 0, type: "task" };
+const block = { grabOffsetMinutes: 0, start: {}, type: "task" };
 const row = { type: "task" };
 
 test("a block in a day's right-hand lane stays in that day", () => {
@@ -112,7 +108,7 @@ test("only what the pointer is over, or a column beside it, is a target", () => 
 
 test("the list takes a task's block, and the all-day row an event", () => {
   const card = rect(100, 580, 192, 42);
-  const event = { grabOffsetMinutes: 0, type: "google-event" };
+  const event = { grabOffsetMinutes: 0, type: "event" };
   expect(drop(row, card, { x: 200, y: 600 })).toBeUndefined();
   expect(drop(event, card, { x: 200, y: 600 })).toBeUndefined();
   expect(drop(event, card, { x: 500, y: 70 })).toBe("all-day");
