@@ -15,7 +15,7 @@ import siteCss from "../index.css?url";
 
 /** Also on the home page, and in the preview of a link to someone's dashboard. */
 export const description =
-  "Kompose brings your to-dos, deadlines, and Google Calendar events together in one desktop app.";
+  "Kompose brings your to-dos, deadlines, and Google Calendar events together.";
 
 export const Route = createRootRoute({
   component: RootDocument,
