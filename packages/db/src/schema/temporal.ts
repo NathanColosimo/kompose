@@ -41,7 +41,9 @@ export const instant = customType<{
 });
 
 export function createdAtColumn() {
-  return instant("created_at").notNull().default(sql`now()`);
+  return instant("created_at")
+    .notNull()
+    .default(sql`now()`);
 }
 
 export function updatedAtColumn() {

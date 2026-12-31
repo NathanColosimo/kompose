@@ -90,7 +90,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [ version, installers ]
+    needs: [version, installers]
     permissions:
       contents: write
     runs-on: macos-26

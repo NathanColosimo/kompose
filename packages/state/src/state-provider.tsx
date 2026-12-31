@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useHydrateAtoms } from "jotai/utils";
 import { queryClientAtom } from "jotai-tanstack-query";
+import { useHydrateAtoms } from "jotai/utils";
 import type { ReactNode } from "react";
 import type { StateConfig } from "./config";
 import { stateConfigAtom } from "./config";

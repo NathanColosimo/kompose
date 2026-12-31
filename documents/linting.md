@@ -1,13 +1,14 @@
 # Linting
 
-Biome runs with Ultracite's core, React, and TanStack presets.
-`biome.json` is the source of truth for rules, exclusions, and scoped exceptions.
+Biome lints with Ultracite's core, React, and TanStack presets, and `bun fmt`
+formats with Ultracite's Oxfmt preset. `biome.json` and `oxfmt.config.ts` are
+the source of truth for rules, exclusions, and scoped exceptions.
 Versions live in the root `package.json`; upgrade Biome and Ultracite together.
 
 ## Commands
 
-- `bunx biome ci .` checks lint and formatting, matching CI.
-- `bun run fix` applies formatting and safe autofixes.
+- `bunx biome ci .` checks lint and `bun fmt --check` checks formatting, matching CI.
+- `bun run fix` applies safe autofixes, then formats.
 
 ## Important configuration choices
 
@@ -28,9 +29,12 @@ Versions live in the root `package.json`; upgrade Biome and Ultracite together.
   operations, awaits in loops, and higher cognitive complexity. Elsewhere,
   cognitive complexity remains a warning and the other checks retain their defaults.
 
-- **Markdown:** Ultracite turns on Biome's Markdown formatter, which pads
-  every table column to its widest cell. `biome.json` turns it off, so docs
-  keep compact tables and small diffs. The Markdown linter stays on.
+- **Markdown:** `oxfmt.config.ts` skips it. The formatter pads every table
+  column to its widest cell, so one edit would rewrite the whole table.
+- **Imports:** Ultracite puts a blank line between groups of imports. We turn
+  that off, because it would change over 500 files.
+- **Editors:** `bun fmt` has no editor extension, so `.vscode/settings.json`
+  turns format on save off. Otherwise VS Code would use its own formatter.
 - **Agent skills:** `.claude/skills/*` are symlinks into `.agents/`, which is
   excluded. Biome follows the symlinks, so `.claude` is excluded too.
 - **Type imports:** type-only names go in their own `import type` statement
@@ -38,7 +42,7 @@ Versions live in the root `package.json`; upgrade Biome and Ultracite together.
 
 ## Routine fixes
 
-Tailwind class sorting follows v4 ordering and is handled by the safe fixer.
+Tailwind class sorting follows v4 ordering and is handled by `bun fmt`.
 Regexes use Unicode flags and named captures; use noncapturing groups when the
 captured value is unnecessary. Preserve capture indices, backreferences, and
 replacement callbacks when changing existing patterns.

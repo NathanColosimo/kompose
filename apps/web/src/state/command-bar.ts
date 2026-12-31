@@ -26,7 +26,9 @@ export type PickedEvent = Omit<
  * popup to the main window unread, so it's plain data.
  */
 export type CommandBarPick =
-  CommandBarTaskOpenRequest | { event: PickedEvent } | { newEvent: true };
+  | CommandBarTaskOpenRequest
+  | { event: PickedEvent }
+  | { newEvent: true };
 
 /** What was typed, for the next time the bar opens. */
 export const commandBarTextAtom = atom("");

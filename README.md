@@ -120,7 +120,7 @@ kompose/
 - `bun run portless:proxy`: Start the local HTTPS proxy used by `local.kompose.dev`
 - `bun run build`: Build all applications
 - `bun run type-check`: Check TypeScript across all apps and packages
-- `bun run fix`: Format and lint the repository with Biome
+- `bun run fix`: Fix lint problems with Biome and format with `bun fmt`
 - `bun run db:push`: Push schema changes to database
 - `bun run db:studio`: Open database studio UI
 - `bun run dev:desktop`: Start the Electron desktop app

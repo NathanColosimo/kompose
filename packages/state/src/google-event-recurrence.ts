@@ -4,7 +4,12 @@ import { Temporal } from "temporal-polyfill";
 import { RECURRENCE_DAYS } from "./recurrence-days";
 
 export type EventRecurrenceFrequency =
-  "none" | "custom" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
+  | "none"
+  | "custom"
+  | "DAILY"
+  | "WEEKLY"
+  | "MONTHLY"
+  | "YEARLY";
 
 type EventRecurrenceEnd =
   | { type: "none" }
@@ -305,8 +310,8 @@ export function isRecurringGoogleEvent(params: {
 }): boolean {
   return Boolean(
     params.event?.recurringEventId ||
-      params.event?.recurrence?.length ||
-      params.masterRecurrence?.length
+    params.event?.recurrence?.length ||
+    params.masterRecurrence?.length
   );
 }
 

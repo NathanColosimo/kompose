@@ -159,9 +159,9 @@ export function useTaskEditor({
   const savedTitle = resolvedTitle(draft, read);
   const canSave = Boolean(
     savedTitle &&
-      draft.durationMinutes > 0 &&
-      (draft.startDate || !(task ? edits : draft).recurrence) &&
-      !scheduleError
+    draft.durationMinutes > 0 &&
+    (draft.startDate || !(task ? edits : draft).recurrence) &&
+    !scheduleError
   );
   const hasChanges = task
     ? Object.keys(editedFields(task, written)).length > 0

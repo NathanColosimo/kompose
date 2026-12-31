@@ -1168,24 +1168,22 @@ function useBlockDrag(
     // While its menu is open the block shows no handles: Resize gives them.
     handles: menu.isOpen
       ? []
-      : drag.edges.map(
-          (edge): ResizeHandleProps => ({
-            blockHeight: height,
-            edge,
-            onGrab: (at, blockLeft) => {
-              "worklet";
-              if (
-                session.grab(
-                  { ...taken, by: carried.by, part: edge },
-                  at,
-                  blockLeft - placement.left
-                )
-              ) {
-                scheduleOnRN(holdHandle);
-              }
-            },
-          })
-        ),
+      : drag.edges.map((edge): ResizeHandleProps => ({
+          blockHeight: height,
+          edge,
+          onGrab: (at, blockLeft) => {
+            "worklet";
+            if (
+              session.grab(
+                { ...taken, by: carried.by, part: edge },
+                at,
+                blockLeft - placement.left
+              )
+            ) {
+              scheduleOnRN(holdHandle);
+            }
+          },
+        })),
     label: formatTimeRange(shown.start, shown.end),
     top,
   };
@@ -1265,7 +1263,8 @@ export function CardMenu({
 }
 
 interface CardProps
-  extends CardFit,
+  extends
+    CardFit,
     Pick<
       BlockTextProps,
       "carried" | "details" | "end" | "minutes" | "start" | "title" | "width"
@@ -1339,7 +1338,8 @@ export function EventCard({
 }
 
 interface EventBlockProps
-  extends BlockPosition,
+  extends
+    BlockPosition,
     Omit<EventCardProps, "height" | "lifted" | "top" | "width"> {
   drag?: BlockDrag;
   onPress: () => void;
@@ -1553,7 +1553,8 @@ export function TaskCard({
 }
 
 interface TaskBlockProps
-  extends BlockPosition,
+  extends
+    BlockPosition,
     Omit<TaskCardProps, "height" | "lifted" | "top" | "width"> {
   drag: BlockDrag;
   onPress: () => void;

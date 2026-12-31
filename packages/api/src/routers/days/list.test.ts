@@ -177,9 +177,8 @@ describe.skipIf(!process.env.DATABASE_URL)("days.list", () => {
     ]);
     await owner.save(["nutrition_intake", "steps"], [phone, diary, "whoop"]);
     expect(await owner.metrics()).toEqual([protein, steps]);
-    const { metricPriorityTable } = await import(
-      "@kompose/db/schema/day-metric"
-    );
+    const { metricPriorityTable } =
+      await import("@kompose/db/schema/day-metric");
     const saved = await owner.db
       .select()
       .from(metricPriorityTable)

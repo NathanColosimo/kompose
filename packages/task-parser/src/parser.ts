@@ -117,11 +117,10 @@ export function parsedTask(
   const isTag = ({ text: name }: Span) => keys.includes(tagKey(name));
   // Beside a title, "#newtag" is one of its words.
   const read = spans.some(({ label }) => label === "T")
-    ? spans.map(
-        (span): Span =>
-          span.label === "G" && HASH_PATTERN.test(span.text) && !isTag(span)
-            ? { ...span, label: "T" }
-            : span
+    ? spans.map((span): Span =>
+        span.label === "G" && HASH_PATTERN.test(span.text) && !isTag(span)
+          ? { ...span, label: "T" }
+          : span
       )
     : spans.filter((span) => span.label !== "G" || isTag(span));
   return {

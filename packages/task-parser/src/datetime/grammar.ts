@@ -1514,7 +1514,7 @@ type Marker = "start" | "until" | "through" | "range" | null;
 export function parsePhrase(tokens: Token[], repeating = false): Phrase {
   const phrase: Phrase = { businessShift: 0, shift: 0 };
   let marker: Marker = null;
-  for (let i = 0; i < tokens.length; ) {
+  for (let i = 0; i < tokens.length;) {
     const token = tokens[i];
     const dateOnly =
       token?.kind === "date" ||
@@ -1791,13 +1791,13 @@ function closesDayRange(
   const after = readTime(tokens, i + length, true);
   return Boolean(
     phrase.day.next ||
-      value.next ||
-      (is(tokens[gap - 2], "this") &&
-        (phrase.end ||
-          (after && endsRange(tokens[i + length + after.length])))) ||
-      (phrase.end && !phrase.eachDay) ||
-      (phrase.time && (after || literalClock(tokens[i - 2]))) ||
-      is(tokens[gap], "until")
+    value.next ||
+    (is(tokens[gap - 2], "this") &&
+      (phrase.end ||
+        (after && endsRange(tokens[i + length + after.length])))) ||
+    (phrase.end && !phrase.eachDay) ||
+    (phrase.time && (after || literalClock(tokens[i - 2]))) ||
+    is(tokens[gap], "until")
   );
 }
 

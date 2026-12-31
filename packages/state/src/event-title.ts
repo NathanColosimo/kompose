@@ -105,7 +105,7 @@ function tidyTitle(title: string, endPattern = END_EDGE_PATTERN) {
       (_, mark: string | undefined, spaced: string | undefined) =>
         mark ?? spaced ?? ""
     );
-  for (let previous = ""; previous !== tidy; ) {
+  for (let previous = ""; previous !== tidy;) {
     previous = tidy;
     tidy = tidy.replace(START_EDGE_PATTERN, "").replace(endPattern, "");
   }
