@@ -1,4 +1,5 @@
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
+import type { UpdateScope } from "@kompose/api/routers/task/contract";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import type { ReadField } from "@kompose/state/reading-without";
@@ -155,9 +156,10 @@ export function TaskComposer({
   const [{ title = "" }, setEdits] = editsState;
   const [without, setWithout] = useAtom(withoutAtom);
   const [added, setAdded] = React.useState<{
-    created: Promise<{ id: string; seriesMasterId: string | null }[]>;
+    id: string;
     label: string;
     list: string;
+    scope: UpdateScope;
     title: string;
     without: ReadonlySet<string>;
   } | null>(null);
@@ -188,9 +190,18 @@ export function TaskComposer({
       impactHaptic("Light");
       clear();
     },
-    onCreate: (task, created) => {
+    onCreate: (task, id) => {
       const notice = addedNotice(task, list, today);
-      setAdded(notice && { ...notice, created, title, without });
+      setAdded(
+        notice && {
+          ...notice,
+          id,
+          // A task that repeats goes with every time it would have come.
+          scope: task.recurrence ? "following" : "this",
+          title,
+          without,
+        }
+      );
     },
     reading,
     task: null,
@@ -205,18 +216,7 @@ export function TaskComposer({
     setEdits({ title: notice.title });
     setWithout(notice.without);
     setAdded(null);
-    notice.created
-      .then(([task]) => {
-        if (task) {
-          deleteTask({
-            id: task.id,
-            // A task that repeats goes with every time it would have come.
-            scope: task.seriesMasterId ? "following" : "this",
-          });
-        }
-      })
-      // The add failed, and said so: there is nothing to take back.
-      .catch(() => undefined);
+    deleteTask({ id: notice.id, scope: notice.scope });
   }
 
   React.useImperativeHandle(ref, () => ({
