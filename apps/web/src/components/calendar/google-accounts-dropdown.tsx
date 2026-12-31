@@ -1,5 +1,3 @@
-"use client";
-
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
 import type { GoogleAccount } from "@kompose/state/atoms/google-data";

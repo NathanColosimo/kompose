@@ -1,5 +1,3 @@
-"use client";
-
 import type { Task } from "@kompose/api/routers/task/contract";
 import type { TaskSearchDestination } from "@kompose/api/routers/task/presentation";
 import { deriveTaskPresentation } from "@kompose/api/routers/task/presentation";

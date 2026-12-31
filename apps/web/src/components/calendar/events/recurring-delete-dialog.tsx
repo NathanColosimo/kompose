@@ -1,5 +1,3 @@
-"use client";
-
 import { eventTitle } from "@kompose/google-cal/event-title";
 import type {
   Event as GoogleEvent,

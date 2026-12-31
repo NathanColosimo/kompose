@@ -1,5 +1,3 @@
-"use client";
-
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { formatClockTime } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";

@@ -1,5 +1,3 @@
-"use client";
-
 import type { MoveEventInput } from "@kompose/api/routers/google-cal/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";

@@ -29,7 +29,7 @@ export type AppServices = Layer.Success<typeof AppLayer>;
 
 type AppRuntime = ManagedRuntime.ManagedRuntime<AppServices, never>;
 
-// Next dev re-evaluates modules on reload; reuse the runtime so each reload
+// Vite re-evaluates modules on reload; reuse the runtime so each reload
 // doesn't open another Postgres pool.
 const globalForRuntime = globalThis as { komposeAppRuntime?: AppRuntime };
 

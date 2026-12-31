@@ -1,5 +1,3 @@
-"use client";
-
 import { timezoneAtom } from "@kompose/state/atoms/current-date";
 import { mergeEventEdits } from "@kompose/state/event-reading";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";

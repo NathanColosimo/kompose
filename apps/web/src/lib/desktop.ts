@@ -1,5 +1,3 @@
-"use client";
-
 import type { DesktopBridge } from "@kompose/desktop";
 
 export function isDesktopRuntime() {

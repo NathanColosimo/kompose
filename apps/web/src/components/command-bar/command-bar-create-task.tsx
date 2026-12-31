@@ -1,5 +1,3 @@
-"use client";
-
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import type {
   CreateTaskInput,

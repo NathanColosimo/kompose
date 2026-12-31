@@ -1,5 +1,3 @@
-"use client";
-
 import type { RecurrenceScope } from "@kompose/google-cal/schema";
 import type { RecurrenceScopeOption } from "@kompose/state/recurrence-scope-options";
 import { useMutation } from "@tanstack/react-query";

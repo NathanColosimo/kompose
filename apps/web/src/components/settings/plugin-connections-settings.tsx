@@ -1,5 +1,3 @@
-"use client";
-
 import type { OAuthPlugin, PluginId } from "@kompose/plugins";
 import {
   canLinkAccount,

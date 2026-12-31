@@ -1,5 +1,3 @@
-"use client";
-
 import { MINUTES_STEP } from "../dnd/helpers";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);

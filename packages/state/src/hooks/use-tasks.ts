@@ -1,5 +1,3 @@
-"use client";
-
 import type { TagSelect } from "@kompose/api/routers/tag/contract";
 import { planBlockWrite } from "@kompose/api/routers/task/blocks";
 import { completedAtChange } from "@kompose/api/routers/task/completion";

@@ -1,5 +1,3 @@
-"use client";
-
 import { pluginName } from "@kompose/plugins";
 import type { PositionedWorkout } from "@kompose/state/day-items";
 import { workoutBlockStats } from "@kompose/state/workout-stats";

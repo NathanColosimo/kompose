@@ -1,5 +1,3 @@
-"use client";
-
 import type { CreateEventInput } from "@kompose/api/routers/google-cal/contract";
 import { pastelizeColor } from "@kompose/google-cal/colors";
 import {

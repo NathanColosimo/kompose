@@ -1,5 +1,3 @@
-"use client";
-
 import { eventWindowsAtom } from "@kompose/state/atoms/current-date";
 import { dayMetricsByDayAtom } from "@kompose/state/atoms/day-data";
 import { resolvedVisibleCalendarIdsAtom } from "@kompose/state/atoms/google-data";

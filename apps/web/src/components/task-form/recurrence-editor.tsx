@@ -1,5 +1,3 @@
-"use client";
-
 import type { TaskRecurrence } from "@kompose/api/routers/task/contract";
 import type {
   TaskRecurrenceDayCode,

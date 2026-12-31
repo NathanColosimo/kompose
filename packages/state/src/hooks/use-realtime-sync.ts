@@ -1,5 +1,3 @@
-"use client";
-
 import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "@kompose/api/realtime/events";
 import type { SyncEvent } from "@kompose/api/routers/sync/contract";
 import type { QueryClient } from "@tanstack/react-query";

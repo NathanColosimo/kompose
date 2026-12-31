@@ -1,5 +1,3 @@
-"use client";
-
 import { errorMessage } from "@kompose/state/errors";
 import type { usePluginConnections } from "@kompose/state/hooks/use-plugin-connections";
 import { EyeIcon, EyeOffIcon } from "lucide-react";

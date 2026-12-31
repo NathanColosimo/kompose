@@ -1,5 +1,3 @@
-"use client";
-
 import { useConnectedAgents } from "@kompose/state/hooks/use-connected-agents";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";

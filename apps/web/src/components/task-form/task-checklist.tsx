@@ -1,5 +1,3 @@
-"use client";
-
 import type { DragEndEvent, Modifier } from "@dnd-kit/core";
 import {
   closestCenter,

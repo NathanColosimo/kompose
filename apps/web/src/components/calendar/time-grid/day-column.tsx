@@ -1,5 +1,3 @@
-"use client";
-
 import { useDroppable } from "@dnd-kit/core";
 import { nowZonedDateTimeAtom } from "@kompose/state/atoms/current-date";
 import { atom, useAtomValue } from "jotai";

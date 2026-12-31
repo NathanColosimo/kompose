@@ -1,5 +1,3 @@
-"use client";
-
 import { DESKTOP_DEFAULT_SHORTCUT } from "@kompose/desktop";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";

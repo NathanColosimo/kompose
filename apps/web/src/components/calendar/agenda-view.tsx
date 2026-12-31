@@ -1,5 +1,3 @@
-"use client";
-
 import type { AgendaRow } from "@kompose/state/agenda-rows";
 import { AGENDA_PAGE_DAYS, agendaRows } from "@kompose/state/agenda-rows";
 import {

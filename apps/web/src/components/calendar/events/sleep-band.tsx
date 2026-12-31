@@ -1,5 +1,3 @@
-"use client";
-
 import type { SleepSegment } from "@kompose/state/day-items";
 import {
   minutesFromMidnight,
