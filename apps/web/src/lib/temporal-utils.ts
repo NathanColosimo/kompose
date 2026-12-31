@@ -35,13 +35,6 @@ export function formatTime(zdt: Temporal.ZonedDateTime) {
   }).format(zdt.epochMilliseconds);
 }
 
-export function isSameDay(
-  a: Temporal.ZonedDateTime,
-  b: Temporal.ZonedDateTime
-): boolean {
-  return a.toPlainDate().equals(b.toPlainDate());
-}
-
 export function zonedDateTimeToDate(zdt: Temporal.ZonedDateTime): Date {
   return new Date(zdt.epochMilliseconds);
 }

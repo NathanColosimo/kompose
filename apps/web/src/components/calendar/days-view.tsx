@@ -58,6 +58,8 @@ const MORNING_TOP = 7 * PIXELS_PER_HOUR - (12 + 56);
  */
 let lastScroll = { gridTop: 0, top: MORNING_TOP };
 
+const HALF_HOURS = Array.from({ length: 48 }, (_, line) => line);
+
 /** In parts of a pixel: with `offsetTop`, the hours creep at 125% zoom. */
 function topOnPage(grid: HTMLElement): number {
   return grid.getBoundingClientRect().top + window.scrollY;
@@ -300,6 +302,8 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
           if (topOnPage(grid) === lastScroll.gridTop) {
             lastScroll.top = grid.scrollTop;
           }
+          // They moved under a still mouse, which is over another time now.
+          actions.onSlotLeave();
         }}
         ref={scrollRef}
       >
@@ -308,19 +312,24 @@ const DaysViewInner = memo(function DaysViewInnerComponent() {
             className="border-r"
             showsNow={visibleDays.some((day) => day.equals(today))}
           />
-          <div className="flex min-w-0 flex-1">
+          <div className="relative flex min-w-0 flex-1">
+            <div aria-hidden className="absolute inset-0">
+              {HALF_HOURS.map((line) => (
+                <div
+                  className="border-border/50 border-t"
+                  key={line}
+                  style={{ height: PIXELS_PER_HOUR / 2 }}
+                />
+              ))}
+            </div>
             {visibleDays.map((day) => {
               const dayKey = day.toString();
               const pinned = pins.find((pin) => pin.day === dayKey)?.items;
               return (
                 <DayColumn
+                  actions={actions}
                   date={day}
                   key={dayKey}
-                  onSlotDragMove={actions.onSlotDragMove}
-                  onSlotHover={actions.onSlotHover}
-                  onSlotLeave={actions.onSlotLeave}
-                  onSlotMouseDown={actions.onSlotMouseDown}
-                  onSlotMouseUp={actions.onSlotMouseUp}
                   overlay={
                     <>
                       <CreationPreview columnDate={day} items={items} />

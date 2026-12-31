@@ -22,6 +22,13 @@ export interface DropSlot {
 /** The slot under the current calendar drag, for the column highlight. */
 export const dropSlotAtom = atom<DropSlot | null>(null);
 
+/** Above or below the column, its first or last slot. */
+export const slotIndexAt = (y: number, column: { top: number }) =>
+  Math.min(
+    Math.max(Math.floor((y - column.top) / SLOT_HEIGHT), 0),
+    SLOTS_PER_DAY - 1
+  );
+
 /** Where a drag points, for the slot it lands on. */
 function aim(
   data: DragData,
@@ -93,11 +100,10 @@ export const calendarCollisionDetection: CollisionDetection = (args) => {
     if (away > distance) {
       continue;
     }
-    const index = Math.floor((y - rect.top) / SLOT_HEIGHT);
     const slot: DropSlot = {
       column: column.data.current as DayColumnDropData,
       columnRect: rect,
-      index: Math.min(Math.max(index, 0), SLOTS_PER_DAY - 1),
+      index: slotIndexAt(y, rect),
     };
     distance = away;
     nearest = [{ data: { slot }, id: column.id }];
@@ -115,7 +121,10 @@ export function getDropSlot(
 export function slotDateTime({
   column,
   index,
-}: DropSlot): Temporal.ZonedDateTime {
+}: {
+  column: { date: Temporal.PlainDate; timeZone: string };
+  index: number;
+}): Temporal.ZonedDateTime {
   return column.date.toZonedDateTime({
     plainTime: new Temporal.PlainTime().add({ minutes: index * MINUTES_STEP }),
     timeZone: column.timeZone,

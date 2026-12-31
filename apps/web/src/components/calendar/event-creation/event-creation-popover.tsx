@@ -25,36 +25,38 @@ const PICK = "pick";
 
 /** See documents/event-popover.md for shared fields and tab-switch behavior. */
 export function EventCreationPopover() {
-  const { state, popoverTimes } = useEventCreation();
+  const { state } = useEventCreation();
+  const { endDateTime, popover, previewElement, startDateTime } = state;
   // Slot clicks remember the last explicit tab choice.
   const [mode, setMode] = useState<CreationMode>("event");
 
-  if (!(state.popover && state.previewElement && popoverTimes)) {
+  if (!(popover && previewElement && startDateTime && endDateTime)) {
     return null;
   }
   // Mounted per opening, so each draft starts clean.
   return (
     <CreationChooser
-      mode={state.popover === "event" ? "event" : mode}
+      end={endDateTime}
+      mode={popover === "event" ? "event" : mode}
       onModeChange={setMode}
-      popoverTimes={popoverTimes}
-      slot={state.previewElement}
+      slot={previewElement}
+      start={startDateTime}
     />
   );
 }
 
 function CreationChooser({
+  end,
   mode,
   onModeChange,
-  popoverTimes,
   slot,
+  start,
 }: {
+  end: Temporal.ZonedDateTime;
   mode: CreationMode;
   onModeChange: (mode: CreationMode) => void;
-  popoverTimes: NonNullable<
-    ReturnType<typeof useEventCreation>["popoverTimes"]
-  >;
   slot: HTMLDivElement;
+  start: Temporal.ZonedDateTime;
 }) {
   const { state, actions, eventUnavailableReason, isSaving, startSaving } =
     useEventCreation();
@@ -78,15 +80,9 @@ function CreationChooser({
   const eventInteropRef = useRef<CalendarCreateFormInterop | null>(null);
   const taskInteropRef = useRef<CalendarCreateFormInterop | null>(null);
 
-  const startDate = useMemo(
-    () => zonedDateTimeToDate(popoverTimes.start),
-    [popoverTimes]
-  );
+  const startDate = useMemo(() => zonedDateTimeToDate(start), [start]);
 
-  const endDate = useMemo(
-    () => zonedDateTimeToDate(popoverTimes.end),
-    [popoverTimes]
-  );
+  const endDate = useMemo(() => zonedDateTimeToDate(end), [end]);
 
   const initialTaskValues = useMemo<Partial<TaskFormValues>>(
     () => ({
@@ -308,10 +304,7 @@ function CreationChooser({
             </TabsContent>
 
             <TabsContent className="mt-0" value={PICK}>
-              <SlotTaskPicker
-                onPicked={actions.closePopover}
-                start={popoverTimes.start}
-              />
+              <SlotTaskPicker onPicked={actions.closePopover} start={start} />
             </TabsContent>
           </Tabs>
         </fieldset>
