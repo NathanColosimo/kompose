@@ -7,6 +7,7 @@ agents can work on one Mac without touching each other's data or ports.
 
 ```sh
 bun sandbox up     # build this checkout and serve it; prints the address
+bun sandbox dev    # serve its source instead, with hot reload
 bun sandbox down   # stop it and delete its data
 bun sandbox ls     # every sandbox on this machine
 ```
@@ -41,6 +42,21 @@ Run `bun sandbox up` again after changing code. It needs Docker running
 
 Logs are in `.sandbox/` in the checkout: `server.log` (the server's output,
 replaced at each start) and `daemon.log`.
+
+## Hot reload
+
+`bun sandbox dev` is the same sandbox with `vite dev` in place of the built
+server. `up` and `dev` replace each other and keep the data. Run `dev` again
+after adding a migration, which runs when the sandbox starts.
+
+- **It costs memory.** With the calendar loaded, Vite takes about 850 MB, and
+  1.3 GB on a first start, when it bundles the dependencies. The built server
+  takes 160 MB.
+- **It sleeps too.** A page left open doesn't stop it: hot reload's WebSocket
+  doesn't count as use, and the page reloads itself after the next request
+  wakes the server. A calendar page in focus does, through its sync stream.
+- **The host lists in `vite.config.ts` don't matter here.** Vite and Nitro
+  both accept any `.localhost` name.
 
 ## Signing in
 
@@ -79,9 +95,8 @@ its state is a file in `.sandbox/`, kept as long as the database.
   and nothing from the checkout's `.env`, so they behave the same on every
   machine and can't pick up a real key. A new required variable in
   `packages/env` needs a value there, or the build fails.
-- **The build is the one that ships:** `vite build`, run on Node. There is no
-  hot reload. For that, use `bun dev`, which shares one database and uses real
-  credentials.
+- **The build is the one that ships:** `vite build`, run on Node. Check a
+  finished change with `up`: `dev` runs the app in development mode.
 - **The build knows nothing about its sandbox.** The address, the database and
   Redis are read when the server starts, so checkouts with the same code and
   the same `.env` files share one entry in Turbo's cache. (`.env` files count

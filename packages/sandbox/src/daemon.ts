@@ -36,6 +36,8 @@ import {
 } from "./sandbox.ts";
 import { signIn } from "./sign-in.ts";
 
+/** `sandbox dev` serves the source with hot reload, `sandbox up` the build. */
+const isDev = process.argv[2] === "dev";
 const IDLE_MS = 30 * 60 * 1000;
 const GOOGLE_SIGN_IN = "https://accounts.google.com";
 
@@ -116,9 +118,21 @@ async function wake() {
   });
   const port = await freePort();
   const log = openSync(files.serverLog, "w");
-  const child = spawn(process.execPath, [".output/server/index.mjs"], {
+  const vite = ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1"];
+  const program = isDev
+    ? [...vite, "--strictPort", "--port", `${port}`]
+    : [".output/server/index.mjs"];
+  const child = spawn(process.execPath, program, {
     cwd: path.join(root, "apps/web"),
-    env: { ...env, HOST: "127.0.0.1", PORT: `${port}`, SANDBOX_SERVER: "1" },
+    env: {
+      ...env,
+      HOST: "127.0.0.1",
+      // Nitro's dev server asks for approval of a request that another
+      // machine sent, which x-forwarded-for makes of each sign-in here.
+      NITRO_DEV_ACCESS_CONTROL: "false",
+      PORT: `${port}`,
+      SANDBOX_SERVER: "1",
+    },
     // The fourth is a channel that closes when the daemon ends, even when
     // it is killed. guard.ts ends the server then: nothing else would.
     stdio: ["ignore", log, log, "ipc"],
@@ -247,6 +261,28 @@ const daemon = http.createServer(async (request, response) => {
   response.once("close", () => upstream.destroy());
   request.pipe(upstream);
 });
+
+// Hot reload's WebSocket. An open tab has one all day and asks for a new one
+// every second while the server sleeps, so it neither wakes the server nor
+// counts as use. Once a request has woken it, the tab reloads itself.
+if (isDev) {
+  daemon.on("upgrade", (request, socket, head) => {
+    if (!server) {
+      socket.destroy();
+      return;
+    }
+    const upstream = net.connect(server.port, "127.0.0.1");
+    upstream.write(`${request.method} ${request.url} HTTP/1.1\r\n`);
+    for (let at = 0; at < request.rawHeaders.length; at += 2) {
+      upstream.write(
+        `${request.rawHeaders[at]}: ${request.rawHeaders[at + 1]}\r\n`
+      );
+    }
+    upstream.write("\r\n");
+    upstream.write(head);
+    pipeline(socket, upstream, socket, () => undefined);
+  });
+}
 
 daemon.listen(hasPortless ? 0 : DAEMON_PORT, "127.0.0.1");
 await once(daemon, "listening");

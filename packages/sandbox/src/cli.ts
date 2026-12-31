@@ -39,12 +39,12 @@ async function stopDaemon() {
   }).catch(() => undefined);
 }
 
-async function startDaemon() {
+async function startDaemon(...args: string[]) {
   mkdirSync(files.state, { recursive: true });
   const log = openSync(files.daemonLog, "a");
   const daemon = spawn(
     process.execPath,
-    [path.join(import.meta.dirname, "daemon.ts")],
+    [path.join(import.meta.dirname, "daemon.ts"), ...args],
     { detached: true, stdio: ["ignore", log, log, "ipc"] }
   );
   // One message: nothing once the sandbox answers, or why it can't start.
@@ -59,6 +59,20 @@ async function startDaemon() {
   }
   daemon.disconnect();
   daemon.unref();
+}
+
+/** A new daemon each time, so it runs this checkout's code as it is now. */
+async function replaceDaemon(...args: string[]) {
+  // Between the two, this command looks after the sandbox, or another
+  // checkout's command would take its containers for abandoned.
+  const old = keeper();
+  if (old) {
+    writeFileSync(files.daemon, JSON.stringify({ ...old, pid: process.pid }));
+  }
+  await stopDaemon();
+  await startDaemon(...args);
+  console.log(`\nSandbox ready at ${url}`);
+  console.log(`Signed in: ${url}/__sandbox/sign-in?email=demo@kompose.test`);
 }
 
 /** Every sandbox on this machine that has containers, by name. */
@@ -153,17 +167,7 @@ const commands: Record<string, () => Promise<void>> = {
     if (build.status !== 0) {
       throw new Error("The build failed.");
     }
-    // A new daemon each time, so it runs this checkout's code as it is now.
-    // Between the two, this command looks after the sandbox, or another
-    // checkout's command would take its containers for abandoned.
-    const old = keeper();
-    if (old) {
-      writeFileSync(files.daemon, JSON.stringify({ ...old, pid: process.pid }));
-    }
-    await stopDaemon();
-    await startDaemon();
-    console.log(`\nSandbox ready at ${url}`);
-    console.log(`Signed in: ${url}/__sandbox/sign-in?email=demo@kompose.test`);
+    await replaceDaemon();
     // `up <command>` runs the command before it gives up its turn, so no
     // other `up` or `down` replaces the server under it, as under the tests.
     const [program, ...args] = process.argv.slice(3);
@@ -174,6 +178,12 @@ const commands: Record<string, () => Promise<void>> = {
       }
       process.exitCode = status ?? 1;
     }
+  },
+
+  /** Serve this checkout's source instead, with hot reload. */
+  async dev() {
+    oneAtATime();
+    await replaceDaemon("dev");
   },
 
   /** Stop everything and delete this sandbox's data. */
