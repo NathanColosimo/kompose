@@ -118,6 +118,13 @@ export function CommandBarContent({
         className="h-80"
         // A click leaves the focus in the field, so typing goes on there.
         onMouseDown={(event) => event.preventDefault()}
+        // A resting mouse sends a move of 0 when the popup shows under it and, in
+        // WebKit, when the list scrolls. cmdk would select the row it's on.
+        onPointerMoveCapture={(event) => {
+          if (event.movementX === 0 && event.movementY === 0) {
+            event.stopPropagation();
+          }
+        }}
         ref={listRef}
       >
         {asksForEvent || first.length > 0 ? (
