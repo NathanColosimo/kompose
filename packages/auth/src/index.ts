@@ -16,6 +16,7 @@ import type { PluginProvider } from "@kompose/plugins";
 import { redis } from "@kompose/redis";
 import { betterAuth } from "better-auth/minimal";
 import { genericOAuth, jwt, lastLoginMethod } from "better-auth/plugins";
+import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { connectLinkedAccount, reactivateConnection } from "./connections";
 import { googleLinkConsent } from "./google-oauth";
 import { MCP_RESOURCE, MCP_SCOPE } from "./mcp";
@@ -172,6 +173,8 @@ export const auth = betterAuth({
       fetchClientMetadataResource,
       metadataProfile: "mcp-2026-07-28",
     }),
+    // Sends the cookies a server function's call sets. Better Auth wants it last.
+    tanstackStartCookies(),
   ],
   /** Rate limiting for auth endpoints (sign-in, token refresh, etc.). */
   rateLimit: {

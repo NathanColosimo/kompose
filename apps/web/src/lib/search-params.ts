@@ -1,6 +1,6 @@
 import { parseSearchWith } from "@tanstack/react-router";
 
-/** Keeps values as text. The default reads JSON, so `1e5` becomes `100000`. */
+/** The default also reads values as JSON, which turns `1e5` into `100000`. */
 export const parseSearch = parseSearchWith(String);
 
 /**

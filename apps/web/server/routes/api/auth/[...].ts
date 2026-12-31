@@ -1,3 +1,1 @@
-import { auth } from "@kompose/auth";
-
-export default { fetch: auth.handler };
+export { auth as default } from "@kompose/auth";
