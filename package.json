@@ -107,7 +107,49 @@
     "ultracite": "8.4.3"
   },
   "packageManager": "bun@1.5.0",
-  "trustedDependencies": [
-    "electron"
-  ]
+  "packageExtensions": {
+    "@bacons/xcode": {
+      "dependencies": {
+        "@xmldom/xmldom": "^0.8.8"
+      }
+    },
+    "@base-ui/react": {
+      "peerDependencies": {
+        "@types/react-dom": "*"
+      }
+    },
+    "@base-ui/utils": {
+      "peerDependencies": {
+        "@types/react-dom": "*"
+      }
+    },
+    "@floating-ui/react-dom": {
+      "peerDependencies": {
+        "@types/react": "*",
+        "@types/react-dom": "*"
+      }
+    },
+    "next": {
+      "peerDependencies": {
+        "@types/react": "*",
+        "@types/react-dom": "*"
+      }
+    },
+    "react-dom": {
+      "peerDependencies": {
+        "@types/react": "*"
+      }
+    },
+    "styled-jsx": {
+      "peerDependencies": {
+        "@types/react": "*"
+      }
+    },
+    "use-sync-external-store": {
+      "peerDependencies": {
+        "@types/react": "*"
+      }
+    }
+  },
+  "trustedDependencies": []
 }
