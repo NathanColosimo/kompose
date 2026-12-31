@@ -380,6 +380,27 @@ function timesOf({ allDay, end, noTime, part, time }: Phrase) {
   return { end: null, time: null };
 }
 
+/**
+ * Whether a deadline before the start means the next one: "monday, due friday",
+ * typed on a Thursday. Not the day before, as in "tuesday 9am, confirm by
+ * monday", unless that's today, nor "friday next week".
+ */
+export function isDueNext(
+  day: DaySpec | undefined,
+  due: Temporal.PlainDate,
+  start: Temporal.PlainDate,
+  today: Temporal.PlainDate
+) {
+  const early = due.until(start).days;
+  if (day?.type === "weekday") {
+    const fixed = day.weeks !== undefined || day.after;
+    return !fixed && early > (due.equals(today) ? 0 : 1);
+  }
+  const endsPeriod =
+    day?.type === "period" && day.unit !== "namedMonth" && day.offset === 0;
+  return early > 0 && (endsPeriod || day?.type === "endOfDay");
+}
+
 /** Whether a phrase's time range ends past midnight ("10pm-1am"). */
 export function crossesMidnight(phrase: Phrase) {
   if (!(phrase.time && phrase.end)) {
@@ -546,6 +567,14 @@ function resolveOnce(phrase: Phrase, context: Context): When | null {
   }
   const lastDay = phrase.lastDay && resolveDay(phrase.lastDay, date);
   if (lastDay && Temporal.PlainDate.compare(lastDay, date) > 0) {
+    if (phrase.eachDay) {
+      return {
+        date,
+        end: rangeEndAt(date, time, end),
+        recurrence: { freq: "DAILY", interval: 1, until: lastDay.toString() },
+        time,
+      };
+    }
     return {
       date,
       end: time && end ? lastDay.toPlainDateTime(end) : null,
@@ -664,6 +693,10 @@ function finish(when: When, phrase: Phrase, now: Temporal.ZonedDateTime): When {
   }
   if (days !== 0 && recurrence?.freq === "MONTHLY") {
     recurrence = { ...recurrence, byMonthDay: start.day };
+  }
+  if (days !== 0 && recurrence?.until) {
+    const until = Temporal.PlainDate.from(recurrence.until).add({ days });
+    recurrence = { ...recurrence, until: until.toString() };
   }
   return {
     ...when,
