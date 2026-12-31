@@ -233,7 +233,7 @@ function DatePopover() {
           <ChevronDown className="text-muted-foreground size-3.5" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-0">
+      <PopoverContent className="w-auto p-0" data-over-page>
         <Calendar
           captionLayout="dropdown"
           defaultMonth={selectedDate}

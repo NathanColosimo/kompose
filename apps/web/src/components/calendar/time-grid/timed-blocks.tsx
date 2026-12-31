@@ -242,6 +242,7 @@ function MoreBlocks({
       </div>
       <PopoverContent
         className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-16px)] gap-0 overflow-y-auto p-1"
+        data-over-page
         onCloseAutoFocus={(event) => returnFocus(event, trigger.current)}
         onOpenAutoFocus={() => {
           if (requested) {
