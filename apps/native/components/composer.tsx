@@ -234,6 +234,7 @@ export function Composer({
   const inspectorOver = useInspectorOver();
   const { isDarkColorScheme } = useColorScheme();
   const textColor = useColor("text");
+  const selectionColor = useColor("selection");
   const placeholderColor = useColor("textMuted");
   const {
     close,
@@ -367,7 +368,7 @@ export function Composer({
                   placeholder={placeholder}
                   placeholderTextColor={placeholderColor}
                   ref={field}
-                  selectionColor={textColor}
+                  selectionColor={selectionColor}
                   style={{ color: textColor }}
                   submitBehavior="submit"
                   value={value}

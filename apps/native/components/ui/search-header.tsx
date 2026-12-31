@@ -92,6 +92,7 @@ function SearchField({ closesEmpty, label, textAtom }: SearchHeaderProps) {
     useWindowButtonsWidth() -
     (isUprightDuo ? DUO_CLOCK_PT : 0);
   const textColor = useColor("text");
+  const selectionColor = useColor("selection");
   const placeholderColor = useColor("textMuted");
   const input = useRef<TextInputInstance>(null);
   const store = useStore();
@@ -129,7 +130,7 @@ function SearchField({ closesEmpty, label, textAtom }: SearchHeaderProps) {
               placeholderTextColor={placeholderColor}
               ref={input}
               returnKeyType="search"
-              selectionColor={textColor}
+              selectionColor={selectionColor}
               spellCheck={false}
               style={{ color: textColor }}
             />

@@ -54,12 +54,12 @@ composers have
   (`usePageScreenOptions`), never a tall sheet. A sheet that tall takes the
   whole screen without using it, its swipe down fights the form's scroll,
   and a scrolling list in one takes the swipe that should close it.
-- **A pushed page's bar has no background; `ScrolledBar` draws it** from
-  the scroll offset, so a page that isn't a `FormScroll` renders one after
-  its scroll view. iOS's own scroll edge effect is off for these pages: the
-  soft one left a title's words showing between the buttons and behind the
-  clock, and the hard one draws a band, lighter than the page, on a page
-  that hasn't scrolled.
+- **A pushed page's bar has no background on iOS; `ScrolledBar` draws it**
+  from the scroll offset, so a page that isn't a `FormScroll` renders one
+  after its scroll view. iOS's own scroll edge effect is off for these
+  pages: the soft one left a title's words showing between the buttons and
+  behind the clock, and the hard one draws a band, lighter than the page, on
+  a page that hasn't scrolled.
 - **Saves are optimistic.** ✓ closes the page at once, and a refused
   save rolls back with an alert. A task's offers to try again
   ([state.md](./state.md#saving-a-task)). Nothing holds a page open to

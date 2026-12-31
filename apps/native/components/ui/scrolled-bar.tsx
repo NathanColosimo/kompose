@@ -1,7 +1,7 @@
 import { useHeaderHeight } from "expo-router/react-navigation";
 import React from "react";
 import type { LayoutChangeEvent } from "react-native";
-import { useWindowDimensions, View } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
 import type { AnimatedRef } from "react-native-reanimated";
 import Animated, {
   interpolate,
@@ -111,6 +111,16 @@ export function ScrolledBar({
       ),
     };
   });
+
+  // Android's bar is opaque, and the page starts under it.
+  if (Platform.OS === "android") {
+    return (
+      <View
+        className="bg-background absolute inset-x-0 top-0"
+        style={{ height: pinned }}
+      />
+    );
+  }
 
   return (
     <Animated.View

@@ -8,7 +8,6 @@ import {
 import { searchSlotTasks, slotTasks } from "@kompose/state/slot-tasks";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { Stack } from "expo-router/stack";
 import { useAtomValue } from "jotai";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
@@ -28,6 +27,7 @@ import { useHeldPress } from "@/hooks/use-held-press";
 import { selectionHaptic } from "@/lib/haptics";
 import { dayFromLink, timeFromLink } from "@/lib/link-params";
 import { askTaskSaveScope } from "@/lib/scope-alert";
+import { useBarOverlap } from "@/lib/stack-options";
 import { dueDetail, spokenDuration } from "@/lib/time-format";
 
 /** At least. At a large text size the line wraps. */
@@ -87,7 +87,7 @@ function ScheduleTask({
   const [text, setText] = useState("");
   const [slotHeight, setSlotHeight] = useState(SLOT_LINE_PT);
   const list = useAnimatedRef<FlatList>();
-  const headerHeight = useHeaderHeight();
+  const barOverlap = useBarOverlap();
   const query = text.trim();
 
   const offered = slotTasks(tasks, today, day);
@@ -185,7 +185,7 @@ function ScheduleTask({
         className="absolute inset-x-0 flex-row items-center gap-1.5 px-4"
         onLayout={(event) => setSlotHeight(event.nativeEvent.layout.height)}
         pointerEvents="none"
-        style={{ minHeight: SLOT_LINE_PT, top: headerHeight }}
+        style={{ minHeight: SLOT_LINE_PT, top: barOverlap }}
       >
         <Icon as={CalendarClock} className="text-muted-foreground" size={15} />
         <Text className="shrink text-[15px]">
