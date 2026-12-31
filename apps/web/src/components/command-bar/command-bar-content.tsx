@@ -67,14 +67,12 @@ export function CommandBarContent({
   );
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const navigateToView = useCallback((targetView: CommandBarView) => {
-    setView(targetView);
-    setSearch("");
-    // Choosing a view with the mouse moves focus to the item; typing then
+  const updateSearch = (next: string) => {
+    setSearch(next);
+    // Choosing an item with the mouse moves focus to the list; typing then
     // has to land in the search field, not on the page's shortcuts.
     inputRef.current?.focus();
-  }, []);
-  const handleCreated = useCallback(() => setSearch(""), []);
+  };
 
   let placeholder = "Type a command…";
   if (view === "search-tasks") {
@@ -111,7 +109,10 @@ export function CommandBarContent({
         {view === "root" && (
           <CommandBarRoot
             hasCalendar={selectionMode === "local"}
-            onNavigate={navigateToView}
+            onNavigate={(targetView) => {
+              setView(targetView);
+              updateSearch("");
+            }}
           />
         )}
         {view === "search-tasks" && (
@@ -127,11 +128,7 @@ export function CommandBarContent({
           />
         )}
         {view === "create-task" && (
-          <CommandBarCreateTask
-            onCreated={handleCreated}
-            onUpdateSearch={setSearch}
-            search={search}
-          />
+          <CommandBarCreateTask onUpdateSearch={updateSearch} search={search} />
         )}
       </CommandList>
     </Command>

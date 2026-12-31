@@ -97,6 +97,8 @@ and then, so the rule is applied to its labels (`isTitleNumber` in
   loaded model. If the worker's script can't load, its `error` event fails the
   load, and the command bar creates plain tasks.
 - Enter clears the submitted input immediately and creates the task optimistically. If the model has no parse yet, creation waits for it. Clearing the input blocks a second submit; save completion never clears newer typing.
+- The desktop popup has no toasts, so the "Not saved" list in Create task is
+  the only sign there that a save failed.
 
 ### On the phone
 
@@ -135,7 +137,9 @@ The model returns the input's URLs as `links: string[]`. The command bar looks u
   window, which routes to the calendar or the sidebar and opens the
   matching popover.
 - Electron creates the popup hidden once the main window has loaded, and keeps
-  it loaded. A global shortcut toggles it, and a click outside hides it.
+  it loaded until the main window loads again. Otherwise the popup would keep
+  running an old release that may not understand the new API. A global shortcut
+  toggles it, and a click outside hides it.
 - Esc from Search or Create returns to the root list; Esc from the root
   dismisses the popup. On macOS, dismissal gives focus back to the app that
   had it before, without showing the main Kompose window.

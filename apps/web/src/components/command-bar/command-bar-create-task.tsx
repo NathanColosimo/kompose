@@ -3,6 +3,7 @@ import type {
   CreateTaskInput,
   LinkMeta,
 } from "@kompose/api/routers/task/contract";
+import { errorMessage } from "@kompose/state/errors";
 import type { MagicParse } from "@kompose/state/hooks/use-magic-task";
 import { useTags } from "@kompose/state/hooks/use-tags";
 import { useTaskMutations } from "@kompose/state/hooks/use-tasks";
@@ -16,9 +17,11 @@ import { formatDuration } from "@kompose/state/temporal-utils";
 import type { TaskFields } from "@kompose/task-parser/fields";
 import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import { tagKey } from "@kompose/task-parser/parser";
+import { atom, useAtom } from "jotai";
 import {
   CalendarIcon,
   CheckIcon,
+  CircleAlertIcon,
   ClockIcon,
   Link2Icon,
   Loader2Icon,
@@ -43,6 +46,9 @@ import { cn } from "@/lib/utils";
 const TAG_QUERY_PATTERN = /#(?<tagQuery>[^#]*)$/u;
 const URL_PATTERN = /https?:\/\/\S+/gu;
 const EMPTY_TAGS: TagSelect[] = [];
+
+/** Error messages by what was typed. Outlives this view, which Esc unmounts. */
+const unsavedTasksAtom = atom<ReadonlyMap<string, string>>(new Map());
 
 function fallbackTitle(link: string): string {
   try {
@@ -156,7 +162,6 @@ function smartFieldClassName(parse: MagicParse) {
 }
 
 interface CommandBarCreateTaskProps {
-  onCreated: () => void;
   onUpdateSearch: (next: string) => void;
   search: string;
 }
@@ -164,10 +169,10 @@ interface CommandBarCreateTaskProps {
 /** See documents/command-bar.md for parsing, link enrichment, and submit behavior. */
 export function CommandBarCreateTask({
   search,
-  onCreated,
   onUpdateSearch,
 }: CommandBarCreateTaskProps) {
   const { createTask } = useTaskMutations();
+  const [unsaved, setUnsaved] = useAtom(unsavedTasksAtom);
   const { tagsQuery } = useTags();
   const tags = tagsQuery.data ?? EMPTY_TAGS;
 
@@ -226,7 +231,12 @@ export function CommandBarCreateTask({
   };
 
   const createFrom = (input: TaskDraft) => {
-    createTask.mutate(buildTaskDataFromParsed(input, linkMetaMap));
+    // A promise, since `mutate`'s own `onError` isn't called once the bar closes.
+    createTask
+      .mutateAsync(buildTaskDataFromParsed(input, linkMetaMap))
+      .catch((error: Error) =>
+        setUnsaved((tasks) => new Map(tasks).set(text, errorMessage(error)))
+      );
   };
 
   const handleCreate = () => {
@@ -234,7 +244,7 @@ export function CommandBarCreateTask({
       return;
     }
     // Clearing the input removes this item before the next keypress.
-    onCreated();
+    onUpdateSearch("");
     if (magic.parse.status === "done") {
       createFrom(parsed);
       return;
@@ -255,6 +265,29 @@ export function CommandBarCreateTask({
         <CommandEmpty>
           Describe a task, like “call mom tomorrow at 4 for 30m #family”
         </CommandEmpty>
+      )}
+
+      {!text && unsaved.size > 0 && (
+        <CommandGroup heading="Not saved">
+          {[...unsaved].map(([typed, message]) => (
+            <CommandItem
+              key={typed}
+              onSelect={() => {
+                setUnsaved(
+                  new Map([...unsaved].filter(([other]) => other !== typed))
+                );
+                onUpdateSearch(typed);
+              }}
+              value={`unsaved:${typed}`}
+            >
+              <CircleAlertIcon className="text-destructive" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="truncate font-medium">{typed}</span>
+                <span className="text-muted-foreground text-xs">{message}</span>
+              </div>
+            </CommandItem>
+          ))}
+        </CommandGroup>
       )}
 
       {matchingTags.length > 0 && (
