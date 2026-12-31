@@ -18,6 +18,7 @@ import { recoveryColor } from "@/components/calendar/day-column";
 import { FormItem, FormSection } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { dayFromLink } from "@/lib/link-params";
 import { useShortSheetScrollProps } from "@/lib/stack-options";
 
@@ -104,7 +105,7 @@ export default function DayNumbersScreen() {
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button
           accessibilityLabel="Close"
-          icon="xmark"
+          icon={BAR_ICONS.close}
           onPress={() => router.back()}
         />
       </Stack.Toolbar>

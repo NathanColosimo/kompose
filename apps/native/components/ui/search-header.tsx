@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { Icon } from "@/components/ui/icon";
 import { useColor } from "@/hooks/use-color";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { usePaneSize, useWorkspaceRole } from "@/lib/layout";
 import { MAX_BAR_TEXT_SCALE, useWindowButtonsWidth } from "@/lib/stack-options";
 
@@ -159,7 +160,7 @@ function SearchField({ closesEmpty, label, textAtom }: SearchHeaderProps) {
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button
           accessibilityLabel="Close search"
-          icon="xmark"
+          icon={BAR_ICONS.close}
           onPress={() => setText(null)}
         />
       </Stack.Toolbar>

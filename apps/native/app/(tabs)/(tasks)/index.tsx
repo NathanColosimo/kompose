@@ -19,7 +19,13 @@ import { Stack } from "expo-router/stack";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import React from "react";
 import type { ScrollViewInstance } from "react-native";
-import { Alert, RefreshControl, ScrollView, View } from "react-native";
+import {
+  Alert,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { LayoutAnimationConfig } from "react-native-reanimated";
 import { Temporal } from "temporal-polyfill";
@@ -67,6 +73,7 @@ import {
 } from "@/components/workspace/sidebar-tray";
 import { useWorkspacePane } from "@/components/workspace/workspace";
 import { useColor } from "@/hooks/use-color";
+import { BAR_ICONS } from "@/lib/bar-icons";
 import { useWorkspaceRole } from "@/lib/layout";
 import { BAR_BUTTON_FONT } from "@/lib/stack-options";
 import { plural } from "@/lib/time-format";
@@ -484,10 +491,13 @@ function TasksHeader({
     <>
       <TabTitle>{title}</TabTitle>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Menu accessibilityLabel="More" icon="ellipsis">
-          <Stack.Toolbar.MenuAction icon="checklist" onPress={onSelect}>
-            Select
-          </Stack.Toolbar.MenuAction>
+        <Stack.Toolbar.Menu accessibilityLabel="More" icon={BAR_ICONS.more}>
+          {/* The bar for the selected tasks is SwiftUI. */}
+          {Platform.OS === "android" ? null : (
+            <Stack.Toolbar.MenuAction icon="checklist" onPress={onSelect}>
+              Select
+            </Stack.Toolbar.MenuAction>
+          )}
           <Stack.Toolbar.Menu icon="tag" title="Tags">
             <Stack.Toolbar.MenuAction
               icon="plus"
@@ -509,12 +519,12 @@ function TasksHeader({
         </Stack.Toolbar.Menu>
         <Stack.Toolbar.Button
           accessibilityLabel="New task"
-          icon="plus"
+          icon={BAR_ICONS.add}
           onPress={onNewTask}
         />
         <Stack.Toolbar.Button
           accessibilityLabel="Search tasks"
-          icon="magnifyingglass"
+          icon={BAR_ICONS.search}
           onPress={onOpenSearch}
         />
       </Stack.Toolbar>

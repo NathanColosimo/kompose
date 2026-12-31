@@ -13,9 +13,10 @@ import { slotTasks } from "@kompose/state/slot-tasks";
 import { formatDuration } from "@kompose/state/temporal-utils";
 import { Stack } from "expo-router/stack";
 import { atom, useAtomValue } from "jotai";
+import Inbox from "lucide-react-native/icons/inbox";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { SharedValue } from "react-native-reanimated";
 import Animated, {
@@ -25,6 +26,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Temporal } from "temporal-polyfill";
+import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { EASE_OUT, EASE_OUT_CSS } from "@/lib/easing";
@@ -41,6 +43,7 @@ import {
 import type { Carry } from "./carry";
 import { carriedAtom, useCarryGesture } from "./carry";
 import { blockAreaWidth, blockHeight, createGutterPt } from "./day-column";
+import { RoundButton } from "./round-button";
 import { useBesideTabBar } from "./today-button";
 
 /** A chip's width: two lines of a title of three or four short words. */
@@ -440,6 +443,18 @@ function TrayButton({
   const idleSymbol = isOpen ? "tray.fill" : "tray";
   const symbol =
     drop === "task" || drop === "over" ? BUTTON_DROP_SYMBOLS[drop] : idleSymbol;
+  if (Platform.OS === "android") {
+    return (
+      <RoundButton
+        label={isOpen ? "Hide tasks with no time" : "Tasks with no time"}
+        onPress={onPress}
+        size={size}
+        style={{ bottom, left: side }}
+      >
+        <Icon as={Inbox} size={20} strokeWidth={isOpen || isOver ? 2.5 : 2} />
+      </RoundButton>
+    );
+  }
   return (
     <Animated.View
       className="absolute"

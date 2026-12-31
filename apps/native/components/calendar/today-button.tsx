@@ -7,12 +7,14 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { useState } from "react";
-import { useWindowDimensions } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
 import Animated, { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Text } from "@/components/ui/text";
 import { useColor } from "@/hooks/use-color";
 import { EASE_OUT_CSS } from "@/lib/easing";
 import { useWorkspaceRole } from "@/lib/layout";
+import { RoundButton } from "./round-button";
 
 export type TodayWay = "down" | "left" | "right" | "up";
 
@@ -28,8 +30,9 @@ export function useBesideTabBar() {
   // The tab bar is over the screen's bottom inset, at its top.
   const { bottom, right } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  // The workspace has no tab bar, and a closed Duo's is down its right edge.
-  if (useWorkspaceRole() || right > 0) {
+  // The workspace has no tab bar, a closed Duo's is down its right edge, and a
+  // screen on Android ends above it.
+  if (useWorkspaceRole() || right > 0 || Platform.OS === "android") {
     return { bottom: bottom + CORNER_PT, side: CORNER_PT, size: SIZE_PT };
   }
   // The room beside the tab bar, which is centred.
@@ -62,6 +65,18 @@ export function TodayButton({
     setDrawnWay(way);
   }
   const isShown = way !== null;
+  if (Platform.OS === "android") {
+    return isShown ? (
+      <RoundButton
+        label="Go to today"
+        onPress={onPress}
+        size={size}
+        style={{ bottom, right: side }}
+      >
+        <Text className="font-sans-medium text-[15px]">Today</Text>
+      </RoundButton>
+    ) : null;
+  }
   const chevron = (
     <Image
       color={foreground}

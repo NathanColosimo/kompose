@@ -1,10 +1,11 @@
 # Mobile app (Expo / React Native)
 
-`apps/native` is the iPhone app. This note holds what its code and comments
-don't say: rules for new code, what was tried and dropped, and limits that
-are deliberate. Why an odd piece of code is the way it is, is in the
-comment on it; read that before simplifying it. The task and event pages
-and their composers have
+`apps/native` is the iPhone and iPad app, which also runs on Android
+([below](#android)). This note holds what its code and comments don't say:
+rules for new code, what was tried and dropped, and limits that are
+deliberate. Why an odd piece of code is the way it is, is in the comment on
+it; read that before simplifying it. The task and event pages and their
+composers have
 [mobile-task-editor.md](./mobile-task-editor.md) and
 [mobile-event-editor.md](./mobile-event-editor.md).
 
@@ -373,6 +374,20 @@ it; its tests hold the cases.
   every start makes startup slower.
 - If Google OAuth fails in the simulator, keep the server hostname the same
   through the whole flow.
+
+## Android
+
+It isn't released there, and CI builds only iOS.
+
+- **Everything new has to run on Android too.** What does nothing there,
+  like an iOS-only prop, can stay. These end the screen or show nothing:
+  a view from `@expo/ui/swift-ui`, `ActionSheetIOS`, `Alert.prompt`, and an
+  SF Symbol as a bar button's icon (`lib/bar-icons.ts`).
+- **Try it on a release build,** with
+  `bunx expo run:android --variant release`. To reach a server on this
+  computer, run `adb reverse tcp:<port> tcp:<port>` after each start of the
+  emulator, and allow plain `http` in the generated manifest: a release
+  build refuses it.
 
 ## Apple Health
 
