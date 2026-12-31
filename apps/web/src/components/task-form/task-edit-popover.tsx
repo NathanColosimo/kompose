@@ -7,7 +7,10 @@ import type {
 } from "@kompose/api/routers/task/contract";
 import { changedFields } from "@kompose/api/routers/task/series";
 import { clampSubtaskDate } from "@kompose/api/routers/task/subtasks";
-import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
+import {
+  commandBarOpenAtom,
+  commandBarTaskOpenRequestAtom,
+} from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { savesAtOnce } from "@kompose/state/checklist";
 import { useTags } from "@kompose/state/hooks/use-tags";
@@ -695,6 +698,7 @@ export function TaskCreateForm({
   parent?: Task;
 }) {
   const submitted = useRef(false);
+  const isBarOpen = useAtomValue(commandBarOpenAtom);
   const { createTask } = useTaskMutations();
   const { tagsQuery } = useTags();
   const [initial, setInitial] = useState(() =>
@@ -772,8 +776,9 @@ export function TaskCreateForm({
       e.preventDefault();
       submit();
     },
-    { enabled: Boolean(onCreated), enableOnFormTags: true },
-    [submit]
+    // Not behind the command bar, where the key is meant for what's in it.
+    { enabled: Boolean(onCreated) && !isBarOpen, enableOnFormTags: true },
+    [isBarOpen, submit]
   );
   useImperativeHandle(submitRef, () => submit);
   useImperativeHandle(createInteropRef, () => ({
