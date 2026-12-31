@@ -1,12 +1,10 @@
 {
   "extends": "../../packages/config/tsconfig.base.json",
   "compilerOptions": {
-    "checkers": 1,
     "lib": ["dom", "dom.iterable", "esnext"],
     "types": ["bun", "node", "vite/client"],
     "noEmit": true,
     "jsx": "react-jsx",
-    "incremental": true,
     "allowJs": true,
     "noFallthroughCasesInSwitch": false,
     "noUncheckedIndexedAccess": false,

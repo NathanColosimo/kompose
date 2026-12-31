@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "bun test src",
-    "type-check": "tsc --noEmit"
+    "type-check": "bun check --threads=1"
   },
   "dependencies": {
     "temporal-polyfill": "catalog:"

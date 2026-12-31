@@ -15,7 +15,7 @@
       ]
     },
     "type-check": {
-      "inputs": ["$TURBO_DEFAULT$", ".expo/types/router.d.ts"]
+      "inputs": ["$TURBO_EXTENDS$", ".expo/types/router.d.ts"]
     }
   }
 }

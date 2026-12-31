@@ -29,9 +29,6 @@
     },
     "dev": {
       "env": ["DATABASE_URL"]
-    },
-    "type-check": {
-      "outputs": ["tsconfig.tsbuildinfo"]
     }
   }
 }

@@ -8,7 +8,7 @@
     "dev": "PORTLESS_PORT=443 PORTLESS_APP_PORT=3000 PORTLESS_TLD=dev PORTLESS_HTTPS=1 portless local.kompose vite dev",
     "start": "node .output/server/index.mjs",
     "test": "bun test src",
-    "type-check": "tsc --noEmit"
+    "type-check": "bun check --threads=1"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
