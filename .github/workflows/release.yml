@@ -241,6 +241,18 @@ jobs:
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
+      # Saves Metro's transformed modules for CI's iOS export. The publish below
+      # always bundles from an empty cache (`--environment` makes eas-cli clear
+      # it), so an existing entry isn't downloaded. Metro looks up each module by
+      # its content, but Uniwind's transformer hides the Babel and Expo versions
+      # and config from its keys, so they must be in this one: never add
+      # restore-keys.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.fingerprint.outputs.build == 'false'
+        with:
+          path: /tmp/metro-cache
+          key: metro-ios-${{ hashFiles('bun.lock', 'apps/native/*.js', 'apps/native/*.json') }}
+          lookup-only: true
       - name: Publish OTA update
         if: steps.fingerprint.outputs.build == 'false'
         working-directory: apps/native
