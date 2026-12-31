@@ -6,6 +6,18 @@ import tanstack from "ultracite/oxlint/tanstack";
 const lucideIndex =
   'The index makes Metro bundle every icon, used or not. Use `import Check from "lucide-react-native/icons/check"`.';
 
+const bannedSyntax = [
+  {
+    message: "Use a union of strings, or an `as const` object.",
+    selector: "TSEnumDeclaration",
+  },
+  {
+    // A regex with `g` or `y` keeps its place between calls, so it may stay.
+    message: "Move the regex out of the function, so it is built once.",
+    selector: ":function Literal[regex]:not([regex.flags=/[gy]/])",
+  },
+];
+
 export default defineConfig({
   env: core.env,
   extends: [core, react, tanstack],
@@ -60,6 +72,20 @@ export default defineConfig({
             ],
           },
         ],
+        "no-restricted-modules": [
+          "error",
+          { message: lucideIndex, name: "lucide-react-native" },
+          { message: lucideIndex, name: "lucide-react-native/icons" },
+        ],
+        "no-restricted-syntax": [
+          "error",
+          ...bannedSyntax,
+          {
+            message: lucideIndex,
+            selector:
+              "ImportExpression[source.value=/^lucide-react-native(\\u002Ficons)?$/]",
+          },
+        ],
         // Expo's config files are CommonJS, and tests load React DOM late.
         "unicorn/prefer-module": "off",
       },
@@ -110,6 +136,7 @@ export default defineConfig({
     eqeqeq: ["error", "always", { null: "ignore" }],
     "no-eq-null": "off",
     "no-labels": ["error", { allowLoop: true }],
+    "no-restricted-syntax": ["error", ...bannedSyntax],
     // Functions and types may be used above their declaration.
     "no-use-before-define": [
       "error",
