@@ -25,17 +25,18 @@ import {
 
 export interface TemporalFormValues {
   allDay: boolean;
-  endDate: Date | null;
+  endDate: Date;
   /** Zoned moments retain which half of a repeated hour the form means. */
   endMoment?: string;
   endTime: string;
-  startDate: Date | null;
+  startDate: Date;
   startMoment?: string;
   startTime: string;
 }
 
 export interface EventFormValues extends TemporalFormValues {
   colorId?: string;
+  conferenceData?: GoogleEvent["conferenceData"];
   description: string;
   location: string;
   recurrence: string[];
@@ -45,38 +46,33 @@ export interface EventFormValues extends TemporalFormValues {
 }
 
 /** The form's range as Temporal values, for moves and validation. */
-export function eventFormRange(values: TemporalFormValues, startDate: Date) {
+export function eventFormRange(values: TemporalFormValues) {
   const time = (value: string) =>
-    !values.allDay && value ? Temporal.PlainTime.from(value) : null;
-  const start = pickerDateToTemporal(startDate);
+    values.allDay ? null : Temporal.PlainTime.from(value);
   return {
     end: values.endMoment
       ? Temporal.ZonedDateTime.from(values.endMoment)
       : undefined,
-    endDate: values.endDate ? pickerDateToTemporal(values.endDate) : start,
+    endDate: pickerDateToTemporal(values.endDate),
     endTime: time(values.endTime),
     start: values.startMoment
       ? Temporal.ZonedDateTime.from(values.startMoment)
       : undefined,
-    startDate: start,
+    startDate: pickerDateToTemporal(values.startDate),
     startTime: time(values.startTime),
   };
 }
 
-/** Move the form's start while retaining the shared helper's duration. */
+/**
+ * Moves the form's start, keeping the event's length (shared with iOS): a
+ * 2–4 PM meeting moved to 3 PM ends at 5 PM, onto the next day past midnight.
+ */
 export function moveEventFormStart(
   values: TemporalFormValues,
   next: { date?: Temporal.PlainDate; time?: Temporal.PlainTime },
   timeZone: string
 ): TemporalFormValues {
-  if (!values.startDate) {
-    return values;
-  }
-  const moved = moveEventStart(
-    eventFormRange(values, values.startDate),
-    next,
-    timeZone
-  );
+  const moved = moveEventStart(eventFormRange(values), next, timeZone);
   return {
     ...values,
     startMoment: moved.start?.toString(),
@@ -94,14 +90,8 @@ export function moveEventFormStart(
  * The day of an end set to `endTime`. An event under 12 hours long stays that
  * short where it can: from 11 PM, 1 AM is on the next day.
  */
-export function endDateFor(
-  values: TemporalFormValues,
-  endTime: string
-): Date | null {
+export function endDateFor(values: TemporalFormValues, endTime: string) {
   const { endDate, startDate, startTime } = values;
-  if (!(startDate && startTime && endDate && values.endTime)) {
-    return endDate;
-  }
   const startDay = pickerDateToTemporal(startDate);
   const next = startDay.add({ days: endTime > startTime ? 0 : 1 });
   const isShort = (day: Temporal.PlainDate, time: string) =>
@@ -115,58 +105,33 @@ export function endDateFor(
     : endDate;
 }
 
-function buildDateTimeValue(
-  date: Date,
-  time: string,
-  moment?: string
-): Date | null {
-  if (!time) {
-    return null;
-  }
-  if (moment) {
-    const zoned = Temporal.ZonedDateTime.from(moment);
-    const clock = pickerDateToTemporal(date).toPlainDateTime(
-      Temporal.PlainTime.from(time)
-    );
-    const resolved = zoned.toPlainDateTime().equals(clock)
-      ? zoned
-      : clock.toZonedDateTime(zoned.timeZoneId);
-    return new Date(resolved.epochMilliseconds);
-  }
-  const [hours, minutes] = time.split(":").map(Number);
-  if (Number.isNaN(hours) || Number.isNaN(minutes)) {
-    return null;
-  }
-  const result = new Date(date);
-  result.setHours(hours, minutes, 0, 0);
-  return result;
-}
-
-/** The form's start and end as Google takes them, or null with no start day. */
+/** The form's start and end as Google takes them. */
 export function buildTemporalPayload(
   values: TemporalFormValues,
   timeZone?: string
-): Pick<GoogleEvent, "end" | "start"> | null {
-  const { startDate } = values;
-  if (!startDate) {
-    return null;
-  }
-  const endDate = values.endDate ?? startDate;
+): Pick<GoogleEvent, "end" | "start"> {
   if (values.allDay) {
     return {
       end: {
-        date: pickerDateToTemporal(endDate).add({ days: 1 }).toString(),
+        date: pickerDateToTemporal(values.endDate).add({ days: 1 }).toString(),
       },
-      start: { date: dateToDateString(startDate) },
+      start: { date: dateToDateString(values.startDate) },
     };
   }
-  const at = (date: Date, time: string, moment?: string) => ({
-    dateTime: buildDateTimeValue(date, time, moment)?.toISOString(),
-    ...(timeZone ? { timeZone } : {}),
-  });
+  const at = (date: Date, time: string, moment?: string) => {
+    const clock = pickerDateToTemporal(date).toPlainDateTime(time);
+    const held = moment ? Temporal.ZonedDateTime.from(moment) : null;
+    const { epochMilliseconds } = held?.toPlainDateTime().equals(clock)
+      ? held
+      : clock.toZonedDateTime(held?.timeZoneId ?? Temporal.Now.timeZoneId());
+    return {
+      dateTime: new Date(epochMilliseconds).toISOString(),
+      ...(timeZone ? { timeZone } : {}),
+    };
+  };
   return {
-    end: at(endDate, values.endTime, values.endMoment),
-    start: at(startDate, values.startTime, values.startMoment),
+    end: at(values.endDate, values.endTime, values.endMoment),
+    start: at(values.startDate, values.startTime, values.startMoment),
   };
 }
 
@@ -178,7 +143,6 @@ export function formBlockedReason(
   /** The zone the repeat's end day is picked in. */
   timeZone: string
 ): string | null {
-  const times = buildTemporalPayload(values);
   // A save leaves out a repeat that's still the series' own.
   const recurrence = repeatChanged({
     edited: true,
@@ -187,7 +151,10 @@ export function formBlockedReason(
   })
     ? values.recurrence
     : undefined;
-  return times && eventSaveBlockedReason({ ...times, recurrence }, timeZone);
+  return eventSaveBlockedReason(
+    { ...buildTemporalPayload(values), recurrence },
+    timeZone
+  );
 }
 
 /** An occurrence gets the full edit; a series gets only the changed details. */

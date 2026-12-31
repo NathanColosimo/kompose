@@ -71,11 +71,7 @@ export const TimedBlocks = memo(function TimedBlocksInner({
     // but show the task edits made inside it.
     const current = pinned ? { ...pinned, tasks: items.tasks } : items;
     const rows = timedRows(day, current);
-    const live = layoutBlocks(
-      rows,
-      maxColumns,
-      pinned ? items.timed : undefined
-    );
+    const live = layoutBlocks(rows, maxColumns, pinned && items);
     let hiddenRows: Set<TimedRow> | undefined;
     if (pinned) {
       hiddenRows =
@@ -83,7 +79,7 @@ export const TimedBlocks = memo(function TimedBlocksInner({
           ? new Set()
           : keepTriggers(
               live,
-              layoutBlocks(timedRows(day, pinned), maxColumns, items.timed)
+              layoutBlocks(timedRows(day, pinned), maxColumns, items)
             );
     }
     // Tab through the day's appointments and counts in time order.
