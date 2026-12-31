@@ -419,7 +419,7 @@ function getSidebarContent({
   }
 }
 
-export function SidebarLeft({ user }: { user: User }) {
+export function SidebarLeft({ user }: { user?: User }) {
   const [chosenView, setChosenView] = useAtom(sidebarLeftViewSelectionAtom);
   const currentDate = useAtomValue(currentDateAtom);
   const today = useAtomValue(todayPlainDateAtom);

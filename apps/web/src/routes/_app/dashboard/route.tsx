@@ -10,13 +10,12 @@ import {
   useLocation,
   useNavigate,
 } from "@tanstack/react-router";
-import { useAtom, useAtomValue, useSetAtom } from "jotai";
+import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useLayoutEffect } from "react";
 import { useWorkspaceSession } from "@/components/auth/session-feedback";
 import { CalendarDndProvider } from "@/components/calendar/dnd-context";
 import { RecurringDeleteDialog } from "@/components/calendar/events/recurring-delete-dialog";
 import { CommandBar } from "@/components/command-bar/command-bar";
-import { DashboardQueries } from "@/components/dashboard-queries";
 import { CalendarHotkeys } from "@/components/hotkeys/calendar-hotkeys";
 import { SidebarLeft } from "@/components/sidebar/sidebar-left";
 import { TaskQuestionDialog } from "@/components/task-form/task-question-dialog";
@@ -36,6 +35,9 @@ export const Route = createFileRoute("/_app/dashboard")({
   component: DashboardLayout,
 });
 
+/** Only someone signed in gets any. */
+const hasTasksAtom = atom((get) => get(tasksQueryAtom).data !== undefined);
+
 /** Its own component, so task and tag updates don't re-render the layout. */
 function TaskParserPreload() {
   const tasks = useAtomValue(tasksQueryAtom);
@@ -46,6 +48,7 @@ function TaskParserPreload() {
 
 function DashboardLayout() {
   const { feedback, isPending, user: sessionUser } = useWorkspaceSession();
+  const hasTasks = useAtomValue(hasTasksAtom);
   const navigate = useNavigate();
   const setViewportWidth = useSetAtom(dashboardViewportWidthAtom);
   const applyCommandBarTaskOpenRequest = useSetAtom(
@@ -130,16 +133,17 @@ function DashboardLayout() {
     };
   }, [applyCommandBarTaskOpenRequest, navigate, sessionUser]);
 
-  if (feedback) {
+  // Once the tasks are here the page stays: something can be half typed in it.
+  if (feedback && !isPending && !hasTasks) {
     return (
       <main className="flex min-h-svh items-center justify-center p-6 text-center text-sm">
         {feedback}
-        {isPending ? <DashboardQueries /> : null}
       </main>
     );
   }
 
-  if (!sessionUser) {
+  // While the check runs the page is drawn, and asks for its data already.
+  if (!(sessionUser || feedback)) {
     // A full page load: the Jotai store and the query client live as long as
     // the page, and would show this session's data to whoever signs in next.
     return (

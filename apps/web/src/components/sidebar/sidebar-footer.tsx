@@ -65,7 +65,7 @@ import { desktopBridge, isDesktopRuntime } from "@/lib/desktop";
 import { sidebarLeftOpenAtom } from "@/state/sidebar";
 
 /** At the bottom of the icon rail, folded or not. */
-export function SidebarFooter({ user }: { user: User }) {
+export function SidebarFooter({ user }: { user?: User }) {
   const open = useAtomValue(sidebarLeftOpenAtom);
   return (
     <div className="flex shrink-0 flex-col items-center gap-1 p-2">
@@ -73,7 +73,7 @@ export function SidebarFooter({ user }: { user: User }) {
       {/* Beside the list's title while the sidebar is open. */}
       {open ? null : <SearchButton />}
       <TagsMenu />
-      <UserMenu user={user} />
+      {user ? <UserMenu user={user} /> : <div className="size-8" />}
     </div>
   );
 }

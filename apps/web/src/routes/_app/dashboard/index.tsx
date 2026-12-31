@@ -18,6 +18,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useRequestCreateEvent } from "@/hooks/use-request-create-event";
+import { authClient } from "@/lib/auth-client";
 import {
   pickerDateToTemporal,
   temporalToPickerDate,
@@ -45,8 +46,14 @@ function CalendarPage() {
       return;
     }
     openLinkedDay([date]);
-    navigate({ replace: true, search: {} });
-  }, [date, navigate, openLinkedDay]);
+  }, [date, openLinkedDay]);
+  // Not before the sign-in is known: signed out, the day goes along to /login.
+  const isSignedIn = Boolean(authClient.useSession().data);
+  useLayoutEffect(() => {
+    if (isSignedIn && date !== undefined) {
+      navigate({ replace: true, search: {} });
+    }
+  }, [date, isSignedIn, navigate]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">

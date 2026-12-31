@@ -20,11 +20,13 @@ export const Route = createFileRoute("/_app")({
   }),
 });
 
-/** What the session check shows, so nothing changes as the app starts. */
+/** For a slow download of the app: its first page most often comes sooner. */
 function AppPending() {
   return (
     <main className="flex min-h-svh items-center justify-center p-6 text-center text-sm">
-      <p role="status">Loading your workspace…</p>
+      <p className="animate-[appears_200ms_1s_backwards]" role="status">
+        Loading your workspace…
+      </p>
     </main>
   );
 }
