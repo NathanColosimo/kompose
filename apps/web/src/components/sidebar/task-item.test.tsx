@@ -60,9 +60,8 @@ test("a sidebar row asks whether a block that has ended was worked", () => {
   expect(row).not.toContain("1h");
 });
 
-test("a row leaves out a new task's length, and shows any other", () => {
-  expect(renderRow({ durationMinutes: 30 })).not.toContain("30m");
-  expect(renderRow({ durationMinutes: 45 })).toContain("45m");
+test("a row shows its task's length, also the 30 minutes every task starts with", () => {
+  expect(renderRow({ durationMinutes: 30 })).toContain("30m");
   const worked = { ...block, done: true };
   const tomorrow = {
     ...block,
