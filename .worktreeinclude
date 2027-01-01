@@ -1,0 +1,3 @@
+# Claude Code copies the git-ignored files that match into a worktree it makes
+# itself. scripts/setup-worktree.sh copies the same files into every other one.
+.env*

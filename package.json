@@ -136,6 +136,11 @@
         "@types/react-dom": "*"
       }
     },
+    "babel-plugin-react-compiler": {
+      "peerDependencies": {
+        "react-native-reanimated": "*"
+      }
+    },
     "react-dom": {
       "peerDependencies": {
         "@types/react": "*"
