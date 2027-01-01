@@ -1,5 +1,8 @@
 import type { Task } from "@kompose/api/routers/task/contract";
-import type { TaskPresentationContext } from "@kompose/api/routers/task/presentation";
+import type {
+  TaskPresentation,
+  TaskPresentationContext,
+} from "@kompose/api/routers/task/presentation";
 import {
   byOverdue,
   byStartTime,
@@ -24,6 +27,15 @@ export interface TaskSections {
   unplannedTasks: Task[];
 }
 
+/**
+ * Where each task goes, kept as long as its `context` is. A change makes new
+ * objects only of the tasks it touches, so the others aren't placed again.
+ */
+const placements = new WeakMap<
+  TaskPresentationContext,
+  WeakMap<Task, TaskPresentation>
+>();
+
 export function getTaskSections(
   tasks: readonly Task[],
   context: TaskPresentationContext
@@ -36,8 +48,12 @@ export function getTaskSections(
     unplannedTasks: [],
   };
 
+  const placed = placements.get(context) ?? new WeakMap();
+  placements.set(context, placed);
   for (const task of tasks) {
-    const { inbox, section } = deriveTaskPresentation(task, context);
+    const placement = placed.get(task) ?? deriveTaskPresentation(task, context);
+    placed.set(task, placement);
+    const { inbox, section } = placement;
     if (inbox) {
       sections.inboxTasks.push(task);
     }
@@ -67,15 +83,13 @@ export function useTaskSections(options: UseTaskSectionsOptions = {}) {
   const nowZdt = useAtomValue(nowZonedDateTimeAtom);
 
   const tasks = options.tasks ?? tasksQuery.data;
+  const context = useMemo(
+    () => ({ now: nowZdt, targetDate, timeZone, today }),
+    [nowZdt, targetDate, timeZone, today]
+  );
   const sections = useMemo(
-    () =>
-      getTaskSections(tasks ?? [], {
-        now: nowZdt,
-        targetDate,
-        timeZone,
-        today,
-      }),
-    [tasks, timeZone, targetDate, today, nowZdt]
+    () => getTaskSections(tasks ?? [], context),
+    [tasks, context]
   );
 
   return { sections, tasksQuery };

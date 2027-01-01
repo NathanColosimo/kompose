@@ -205,15 +205,24 @@ export function sortSection(
 }
 
 /** When it became overdue: at the start of its due date, or at its start time. */
-const overdueSince = ({ dueDate, startDate, startTime }: Task): string =>
-  [dueDate, startTime && startDate?.toPlainDateTime(startTime)]
-    .filter(Boolean)
-    .map(String)
-    .sort()[0] ?? "";
+const overdueSince = ({ dueDate, startDate, startTime }: Task) =>
+  startDate &&
+  startTime &&
+  !(dueDate && Temporal.PlainDate.compare(dueDate, startDate) <= 0)
+    ? { date: startDate, startTime }
+    : { date: dueDate, startTime: null };
 
 /** Overdue's order: the longest overdue first. */
-export const byOverdue = (a: Task, b: Task): number =>
-  overdueSince(a).localeCompare(overdueSince(b));
+export function byOverdue(a: Task, b: Task): number {
+  const [since, other] = [overdueSince(a), overdueSince(b)];
+  // Every overdue task has one of the two dates. They aren't compared as text:
+  // writing a date out is slow on the phone, and a sort compares thousands.
+  return (
+    (since.date && other.date
+      ? Temporal.PlainDate.compare(since.date, other.date)
+      : 0) || byStartTime(since, other)
+  );
+}
 
 /** Planned's order. A task with no time comes first. */
 export const byStartTime = (

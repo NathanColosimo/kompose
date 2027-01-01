@@ -722,3 +722,19 @@ test("the sidebar lists a far day's repeating tasks, and one done that day whose
   expect(sections.plannedTasks.map(({ id }) => id)).toEqual([dailyOn(date)]);
   expect(sections.doneTasks.map(({ id }) => id)).toEqual(["late"]);
 });
+
+test("a change to one task doesn't work out again where the others go", async () => {
+  const due = mock(() => null);
+  const open = { ...repeat, startDate: todayPlainDate(), startTime: null };
+  const other = Object.defineProperty({ ...open, id: "other" }, "dueDate", {
+    get: due,
+  });
+  const list = [other, { ...open, id: "ticked" }];
+  await setup(answers(list), mock(), <Calendar />);
+  const unplanned = () => sections.unplannedTasks.map(({ id }) => id);
+  expect(unplanned()).toEqual(["other", "ticked"]);
+  due.mockClear();
+  await act(async () => tick("ticked"));
+  expect(unplanned()).toEqual(["other"]);
+  expect(due).not.toHaveBeenCalled();
+});
