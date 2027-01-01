@@ -5,6 +5,7 @@
  *
  *   node research/bench.mjs            # everything, about 6 minutes
  *   node research/bench.mjs data dev   # only the named parts
+ *   BENCH_QUICK=1 node research/bench.mjs build data built   # `data` only starts the pair
  *
  * Parts: machine, build, sandbox, data, built, dev, proxy, activation.
  * Prints progress to stderr and one JSON object to stdout.
@@ -233,8 +234,9 @@ await part("machine", async () => {
     );
   return {
     bun: await text("bun", "--version"),
-    containersRunning: (await text("docker", "ps", "--quiet"))?.split("\n")
-      .length,
+    containersRunning: (await text("docker", "ps", "--quiet"))
+      ?.split("\n")
+      .filter(Boolean).length,
     cores: os.cpus().length,
     cpu: os.cpus()[0]?.model,
     disks: linux
@@ -336,6 +338,10 @@ await part("data", async () => {
   ).ms;
   result.pairMemory = await containerMemory(PROJECT);
   const postgres = (await compose("ps", "--quiet", "postgres")).trim();
+  if (process.env.BENCH_QUICK) {
+    // Enough for the `built` and `dev` parts, without the disk-heavy rounds.
+    return result;
+  }
 
   result.pairStopMs = [];
   result.pairStartMs = [];
@@ -484,7 +490,11 @@ async function serve(program, extraEnv) {
     result.memoryAfterThaw = memory(child.pid);
     return result;
   } finally {
-    process.kill(-child.pid, "SIGKILL");
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // It ended by itself, and the error above says so.
+    }
   }
 }
 
