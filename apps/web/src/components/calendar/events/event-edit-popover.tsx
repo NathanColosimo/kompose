@@ -1135,11 +1135,13 @@ function EventCalendar({
     <EditorLine icon={<CalendarDays />}>
       <Select
         onValueChange={(index) => {
-          const { accountId, calendar } = calendars[Number(index)];
-          onChange({
-            selectedAccountId: accountId,
-            selectedCalendarId: calendar.id,
-          });
+          const picked = calendars[Number(index)];
+          if (picked) {
+            onChange({
+              selectedAccountId: picked.accountId,
+              selectedCalendarId: picked.calendar.id,
+            });
+          }
         }}
         value={String(calendarIndex)}
       >

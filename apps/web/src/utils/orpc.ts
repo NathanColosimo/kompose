@@ -61,7 +61,7 @@ export function createAppQueryClient({
     queryCache: new QueryCache({
       onError: (error) => {
         if (isUnauthorized(error)) {
-          recheckSession(authClient.$store.atoms.session.get());
+          recheckSession(authClient.$store.atoms.session?.get());
           return;
         }
         if (suppressToasts) {

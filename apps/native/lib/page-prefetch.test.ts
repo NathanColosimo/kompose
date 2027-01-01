@@ -39,7 +39,7 @@ test("cancel keeps pages that share a name with the focus or back stack", () => 
   expect(reduce(built, dropUnpushed).routes).toEqual(current.routes);
 
   const pushed = reduce(built, { type: "PUSH", payload: task });
-  expect(built.routes.at(-1)?.key).toBe(pushed.routes[pushed.index].key);
+  expect(built.routes.at(-1)?.key).toBe(pushed.routes[pushed.index]?.key);
   expect(reduce(pushed, dropUnpushed)).toBe(pushed);
 });
 
@@ -48,7 +48,7 @@ test("cancel removes only root preloads and leaves nested navigation alone", () 
     { ...stack, key: "child" },
     { type: "PRELOAD", payload: task }
   );
-  const tabs = { ...stack.routes[0], state: nested };
+  const tabs = { key: "tabs", name: "(tabs)", state: nested };
   const root = { ...stack, index: 0, routes: [tabs] };
   const built = reduce(root, { type: "PRELOAD", payload: task });
   const cleaned = reduce(built, dropUnpushed);

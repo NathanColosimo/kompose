@@ -13,15 +13,20 @@ const router = StackRouter({});
 let state: StackNavigationState<ParamListBase>;
 let store: ReturnType<typeof createStore>;
 let layout: string;
-mock.module("expo-router", () => ({
-  useRoute: () => state.routes[state.index],
-}));
+function openPage() {
+  const page = state.routes[state.index];
+  if (!page) {
+    throw new Error("No page is open");
+  }
+  return page;
+}
+mock.module("expo-router", () => ({ useRoute: openPage }));
 const { useKeptState } = await import("./use-kept-state");
 
 let title: string;
 let setTitle: Dispatch<SetStateAction<string>>;
 function Page() {
-  const { params } = state.routes[state.index];
+  const { params } = openPage();
   const given = params && "title" in params ? String(params.title) : "Saved";
   [title, setTitle] = useKeptState("title", given);
   return null;
@@ -30,7 +35,7 @@ function Page() {
 let root: ReturnType<typeof createTestRoot>;
 /** Draws the top page, as a page of its own in each layout. */
 function draw() {
-  const { key, name, params } = state.routes[state.index];
+  const { key, name, params } = openPage();
   return act(() =>
     root.render(
       <Provider store={store}>
@@ -102,7 +107,7 @@ test("a page built ahead starts from the params it is pushed with", async () => 
     type: "PUSH",
     payload: { name: "task/new", params: { title: "From the card" } },
   });
-  expect(state.routes[state.index].key).toBe(ahead.key);
+  expect(ahead?.key).toBe(openPage().key);
   await draw();
   expect(title).toBe("From the card");
 });

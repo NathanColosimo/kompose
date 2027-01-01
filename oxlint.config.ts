@@ -293,8 +293,7 @@ export default defineConfig({
     // It would make a component that returns its `children` async.
     "typescript/promise-function-async": "off",
     // It looks for a 0 taken as missing, but our times are Temporal objects, so
-    // midnight isn't 0. It flags `list?.length`, and calls a needed check of
-    // `list[0]` always true in the apps, which read an index as never missing.
+    // midnight isn't 0. It flags `list?.length`.
     "typescript/strict-boolean-expressions": "off",
     // no-misused-promises covers promises. It adds timer and toast IDs.
     "typescript/strict-void-return": "off",

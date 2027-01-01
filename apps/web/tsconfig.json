@@ -6,10 +6,6 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "allowJs": true,
-    "noFallthroughCasesInSwitch": false,
-    "noUncheckedIndexedAccess": false,
-    "noUnusedLocals": false,
-    "noUnusedParameters": false,
     "paths": {
       "@/*": ["./src/*"]
     }

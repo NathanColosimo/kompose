@@ -32,7 +32,7 @@ export function createQueryClient() {
         if (!isUnauthorized(error)) {
           return;
         }
-        recheckSession(authClient.$store.atoms.session.get());
+        recheckSession(authClient.$store.atoms.session?.get());
       },
     }),
   });

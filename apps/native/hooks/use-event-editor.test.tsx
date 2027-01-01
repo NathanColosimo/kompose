@@ -182,8 +182,8 @@ test("putting a new event back on its default calendar leaves no unsaved changes
   await mountPage(<NewPage />, client, store);
 
   const { value, options } = editor.calendarMenu;
-  expect(value).toBe(options[0].value);
-  await act(() => editor.calendarMenu.onChange(options[1].value));
+  expect(options[0]?.value).toBe(value);
+  await act(() => editor.calendarMenu.onChange(options[1]?.value ?? ""));
   expect(editor.hasChanges).toBe(true);
   await act(() => editor.calendarMenu.onChange(value));
   expect(editor.hasChanges).toBe(false);
@@ -213,6 +213,9 @@ async function openPage() {
     initialDraft.endDate,
     "UTC"
   );
+  if (!month) {
+    throw new Error("The event is in no month");
+  }
   await mountPage(<OpenPage />, client);
   return {
     /** A drag in the calendar, and what Google answers. */

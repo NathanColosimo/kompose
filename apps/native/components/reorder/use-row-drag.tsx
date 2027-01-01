@@ -201,7 +201,7 @@ export function useRowDrag({
         runTop.current
       ),
       from,
-      height: heights[from],
+      height: heights[from] ?? 0,
     });
   }
 
@@ -210,11 +210,11 @@ export function useRowDrag({
       const row = layouts.current.get(each);
       return row && localY >= row.y && localY < row.y + row.height;
     });
+    const id = run[from];
     // A row still settling from the last drag is dropped before the next.
-    if (from === -1 || isHeld) {
+    if (id === undefined || isHeld) {
       return;
     }
-    const id = run[from];
     const layout = layouts.current.get(id);
     if (!layout) {
       return;
@@ -342,7 +342,7 @@ export function useRowDrag({
     const timing = { duration: DROP_MS, easing: EASE_OUT };
     lift.set(withTiming(0, timing));
     copyTop.set(
-      withTiming(row.tops[to], timing, () => {
+      withTiming(row.tops[to] ?? row.tops[0], timing, () => {
         scheduleOnRN(session.drop, to);
       })
     );
@@ -363,7 +363,7 @@ export function useRowDrag({
     }
     const rowsTop = from.containerTop + row.tops[0];
     const rowsBottom =
-      from.containerTop + row.tops[row.middles.length] + row.height;
+      from.containerTop + (row.tops.at(-1) ?? row.tops[0]) + row.height;
     const least = Math.max(
       from.scroll + Math.min(0, rowsTop - viewTop),
       -scroll.bars.top
@@ -396,7 +396,7 @@ export function useRowDrag({
     const from = start.get();
     const y = finger.get();
     scrollAtEdge(row, y, timeSincePreviousFrame ?? 0);
-    const place = row.tops[row.from];
+    const place = row.tops[row.from] ?? row.tops[0];
     const top = Math.min(
       Math.max(
         place +
@@ -411,7 +411,7 @@ export function useRowDrag({
           (scrolled.get() - from.scroll),
         row.tops[0]
       ),
-      row.tops[row.middles.length]
+      row.tops.at(-1) ?? row.tops[0]
     );
     copyTop.set(top);
     const to = slotAt(row.middles, top);

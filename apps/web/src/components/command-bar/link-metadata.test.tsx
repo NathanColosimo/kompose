@@ -78,7 +78,10 @@ function Previews({
 test("two link previews settle independently when the second finishes first", async () => {
   const first = Promise.withResolvers<LinkMeta>();
   const second = Promise.withResolvers<LinkMeta>();
-  const urls = ["https://youtu.be/first", "https://youtu.be/second"];
+  const urls: [string, string] = [
+    "https://youtu.be/first",
+    "https://youtu.be/second",
+  ];
   const meta: LinkMeta = {
     durationSeconds: 600,
     fetchedAt: "2026-11-10T00:00:00Z",

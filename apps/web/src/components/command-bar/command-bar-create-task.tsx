@@ -188,10 +188,11 @@ export function CommandBarCreateTask({
 
   const suggestions = useMemo(() => {
     const match = TAG_QUERY_PATTERN.exec(search);
-    if (!match || match[1].endsWith(" ")) {
+    const typed = match?.[1];
+    if (!match || typed === undefined || typed.endsWith(" ")) {
       return null;
     }
-    const query = match[1].trim();
+    const query = typed.trim();
     // After a title, a tag typed in full is read without a pick, so Enter
     // creates the task. `isValid` can be the last letter's: "#side projec".
     const key = isValid && match.index > 0 && tagKey(query);

@@ -360,7 +360,10 @@ function stripRowHeights({
   const allDayHeights: Record<number, number> = {};
   for (const day of days) {
     headerHeights[day.slot] = dayHeaderRowHeight(hasStats(day.key), textScale);
-    allDayHeights[day.slot] = allDayRowHeight(allDayRows[day.slot], textScale);
+    allDayHeights[day.slot] = allDayRowHeight(
+      allDayRows[day.slot] ?? 0,
+      textScale
+    );
   }
   return { allDayHeights, headerHeights };
 }

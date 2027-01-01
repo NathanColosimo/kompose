@@ -36,7 +36,7 @@ import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
-import { openDayFromMonthAtom, WEEK_DAYS } from "@/state/calendar-navigation";
+import { openDayFromMonthAtom } from "@/state/calendar-navigation";
 import { DayItemRow } from "./day-item-row";
 import { DayRows, useOpenRows } from "./day-rows";
 import { barEnds } from "./event-position";
@@ -94,7 +94,7 @@ export function MonthView() {
     [monthKey]
   );
   const firstDay = weeks[0][0];
-  const lastDay = weeks[MONTH_WEEKS - 1][WEEK_DAYS - 1];
+  const lastDay = weeks.at(-1)?.at(-1) ?? firstDay;
   const windows = useMemo(
     () => monthWindows(firstDay, lastDay, timeZone),
     [firstDay, lastDay, timeZone]
@@ -331,13 +331,13 @@ function WeekRow({
               <MonthBar bar={bar} />
             </button>
           ))
-        : days.map(({ dots }, column) => (
+        : days.map(({ date, dots }, column) => (
             <div
               className={cn(
                 "absolute flex justify-center gap-[3px]",
-                week[column].month !== month.month && "opacity-70"
+                date.month !== month.month && "opacity-70"
               )}
-              key={week[column].toString()}
+              key={date.toString()}
               style={{
                 left: daysWide(column),
                 // Not past the week's end in a very low one.
@@ -351,11 +351,11 @@ function WeekRow({
             </div>
           ))}
       {lines > 0
-        ? days.map(({ more, moreLine }, column) =>
+        ? days.map(({ date, more, moreLine }, column) =>
             more > 0 ? (
               <span
                 className="text-muted-foreground absolute pl-1.5 text-[0.6875rem] leading-4.5"
-                key={week[column].toString()}
+                key={date.toString()}
                 style={{ left: daysWide(column), top: lineTop(moreLine) }}
               >
                 +{more}
@@ -367,10 +367,9 @@ function WeekRow({
   );
   return (
     <tr className="relative grid min-h-0 flex-1 grid-cols-7 border-b last:border-b-0">
-      {week.map((day, column) => {
+      {days.map(({ count, date: day }, column) => {
         const isSelected = day.equals(selected);
         const isToday = day.equals(today);
-        const count = days[column].count;
         return (
           <td className="border-r p-0 last:border-r-0" key={day.toString()}>
             <button

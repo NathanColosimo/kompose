@@ -285,16 +285,17 @@ export function AllDayRow({
   return (
     <DayStripRow
       over={layout.bars.map((bar) => {
-        if (bar.lane >= MAX_ALL_DAY_LANES) {
+        // An event's own date is its first day, which can be a page back.
+        const first = bySlot[bar.slot];
+        if (!first || bar.lane >= MAX_ALL_DAY_LANES) {
           return null;
         }
+        const { date: firstDay, inView } = first;
         // A bar that goes on past its page runs to the page's edge.
         const left = bar.continuesBefore ? 0 : inset.left;
         const right = bar.continuesAfter ? 0 : inset.right;
         const width = bar.days * dayWidth - left - right;
         const { item } = bar;
-        // An event's own date is its first day, which can be a page back.
-        const { date: firstDay, inView } = bySlot[bar.slot];
         const id = allDayKey(item);
         const what =
           "task" in item ? { task: item.task } : { source: item.source };

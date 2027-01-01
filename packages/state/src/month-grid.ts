@@ -8,15 +8,25 @@ import { weekOf } from "./temporal-utils";
 export const MONTH_WEEKS = 6;
 const MAX_DAY_DOTS = 3;
 
+type Week = [Temporal.PlainDate, ...Temporal.PlainDate[]];
+
+function weekFrom(first: Temporal.PlainDate): Week {
+  return [
+    first,
+    ...Array.from({ length: 6 }, (_day, day) => first.add({ days: day + 1 })),
+  ];
+}
+
 export function monthGridWeeks(
   month: Temporal.PlainYearMonth
-): Temporal.PlainDate[][] {
+): [Week, ...Week[]] {
   const start = weekOf(month.toPlainDate({ day: 1 }));
-  return Array.from({ length: MONTH_WEEKS }, (_week, week) =>
-    Array.from({ length: 7 }, (_day, day) =>
-      start.add({ days: week * 7 + day })
-    )
-  );
+  return [
+    weekFrom(start),
+    ...Array.from({ length: MONTH_WEEKS - 1 }, (_week, week) =>
+      weekFrom(start.add({ weeks: week + 1 }))
+    ),
+  ];
 }
 
 /** The day a month opens on: today in this month, else the 1st. */
@@ -71,6 +81,7 @@ export interface WeekBar {
 
 interface WeekDay {
   count: number;
+  date: Temporal.PlainDate;
   /** Its first items: a dot each, while the weeks are drawn small. */
   dots: MonthBar[];
   /** How many of its items have no bar on this day. */
@@ -152,7 +163,7 @@ export function weekBars(
   const placed = weekLines(visible);
 
   const bars: WeekBar[] = [];
-  const days: WeekDay[] = visible.map((itemsOnDay, column) => {
+  const days: WeekDay[] = week.map((date, column) => {
     const lineCount = Math.max(
       0,
       ...placed
@@ -161,7 +172,8 @@ export function weekBars(
     );
     return {
       count: 0,
-      dots: [...itemsOnDay.values()].slice(0, MAX_DAY_DOTS),
+      date,
+      dots: [...(visible[column]?.values() ?? [])].slice(0, MAX_DAY_DOTS),
       more: 0,
       moreLine: 0,
       shownLines: lineCount <= lines ? lines : lines - 1,
@@ -171,10 +183,10 @@ export function weekBars(
     let open: WeekBar | undefined;
     for (let column = first; column <= last; column += 1) {
       const day = days[column];
-      const date = week[column];
-      if (!(day && date)) {
+      if (!day) {
         continue;
       }
+      const { date } = day;
       day.count += 1;
       if (line >= day.shownLines) {
         day.more += 1;

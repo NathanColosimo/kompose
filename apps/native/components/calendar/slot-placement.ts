@@ -44,9 +44,9 @@ export function chooserBarPlace({
       return { form, side: clear.side };
     }
   }
-  const last = forms.length - 1;
+  const last = forms.at(-1) ?? forms[0];
   return {
-    form: last,
-    side: sidesInView(forms[last].height)[0]?.side ?? "below",
+    form: forms.length - 1,
+    side: sidesInView(last.height)[0]?.side ?? "below",
   };
 }
