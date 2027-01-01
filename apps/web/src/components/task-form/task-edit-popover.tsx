@@ -82,6 +82,7 @@ import {
   EditorTitle,
   EditorValue,
   HUNG,
+  focusEditor,
   rowsOf,
   useLineOrWord,
 } from "@/components/editor-line";
@@ -1169,7 +1170,10 @@ function LinkLine({
       <button
         aria-label={`Remove ${title}`}
         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 ml-auto flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md opacity-0 outline-none group-hover/link:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 pointer-coarse:opacity-100"
-        onClick={onRemove}
+        onClick={({ currentTarget }) => {
+          focusEditor(currentTarget);
+          onRemove();
+        }}
         title="Remove"
         type="button"
       >
