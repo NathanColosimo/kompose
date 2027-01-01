@@ -705,9 +705,22 @@ function registerBridge() {
     openSelection(selection as DesktopTaskSelection);
   });
   handle("installUpdate", () => {
-    if (readyUpdate?.version) {
-      quitting = true;
-      readyUpdate.updater.quitAndInstall();
+    if (!readyUpdate) {
+      return;
+    }
+    const { updater } = readyUpdate;
+    let failure: Error | undefined;
+    const onError = (error: Error) => {
+      failure = error;
+    };
+    quitting = true;
+    // It reports a failed install as an event, before it returns.
+    updater.once("error", onError);
+    updater.quitAndInstall();
+    updater.off("error", onError);
+    if (failure) {
+      quitting = false;
+      throw failure;
     }
   });
 }

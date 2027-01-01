@@ -534,7 +534,9 @@ function UpdatePromptButton() {
               desktopBridge()
                 .installUpdate()
                 .catch(() => {
-                  toast.error("Couldn't restart. Quit Kompose to update it.");
+                  toast.error(
+                    "Couldn't install the update. Download Kompose again to get it."
+                  );
                 });
             }}
           >
