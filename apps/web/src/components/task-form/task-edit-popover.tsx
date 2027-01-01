@@ -232,6 +232,11 @@ export function TaskEditPopover({
           // A question about the save of a form shown over the task's own
           // takes the focus. The words in the form underneath stay.
           if (!(e.target as Element).closest('[role="alertdialog"]')) {
+            // A press on empty hours leaves the focus here, so a link that's
+            // only typed isn't added yet.
+            if (contentRef.current?.matches(":focus-within")) {
+              flushSync(() => contentRef.current?.focus());
+            }
             shownForm()?.requestSubmit();
           }
         }}
