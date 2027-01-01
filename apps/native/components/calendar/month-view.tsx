@@ -173,17 +173,20 @@ function Bar({
         numberOfLines={1}
         style={{
           ...place,
-          backgroundColor: isPlain ? undefined : surface.fill,
           borderBottomLeftRadius: startRadius,
           borderBottomRightRadius: endRadius,
-          borderColor: isPlain ? undefined : surface.bar,
-          borderLeftWidth: bar.continuesBefore || task ? undefined : 2,
           borderTopLeftRadius: startRadius,
           borderTopRightRadius: endRadius,
           // The system scales the line as it scales the text.
           lineHeight: isPlain ? BAR_PT - 2 : BAR_PT,
           marginRight: bar.continuesAfter ? 0 : CELL_INSET_PT,
           right: daysWide(7 - bar.column - bar.days),
+          // Set to undefined, they'd still win over the class's colors.
+          ...(!isPlain && {
+            backgroundColor: surface.fill,
+            borderColor: surface.bar,
+            borderLeftWidth: bar.continuesBefore || task ? 0 : 2,
+          }),
         }}
       >
         {title}
