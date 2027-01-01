@@ -338,16 +338,26 @@ const WeekRow = memo(function WeekRowInner({
   const underNumber = CELL_PADDING_PT + DAY_NUMBER_PT * scale;
   const lineTop = (line: number) =>
     underNumber + BAR_GAP_PT + line * (barHeight + BAR_GAP_PT);
+  // Where a week is with the list open can't come from the page's height,
+  // which changes twice as the app starts and iOS places its bars.
+  const smallHeight = underNumber + DOTS_ROOM_PT;
   const rowStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -index * shrink * open.get() }],
+    transform: [{ translateY: index * shrink * (1 - open.get()) }],
   }));
   const barsStyle = useAnimatedStyle(() => ({ opacity: 1 - open.get() }));
   const dotsStyle = useAnimatedStyle(() => ({ opacity: open.get() }));
   return (
     <Animated.View
       // Its background covers the bars of the week it moves up over.
-      className="border-border bg-background flex-1 flex-row border-t"
-      style={[{ paddingHorizontal: ROW_INSET_PT }, rowStyle]}
+      className="border-border bg-background absolute right-0 left-0 flex-row border-t"
+      style={[
+        {
+          height: smallHeight + shrink,
+          paddingHorizontal: ROW_INSET_PT,
+          top: index * smallHeight,
+        },
+        rowStyle,
+      ]}
     >
       {week.map((day, column) => (
         <DayNumber
@@ -854,11 +864,7 @@ export function MonthView({
                     // back, and an iPad searched them all for keyboard focus.
                     collapsable={false}
                     key={page}
-                    style={{
-                      left: slot * width,
-                      paddingBottom: tabBarHeight,
-                      width,
-                    }}
+                    style={{ left: slot * width, width }}
                   >
                     <MonthPage
                       hasDayFailed={hasDayFailed}
