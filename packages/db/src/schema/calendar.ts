@@ -1,9 +1,7 @@
 import { sql } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   boolean,
   check,
-  index,
   jsonb,
   pgTable,
   text,
@@ -14,7 +12,7 @@ import { connectionTable } from "./connection";
 import { instantTz, plainDate } from "./temporal";
 
 /** What the user may do on a calendar, from the most to the least. */
-const calendarAccess = ["owner", "writer", "reader", "free_busy"] as const;
+const calendarAccess = ["owner", "writer", "reader"] as const;
 
 export type CalendarAccess = (typeof calendarAccess)[number];
 
@@ -129,11 +127,11 @@ export const calendarEventTable = pgTable(
     recurrence: text("recurrence").array(),
     /** Null for the calendar's default reminders; empty for none. */
     reminders: jsonb("reminders").$type<EventReminder[]>(),
-    /** The series a changed or deleted day belongs to. */
-    seriesId: uuid("series_id").references(
-      (): AnyPgColumn => calendarEventTable.id,
-      { onDelete: "cascade" }
-    ),
+    /**
+     * The `externalId` of the series a changed or deleted day belongs to. That
+     * series may have no row: someone can be invited to one day of it alone.
+     */
+    seriesExternalId: text("series_external_id"),
     /** A deleted day of a series. The provider may send nothing else about it. */
     skipped: boolean("skipped").notNull(),
     /** A timed event has `startAt` and `endAt`, an all-day one the dates. */
@@ -152,17 +150,11 @@ export const calendarEventTable = pgTable(
       table.calendarId,
       table.externalId
     ),
-    index("calendar_event_series_idx").on(table.seriesId),
     check(
       "calendar_event_timed_or_all_day",
       sql`num_nulls(${table.startAt}, ${table.endAt}) in (0, 2)
         and num_nulls(${table.startDate}, ${table.endDate}) in (0, 2)
         and (${table.skipped} or num_nonnulls(${table.startAt}, ${table.startDate}) = 1)`
-    ),
-    check(
-      "calendar_event_day_of_series",
-      sql`num_nonnulls(${table.originalStartAt}, ${table.originalDate}) = num_nonnulls(${table.seriesId})
-        and num_nonnulls(${table.seriesId}, ${table.recurrence}) < 2`
     ),
   ]
 );

@@ -369,12 +369,13 @@ Only WHOOP sends activities. Keep all its sleeps and workouts, even when they ov
 `calendar` and `calendar_event` (`packages/db/src/schema/calendar.ts`) hold a copy of every calendar of a connected Google account. **No screen reads them yet:** the apps still read through the Google router and its [Redis cache](./caching.md). Next, the copy is compared with Google's own answers, then the apps switch to it and the Google reads and their cache go. The steps, and what Outlook will need, are in [#1152](https://github.com/NathanColosimo/kompose/issues/1152).
 
 - **All of a calendar's history is stored,** so search can find old events. 20,000 events take about a second to store, plus Google's time to send them, and at most 30 MB.
-- **A series is one row,** and so is each of its days that was changed or deleted. The other days have none. A day invited to without its series is an event of its own, because its series can't be read.
+- **A series is one row,** and so is each of its days that was changed or deleted. The other days have none. A day names its series by the provider's ID, not by a foreign key: someone can be invited to one day of a series they can't see, and to the rest of it later.
 - **No copy of the provider's own event is kept.** It would more than double the table, and go out of date with the first edit made in Kompose. A save doesn't need one: Google's `events.patch` changes only the fields it is sent. What has to be copied whole, such as a series that is split in two, is read from Google at that moment.
 - **Guests are stored in full,** because a patch replaces the whole list. So are reminders, for the same reason.
 - **To store another field,** add its column and, once the new code is live, set every `calendar.sync_cursor` to null. The next sync reads each calendar from the start, into the rows that are already there.
 - **Reminders can be out of date.** Google says that changing one doesn't change the event's `updated`, and doesn't say whether a sync reports it. Check that on a real account before a screen shows them. Google's API also gives only one list of default reminders for each calendar; the one its own apps have for all-day events isn't in it.
 - **Edits will be saved to the row first,** then sent to the provider. Until then a change made in Kompose reaches the tables through Google's webhook.
+- **A calendar shared as free/busy only isn't stored.** Google then [lists every day of a series by itself](https://developers.google.com/workspace/calendar/api/guides/recurringevents), with no series, and doesn't say until when. When the apps switch to the tables, they have to keep asking Google for such a calendar by date.
 - **Which calendars are shown** stays a choice on each device, and isn't a column.
 
 ### Keeping the copy current
@@ -389,7 +390,7 @@ Only WHOOP sends activities. Keep all its sleeps and workouts, even when they ov
 
 - **A calendar's events and its `sync_cursor` are saved in one transaction,** and only if the cursor is still the one Google was asked with. So two syncs can overlap with no lock: the second to finish asks again from the newer cursor.
 - **Google can refuse an old cursor** (`410`). The calendar is then read from the start, and the rows Google no longer lists are deleted.
-- **A failed write is logged without its values** (`withoutValues`). The database error holds every row it was sent, which would put people's events in the logs and traces.
+- **A failed write is logged without its values** (`withoutValues`). Postgres puts the whole row it refused in its error's `detail`, which would put someone's event in the logs and traces.
 
 ## Later: connecting with an app password
 

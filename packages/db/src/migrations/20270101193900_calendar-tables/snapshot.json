@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "32f26d85-0ae9-4e91-8e11-1e8999cbff02",
+  "id": "cef93b5e-1dc0-4a1d-99c4-97e51776aef8",
   "prevIds": [
     "54c56cc9-0252-4837-84df-76690f9296e8"
   ],
@@ -71,26 +71,6 @@
       "statementTarget": [
         "index",
         "public",
-        "calendar_event",
-        "calendar_event_series_idx"
-      ],
-      "writes": [
-        "s|idx|public.calendar_event_series_idx",
-        "n|idx|public.calendar_event_series_idx",
-        "e|idx|public.calendar_event_series_idx",
-        "n|rel|public.calendar_event_series_idx"
-      ],
-      "reads": [
-        "n|tbl|public.calendar_event",
-        "n|sch|public",
-        "n|col|public.calendar_event.series_id"
-      ]
-    },
-    {
-      "statementType": "create_index",
-      "statementTarget": [
-        "index",
-        "public",
         "calendar",
         "calendar_connection_external_id_unique"
       ],
@@ -128,29 +108,6 @@
         "n|col|public.calendar_event.calendar_id",
         "n|col|public.calendar.id",
         "e|uniqueness|public.calendar.id"
-      ]
-    },
-    {
-      "statementType": "create_fk",
-      "statementTarget": [
-        "table",
-        "public",
-        "calendar_event"
-      ],
-      "writes": [
-        "s|fk|public.calendar_event.calendar_event_series_id_calendar_event_id_fkey",
-        "n|fk|public.calendar_event.calendar_event_series_id_calendar_event_id_fkey",
-        "e|fk|public.calendar_event.calendar_event_series_id_calendar_event_id_fkey",
-        "n|con|public.calendar_event.calendar_event_series_id_calendar_event_id_fkey"
-      ],
-      "reads": [
-        "n|tbl|public.calendar_event",
-        "n|sch|public",
-        "n|tbl|public.calendar_event",
-        "n|sch|public",
-        "n|col|public.calendar_event.series_id",
-        "n|col|public.calendar_event.id",
-        "e|uniqueness|public.calendar_event.id"
       ]
     },
     {
@@ -457,8 +414,8 @@
       "row": {
         "schema": "public",
         "table": "calendar_event",
-        "name": "series_id",
-        "type": "uuid",
+        "name": "series_external_id",
+        "type": "text",
         "typeSchema": null,
         "notNull": false,
         "dimensions": 0,
@@ -758,29 +715,6 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "calendar_event",
-        "name": "calendar_event_series_idx",
-        "nameExplicit": true,
-        "columns": [
-          {
-            "value": "series_id",
-            "isExpression": false,
-            "asc": true,
-            "nullsFirst": false,
-            "opclass": null
-          }
-        ],
-        "isUnique": false,
-        "where": null,
-        "with": "",
-        "method": "btree",
-        "entityType": "indexes"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
         "table": "calendar",
         "name": "calendar_connection_external_id_unique",
         "nameExplicit": true,
@@ -819,26 +753,6 @@
         ],
         "schemaTo": "public",
         "tableTo": "calendar",
-        "columnsTo": [
-          "id"
-        ],
-        "onUpdate": "NO ACTION",
-        "onDelete": "CASCADE",
-        "entityType": "fks"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "calendar_event",
-        "name": "calendar_event_series_id_calendar_event_id_fkey",
-        "nameExplicit": false,
-        "columns": [
-          "series_id"
-        ],
-        "schemaTo": "public",
-        "tableTo": "calendar_event",
         "columnsTo": [
           "id"
         ],
@@ -900,16 +814,6 @@
         "table": "calendar_event",
         "name": "calendar_event_timed_or_all_day",
         "value": "num_nulls(\"start_at\", \"end_at\") in (0, 2)\n        and num_nulls(\"start_date\", \"end_date\") in (0, 2)\n        and (\"skipped\" or num_nonnulls(\"start_at\", \"start_date\") = 1)",
-        "entityType": "checks"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "calendar_event",
-        "name": "calendar_event_day_of_series",
-        "value": "num_nonnulls(\"original_start_at\", \"original_date\") = num_nonnulls(\"series_id\")\n        and num_nonnulls(\"series_id\", \"recurrence\") < 2",
         "entityType": "checks"
       }
     }

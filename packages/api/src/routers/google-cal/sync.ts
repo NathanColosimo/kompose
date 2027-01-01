@@ -45,8 +45,8 @@ class CalendarSaveError extends Schema.TaggedError<CalendarSaveError>()(
 ) {}
 
 /**
- * Errors are logged and traced, and a failed query's holds every value it was
- * sent: here, people's events. This keeps only what Postgres says went wrong.
+ * Errors are logged and traced, and Postgres puts the whole row it refused in
+ * its error's detail: here, someone's event. This keeps only its message.
  */
 const withoutValues = Effect.mapError(
   ({ cause }: { cause: unknown }) =>
@@ -55,13 +55,14 @@ const withoutValues = Effect.mapError(
 
 type EventValues = Omit<
   typeof calendarEventTable.$inferInsert,
-  "calendarId" | "id" | "seriesId"
+  "calendarId" | "id"
 >;
 
 const ACCESS: Record<string, CalendarAccess> = {
   owner: "owner",
-  reader: "reader",
   writer: "writer",
+  // Only the details of private events are hidden.
+  writerWithoutPrivateAccess: "writer",
 };
 
 const EVENT_TYPES: Record<string, CalendarEventType> = {
@@ -87,7 +88,7 @@ const toReminders = (
 
 function toCalendarValues(calendar: Calendar) {
   return {
-    access: ACCESS[calendar.accessRole ?? ""] ?? "free_busy",
+    access: ACCESS[calendar.accessRole ?? ""] ?? "reader",
     color: calendar.backgroundColor ?? null,
     defaultReminders: toReminders(calendar.defaultReminders),
     externalId: calendar.id,
@@ -95,6 +96,12 @@ function toCalendarValues(calendar: Calendar) {
     name: calendar.summaryOverride ?? calendar.summary,
   };
 }
+
+/**
+ * Of a calendar shared as free/busy only, Google lists each day by itself, with
+ * no series, and doesn't say until when.
+ */
+const canSync = ({ accessRole }: Calendar) => accessRole !== "freeBusyReader";
 
 /** One of the two is set: a date for an all-day event, a time for any other. */
 const readTime = (time: Event["start"] | undefined) => ({
@@ -127,15 +134,20 @@ const toEventType = (event: Event): CalendarEventType =>
     ? "from_gmail"
     : (EVENT_TYPES[event.eventType ?? ""] ?? "default");
 
-const isGone = ({ status }: EventChange) => status === "cancelled";
-
 function toEventValues(
   event: EventChange,
   palette: Colors["event"]
 ): EventValues {
+  const original = readTime(event.originalStartTime);
+  const identity = {
+    externalId: event.id,
+    originalDate: original.date,
+    originalStartAt: original.at,
+    seriesExternalId: event.recurringEventId,
+  };
   if (event.status === "cancelled") {
     return {
-      externalId: event.id,
+      ...identity,
       guests: [],
       locked: false,
       skipped: true,
@@ -146,11 +158,11 @@ function toEventValues(
   const end = readTime(event.end);
   const meeting = extractMeetingLink({ conferenceData: event.conferenceData });
   return {
+    ...identity,
     color: palette?.[event.colorId ?? ""]?.background,
     description: event.description,
     endAt: end.at,
     endDate: end.date,
-    externalId: event.id,
     guests: (event.attendees ?? []).map(toGuest),
     location: event.location,
     locked: event.locked ?? false,
@@ -171,9 +183,6 @@ function toEventValues(
   };
 }
 
-/** One array parameter: there can be more IDs than a statement takes. */
-const idsOf = (events: EventChange[]) => sql.param(events.map(({ id }) => id));
-
 /** All but the columns that say which event a row is. */
 const {
   calendarId: _calendarId,
@@ -182,18 +191,49 @@ const {
   ...contentColumns
 } = getColumns(calendarEventTable);
 
+type EventChanges = Effect.Success<
+  ReturnType<GoogleCalendarService["listEventChanges"]>
+>;
+
+/** A deleted day of a series keeps a row, so that the series skips it. */
+const isDeleted = ({ recurringEventId, status }: EventChange) =>
+  status === "cancelled" && !recurringEventId;
+
 /** Stores each event in the row it already has, or in a new one. */
-const upsertEvents = (
+const saveEvents = Effect.fnUntraced(function* (
   tx: Transaction,
   calendarId: string,
-  events: (EventValues & { seriesId?: string })[]
-) =>
-  Effect.forEach(
-    Arr.chunksOf(events, ROWS_PER_STATEMENT),
-    (rows) =>
+  { events, everything }: EventChanges,
+  palette: Colors["event"]
+) {
+  // One array parameter: there can be more IDs than a statement takes.
+  const ids = sql.param(
+    (everything ? events : events.filter(isDeleted)).map(({ id }) => id)
+  );
+  yield* tx
+    .delete(calendarEventTable)
+    .where(
+      and(
+        eq(calendarEventTable.calendarId, calendarId),
+        everything
+          ? sql`${calendarEventTable.externalId} <> all(${ids})`
+          : sql`(${calendarEventTable.externalId} = any(${ids}) or ${calendarEventTable.seriesExternalId} = any(${ids}))`
+      )
+    );
+
+  const rows = events
+    .filter((event) => !isDeleted(event))
+    .map((event) => ({
+      ...toEventValues(event, palette),
+      calendarId,
+      id: uuidv7(),
+    }));
+  yield* Effect.forEach(
+    Arr.chunksOf(rows, ROWS_PER_STATEMENT),
+    (chunk) =>
       tx
         .insert(calendarEventTable)
-        .values(rows.map((row) => ({ ...row, calendarId, id: uuidv7() })))
+        .values(chunk)
         .onConflictDoUpdate({
           set: Object.fromEntries(
             Object.entries(contentColumns).map(([key, { name }]) => [
@@ -207,82 +247,6 @@ const upsertEvents = (
           ],
         }),
     { discard: true }
-  );
-
-type EventChanges = Effect.Success<
-  ReturnType<GoogleCalendarService["listEventChanges"]>
->;
-
-const saveEvents = Effect.fnUntraced(function* (
-  tx: Transaction,
-  calendarId: string,
-  { events, everything }: EventChanges,
-  palette: Colors["event"]
-) {
-  const onCalendar = (where: SQL) =>
-    and(eq(calendarEventTable.calendarId, calendarId), where);
-
-  const whole = events.filter((event) => !event.recurringEventId);
-  const days = events.filter((event) => event.recurringEventId);
-
-  // A deleted series takes its days along.
-  yield* tx
-    .delete(calendarEventTable)
-    .where(
-      onCalendar(
-        everything
-          ? sql`${calendarEventTable.externalId} <> all(${idsOf(events)})`
-          : sql`${calendarEventTable.externalId} = any(${idsOf(whole.filter(isGone))})`
-      )
-    );
-  yield* upsertEvents(
-    tx,
-    calendarId,
-    whole
-      .filter((event) => !isGone(event))
-      .map((event) => toEventValues(event, palette))
-  );
-
-  const series = yield* tx
-    .select({
-      externalId: calendarEventTable.externalId,
-      id: calendarEventTable.id,
-    })
-    .from(calendarEventTable)
-    .where(
-      onCalendar(
-        sql`${calendarEventTable.externalId} = any(${sql.param(days.map((day) => day.recurringEventId))})`
-      )
-    );
-  const seriesIds = new Map(series.map((row) => [row.externalId, row.id]));
-  // Someone invited to one day of a series can't see the series. That day is
-  // an event of its own here, and is gone once they're off it.
-  const isGoneAlone = (day: EventChange) =>
-    isGone(day) && !seriesIds.has(day.recurringEventId ?? "");
-  yield* tx
-    .delete(calendarEventTable)
-    .where(
-      onCalendar(
-        sql`${calendarEventTable.externalId} = any(${idsOf(days.filter(isGoneAlone))})`
-      )
-    );
-  yield* upsertEvents(
-    tx,
-    calendarId,
-    days
-      .filter((day) => !isGoneAlone(day))
-      .map((day) => {
-        const seriesId = seriesIds.get(day.recurringEventId ?? "");
-        const original = readTime(day.originalStartTime);
-        return {
-          ...toEventValues(day, palette),
-          ...(seriesId && {
-            originalDate: original.date,
-            originalStartAt: original.at,
-            seriesId,
-          }),
-        };
-      })
   );
 });
 
@@ -391,7 +355,9 @@ const syncConnection = Effect.fn("GoogleCalendarSync.syncConnection")(
   function* ({ connectionId, link }: Connection) {
     yield* Effect.annotateCurrentSpan({ connectionId });
     const source = yield* openSource(link);
-    const listed = (yield* source.google.listCalendars()).map(toCalendarValues);
+    const listed = (yield* source.google.listCalendars())
+      .filter(canSync)
+      .map(toCalendarValues);
 
     const db = yield* Database;
     const calendars = yield* db

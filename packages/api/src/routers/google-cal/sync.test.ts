@@ -120,7 +120,7 @@ async function setup(calendars: Record<string, GoogleCalendar>) {
     if (url.pathname.endsWith("/calendarList")) {
       return Response.json({
         items: Object.keys(google.calendars).map((id) => ({
-          accessRole: "owner",
+          accessRole: id === "shared-as-busy" ? "freeBusyReader" : "owner",
           backgroundColor: "#9fe1e7",
           defaultReminders: [{ method: "popup", minutes: 30 }],
           id,
@@ -245,7 +245,10 @@ describe.skipIf(!process.env.DATABASE_URL)("Google Calendar sync", () => {
       deletedStandup,
       { ...standup, reminders: { useDefault: true } }
     );
-    const { connect, connectionId, db, rows } = await setup({ home });
+    const { connect, connectionId, db, rows } = await setup({
+      home,
+      "shared-as-busy": new GoogleCalendar(),
+    });
     await connect();
 
     const [calendar, ...others] = await db
@@ -311,18 +314,18 @@ describe.skipIf(!process.env.DATABASE_URL)("Google Calendar sync", () => {
     expect(standupRow).toMatchObject({
       recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE", "EXDATE:20270111T143000Z"],
       reminders: null,
-      seriesId: null,
+      seriesExternalId: null,
     });
     expect(movedRow).toMatchObject({
       originalStartAt: instant("2027-01-06T09:30"),
       recurrence: null,
-      seriesId: standupRow?.id,
+      seriesExternalId: "standup",
       skipped: false,
       startAt: instant("2027-01-06T11:00"),
     });
     expect(deletedRow).toMatchObject({
       originalStartAt: instant("2027-01-13T09:30"),
-      seriesId: standupRow?.id,
+      seriesExternalId: "standup",
       skipped: true,
       startAt: null,
     });
@@ -379,41 +382,69 @@ describe.skipIf(!process.env.DATABASE_URL)("Google Calendar sync", () => {
     expect((await rows())[0]?.event.id).toBe(before[0]?.event.id);
   });
 
-  test("an answer that arrives late doesn't undo a newer one", async () => {
-    const home = new GoogleCalendar();
-    home.save(dentist);
-    const { connect, google, notify, titles } = await setup({ home });
-    await connect();
+  test.each([
+    { first: "newer", last: "older" },
+    { first: "older", last: "newer" },
+  ] as const)(
+    "of two syncs that overlap, the newer answer stays when the $last one is saved last",
+    async ({ first, last }) => {
+      const home = new GoogleCalendar();
+      home.save(dentist);
+      const { connect, google, notify, titles } = await setup({ home });
+      await connect();
 
-    const late = Promise.withResolvers<void>();
-    const asked = Promise.withResolvers<void>();
-    google.beforeAnswer = () => {
-      google.beforeAnswer = () => Promise.resolve();
-      asked.resolve();
-      return late.promise;
-    };
-    home.save({ ...dentist, summary: "Second" });
-    const slow = notify();
-    await asked.promise;
-    home.save({ ...dentist, summary: "Third" });
-    await notify();
-    late.resolve();
-    await slow;
-    expect(await titles()).toEqual(["Third"]);
-  });
+      /** Starts a sync whose answer from Google has `summary`, and holds it. */
+      const startSync = async (summary: string) => {
+        const asked = Promise.withResolvers<void>();
+        const answer = Promise.withResolvers<void>();
+        google.beforeAnswer = () => {
+          google.beforeAnswer = () => Promise.resolve();
+          asked.resolve();
+          return answer.promise;
+        };
+        home.save({ ...dentist, summary });
+        const done = notify();
+        await asked.promise;
+        return () => {
+          answer.resolve();
+          return done;
+        };
+      };
+      const finish = {
+        older: await startSync("Second"),
+        newer: await startSync("Third"),
+      };
+      await finish[first]();
+      await finish[last]();
+      expect(await titles()).toEqual(["Third"]);
+    }
+  );
 
-  test("one day of a series the user can't see is an event of its own", async () => {
+  test("one day of a series can come before its series, or without it", async () => {
     const home = new GoogleCalendar();
     home.save(movedStandup);
-    const { connect, notify, rows } = await setup({ home });
+    const { connect, notify, rows, titles } = await setup({ home });
     await connect();
+    const day = {
+      externalId: movedStandup.id,
+      originalStartAt: instant("2027-01-06T09:30"),
+      seriesExternalId: "standup",
+      title: "Standup",
+    };
+    expect((await rows()).map(({ event }) => event)).toMatchObject([day]);
+
+    // The user is invited to the rest of the series. Google may not send the
+    // day again.
+    home.save(standup);
+    await notify();
     expect((await rows()).map(({ event }) => event)).toMatchObject([
-      { originalStartAt: null, seriesId: null, title: "Standup" },
+      { externalId: "standup", seriesExternalId: null },
+      day,
     ]);
 
-    home.save({ ...movedStandup, status: "cancelled" });
+    home.save({ id: "standup", status: "cancelled" });
     await notify();
-    expect(await rows()).toEqual([]);
+    expect(await titles()).toEqual([]);
   });
 
   test("a calendar that fails doesn't stop the others, and a removed one goes", async () => {
