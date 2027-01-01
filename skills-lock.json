@@ -13,17 +13,11 @@
       "skillPath": "skills/sre/SKILL.md",
       "computedHash": "fb5e1939249ca1d5c048455da838c1b4f4dacac5fb5ef6a007ca8ca218c86407"
     },
-    "better-auth-best-practices": {
-      "source": "better-auth/skills",
-      "sourceType": "github",
-      "skillPath": "better-auth/best-practices/SKILL.md",
-      "computedHash": "0c30be0e118c2b7a0c4c57bd9e63bf110c7e420a79ec6ce7997153f3b1e066ee"
-    },
     "expo-upgrade": {
       "source": "expo/skills",
       "sourceType": "github",
       "skillPath": "plugins/expo/skills/expo-upgrade/SKILL.md",
-      "computedHash": "0fbe476e00eec104a22b593f6da3fd1c7b2f30ee3e110a29631d02503c955b20"
+      "computedHash": "26ab578a2efd06ddd03f54dce3e79ab29215b4786687ea424ab245232b793a3c"
     },
     "turborepo": {
       "source": "vercel/turborepo",
@@ -35,7 +29,7 @@
       "source": "uni-stack/uniwind",
       "sourceType": "github",
       "skillPath": "skills/uniwind/SKILL.md",
-      "computedHash": "43835f77c461e5bffe31e69358b0be2c089b9d05f2068026e731da66df97e3d7"
+      "computedHash": "0928c61a91e174e77a87d36d408c0ede46d2578afaa831137c3f22782cc28a18"
     },
     "vercel-composition-patterns": {
       "source": "vercel-labs/agent-skills",
