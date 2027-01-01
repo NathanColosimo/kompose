@@ -181,23 +181,23 @@ export function useCalendarTasks(windows: GoogleEventsWindow[]): Task[] {
 
 /**
  * `current` with what a refused save had changed, from `previous` to `shown`,
- * as it was before. What later saves changed, added or deleted stays: those
- * are still to be sent, and the list is only read again after the last one.
+ * as it was before. What later saves changed, added, moved or deleted stays:
+ * those are still to be sent, and the list is only read again after the last.
  */
 function withoutRefused(
   current: TaskList,
   previous: TaskList,
   shown: TaskList
 ): TaskList {
-  const now = new Map(current.tasks.map((task) => [task.id, task]));
+  const before = new Map(previous.tasks.map((task) => [task.id, task]));
   const then = new Map(shown.tasks.map((task) => [task.id, task]));
-  const tasks = previous.tasks.flatMap((task) => {
-    const row = now.get(task.id);
-    return row === then.get(task.id) ? task : (row ?? []);
-  });
-  for (const [index, task] of current.tasks.entries()) {
-    if (!then.has(task.id)) {
-      const above = current.tasks[index - 1]?.id;
+  const tasks = current.tasks.flatMap((task) =>
+    task === then.get(task.id) ? (before.get(task.id) ?? []) : task
+  );
+  // One it deleted goes back under the task it was under.
+  for (const [index, task] of previous.tasks.entries()) {
+    if (!(then.has(task.id) || tasks.some(({ id }) => id === task.id))) {
+      const above = previous.tasks[index - 1]?.id;
       tasks.splice(tasks.findIndex(({ id }) => id === above) + 1, 0, task);
     }
   }
@@ -206,6 +206,14 @@ function withoutRefused(
       previous.repeats.taken.includes(id) || !shown.repeats.taken.includes(id)
   );
   return { repeats: { ...current.repeats, taken }, tasks };
+}
+
+/** `tasks` with those of `ids` in that order, in the places they hold between them. */
+function inOrder(tasks: Task[], ids: string[]): Task[] {
+  const moved = ids.flatMap((id) => tasks.find((task) => task.id === id) ?? []);
+  return tasks.map((task) =>
+    ids.includes(task.id) ? (moved.shift() ?? task) : task
+  );
 }
 
 /**
@@ -457,25 +465,28 @@ export function useTaskMutations() {
     [queryClient, sendUpdate, setQuestion]
   );
 
+  const shownOrder = (ids: string[]) =>
+    (cachedTasks(queryClient) ?? []).flatMap(({ id }) =>
+      ids.includes(id) ? id : []
+    );
   /** Puts a parent's subtasks in the order of `subtaskIds`. */
   const reorderSubtasks = useMutation({
     ...TASK_WRITE,
-    onError: (err, _input, context) => undo(err, context),
+    onError: (err, { subtaskIds }, before) => {
+      undo(err);
+      // Moved again since, they stay as they are now.
+      if (before && String(shownOrder(subtaskIds)) === String(subtaskIds)) {
+        changeTasks(queryClient, (tasks) => inOrder(tasks, before));
+      }
+    },
     onSettled,
     mutationFn: (input: ReorderSubtasksInput) =>
       orpc.tasks.reorderSubtasks(input),
     onMutate: async ({ subtaskIds }: ReorderSubtasksInput) => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previous = readList();
-      changeTasks(queryClient, (tasks) => {
-        const moved = subtaskIds.flatMap(
-          (id) => tasks.find((task) => task.id === id) ?? []
-        );
-        return tasks.map((task) =>
-          subtaskIds.includes(task.id) ? (moved.shift() ?? task) : task
-        );
-      });
-      return { previous, shown: readList() };
+      const before = shownOrder(subtaskIds);
+      changeTasks(queryClient, (tasks) => inOrder(tasks, subtaskIds));
+      return before;
     },
   });
 

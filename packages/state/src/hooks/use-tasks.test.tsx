@@ -23,6 +23,7 @@ import {
   tasksQueryOptions,
 } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
+import { keepUnchanged } from "../keep-unchanged";
 import { equalSplit } from "../task-blocks";
 import { todayPlainDate } from "../temporal-utils";
 import { setupReactAct } from "./setup-react-act";
@@ -84,7 +85,9 @@ async function setup(
   screen = <Row />,
   date = todayPlainDate()
 ) {
-  const client = new QueryClient();
+  const client = new QueryClient({
+    defaultOptions: { queries: { structuralSharing: keepUnchanged } },
+  });
   const store = createStore();
   store.set(currentDateAtom, date);
   store.set(queryClientAtom, client);
@@ -540,13 +543,7 @@ test("a refused save takes back only its own change, not what was done after it"
   await act(() => {
     mutations.deleteTask.mutate({ id: eggs?.id ?? "", scope: "this" });
   });
-  await act(() => {
-    mutations.updateTask.mutate({
-      id: bread?.id ?? "",
-      scope: "this",
-      task: { status: "done" },
-    });
-  });
+  await act(() => tick(bread?.id ?? ""));
   await act(() => {
     mutations.createTask.mutate({ title: "Milk" });
   });
@@ -560,6 +557,44 @@ test("a refused save takes back only its own change, not what was done after it"
   expect(client.getQueryData<TaskList>(TASKS_QUERY_KEY)?.repeats.taken).toEqual(
     []
   );
+});
+
+test("a refused save leaves the order subtasks were dragged into since, and a refused drag puts back the order before it", async () => {
+  const saves = [1, 2].map(() => Promise.withResolvers<unknown>());
+  const call = mock();
+  for (const { promise } of saves) {
+    call.mockReturnValueOnce(promise);
+  }
+  const client = await setup(call);
+  const steps = ["a", "b", "c"].map((id) => ({
+    ...task,
+    id,
+    parentTaskId: taskId,
+    status: "todo",
+    title: id,
+  }));
+  client.setQueryData(
+    TASKS_QUERY_KEY,
+    listOf([{ ...task, title: "" }, ...steps])
+  );
+  const shown = () =>
+    cachedTasks(client)
+      ?.slice(1)
+      .map(({ id, status }) => `${id} ${status}`);
+  await act(() => tick("a"));
+  await act(() => {
+    mutations.reorderSubtasks.mutate({
+      parentTaskId: taskId,
+      subtaskIds: ["a", "c", "b"],
+    });
+  });
+  expect(shown()).toEqual(["a done", "c todo", "b todo"]);
+  const refuse = (index: number) =>
+    act(() => saves[index]?.reject(new ORPCError("INTERNAL_SERVER_ERROR")));
+  await refuse(0);
+  expect(shown()).toEqual(["a todo", "c todo", "b todo"]);
+  await refuse(1);
+  expect(shown()).toEqual(["a todo", "b todo", "c todo"]);
 });
 
 test("a list read with no observer cannot mark a pre-save answer fresh", async () => {
