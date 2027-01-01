@@ -178,7 +178,19 @@ export const taskSelectSchema = createSelectSchema(taskTable, temporalColumns)
 const taskWriteJson = {
   checklist: checklistSchema.optional(),
   links: z.array(linkMetaSchema).optional(),
-  recurrence: taskRecurrenceSchema.nullable().optional(),
+  // Not in the schema for reads: a repeat stored before this rule can end at a
+  // date with a time, and one task it refused would fail the whole list.
+  recurrence: baseRecurrence
+    .and(
+      recurrenceEndOptions.extend({
+        until: z.iso
+          .date()
+          .describe("The last day it can fall on (YYYY-MM-DD).")
+          .optional(),
+      })
+    )
+    .nullable()
+    .optional(),
 };
 
 const seriesColumns = {

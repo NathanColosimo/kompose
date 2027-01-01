@@ -425,6 +425,31 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     ]);
   });
 
+  test("an edit to this and following that can't be saved leaves every day as it was", async () => {
+    const { byDay, on, update } = await newSeries();
+    const before = await byDay();
+    const id = await on("2026-12-15");
+    // No such day, and how a calendar file writes one.
+    for (const until of ["2027-02-30", "20270131T235959Z"]) {
+      // oxlint-disable-next-line no-await-in-loop -- Each on the same series
+      await expect(
+        update({
+          id,
+          scope: "following",
+          task: { recurrence: { freq: "DAILY", interval: 1, until } },
+        })
+      ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        data: { issues: [{ path: ["task", "recurrence", "until"] }] },
+      });
+    }
+    // Postgres refuses this title once the days it replaces are deleted.
+    await expect(
+      update({ id, scope: "following", task: { title: "Swim\0" } })
+    ).rejects.toThrow();
+    expect(await byDay()).toEqual(before);
+  });
+
   test("moving this and following moves the pattern, and what changed on its own with it", async () => {
     const api = await newUser();
     await api.create({
