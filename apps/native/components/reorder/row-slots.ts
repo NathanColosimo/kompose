@@ -23,7 +23,7 @@ export function slotsAmong(others: number[], top: number): Slots {
 export function slotAt(middles: number[], top: number): number {
   "worklet";
   let slot = 0;
-  while (slot < middles.length && (middles[slot] ?? top) < top) {
+  while ((middles[slot] ?? top) < top) {
     slot += 1;
   }
   return slot;
