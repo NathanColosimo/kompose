@@ -23,6 +23,16 @@ describe.skipIf(!process.env.DATABASE_URL)("task router", () => {
     expect(done.updatedAt.equals(before.updatedAt)).toBe(false);
   });
 
+  test("a save names the app that sent it, so that app can skip its update", async () => {
+    const api = await newUser();
+    await api.create({ title: "Buy milk" });
+    expect(JSON.parse(api.publish.mock.calls[0]?.[1] ?? "")).toEqual({
+      clientId: "phone",
+      payload: {},
+      type: "tasks",
+    });
+  });
+
   test("completedAt follows status changes and nothing else", async () => {
     const api = await newUser();
     const task = await api.create({ title: "File taxes" });

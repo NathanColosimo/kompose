@@ -7,6 +7,8 @@ import { tagSelectSchemaWithIcon } from "./contract";
 
 const os = authed.tags;
 
+// Doesn't name the app, as a task's does. A tag's save isn't sent again until
+// it's answered, so it can land after the app gave up and read the list.
 const publishTagsEvent = (userId: string) =>
   publishToUser(userId, { payload: { tags: true }, type: "tasks" });
 

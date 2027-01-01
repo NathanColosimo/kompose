@@ -12,8 +12,13 @@ export const googleCalendarSyncEventSchema = z.object({
   type: z.literal("google-calendar"),
 });
 
-/** `tags` when it was a tag that changed: clients read their tags again too. */
+/**
+ * `clientId` is the app that saved a task: it reads the list again itself. It
+ * isn't in `payload`, where an older server would refuse the event for it.
+ * `tags` when it was a tag that changed: clients read their tags again too.
+ */
 export const tasksSyncEventSchema = z.object({
+  clientId: z.string().optional(),
   payload: z.object({ tags: z.literal(true).optional() }).strict(),
   type: z.literal("tasks"),
 });

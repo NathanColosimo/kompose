@@ -1,5 +1,6 @@
 import { expect, mock } from "bun:test";
 import type { InferContractRouterInputs } from "@orpc/contract";
+import { CLIENT_ID_HEADER } from "../../realtime/client-id";
 import { createTestUser } from "../user-fixture.test";
 import type { taskContract } from "./contract";
 
@@ -7,19 +8,25 @@ type Input = InferContractRouterInputs<typeof taskContract>;
 
 /** The task router against a real database, as a new user. Redis is faked. */
 export async function newUser() {
+  const publish = mock((_channel: string, _event: string) =>
+    Promise.resolve(1)
+  );
   mock.module("@kompose/redis", () => ({
     createSubscriber: () => {
       throw new Error("Unexpected subscription");
     },
     redis: {
       eval: () => Promise.resolve([1, 60_000]),
-      publish: () => Promise.resolve(1),
+      publish,
     },
   }));
   const { createRouterClient } = await import("@orpc/server");
   const { taskRouter } = await import("./router");
   const { context, db } = await createTestUser();
-  const api = createRouterClient(taskRouter, { context });
+  const headers = new Headers({ [CLIENT_ID_HEADER]: "phone" });
+  const api = createRouterClient(taskRouter, {
+    context: { ...context, headers },
+  });
 
   // The client is a proxy, so it can't be spread.
   return {
@@ -35,6 +42,7 @@ export async function newUser() {
       (await api.create(input))[0] ?? expect.unreachable(),
     db,
     delete: api.delete,
+    publish,
     search: (params: NonNullable<Input["search"]>["params"]) =>
       api.search({ params }),
   };

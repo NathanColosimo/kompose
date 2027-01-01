@@ -124,6 +124,11 @@ replacement the client also refreshes tasks, tags, calendars and day data to
 cover missed changes. See
 [the connection lifecycle](./services.md#sse-realtime-sync).
 
+**An app skips the live update of its own task save.** Every request carries
+the running app's `CLIENT_ID`, and the `tasks` event names it. So each save of
+a task has to be sent until it's answered and end in `refreshAfterLastWrite`
+(`TASK_WRITE`), or that app never gets what the server made of it.
+
 **TanStack Query's online flag means "Kompose can be reached".** When the
 stream fails and a small read gets no answer either, the hook turns it off, and
 the next stream turns it on. Meanwhile reads and writes wait, and go on by
