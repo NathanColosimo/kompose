@@ -7,7 +7,7 @@
 - **An edit shows at once, in its final form, and doesn't jump when the server answers.** Don't drop an optimistic update to save code. The few edits that wait are named in `documents/`.
 - **Save titles and notes as they were typed.** Don't fix capitals or spelling.
 - **Don't add new storage of tasks, events, the query cache or the session on a device.** That waits for the local-first work.
-- **Generate a migration for every schema change, and give it a name that says what it does:** `bun run db:generate --name add-task-color`. Commit what it makes. Don't write those files by hand; edit the SQL only to move data. First read "Migrations: expand only" in `documents/ci-cd.md`.
+- **Generate a migration for every schema change, and give it a name that says what it does,** such as `bun run db:generate --name add-task-color`. Commit what it makes. Don't write those files by hand; edit the SQL only to move data. First read "Migrations: expand only" in `documents/ci-cd.md`.
 - **Calendar events are moving into our own tables.** Before changing how events are saved, read "Later: calendar tables" in `documents/plugins.md` and ask whether the move replaces the change.
 
 ## Notes

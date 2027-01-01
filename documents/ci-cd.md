@@ -204,7 +204,7 @@ To remove or tighten something:
 
 CI runs `bun run db:check`. It fails when `drizzle-kit check` reports a problem
 or warns that the schema differs from the committed migrations (run
-`bun run db:generate --name add-task-color` and commit the result).
+`bun run db:generate --name <what-it-does>` and commit the result).
 
 `DATABASE_URL` for the migration step should be a direct connection or
 Supabase's session pooler (port 5432), not the transaction pooler (port 6543).
