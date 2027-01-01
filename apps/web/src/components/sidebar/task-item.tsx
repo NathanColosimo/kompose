@@ -10,8 +10,7 @@ import {
   useTaskBlocks,
   useTaskMutations,
 } from "@kompose/state/hooks/use-tasks";
-import { blockState } from "@kompose/state/task-blocks";
-import { taskRowDuration } from "@kompose/state/task-row";
+import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
 import { formatPlan } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { Repeat } from "lucide-react";
@@ -194,7 +193,6 @@ function TaskFacts({
     startDate &&
     !isUnderDone &&
     formatPlan({ dueDate, startDate, startTime }, today, isDayListed);
-  const duration = isAsking ? null : taskRowDuration(task);
 
   return (
     <>
@@ -219,7 +217,7 @@ function TaskFacts({
           </span>
         ) : null}
         <DueFact task={task} />
-        {duration ? <span>{duration}</span> : null}
+        {isAsking ? null : <span>{blockTotalLabel(task)}</span>}
         <StepsFact task={task} />
         {task.seriesMasterId ? (
           <span>
@@ -234,7 +232,7 @@ function TaskFacts({
           </span>
         ))}
         {subtaskFacts?.parentTitle === undefined ? null : (
-          <span className="min-w-24 flex-1 truncate">
+          <span className="min-w-20 flex-1 truncate">
             in {subtaskFacts.parentTitle || "(No title)"}
           </span>
         )}

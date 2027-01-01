@@ -5,8 +5,8 @@ import type { SubtaskFacts } from "@kompose/state/atoms/tasks";
 import { subtaskFactsAtomFamily } from "@kompose/state/atoms/tasks";
 import { taskSteps } from "@kompose/state/checklist";
 import { lineWith } from "@kompose/state/match-parts";
-import { blockState } from "@kompose/state/task-blocks";
-import { taskQuickMoves, taskRowDuration } from "@kompose/state/task-row";
+import { blockState, blockTotalLabel } from "@kompose/state/task-blocks";
+import { taskQuickMoves } from "@kompose/state/task-row";
 import { matchedNotes } from "@kompose/state/task-search";
 import { formatDue, formatPlan } from "@kompose/state/temporal-utils";
 import { Link, router } from "expo-router";
@@ -335,7 +335,6 @@ function TaskDetails({
   today: Temporal.PlainDate;
 }) {
   const steps = taskStepDetail(task, subtasks);
-  const duration = asked ? null : taskRowDuration(task);
   const size = useRowSize();
   const { fontScale } = useWindowDimensions();
   const matches = search
@@ -374,7 +373,7 @@ function TaskDetails({
             {formatDue(task.dueDate, today)}
           </TaskDetail>
         ) : null}
-        {duration ? (
+        {asked ? null : (
           <TaskDetail
             label={
               task.blocks.length
@@ -382,9 +381,9 @@ function TaskDetails({
                 : spokenDuration(task.durationMinutes)
             }
           >
-            {duration}
+            {blockTotalLabel(task)}
           </TaskDetail>
-        ) : null}
+        )}
         {steps ? (
           <TaskDetail icon={steps.icon} label={steps.spoken}>
             {steps.label}
