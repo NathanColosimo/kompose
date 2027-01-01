@@ -4,6 +4,8 @@ const googleEventOpaqueObjectSchema = z.record(z.string(), z.unknown());
 const gmailGeneratedEventDescriptionMarker =
   "This event was created from an email you received in Gmail.";
 
+const reminderSchema = z.object({ method: z.string(), minutes: z.number() });
+
 export const CalendarSchema = z.object({
   id: z.string(),
   summary: z.string(),
@@ -17,6 +19,7 @@ export const CalendarSchema = z.object({
   selected: z.boolean().optional(),
   hidden: z.boolean().optional(),
   summaryOverride: z.string().optional(),
+  defaultReminders: z.array(reminderSchema).optional(),
 });
 
 export type Calendar = z.infer<typeof CalendarSchema>;
@@ -99,9 +102,7 @@ export const EventSchema = z.object({
   reminders: z
     .object({
       useDefault: z.boolean().optional(),
-      overrides: z
-        .array(z.object({ method: z.string(), minutes: z.number() }))
-        .optional(),
+      overrides: z.array(reminderSchema).optional(),
     })
     .optional(),
 
@@ -141,12 +142,32 @@ export const EventSchema = z.object({
 
 export type Event = z.infer<typeof EventSchema>;
 
+/**
+ * An event as a sync reads it. Google may send nothing of a cancelled one but
+ * its ID and, for a day of a series, which day that is.
+ */
+export const EventChangeSchema = z.discriminatedUnion("status", [
+  EventSchema.extend({
+    etag: z.string(),
+    status: z.enum(["confirmed", "tentative"]),
+  }),
+  EventSchema.pick({
+    id: true,
+    originalStartTime: true,
+    recurringEventId: true,
+  }).extend({ status: z.literal("cancelled") }),
+]);
+
+export type EventChange = z.infer<typeof EventChangeSchema>;
+
 type GoogleEventEditabilityInput = Pick<
   Event,
   "description" | "eventType" | "locked"
 >;
 
-function isGoogleEventFromGmail(event: GoogleEventEditabilityInput): boolean {
+export function isGoogleEventFromGmail(
+  event: Pick<Event, "description" | "eventType">
+): boolean {
   return (
     event.eventType === "fromGmail" ||
     event.description?.includes(gmailGeneratedEventDescriptionMarker) === true

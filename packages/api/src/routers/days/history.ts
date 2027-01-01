@@ -1,25 +1,14 @@
+import type { Transaction } from "@kompose/db";
 import { Database } from "@kompose/db";
 import { connectionTable } from "@kompose/db/schema/connection";
 import { dayMetricTable } from "@kompose/db/schema/day-metric";
 import type { PluginId } from "@kompose/plugins";
 import type { SQL } from "drizzle-orm";
-import {
-  and,
-  between,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, between, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { Temporal } from "temporal-polyfill";
+import { claimRecentSync } from "../../lib/recent-sync";
 import { publishToUser } from "../../realtime/sync";
-
-/** The least time between two fetches of a connection's recent days. */
-const RECENT_SYNC_INTERVAL_MS = 10 * 60 * 1000;
 
 /** A connection's row as `syncMissingDays` reads it. */
 export interface SyncedConnection {
@@ -27,10 +16,6 @@ export interface SyncedConnection {
   /** The first day stored, or null before the connection's first read. */
   syncedFrom: Temporal.PlainDate | null;
 }
-
-type Transaction = Parameters<
-  Parameters<typeof Database.Service.transaction>[0]
->[0];
 
 /** A provider replaces whole days, even when the last reading was deleted. */
 export function deleteDayMetrics(
@@ -153,7 +138,13 @@ export function makeDaySync<Connection extends SyncedConnection, E>(provider: {
     userId: string
   ) {
     yield* Effect.annotateCurrentSpan("userId", userId);
-    const claimed = yield* claimRecentSync(userId, pluginId);
+    // A connection with no history yet is left to its first read, which
+    // stores it.
+    const claimed = yield* claimRecentSync(
+      userId,
+      pluginId,
+      isNotNull(connectionTable.syncedFrom)
+    );
     if (claimed.length === 0) {
       return;
     }
@@ -170,42 +161,6 @@ export function makeDaySync<Connection extends SyncedConnection, E>(provider: {
 
   return { syncMissing, syncRecent };
 }
-
-/**
- * Claims the fetch of a user's recent days from a plugin, so clients that
- * connect together fetch once. Answers the IDs of the connections to fetch:
- * the active ones not fetched in the last 10 minutes. A connection with no
- * history yet is left to its first read, which stores it.
- */
-const claimRecentSync = Effect.fn("Days.claimRecentSync")(function* (
-  userId: string,
-  pluginId: PluginId
-) {
-  const db = yield* Database;
-  const claimed = yield* db
-    .update(connectionTable)
-    .set({ syncedAt: Temporal.Now.instant() })
-    .where(
-      and(
-        eq(connectionTable.userId, userId),
-        eq(connectionTable.pluginId, pluginId),
-        eq(connectionTable.status, "active"),
-        isNotNull(connectionTable.syncedFrom),
-        or(
-          isNull(connectionTable.syncedAt),
-          lt(
-            connectionTable.syncedAt,
-            Temporal.Now.instant().subtract({
-              milliseconds: RECENT_SYNC_INTERVAL_MS,
-            })
-          )
-        )
-      )
-    )
-    .returning({ id: connectionTable.id })
-    .pipe(Effect.orDie);
-  return claimed.map(({ id }) => id);
-});
 
 /**
  * The days a fetch of recent days covers. They end tomorrow in UTC, because

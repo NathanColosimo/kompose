@@ -1,6 +1,6 @@
 import { Context, Effect, Schema } from "effect";
 import { z } from "zod";
-import { GoogleCalendar as GoogleCalendarClient } from "./api-client";
+import { APIError, GoogleCalendar as GoogleCalendarClient } from "./api-client";
 import {
   recurrenceAfterSplit,
   sanitizeEventPayload,
@@ -14,9 +14,15 @@ import type {
   CreateCalendar,
   CreateEvent,
   Event,
+  EventChange,
   RecurrenceScope,
 } from "./schema";
-import { CalendarSchema, ColorsSchema, EventSchema } from "./schema";
+import {
+  CalendarSchema,
+  ColorsSchema,
+  EventChangeSchema,
+  EventSchema,
+} from "./schema";
 
 interface GoogleWatchChannelInput {
   address: string;
@@ -155,6 +161,19 @@ export interface GoogleCalendarService {
     GoogleApiError | GoogleCalendarZodError
   >;
 
+  /**
+   * What changed on a calendar since `cursor`, or all of it without one. A
+   * series comes once, with the days that differ from it. `everything` says
+   * that the calendar has no other events: Google also answers that way when
+   * it no longer accepts the cursor.
+   */
+  readonly listEventChanges: (
+    calendarId: string,
+    cursor: string | null
+  ) => Effect.Effect<
+    { cursor: string; events: EventChange[]; everything: boolean },
+    GoogleApiError | GoogleCalendarZodError
+  >;
   readonly listEvents: (
     calendarId: string,
     timeMin: string,
@@ -241,10 +260,12 @@ function* listAllPages(
   request: (pageToken?: string) => Promise<{
     items?: unknown[];
     nextPageToken?: string;
+    nextSyncToken?: string;
   }>
 ) {
   const items: unknown[] = [];
   let pageToken: string | undefined;
+  let nextSyncToken: string | undefined;
   do {
     const currentPageToken = pageToken;
     const response = yield* Effect.tryPromise({
@@ -253,8 +274,9 @@ function* listAllPages(
     });
     items.push(...(response.items ?? []));
     pageToken = response.nextPageToken ?? undefined;
+    ({ nextSyncToken } = response);
   } while (pageToken);
-  return items;
+  return { items, nextSyncToken };
 }
 
 function watchChannelBody({
@@ -325,7 +347,7 @@ export function makeGoogleCalendarService(
   // --- Calendar Methods ---
 
   const listCalendars = Effect.fn("GoogleCalendar.listCalendars")(function* () {
-    const items = yield* listAllPages((pageToken) =>
+    const { items } = yield* listAllPages((pageToken) =>
       client.users.me.calendarList.list({ maxResults: 250, pageToken })
     );
 
@@ -439,7 +461,7 @@ export function makeGoogleCalendarService(
   ) {
     yield* Effect.annotateCurrentSpan("calendarId", calendarId);
     // Expanded recurring events can exceed one page; request the maximum and follow page tokens.
-    const items = yield* listAllPages((pageToken) =>
+    const { items } = yield* listAllPages((pageToken) =>
       client.calendars.events.list(calendarId, {
         timeMin,
         timeMax,
@@ -452,6 +474,37 @@ export function makeGoogleCalendarService(
 
     return yield* parseResponse(z.array(EventSchema), items);
   });
+
+  const listEventChanges = Effect.fn("GoogleCalendar.listEventChanges")(
+    function* (calendarId: string, cursor: string | null) {
+      yield* Effect.annotateCurrentSpan("calendarId", calendarId);
+      // Google wants the same parameters with a cursor as without one.
+      const list = Effect.fnUntraced(function* (syncToken?: string) {
+        const pages = yield* listAllPages((pageToken) =>
+          client.calendars.events.list(calendarId, {
+            maxResults: 2500,
+            pageToken,
+            syncToken,
+          })
+        );
+        return { ...pages, everything: !syncToken };
+      });
+      const { everything, items, nextSyncToken } = yield* list(
+        cursor ?? undefined
+      ).pipe(
+        // Google no longer accepts this cursor.
+        Effect.catchIf(
+          ({ cause }) => cause instanceof APIError && cause.status === 410,
+          () => list()
+        )
+      );
+      return {
+        cursor: yield* parseResponse(z.string(), nextSyncToken),
+        events: yield* parseResponse(z.array(EventChangeSchema), items),
+        everything,
+      };
+    }
+  );
 
   const getEvent = Effect.fn("GoogleCalendar.getEvent")(function* (
     calendarId: string,
@@ -905,6 +958,7 @@ export function makeGoogleCalendarService(
     createCalendar,
     updateCalendar,
     deleteCalendar,
+    listEventChanges,
     listEvents,
     getEvent,
     createEvent,

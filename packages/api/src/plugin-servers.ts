@@ -1,7 +1,8 @@
 import type { PluginId } from "@kompose/plugins";
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import type { Temporal } from "temporal-polyfill";
 import { CronometerService } from "./routers/cronometer/service";
+import { syncRecentCalendars } from "./routers/google-cal/sync";
 import { WhoopService } from "./routers/whoop/service";
 import type { AppServices } from "./runtime";
 import { handleGoogleCalendarWebhook } from "./webhooks/google-cal/notification";
@@ -46,7 +47,8 @@ export const pluginServers: Record<PluginId, PluginServer> = {
       ),
   },
   "google-calendar": {
-    onClientConnect: renewDueWatches,
+    onClientConnect: (userId) =>
+      renewDueWatches(userId).pipe(Effect.andThen(syncRecentCalendars(userId))),
     webhook: handleGoogleCalendarWebhook,
   },
   whoop: {

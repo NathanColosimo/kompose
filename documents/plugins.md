@@ -200,7 +200,7 @@ Handlers today:
 
 | Source | Checks | Work |
 | --- | --- | --- |
-| `google-calendar` | The channel token header | Finds the watched calendar, clears its cache, and tells the user's clients to refetch |
+| `google-calendar` | The channel token header | Finds the watched calendar, clears its cache, tells the user's clients to refetch, and [syncs its rows](#keeping-the-copy-current) |
 | `whoop` | WHOOP's signature over the raw body | Reads the changed record from WHOOP, fetches and stores the days it can be on for the connection of that WHOOP user, and tells the user's clients to refetch. See [`whoop.md`](./whoop.md#webhooks) |
 
 Work usually ends with `publishToUser`, which sends a realtime event to the user's open clients. Each kind of data has its own event type in `packages/api/src/realtime/events.ts`.
@@ -218,7 +218,7 @@ Work today:
 
 | Plugin | What it does |
 | --- | --- |
-| `google-calendar` | Renews the user's watch channels that are missing or close to expiry, so Google keeps calling for their calendars. Calls Google only then |
+| `google-calendar` | Renews the user's watch channels that are missing or close to expiry, so Google keeps calling for their calendars, and [syncs them](#keeping-the-copy-current) |
 | `whoop` | Fetches the user's last few WHOOP days again, because WHOOP sends no webhook for cycle strain, energy, or steps |
 | `cronometer` | Reads the user's last few days again, because Cronometer sends nothing when the diary changes |
 
@@ -276,7 +276,7 @@ When two plugins bring the same kind of data, both write it into one Kompose tab
 
 Tasks already work this way: a task is a row in `task` wherever it came from. A Linear or Notion plugin (not planned for now) writes tasks; it doesn't get its own task list. `task` first needs columns for the connection and the outside ID, and such a plugin starts as a one-way import.
 
-What a plugin records about a user's day has its tables, below. Calendar events don't yet: see [Later: calendar tables](#later-calendar-tables).
+What a plugin records about a user's day has its tables, below. Calendar events have theirs in [Calendar tables](#calendar-tables).
 
 ### Day metrics and activities
 
@@ -364,22 +364,32 @@ Offer a choice only when multiple connected plugins have supplied eligible readi
 
 Only WHOOP sends activities. Keep all its sleeps and workouts, even when they overlap. When a second plugin sends activities, add an order per activity kind and use it to choose between overlapping records of the same kind from different plugins. A daily metric such as calories burned doesn't identify a workout.
 
-## Later: calendar tables
+## Calendar tables
 
-Google Calendar serves its events through its own router, cached in Redis. They move to shared tables when the second calendar provider is built, in this order:
+`calendar` and `calendar_event` (`packages/db/src/schema/calendar.ts`) hold a copy of every calendar of a connected Google account. **No screen reads them yet:** the apps still read through the Google router and its [Redis cache](./caching.md). Next, the copy is compared with Google's own answers, then the apps switch to it and the Google reads and their cache go. The steps, and what Outlook will need, are in [#1152](https://github.com/NathanColosimo/kompose/issues/1152).
 
-1. Build the tables and move Google Calendar onto them.
-2. Add the second plugin (Outlook), which only has to write rows.
+- **All of a calendar's history is stored,** so search can find old events. 20,000 events take about a second to store, plus Google's time to send them, and at most 30 MB.
+- **A series is one row,** and so is each of its days that was changed or deleted. The other days have none. A day invited to without its series is an event of its own, because its series can't be read.
+- **No copy of the provider's own event is kept.** It would more than double the table, and go out of date with the first edit made in Kompose. A save doesn't need one: Google's `events.patch` changes only the fields it is sent. What has to be copied whole, such as a series that is split in two, is read from Google at that moment.
+- **Guests are stored in full,** because a patch replaces the whole list. So are reminders, for the same reason.
+- **To store another field,** add its column and, once the new code is live, set every `calendar.sync_cursor` to null. The next sync reads each calendar from the start, into the rows that are already there.
+- **Reminders can be out of date.** Google says that changing one doesn't change the event's `updated`, and doesn't say whether a sync reports it. Check that on a real account before a screen shows them. Google's API also gives only one list of default reminders for each calendar; the one its own apps have for all-day events isn't in it.
+- **Edits will be saved to the row first,** then sent to the provider. Until then a change made in Kompose reaches the tables through Google's webhook.
+- **Which calendars are shown** stays a choice on each device, and isn't a column.
 
-Search across events and local-first both need events in Kompose tables, so they come after.
+### Keeping the copy current
 
-The sketch below records what was already decided. Check it against the real second provider before building.
+`packages/api/src/routers/google-cal/sync.ts` asks Google for what changed since the last time. There is no cron.
 
-- **Every row:** a Kompose `uuidv7` ID, its `connectionId`, a unique `(connectionId, externalId)`, and `providerData` that only the owning plugin reads, for writing back without losing fields.
-- **`calendar`:** `name`, `color`, `isPrimary`, `canEdit`, `visible`, `syncCursor`.
-- **`calendar_event`:** `title`, `description` (sanitized HTML), `location`, start and end (UTC with a time zone, or dates for all-day), `status`, `showAs`, `color`, `conference`, `attendees`, `recurrence` as RFC 5545 strings, `canEdit`, `externalUrl`.
-- **Edits** are saved to the row first, then sent to the provider.
-- **Syncs** run on webhooks, when the app connects, and when a screen reads a range that is missing or stale. There is no cron.
+| When | What it syncs |
+| --- | --- |
+| Google's webhook says a calendar's events changed | That calendar |
+| Google's webhook says the list of calendars changed | The account's calendars |
+| One of the user's clients connects | The same, at most once in 10 minutes per account. This is also the first import, and the only sync of a holiday calendar, which Google can't watch |
+
+- **A calendar's events and its `sync_cursor` are saved in one transaction,** and only if the cursor is still the one Google was asked with. So two syncs can overlap with no lock: the second to finish asks again from the newer cursor.
+- **Google can refuse an old cursor** (`410`). The calendar is then read from the start, and the rows Google no longer lists are deleted.
+- **A failed write is logged without its values** (`withoutValues`). The database error holds every row it was sent, which would put people's events in the logs and traces.
 
 ## Later: connecting with an app password
 

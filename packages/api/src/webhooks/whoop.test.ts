@@ -13,6 +13,9 @@ mock.module("./webhook-service", () => ({
   handleGoogleNotification: () => Effect.void,
   renewDueWatches: () => Effect.void,
 }));
+mock.module("../routers/google-cal/sync", () => ({
+  syncRecentCalendars: () => Effect.void,
+}));
 mock.module("../routers/whoop/service", () => ({
   WhoopService: { use: () => Effect.void },
 }));

@@ -33,6 +33,11 @@ export class Database extends Context.Service<
   Effect.Success<typeof databaseEffect>
 >()("Database") {}
 
+/** What `Database`'s `transaction` hands to its function. */
+export type Transaction = Parameters<
+  Parameters<typeof Database.Service.transaction>[0]
+>[0];
+
 export const DatabaseLive = Layer.effect(Database, databaseEffect).pipe(
   Layer.provide(PgClientLive),
   Layer.orDie
