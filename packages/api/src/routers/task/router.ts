@@ -2,6 +2,7 @@ import type { LinkMeta } from "@kompose/db/schema/link";
 import { Effect } from "effect";
 import { authed } from "../..";
 import { sendAs, sendMessageAs } from "../../errors";
+import { CLIENT_ID_HEADER } from "../../realtime/client-id";
 import { publishToUser } from "../../realtime/sync";
 import { LinkParserService } from "../../services/link-parser/service";
 import { tagSelectSchemaWithIcon } from "../tag/contract";
@@ -24,8 +25,15 @@ const normalizeTaskTags = <T extends { tags: { icon: string }[] }>(
   tags: task.tags.map((tag) => tagSelectSchemaWithIcon.parse(tag)),
 });
 
-function publishTasksEvent(userId: string) {
-  return publishToUser(userId, {
+function publishTasksEvent({
+  headers,
+  user,
+}: {
+  headers?: Headers;
+  user: { id: string };
+}) {
+  return publishToUser(user.id, {
+    clientId: headers?.get(CLIENT_ID_HEADER) ?? undefined,
     payload: {},
     type: "tasks",
   });
@@ -49,7 +57,7 @@ function* writeBlocks({
       TaskNotFoundError: sendAs(errors.NOT_FOUND),
     })
   );
-  yield* publishTasksEvent(context.user.id);
+  yield* publishTasksEvent(context);
   return normalizeTaskTags(task);
 }
 
@@ -61,7 +69,7 @@ export const taskRouter = {
     ).pipe(
       Effect.catchTag("InvalidTaskError", sendMessageAs(errors.BAD_REQUEST))
     );
-    yield* publishTasksEvent(context.user.id);
+    yield* publishTasksEvent(context);
     return tasks.map(normalizeTaskTags);
   }),
 
@@ -69,7 +77,7 @@ export const taskRouter = {
     yield* TaskService.use((service) =>
       service.deleteTask(context.user.id, input.id, input.scope)
     );
-    yield* publishTasksEvent(context.user.id);
+    yield* publishTasksEvent(context);
     return null;
   }),
 
@@ -107,7 +115,7 @@ export const taskRouter = {
         input.subtaskIds
       )
     );
-    yield* publishTasksEvent(context.user.id);
+    yield* publishTasksEvent(context);
     return null;
   }),
 
@@ -132,7 +140,7 @@ export const taskRouter = {
         TaskNotFoundError: sendAs(errors.NOT_FOUND),
       })
     );
-    yield* publishTasksEvent(context.user.id);
+    yield* publishTasksEvent(context);
     return tasks.map(normalizeTaskTags);
   }),
 

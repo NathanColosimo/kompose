@@ -8,6 +8,7 @@ import { refreshDayData } from "../atoms/day-data";
 import { TAGS_QUERY_KEY } from "../atoms/tags";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { useStateConfig } from "../config";
+import { CLIENT_ID } from "../connection";
 import { isRefusal } from "../errors";
 import { retryFailedQueries } from "../failed-queries";
 import {
@@ -103,7 +104,10 @@ function refreshSyncQueries(
       }
       return;
     case "tasks":
-      void refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      // Its own save reads the list again once answered (`refreshAfterLastWrite`).
+      if (event.clientId !== CLIENT_ID) {
+        void refreshQueries(queryClient, TASKS_QUERY_KEY, "all");
+      }
       if (event.payload.tags) {
         void refreshQueries(queryClient, TAGS_QUERY_KEY, "all");
       }

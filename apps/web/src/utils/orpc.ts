@@ -1,6 +1,7 @@
+import { CLIENT_ID_HEADER } from "@kompose/api/realtime/client-id";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { rpcSerializer } from "@kompose/api/rpc-serializer";
-import { withTimeLimit } from "@kompose/state/connection";
+import { CLIENT_ID, withTimeLimit } from "@kompose/state/connection";
 import {
   errorMessage,
   isUnauthorized,
@@ -107,7 +108,10 @@ const link = new RPCLink({
       signal: withTimeLimit(init.signal, path),
     });
   },
-  headers: () => ({ "x-request-start": Date.now().toString() }),
+  headers: () => ({
+    [CLIENT_ID_HEADER]: CLIENT_ID,
+    "x-request-start": Date.now().toString(),
+  }),
   plugins: [new RetryAfterLinkPlugin({ maxAttempts: 2 })],
   serializer: rpcSerializer,
   url: "/api/rpc",

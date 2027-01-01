@@ -16,6 +16,7 @@ import { DAY_DATA_QUERY_KEY } from "../atoms/day-data";
 import { PLUGIN_CONNECTIONS_QUERY_KEY } from "../atoms/plugin-connections";
 import { TASKS_QUERY_KEY } from "../atoms/tasks";
 import { stateConfigAtom } from "../config";
+import { CLIENT_ID } from "../connection";
 import {
   getGoogleCalendarsQueryKey,
   getGoogleEventMastersByCalendarQueryKey,
@@ -200,6 +201,16 @@ test("changes during first load replace only the affected reads", async () => {
     expect(read.requests).toHaveLength(1);
     expect(read.data()).toBe("old");
   }
+});
+
+test("the tasks load again for a change made elsewhere, not for this app's own", async () => {
+  const { send } = await setup();
+  const tasks = hold(TASKS_QUERY_KEY);
+  await act(() => tasks.requests[0]?.("old"));
+  await send({ clientId: CLIENT_ID, payload: {}, type: "tasks" });
+  expect(tasks.requests).toHaveLength(1);
+  await send({ clientId: "another", payload: {}, type: "tasks" });
+  expect(tasks.requests).toHaveLength(2);
 });
 
 test("a second change supersedes a still pending replacement", async () => {

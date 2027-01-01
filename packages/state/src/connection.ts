@@ -1,5 +1,12 @@
 import { onlineManager } from "@tanstack/react-query";
 import { atom } from "jotai";
+import { uuidv7 } from "uuidv7";
+
+/**
+ * This running app: one tab, window or phone. Every request carries it, so the
+ * app can tell the live update of its own save from a change made elsewhere.
+ */
+export const CLIENT_ID = uuidv7();
 
 /**
  * Whether Kompose can't be reached (`useRealtimeSync` finds out), for 3 seconds

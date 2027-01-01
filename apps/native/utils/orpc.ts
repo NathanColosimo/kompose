@@ -1,6 +1,7 @@
+import { CLIENT_ID_HEADER } from "@kompose/api/realtime/client-id";
 import type { AppRouterClient } from "@kompose/api/routers/index";
 import { createRpcSerializer } from "@kompose/api/rpc-serializer";
-import { withTimeLimit } from "@kompose/state/connection";
+import { CLIENT_ID, withTimeLimit } from "@kompose/state/connection";
 import { isUnauthorized, recheckSession } from "@kompose/state/errors";
 import { keepUnchanged } from "@kompose/state/keep-unchanged";
 import { createORPCClient } from "@orpc/client";
@@ -53,7 +54,7 @@ const link = new RPCLink({
     return response as unknown as Response;
   },
   async headers() {
-    const headers = new Map<string, string>();
+    const headers = new Map([[CLIENT_ID_HEADER, CLIENT_ID]]);
     const cookies = await authClient.getCookie();
     if (cookies) {
       headers.set("Cookie", cookies);
