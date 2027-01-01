@@ -78,6 +78,8 @@ const FIELD =
 const ACTION =
   "text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 pointer-events-none flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm opacity-0 outline-none group-focus-within/step:pointer-events-auto group-focus-within/step:opacity-100 group-hover/step:pointer-events-auto group-hover/step:opacity-100 focus-visible:ring-2 data-[state=open]:opacity-100 [&>svg]:size-3.5";
 
+const NO_SUBTASKS: Task[] = [];
+
 /**
  * A task's subtasks and checklist as one list of steps: a step with a day is
  * a subtask, a task of its own. The checklist comes last, as what's added
@@ -90,7 +92,7 @@ export function TaskSteps({
   onMakeSubtask,
   onOpen,
   parent,
-  subtasks = [],
+  subtasks = NO_SUBTASKS,
 }: {
   items: ChecklistItem[];
   /** Instead of `onChange`, for an item ticked or moved to another place. */

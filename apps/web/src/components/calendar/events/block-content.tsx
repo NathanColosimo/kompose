@@ -125,6 +125,8 @@ function BlockDetails({
   ) : null;
 }
 
+const NO_DETAILS: BlockDetail[] = [];
+
 /**
  * The text inside a timed calendar block. How much shows depends on the
  * block's length: under 30 minutes is one line with the start time, under
@@ -135,7 +137,7 @@ function BlockDetails({
  */
 export function BlockContent({
   description,
-  details = [],
+  details = NO_DETAILS,
   end,
   shownEnd,
   shownStart,

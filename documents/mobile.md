@@ -194,9 +194,10 @@ in `app/(tabs)/(tasks)/index.tsx`). What has to stay so:
   an optional chain in a comparison, uses a name before its declaration,
   assigns with `??=`, or has a `useCallback` that lists `mutation.mutate` as
   a dependency (list a `mutate` taken out of it) or a ref from a prop whose
-  name doesn't end in `Ref`. Lint, types and tests don't notice.
-  Then every row gets new handlers and draws again: 40 to 50 ms a chip. The
-  calendar's day columns depend on it the same way.
+  name doesn't end in `Ref`. `bun lint` fails on these with a `react/` rule;
+  types and tests don't notice. In a skipped component every row gets new
+  handlers and draws again: 40 to 50 ms a chip. The calendar's day columns
+  depend on it the same way.
 - Tried and dropped: React's `<Activity mode="hidden">` (showing one lays
   its views out again and restarts its effects, so the rows came 50 to 150
   ms after the chip), and fading the rows in (it read as a blink). Building a

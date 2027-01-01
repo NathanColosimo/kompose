@@ -36,8 +36,10 @@ const allDay = (id: string, date: string): GoogleEvent => ({
 let events: GoogleEventWithSource[] = [];
 let failedMonths: string[] = [];
 
+const ONE_CALENDAR = [CALENDAR];
+
 function Harness({
-  calendars = [CALENDAR],
+  calendars = ONE_CALENDAR,
   windows,
 }: {
   calendars?: CalendarIdentifier[];

@@ -76,6 +76,7 @@ function CarriedShape({
   const timeZone = useAtomValue(timezoneAtom);
   // Lifted after it is first drawn, so it rises as a held block does.
   const [isUp, setUp] = useState(false);
+  // oxlint-disable-next-line react/set-state-in-effect -- It needs both draws
   useEffect(() => setUp(true), []);
   const lifted = isUp && !dropped;
   const scale = useCalendarTextScale();

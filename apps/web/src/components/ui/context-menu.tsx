@@ -41,9 +41,7 @@ export function useContextMenuActions() {
   const pending = React.useRef<(() => void) | null>(null);
 
   function afterClose(action: () => void) {
-    return () => {
-      pending.current = action;
-    };
+    pending.current = action;
   }
 
   function onCloseAutoFocus(event: Event) {
