@@ -215,6 +215,9 @@ export function TimeGrid({
           // iOS scrolls to the top on a tap in the navigation bar, which
           // here would jump the day to midnight.
           scrollsToTop={false}
+          // A new `contentInset` comes after the scroll that counts on it, which
+          // React Native would stop at the old one.
+          scrollToOverflowEnabled
         >
           <Animated.View className="flex-row" style={zoomStyle}>
             <HoursTopContext value={hoursTop}>{children}</HoursTopContext>
