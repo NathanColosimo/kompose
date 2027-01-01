@@ -3,7 +3,6 @@
 ## Rules
 
 - **Ask before adding a package** to any `package.json`, dev, test and type packages included. First look for a way with what is installed. A research branch that will never be merged may add them.
-- **Set a temporary Vercel project to the smallest build machine before its first deploy** (`vercel project update <name> --build-machine basic`). Ask before deploying it more than 10 times, and delete it when you're done.
 - **Where an event, a repeat or a clock change has an unclear case, do what Google Calendar does.** Don't ask about it, and don't go looking for rare ones unless they lose data on an ordinary day.
 - **An edit shows at once, in its final form, and doesn't jump when the server answers.** Don't drop an optimistic update to save code. The few edits that wait are named in `documents/`.
 - **Save titles and notes as they were typed.** Don't fix capitals or spelling.
