@@ -72,6 +72,12 @@ push to main
   Vercel with the project's production env vars and turbo remote cache, but
   serves no traffic until `vercel promote`. A failed migration leaves the
   current deployment live.
+- Vercel bills a build's time, rounded up to a whole minute, times the
+  machine's cores. So the project builds on Basic, the smallest machine (set in
+  Vercel's project settings, not here), and the deploy saves no build cache.
+  Building on the runner and uploading with `--prebuilt` was tried and dropped:
+  it is billed the same minute, and Nitro then leaves out the immutable files
+  that open tabs load after a deploy.
 - Before migrating, `vercel curl` POSTs to `/api/rpc/tags/list` on the staged
   deployment with no session and expects oRPC's `UNAUTHORIZED` error. That
   proves the route, auth context, and API code load. It doesn't touch the
