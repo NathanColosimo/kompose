@@ -5,7 +5,7 @@ export interface Slots {
    */
   middles: number[];
   /** The dragged row's top edge at each slot, from 0 through middles.length. */
-  tops: number[];
+  tops: [number, ...number[]];
 }
 
 /** `others` are the other rows' heights, in order, stacked from `top`. */
@@ -23,7 +23,7 @@ export function slotsAmong(others: number[], top: number): Slots {
 export function slotAt(middles: number[], top: number): number {
   "worklet";
   let slot = 0;
-  while (slot < middles.length && middles[slot] < top) {
+  while ((middles[slot] ?? top) < top) {
     slot += 1;
   }
   return slot;

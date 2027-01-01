@@ -59,7 +59,7 @@ export function DayDetails({
         {formatLongDay(date)}
       </p>
       {groups.map((group, index) => (
-        <Fragment key={group[0].key}>
+        <Fragment key={group[0]?.key}>
           {index > 0 ? <Separator /> : null}
           <DetailList
             rows={group.map(({ amount, icon, ...row }) => {

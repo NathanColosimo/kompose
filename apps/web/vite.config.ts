@@ -77,7 +77,11 @@ export default defineConfig({
       // only per environment. This keeps the task parser's worker and weights
       // with the files an open tab can still load after a deploy.
       configResolved(config) {
-        config.build.assetsDir = config.environments.client.build.assetsDir;
+        const { client } = config.environments;
+        if (!client) {
+          throw new Error("Vite has no browser build to keep the worker with");
+        }
+        config.build.assetsDir = client.build.assetsDir;
       },
       name: "worker-assets",
     },

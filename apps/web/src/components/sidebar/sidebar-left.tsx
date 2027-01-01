@@ -341,7 +341,7 @@ function getSidebarContent({
   unplannedTasks,
   upcomingTasks,
 }: {
-  activeItem: SidebarNavItem | null;
+  activeItem: SidebarNavItem | undefined;
   currentDate: Temporal.PlainDate;
   dateTitle: string;
   doneTasks: Task[];
@@ -506,11 +506,8 @@ export function SidebarLeft({ user }: { user?: User }) {
       return getBaseSidebarNavItem(navItems, activeViewSelection.id);
     }
 
-    return (
-      navItems.find(
-        (item) =>
-          item.type === "tag" && item.tagId === activeViewSelection.tagId
-      ) ?? null
+    return navItems.find(
+      (item) => item.type === "tag" && item.tagId === activeViewSelection.tagId
     );
   }, [activeViewSelection, navItems]);
 

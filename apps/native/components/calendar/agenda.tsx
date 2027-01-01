@@ -383,7 +383,7 @@ export function TaskRow({
   const block = times?.block ?? null;
   const info = blockDetail(block, now, BLOCK_STATE_ICONS);
   const details: RowDetail[] = info.details;
-  if (info.unmarked) {
+  if (info.unmarked && details[0]) {
     details[0].onWorked = () => onToggleTask(task, block);
   }
   if (task.dueDate) {

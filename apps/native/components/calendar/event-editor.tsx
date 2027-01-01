@@ -146,8 +146,13 @@ function EventColorRow({
 }) {
   const palette =
     useAtomValue(normalizedGoogleColorsAtomFamily(accountId))?.event ?? {};
+  const calendarSwatch = {
+    color: calendarColor,
+    id: null,
+    label: "The calendar's color",
+  };
   const swatches = [
-    { color: calendarColor, id: null, label: "The calendar's color" },
+    calendarSwatch,
     ...Object.entries(palette).map(([id, entry]) => ({
       color: entry.background,
       id,
@@ -155,7 +160,7 @@ function EventColorRow({
     })),
   ];
   const chosen =
-    swatches.find((swatch) => swatch.id === colorId) ?? swatches[0];
+    swatches.find((swatch) => swatch.id === colorId) ?? calendarSwatch;
 
   return (
     <FormRow

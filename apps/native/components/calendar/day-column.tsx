@@ -885,7 +885,7 @@ export const DayColumn = memo(function DayColumnInner({
     {
       laneFits: (id, lanes, rails) =>
         laneTitleFits(
-          titles[id],
+          titles[id] ?? "",
           (areaWidth - rails * RAIL_PT) / lanes,
           textScale
         ),

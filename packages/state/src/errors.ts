@@ -49,8 +49,8 @@ interface SessionAnswer {
 // Refetch cancels any check in flight, so only the first failure starts one.
 export function recheckSession(answer: unknown) {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Better Auth types it `any`
-  const session = answer as SessionAnswer;
-  if (session.data && !session.isRefetching) {
+  const session = answer as SessionAnswer | undefined;
+  if (session?.data && !session.isRefetching) {
     session.refetch();
   }
 }

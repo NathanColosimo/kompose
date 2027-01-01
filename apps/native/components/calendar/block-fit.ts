@@ -297,7 +297,7 @@ export function laneTitleFits(
   }
   const size =
     (width < SLIM_BLOCK_PT ? SLIM_TITLE_PT : NARROW_TITLE_PT) * scale;
-  const [first] = titleWords(hyphenate(title));
+  const [first = ""] = titleWords(hyphenate(title));
   const pieces = first.split(SOFT_HYPHEN);
   return pieces.every(
     (piece, index) =>

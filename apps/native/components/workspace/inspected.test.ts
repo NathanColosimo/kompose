@@ -3,7 +3,7 @@ import { replaceInspected, splitRoutes } from "./inspected";
 
 /** A stack from its route names; those after `|` are built, not open. */
 function stack(spec: string) {
-  const [open, built = ""] = spec.split("|");
+  const [open = "", built = ""] = spec.split("|");
   const routes = [...open.split(" "), ...built.split(" ").filter(Boolean)];
   return {
     index: open.split(" ").length - 1,

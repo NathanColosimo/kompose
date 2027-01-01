@@ -22,27 +22,34 @@ function eventRows(events: ReturnType<typeof event>[]) {
   }));
 }
 
+function styleOf(
+  block: ReturnType<typeof layoutBlocks>["visible"][number] | undefined,
+  front: number
+) {
+  if (!block) {
+    throw new Error("The block isn't drawn");
+  }
+  return blockStyle(block.layout, block.row.item, front);
+}
+
 test("the flight keeps its title and the badge takes no width from later meetings", () => {
   const rows = eventRows([
     event("0-flight", "07:00", "14:00"),
     ...["a", "b", "c", "d", "e"].map((id) => event(id, "09:00", "10:00")),
   ]);
   const { visible, overflow } = layoutBlocks(rows, 4);
-  const flight = visible[0];
-  expect(blockStyle(flight.layout, flight.row.item, 7)).toMatchObject({
+  expect(styleOf(visible[0], 7)).toMatchObject({
     top: 560,
     height: 560,
     width: "calc((100% - 0px) * 1 - 2px)",
   });
   expect(visible).toHaveLength(5);
-  expect(overflow[0].rows.map(({ row }) => row)).toEqual([rows[5]]);
+  expect(overflow[0]?.rows.map(({ row }) => row)).toEqual(rows.slice(5));
   const last = visible[4];
-  expect(last.layout.stackDepth).toBe(1);
+  expect(last?.layout.stackDepth).toBe(1);
   const without = layoutBlocks(rows.slice(0, 5), 4).visible[4];
-  expect(blockStyle(last.layout, last.row.item, 7).width).toBe(
-    blockStyle(without.layout, without.row.item, 6).width
-  );
-  expect(layoutBlocks(rows, 2).overflow[0].rows.map(({ row }) => row)).toEqual(
+  expect(styleOf(last, 7).width).toBe(styleOf(without, 6).width);
+  expect(layoutBlocks(rows, 2).overflow[0]?.rows.map(({ row }) => row)).toEqual(
     rows.slice(3)
   );
 });
@@ -58,7 +65,7 @@ test("a five-minute item stays in overflow if the first free lane is at its end"
   ]);
   const { visible, overflow } = layoutBlocks(rows, 1);
   expect(visible).toHaveLength(1);
-  expect(overflow[0].rows.map(({ row }) => row)).toEqual([rows[1]]);
+  expect(overflow[0]?.rows.map(({ row }) => row)).toEqual(rows.slice(1));
 });
 
 test("a covered meeting stays in overflow and appears when its lane frees up", () => {
@@ -68,7 +75,7 @@ test("a covered meeting stays in overflow and appears when its lane frees up", (
   ]);
   const { visible, overflow } = layoutBlocks(rows, 1);
   expect(overflow[0]).toMatchObject({ start: 545, end: 570 });
-  expect(overflow[0].rows.map(({ row }) => row)).toEqual([rows[1]]);
+  expect(overflow[0]?.rows.map(({ row }) => row)).toEqual(rows.slice(1));
   expect(visible[1]).toMatchObject({ row: rows[1], start: 570 });
 });
 
@@ -82,7 +89,8 @@ test("touching overflow targets share a button that fits above midnight", () => 
   expect(overflow.map((group) => [group.start, group.rows.length])).toEqual([
     [1425, 2],
   ]);
-  expect(layoutBlocks([rows[0], rows[2]], 1).overflow[0].start).toBe(1425);
+  const firstAndLast = rows.filter((_, index) => index !== 1);
+  expect(layoutBlocks(firstAndLast, 1).overflow[0]?.start).toBe(1425);
 });
 
 test("visible and overflow editors follow a reschedule across days without moving their anchors", () => {
@@ -98,9 +106,9 @@ test("visible and overflow editors follow a reschedule across days without movin
   }));
   const tomorrow = "2026-12-16";
   const { visible, overflow } = layoutBlocks(pinned, 4, meetings(tomorrow));
-  expect(visible[0].row.item.start.toPlainDate().toString()).toBe(tomorrow);
-  expect(visible[0].row.item.segmentStart).toBe(pinned[0].item.segmentStart);
-  expect(overflow[0].rows[0].row.item.start.toPlainDate().toString()).toBe(
+  expect(visible[0]?.row.item.start.toPlainDate().toString()).toBe(tomorrow);
+  expect(visible[0]?.row.item.segmentStart).toBe(pinned[0]?.item.segmentStart);
+  expect(overflow[0]?.rows[0]?.row.item.start.toPlainDate().toString()).toBe(
     tomorrow
   );
 });
@@ -124,8 +132,8 @@ test("an editor follows its event when it becomes all day elsewhere", () => {
     4,
     googleEventsByDay([allDay], [], "UTC")
   );
-  expect(visible[0].row.item).toMatchObject({
-    segmentStart: pinned[0].item.segmentStart,
+  expect(visible[0]?.row.item).toMatchObject({
+    segmentStart: pinned[0]?.item.segmentStart,
     source: { event: allDay.event },
   });
 });

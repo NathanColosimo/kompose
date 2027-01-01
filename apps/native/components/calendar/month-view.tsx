@@ -359,9 +359,9 @@ const WeekRow = memo(function WeekRowInner({
         rowStyle,
       ]}
     >
-      {week.map((day, column) => (
+      {days.map(({ count, date: day }) => (
         <DayNumber
-          count={days[column].count}
+          count={count}
           day={day}
           hasFailed={hasDayFailed(day)}
           isOutside={day.month !== month.month}
@@ -399,11 +399,11 @@ const WeekRow = memo(function WeekRowInner({
             />
           )
         )}
-        {days.map(({ more, moreLine }, column) =>
+        {days.map(({ date, more, moreLine }, column) =>
           more > 0 ? (
             <Text
-              className={`text-muted-foreground absolute pl-1.5 text-[10px] ${week[column].month === month.month ? "" : "opacity-40"}`}
-              key={week[column].day}
+              className={`text-muted-foreground absolute pl-1.5 text-[10px] ${date.month === month.month ? "" : "opacity-40"}`}
+              key={date.day}
               maxFontSizeMultiplier={MAX_CALENDAR_TEXT_SCALE}
               style={{
                 left: daysWide(column),
@@ -429,10 +429,10 @@ const WeekRow = memo(function WeekRowInner({
           dotsStyle,
         ]}
       >
-        {days.map(({ dots }, column) => (
+        {days.map(({ date, dots }) => (
           <View
-            className={`flex-1 flex-row justify-center gap-[3px] ${week[column].month === month.month ? "" : "opacity-40"}`}
-            key={week[column].day}
+            className={`flex-1 flex-row justify-center gap-[3px] ${date.month === month.month ? "" : "opacity-40"}`}
+            key={date.day}
           >
             {dots.map((dot) =>
               "task" in dot.item ? (

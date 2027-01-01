@@ -172,7 +172,7 @@ test("both providers are available again after cancelling sign-in", async () => 
   await renderAs(null);
   const buttons = () => Button.mock.calls.slice(-2).map(([props]) => props);
   await act(() => {
-    buttons()[0].onPress();
+    buttons()[0]?.onPress();
   });
   expect(buttons().map((button) => button.disabled)).toEqual([true, true]);
   // Expo resolves normally when the user cancels.
@@ -199,7 +199,7 @@ test("a screen stays up, busy, while the sign-in is checked again", async () => 
   await renderAs(null);
   await checkAgain();
   expect(buttons().map(({ loading }) => loading)).toEqual([false, false]);
-  await act(async () => buttons()[0].onPress());
+  await act(async () => buttons()[0]?.onPress());
   await act(async () => browser.resolve({ error: null }));
   await checkAgain();
   expect(buttons().map(({ loading }) => loading)).toEqual([true, false]);
