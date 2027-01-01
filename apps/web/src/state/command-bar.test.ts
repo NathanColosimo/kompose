@@ -42,5 +42,5 @@ test("a scheduled task or an event picked in Month opens on its day in the hours
   store.set(openPickAtom, { event });
   expect(store.get(currentDateAtom).toString()).toBe("2027-03-04");
   expect(store.get(calendarViewAtom)).toBe("days");
-  expect(store.get(pickedEventAtom)).toEqual(event);
+  expect(store.get(pickedEventAtom)).toMatchObject(event);
 });

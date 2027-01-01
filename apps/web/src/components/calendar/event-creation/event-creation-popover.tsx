@@ -1,5 +1,11 @@
 import type { TaskFormValues } from "@kompose/state/task-reading";
-import { useImperativeHandle, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { EditorFooter } from "@/components/editor-line";
 import {
   Popover,
@@ -8,7 +14,9 @@ import {
 } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { holdTop, useEditorPlace } from "@/hooks/use-editor-place";
+import { isInCommandBar } from "@/lib/popover-trigger";
 import { formatTimeString, zonedDateTimeToDate } from "@/lib/temporal-utils";
+import { leaveOnPick } from "@/state/command-bar";
 import { TaskCreateForm } from "../../task-form/task-edit-popover";
 import { EventCreateForm } from "../events/event-edit-popover";
 import type { CalendarCreateFormInterop } from "./create-form-shared";
@@ -123,11 +131,11 @@ function CreationChooser({
     }
   };
 
+  const isAddedOnLeaving = shownMode === "task" && !isPicking;
   const leave = () =>
-    shownMode === "task" && !isPicking
-      ? taskInteropRef.current?.leave?.()
-      : handleCancel();
+    isAddedOnLeaving ? taskInteropRef.current?.leave?.() : handleCancel();
   useImperativeHandle(leaveRef, () => leave);
+  useEffect(() => leaveOnPick(leave));
 
   // Typing goes to the title, or the search, the first thing to fill in.
   const focusFirstField = () =>
@@ -157,7 +165,10 @@ function CreationChooser({
         }}
         onInteractOutside={(e) => {
           e.preventDefault();
-          leave();
+          // The command bar opens over an event's draft, which would be lost.
+          if (isAddedOnLeaving || !isInCommandBar(e.target)) {
+            leave();
+          }
         }}
         onOpenAutoFocus={(e) => {
           e.preventDefault();

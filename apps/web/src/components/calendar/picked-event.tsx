@@ -41,7 +41,8 @@ export function PickedEvent({
     .find(({ source }) => eventKey(source) === eventKey(picked));
   return (
     <PickedEventEditor
-      key={picked.event.id}
+      // Picked again, it opens without the edits it was left with.
+      key={picked.requestId}
       picked={
         item
           ? {
