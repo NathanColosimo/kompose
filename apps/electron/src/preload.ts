@@ -1,5 +1,10 @@
 import { setupRenderer } from "@better-auth/electron/preload";
-import type { DesktopBridge, DesktopInvokeMethod } from "@kompose/desktop";
+import type {
+  DesktopBridge,
+  DesktopEvent,
+  DesktopEventPayload,
+  DesktopInvokeMethod,
+} from "@kompose/desktop";
 import { desktopChannel } from "@kompose/desktop";
 import type { IpcRendererEvent } from "electron";
 import { contextBridge, ipcRenderer } from "electron";
@@ -10,12 +15,13 @@ setupRenderer();
 function invoke(method: DesktopInvokeMethod, value?: unknown) {
   return ipcRenderer.invoke(desktopChannel(method), value);
 }
-function subscribe<T>(
-  member: keyof DesktopBridge,
-  callback: (value: T) => void
+function subscribe<K extends DesktopEvent>(
+  event: K,
+  callback: (value: DesktopEventPayload<K>) => void
 ) {
-  const channel = desktopChannel(member);
-  const listener = (_event: IpcRendererEvent, value: T) => callback(value);
+  const channel = desktopChannel(event);
+  const listener = (_event: IpcRendererEvent, value: DesktopEventPayload<K>) =>
+    callback(value);
   ipcRenderer.on(channel, listener);
   return () => {
     ipcRenderer.removeListener(channel, listener);

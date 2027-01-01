@@ -99,23 +99,6 @@ export default defineConfig({
       },
     },
     {
-      // Signing in sets a handful of cookies one by one. An inline comment
-      // would change the desktop fingerprint and ship a desktop release.
-      files: ["apps/electron/**"],
-      rules: {
-        "no-await-in-loop": "off",
-        "unicorn/consistent-function-scoping": "off",
-        "unicorn/import-style": "off",
-
-        // It doesn't follow these yet. A fix there ships a release too.
-        "promise/no-callback-in-promise": "off",
-        "typescript/no-floating-promises": "off",
-        "typescript/no-misused-promises": "off",
-        "typescript/no-unnecessary-type-parameters": "off",
-        "typescript/no-unsafe-type-assertion": "off",
-      },
-    },
-    {
       // Expo reads its config files as CommonJS, and a test loads some modules
       // late, after its mocks.
       files: [

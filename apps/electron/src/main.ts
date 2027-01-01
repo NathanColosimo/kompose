@@ -1,9 +1,11 @@
-import { join } from "node:path";
+import path from "node:path";
 import tls from "node:tls";
 import { electronClient } from "@better-auth/electron/client";
 import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline";
 import type {
   DesktopBridge,
+  DesktopEvent,
+  DesktopEventPayload,
   DesktopInvokeMethod,
   DesktopTaskSelection,
 } from "@kompose/desktop";
@@ -64,7 +66,7 @@ app.setName("Kompose");
 // Development builds keep their own profile so they never touch release sessions.
 app.setPath(
   "userData",
-  join(app.getPath("appData"), app.isPackaged ? "Kompose" : "Kompose Dev")
+  path.join(app.getPath("appData"), app.isPackaged ? "Kompose" : "Kompose Dev")
 );
 
 let mainWindow: BrowserWindow | null = null;
@@ -124,7 +126,7 @@ async function adoptSessionCookies(response: Response) {
     } else if (expires) {
       expirationDate = Date.parse(expires) / 1000;
     }
-    // biome-ignore lint/performance/noAwaitInLoops: A handful of auth cookies.
+    // oxlint-disable-next-line no-await-in-loop -- a handful of auth cookies
     await session.defaultSession.cookies.set({
       expirationDate,
       httpOnly: attributes.has("httponly"),
@@ -162,7 +164,7 @@ createAuthClient({
                 return;
               }
               await adoptSessionCookies(response);
-              mainWindow?.loadURL(appURL("/dashboard"));
+              void mainWindow?.loadURL(appURL("/dashboard"));
               showMain();
             },
           },
@@ -259,7 +261,9 @@ app.on("web-contents-created", (_event, contents) => {
       }
       if (linkURL) {
         items.push({
-          click: () => clipboard.writeText(linkURL),
+          click: () => {
+            void clipboard.writeText(linkURL);
+          },
           label: "Copy Link",
         });
       }
@@ -285,7 +289,7 @@ app.on("web-contents-created", (_event, contents) => {
       // -3 is an aborted load, such as a navigation replacing another.
       if (isMainFrame && code !== -3 && isAppURL(url)) {
         console.warn("Page did not load", description);
-        contents.loadURL(offlinePage(url));
+        void contents.loadURL(offlinePage(url));
       }
     }
   );
@@ -349,21 +353,22 @@ function createAppWindow(
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
+      preload: path.join(import.meta.dirname, "../preload/index.cjs"),
       sandbox: true,
     },
   });
-  window.loadURL(appURL(route));
+  void window.loadURL(appURL(route));
   return window;
 }
+
+const clamp = (value: number, start: number, free: number) =>
+  Math.round(Math.max(start, Math.min(value, start + free)));
 
 /** Clamp bounds into the nearest display's work area so no window is lost offscreen. */
 function fitOnScreen(bounds: Rectangle, minHeight: number, minWidth: number) {
   const area = screen.getDisplayMatching(bounds).workArea;
   const width = Math.min(area.width, Math.max(minWidth, bounds.width));
   const height = Math.min(area.height, Math.max(minHeight, bounds.height));
-  const clamp = (value: number, start: number, free: number) =>
-    Math.round(Math.max(start, Math.min(value, start + free)));
   return {
     height: Math.round(height),
     width: Math.round(width),
@@ -584,12 +589,6 @@ function changeShortcut(accelerator: string) {
   return true;
 }
 
-type DesktopEvent = Exclude<keyof DesktopBridge, DesktopInvokeMethod>;
-type DesktopEventPayload<K extends DesktopEvent> = DesktopBridge[K] extends (
-  callback: (value: infer T) => void
-) => unknown
-  ? T
-  : never;
 function send<K extends DesktopEvent>(
   window: BrowserWindow,
   event: K,
@@ -701,8 +700,8 @@ function registerBridge() {
     commandBarHeight = Math.min(DESKTOP_COMMAND_BAR_MAX_HEIGHT, height);
     placeCommandBar(window);
   });
-  // Both windows run our own pages, so the selection is passed through as is.
   handle("openTask", (selection) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- both windows run our own pages, so it's passed through as is
     openSelection(selection as DesktopTaskSelection);
   });
   handle("installUpdate", () => {
@@ -724,7 +723,9 @@ function startAutoUpdates(autoUpdater: AppUpdater) {
   autoUpdater.on("error", (error) =>
     console.warn("Update check failed", error.message)
   );
-  const check = () => autoUpdater.checkForUpdates().catch(() => undefined);
+  const check = () => {
+    autoUpdater.checkForUpdates().catch(() => undefined);
+  };
   check();
   setInterval(check, 30 * 60_000).unref();
 }
@@ -764,7 +765,7 @@ app
   .whenReady()
   .then(() => {
     session.defaultSession.setPermissionRequestHandler(
-      (_contents, _permission, callback) => callback(false)
+      (_contents, _permission, answer) => answer(false)
     );
     registerBridge();
     setUpMenu();
@@ -780,7 +781,7 @@ app
       // Later loads bring a new release or a sign-in, which the popup needs too.
       mainWindow?.webContents.on("did-finish-load", () => {
         // Not reload(), which would keep the offline page.
-        commandWindow?.loadURL(appURL(COMMAND_BAR_ROUTE));
+        void commandWindow?.loadURL(appURL(COMMAND_BAR_ROUTE));
       });
     });
     // Better Auth can start its token exchange in an earlier ready handler.
