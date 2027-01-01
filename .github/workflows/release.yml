@@ -118,7 +118,8 @@ jobs:
       - run: bun install --frozen-lockfile
         if: steps.turn.outputs.ship == 'true'
       # Vercel builds it, but --skip-domain keeps traffic on the current
-      # deployment until migrations succeed.
+      # deployment until migrations succeed. Saving the build cache took three
+      # times as long as the build, and saves the next one only a few seconds.
       - name: Stage production deployment
         id: deploy
         if: steps.turn.outputs.ship == 'true'
@@ -127,7 +128,8 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          url=$(bunx "$VERCEL_CLI" deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN")
+          url=$(bunx "$VERCEL_CLI" deploy --prod --skip-domain --yes --token "$VERCEL_TOKEN" \
+            --build-env VERCEL_FORCE_NO_BUILD_CACHE_UPLOAD=1)
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Staged $url" >> "$GITHUB_STEP_SUMMARY"
       # Calls a real API procedure without a session: it must load the API code
