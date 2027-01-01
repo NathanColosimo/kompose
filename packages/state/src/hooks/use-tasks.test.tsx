@@ -1,6 +1,6 @@
 import { afterAll, afterEach, expect, mock, test, vi } from "bun:test";
 import type { AppRouterClient } from "@kompose/api/routers/index";
-import type { Task } from "@kompose/api/routers/task/contract";
+import type { Task, TaskList } from "@kompose/api/routers/task/contract";
 import { dayId } from "@kompose/api/routers/task/series";
 import { createORPCClient, ORPCError } from "@orpc/client";
 import {
@@ -518,6 +518,48 @@ test("trying a refused title again doesn't undo a newer one", async () => {
   expect(cachedTasks(client)?.[0]?.title).toBe("Newer");
   await rename("Refused");
   expect(call).toHaveBeenCalledTimes(3);
+});
+
+test("a refused save takes back only its own change, not what was done after it", async () => {
+  const saves = [1, 2, 3].map(() => Promise.withResolvers<unknown>());
+  const call = mock();
+  for (const { promise } of saves) {
+    call.mockReturnValueOnce(promise);
+  }
+  const client = await setup(call);
+  const [tea, bread, eggs] = ["Tea", "Bread", "Eggs"].map((title) => ({
+    ...task,
+    id: uuidv7(),
+    status: "todo",
+    tags: [],
+    title,
+  }));
+  client.setQueryData(TASKS_QUERY_KEY, listOf([tea, bread, eggs]));
+  const shown = () =>
+    cachedTasks(client)?.map(({ status, title }) => `${title} ${status}`);
+  await act(() => {
+    mutations.deleteTask.mutate({ id: eggs?.id ?? "", scope: "this" });
+  });
+  await act(() => {
+    mutations.updateTask.mutate({
+      id: bread?.id ?? "",
+      scope: "this",
+      task: { status: "done" },
+    });
+  });
+  await act(() => {
+    mutations.createTask.mutate({ title: "Milk" });
+  });
+  expect(shown()).toEqual(["Milk todo", "Tea todo", "Bread done"]);
+  const refuse = (index: number) =>
+    act(() => saves[index]?.reject(new ORPCError("INTERNAL_SERVER_ERROR")));
+  await refuse(0);
+  expect(shown()).toEqual(["Milk todo", "Tea todo", "Bread done", "Eggs todo"]);
+  await refuse(1);
+  expect(shown()).toEqual(["Milk todo", "Tea todo", "Bread todo", "Eggs todo"]);
+  expect(client.getQueryData<TaskList>(TASKS_QUERY_KEY)?.repeats.taken).toEqual(
+    []
+  );
 });
 
 test("a list read with no observer cannot mark a pre-save answer fresh", async () => {

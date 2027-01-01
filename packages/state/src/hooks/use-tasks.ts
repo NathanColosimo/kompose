@@ -180,6 +180,35 @@ export function useCalendarTasks(windows: GoogleEventsWindow[]): Task[] {
 }
 
 /**
+ * `current` with what a refused save had changed, from `previous` to `shown`,
+ * as it was before. What later saves changed, added or deleted stays: those
+ * are still to be sent, and the list is only read again after the last one.
+ */
+function withoutRefused(
+  current: TaskList,
+  previous: TaskList,
+  shown: TaskList
+): TaskList {
+  const now = new Map(current.tasks.map((task) => [task.id, task]));
+  const then = new Map(shown.tasks.map((task) => [task.id, task]));
+  const tasks = previous.tasks.flatMap((task) => {
+    const row = now.get(task.id);
+    return row === then.get(task.id) ? task : (row ?? []);
+  });
+  for (const [index, task] of current.tasks.entries()) {
+    if (!then.has(task.id)) {
+      const above = current.tasks[index - 1]?.id;
+      tasks.splice(tasks.findIndex(({ id }) => id === above) + 1, 0, task);
+    }
+  }
+  const taken = current.repeats.taken.filter(
+    (id) =>
+      previous.repeats.taken.includes(id) || !shown.repeats.taken.includes(id)
+  );
+  return { repeats: { ...current.repeats, taken }, tasks };
+}
+
+/**
  * The task mutations. Every task row calls this, so it reads no list: a row
  * that did would be drawn again whenever any task or tag changed.
  */
@@ -188,16 +217,21 @@ export function useTaskMutations() {
   const { notify, notifyError, orpc } = useStateConfig();
   const setLastChange = useSetAtom(lastChangeAtom);
   const setQuestion = useSetAtom(taskQuestionAtom);
+  const readList = () => queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
   const undo = (
     err: Error,
-    context?: { previous?: TaskList },
+    context?: { previous?: TaskList; shown?: TaskList },
     tryAgain?: () => void
   ) => {
     // Without a context it was refused here, as it would be again.
     notifyError?.(err, context && tryAgain);
     setLastChange(null);
-    if (context?.previous) {
-      queryClient.setQueryData(TASKS_QUERY_KEY, context.previous);
+    const { previous, shown } = context ?? {};
+    if (previous && shown) {
+      queryClient.setQueryData<TaskList>(
+        TASKS_QUERY_KEY,
+        (current) => current && withoutRefused(current, previous, shown)
+      );
     }
   };
   const onSettled = () => refreshAfterLastWrite(queryClient);
@@ -233,7 +267,7 @@ export function useTaskMutations() {
       orpc.tasks.create(task),
     onMutate: async (task: CreateTaskInput & { id: string }) => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
+      const previous = readList();
 
       const now = Temporal.Now.instant();
       const [firstDay] =
@@ -286,7 +320,7 @@ export function useTaskMutations() {
         );
       });
 
-      return { previous };
+      return { previous, shown: readList() };
     },
   });
   // With an ID from the start, a task can be changed before the server has it.
@@ -319,7 +353,7 @@ export function useTaskMutations() {
       task,
       scope,
     }: UpdateTaskInput) => {
-      const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
+      const previous = readList();
       const before = previous && findTask(previous, id);
       if (!before) {
         return {};
@@ -374,10 +408,11 @@ export function useTaskMutations() {
             : moved;
         }),
       ]);
+      const shown = readList();
       const { recurrence, status, ...fields } = task;
       // One day can't leave a new repeat.
       if (recurrence || completeOpenSubtasks || moveSubtasksInside) {
-        return { previous };
+        return { previous, shown };
       }
       // Mark done in an editor also saves what was typed there. That stays.
       const written = status ? { status } : fields;
@@ -397,7 +432,7 @@ export function useTaskMutations() {
       if (status === "done") {
         notify?.(`Completed “${before.title}”`, takeBack);
       }
-      return { previous };
+      return { previous, shown };
     },
   });
 
@@ -431,7 +466,7 @@ export function useTaskMutations() {
       orpc.tasks.reorderSubtasks(input),
     onMutate: async ({ subtaskIds }: ReorderSubtasksInput) => {
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
+      const previous = readList();
       changeTasks(queryClient, (tasks) => {
         const moved = subtaskIds.flatMap(
           (id) => tasks.find((task) => task.id === id) ?? []
@@ -440,7 +475,7 @@ export function useTaskMutations() {
           subtaskIds.includes(task.id) ? (moved.shift() ?? task) : task
         );
       });
-      return { previous };
+      return { previous, shown: readList() };
     },
   });
 
@@ -457,7 +492,7 @@ export function useTaskMutations() {
       }
 
       await queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
-      const previous = queryClient.getQueryData<TaskList>(TASKS_QUERY_KEY);
+      const previous = readList();
 
       if (previous) {
         const { repeats, tasks } = previous;
@@ -468,7 +503,7 @@ export function useTaskMutations() {
         });
       }
 
-      return { previous };
+      return { previous, shown: readList() };
     },
   });
 
