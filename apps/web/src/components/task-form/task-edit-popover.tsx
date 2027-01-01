@@ -63,6 +63,7 @@ import {
 } from "lucide-react";
 import type { ComponentProps, ReactNode, RefObject } from "react";
 import {
+  useEffect,
   useEffectEvent,
   useId,
   useImperativeHandle,
@@ -95,7 +96,6 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { holdTop, useEditorPlace } from "@/hooks/use-editor-place";
-import { useMountEffect } from "@/hooks/use-mount-effect";
 import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
 import { temporalToPickerDate } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
@@ -439,7 +439,7 @@ function TaskEditForm({
       });
     }
   });
-  useMountEffect(() => () => saveUnsaved());
+  useEffect(() => () => saveUnsaved(), []);
 
   // Put back as it was, a field is no edit.
   const change = (changed: Partial<TaskFormValues>) =>

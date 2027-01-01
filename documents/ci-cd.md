@@ -10,7 +10,7 @@ Two GitHub Actions entry points run everything; nothing ships from a laptop.
 
 | Job | What it checks |
 | --- | --- |
-| Lint and format | `biome ci .` and `bun fmt --check` |
+| Lint and format | `bun lint --max-warnings 0` and `bun fmt --check` |
 | Lint workflows | `actionlint` (with `shellcheck` on `run:` blocks) on `.github/workflows/` |
 | Type-check and build | `turbo run type-check test --affected` (tests: `bun test` in every app and package with a `test` script; the tests of `task-parser` and `native` read the task parser's weights, which come from Git LFS through `actions/cache`), then `turbo run build doctor --affected`: the iOS bundle (`expo export`, including the Hermes bytecode compile), the web app, the Electron main/preload build, and `expo-doctor` (app config and native dependencies; it calls the Expo API, so it can fail on network issues) |
 | Migrations | Checks the migrations against the schema, applies them to a fresh Postgres database, then runs the API and auth tests |

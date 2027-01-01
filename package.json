@@ -78,14 +78,13 @@
     "dev:desktop": "turbo run dev --filter=@kompose/electron",
     "dev:native": "turbo run dev -F native",
     "dev:web": "turbo run dev db:studio -F web -F @kompose/db",
-    "fix": "biome check --write . && bun fmt",
+    "fix": "bun lint --fix && bun fmt",
     "knip": "knip",
     "package:desktop": "turbo run package --filter=@kompose/electron",
     "portless:proxy": "sudo portless proxy start --https --tld dev",
     "type-check": "turbo run type-check"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.12",
     "@effect/language-service": "^0.87.5",
     "@types/bun": "^1.5.0",
     "knip": "^6.59.0",

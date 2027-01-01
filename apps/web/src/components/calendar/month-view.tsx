@@ -179,8 +179,7 @@ export function MonthView() {
   };
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape from anywhere in the month, the grid or its list
-    // biome-ignore lint/a11y/noNoninteractiveElementInteractions: as above
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape from anywhere in the month, the grid or its list
     <div
       className="bg-background @container relative flex h-full flex-col"
       onKeyDown={handleEscape}

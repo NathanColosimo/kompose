@@ -64,10 +64,9 @@ function tagSimilarity(
   scores: Float32Array
 ) {
   const { tagPositions } = input;
-  const unit = (values: Float32Array) => {
+  const unit = (values: Float32Array) =>
     // Float rows are views into the weights. Only dequantized rows are ours.
-    return normalize(words.scales === null ? values.slice() : values);
-  };
+    normalize(words.scales === null ? values.slice() : values);
   const text = rows.flatMap((values, i) =>
     input.specials[i] || input.segments[i] ? [] : [unit(values)]
   );

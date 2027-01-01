@@ -6,8 +6,8 @@ const config: KnipConfig = {
   // entry file that nothing imports is unused too.
   includeEntryExports: true,
   ignoreIssues: {
-    // `bun fmt` finds its config by name.
-    "oxfmt.config.ts": ["exports"],
+    // `bun lint` and `bun fmt` find their configs by name.
+    "ox*.config.ts": ["exports"],
     // @expo/fingerprint loads this file's export by file name.
     "apps/native/fingerprint.config.js": ["exports"],
     // @bacons/apple-targets loads each target's config the same way.
@@ -25,7 +25,7 @@ const config: KnipConfig = {
   ignoreBinaries: ["portless", "jq", "uvx"],
   workspaces: {
     ".": {
-      entry: ["oxfmt.config.ts"],
+      entry: ["oxfmt.config.ts", "oxlint.config.ts"],
     },
     // electron-vite builds the preload as its own bundle, which main.ts loads by path.
     "apps/electron": {

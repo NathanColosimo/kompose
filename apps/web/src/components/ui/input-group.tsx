@@ -1,7 +1,3 @@
-/** biome-ignore-all lint/a11y/useSemanticElements: Imported Component */
-/** biome-ignore-all lint/a11y/useKeyWithClickEvents: Imported Component */
-/** biome-ignore-all lint/a11y/noNoninteractiveElementInteractions: Imported Component */
-
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { Button } from "@/components/ui/button";

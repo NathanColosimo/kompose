@@ -1,6 +1,5 @@
 import { Command as CommandPrimitive } from "cmdk";
 import { CheckIcon, SearchIcon } from "lucide-react";
-// biome-ignore lint/performance/noNamespaceImport: Imported component
 import * as React from "react";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";

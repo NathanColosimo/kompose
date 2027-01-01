@@ -7,7 +7,6 @@
     "./metrics": "./src/metrics.ts"
   },
   "scripts": {
-    "lint": "biome check .",
     "type-check": "bun check --threads=1"
   },
   "dependencies": {

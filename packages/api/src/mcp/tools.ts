@@ -54,6 +54,7 @@ const mcpRouter = {
   createTask: tool(taskRouter.create, {
     annotations: create,
     description:
+      // oxlint-disable-next-line prefer-template -- easier to read joined
       "Create a task. Dates are YYYY-MM-DD; startTime is HH:mm:ss in the user's local time and needs a startDate (without one the task is all-day). durationMinutes defaults to 30. tagIds come from list_tags. A task with a recurrence repeats from its startDate, which it needs; its first occurrence is returned. " +
       SUBTASKS,
     name: "create_task",
@@ -108,6 +109,7 @@ const mcpRouter = {
   updateTask: tool(taskRouter.update, {
     annotations: update,
     description:
+      // oxlint-disable-next-line prefer-template -- easier to read joined
       'Update a task. Only the fields given in "task" change; pass null to clear one. A task with blocks is scheduled by them, so its startDate, startTime, durationMinutes and recurrence are refused here; move a block with update_task_block. tagIds replaces all tags. Mark a task complete with status "done"; its completedAt is recorded for you. Use scope "this" for a single task or occurrence; for a task with a seriesMasterId, "following" changes it and every later occurrence, except status, which only ever changes on the given task; new checklist items reach the later ones unticked, but a checklist with the items the task already has leaves theirs alone: to give them that list, send it unticked to the next occurrence with "following". Returns the task, then the subtasks it moved or completed. ' +
       SUBTASKS +
       " New dates that would leave a task's subtasks outside are refused, naming them; ask the user, then retry with moveSubtasksInside: true to move them, and their open blocks, inside. Marking a task done leaves its subtasks as they are unless completeOpenSubtasks is true.",

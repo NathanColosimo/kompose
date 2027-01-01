@@ -17,7 +17,7 @@ function withUniqueLinks<T extends { links?: LinkMeta[] }>(task: T) {
 
 const os = authed.tasks;
 
-const normalizeTaskTags = <T extends { tags: Array<{ icon: string }> }>(
+const normalizeTaskTags = <T extends { tags: { icon: string }[] }>(
   task: T
 ) => ({
   ...task,

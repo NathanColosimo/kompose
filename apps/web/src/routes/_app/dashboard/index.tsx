@@ -166,8 +166,7 @@ const shortMonthYearFormat = new Intl.DateTimeFormat(undefined, {
 function withMutedYears(parts: Intl.DateTimeRangeFormatPart[]) {
   return parts.map((part, index) =>
     part.type === "year" ? (
-      // Parts never reorder, so the index is a stable key.
-      // biome-ignore lint/suspicious/noArrayIndexKey: see above
+      // oxlint-disable-next-line react/no-array-index-key -- parts never reorder
       <span className="text-muted-foreground font-normal" key={index}>
         {part.value}
       </span>
