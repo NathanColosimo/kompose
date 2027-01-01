@@ -209,8 +209,8 @@ export default defineConfig({
     },
   ],
   rules: {
-    // switch-exhaustiveness-check asks for a default where one is needed. Where
-    // every case is listed, one would hide the next case that's added.
+    // switch-exhaustiveness-check asks for a default where one is needed, and
+    // for every case of a union even where there is one.
     "default-case": "off",
     "class-methods-use-this": ["error", { ignoreOverrideMethods: true }],
     eqeqeq: ["error", "always", { null: "ignore" }],
