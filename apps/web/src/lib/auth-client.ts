@@ -48,13 +48,8 @@ export function getElectronAuthQuery() {
     : null;
 }
 
-export function extractAuthErrorMessage(result: unknown) {
-  if (!result || typeof result !== "object" || !("error" in result)) {
-    return null;
-  }
-  const error = result.error as {
-    message?: string;
-    statusText?: string;
-  } | null;
-  return error?.message || error?.statusText || null;
+export function extractAuthErrorMessage(result: {
+  error?: { message?: string; statusText?: string } | null;
+}) {
+  return result.error?.message || result.error?.statusText || null;
 }

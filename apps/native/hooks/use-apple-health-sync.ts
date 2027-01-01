@@ -39,21 +39,21 @@ export function useAppleHealthSync() {
       if (!connection) {
         return;
       }
-      syncAppleHealth(connection.syncedAt === null ? "all" : "recent")
+      void syncAppleHealth(connection.syncedAt === null ? "all" : "recent")
         // The next return to the foreground tries again.
         .catch((error: unknown) =>
           error instanceof Error
             ? `Apple Health sync failed: ${error.message}`
             : "Apple Health sync failed."
         )
-        .then(setProblem)
-        // Settings shows when data last arrived, and a connection removed
-        // on another device stops this.
-        .finally(() =>
-          queryClient.invalidateQueries({
+        .then((problem) => {
+          setProblem(problem);
+          // Settings shows when data last arrived, and a connection removed
+          // on another device stops this.
+          return queryClient.invalidateQueries({
             queryKey: PLUGIN_CONNECTIONS_QUERY_KEY,
-          })
-        );
+          });
+        });
     };
     sync();
     const subscription = AppState.addEventListener("change", (state) => {

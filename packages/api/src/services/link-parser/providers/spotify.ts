@@ -146,7 +146,7 @@ const parseSpotifyLink = Effect.fn("Spotify.parseLink")(function* (
 });
 
 export const spotifyResolver: LinkResolver = (parsed, url) => {
-  const groups = parsed.href.match(SPOTIFY_URL)?.groups;
+  const groups = SPOTIFY_URL.exec(parsed.href)?.groups;
   if (!groups) {
     return;
   }

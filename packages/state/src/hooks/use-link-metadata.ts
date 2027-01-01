@@ -29,6 +29,8 @@ export function useSettledLinks(links: string[], initialLinks?: string[]) {
 
 export function linkMetadataByUrl(queries: ReturnType<typeof useLinkMetadata>) {
   return Object.fromEntries(
-    queries.flatMap(({ data, url }) => (data ? [[url, data] as const] : []))
+    queries.flatMap(({ data, url }) =>
+      url && data ? [[url, data] as const] : []
+    )
   );
 }

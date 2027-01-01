@@ -45,7 +45,7 @@ mock.module("expo-router", () => ({
         routeNames: state.routeNames,
       });
       if (isActionHandled(result)) {
-        state = { ...state, ...result.state } as typeof state;
+        state = { ...state, ...result.state };
       }
     },
     getState: () => state,

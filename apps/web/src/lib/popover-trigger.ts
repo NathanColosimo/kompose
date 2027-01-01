@@ -9,6 +9,10 @@ export function returnFocus(event: Event, trigger: HTMLElement | null) {
   }
 }
 
+/** Whether a press or the focus outside an editor is in a question about it. */
+export const isInQuestion = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('[role="alertdialog"]') !== null;
+
 /** Scrolls an item that a search opened into view, unless its start is there. */
 export function bringIntoView(item: HTMLElement | null) {
   let list = item?.parentElement;

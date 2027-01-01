@@ -15,15 +15,15 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import type { Temporal } from "temporal-polyfill";
 import { saveFacts } from "../events/event-edit-utils";
-import type { DropSlot } from "./day-column-slots";
-import { slotDateTime } from "./day-column-slots";
+import { dropTarget, slotDateTime } from "./day-column-slots";
 import {
+  draggedItem,
   durationInMinutes,
   edgeDay,
   MINUTES_STEP,
   resizedRange,
 } from "./helpers";
-import type { DragData, EventDragData, TaskDragData, TimeRange } from "./types";
+import type { EventDragData, TaskDragData, TimeRange } from "./types";
 
 export interface TaskDropUpdate {
   id: string;
@@ -218,12 +218,11 @@ export function draggedRange({
   active: Active | null;
   collisions: Collision[] | null;
 }): TimeRange | null {
-  const data = active?.data.current as DragData | undefined;
-  // The item can go while it's held.
-  if (!data?.itemId) {
+  const data = draggedItem(active);
+  if (!data) {
     return null;
   }
-  const slot: DropSlot | undefined = collisions?.[0]?.data?.slot;
+  const { slot } = dropTarget(collisions);
   const target = slot && slotDateTime(slot);
   if (data.direction) {
     const range =

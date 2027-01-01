@@ -9,7 +9,7 @@ import { useAtomValue } from "jotai";
 import ArrowUpRight from "lucide-react-native/icons/arrow-up-right";
 import MapPin from "lucide-react-native/icons/map-pin";
 import React from "react";
-import { Keyboard, Linking, Pressable, View } from "react-native";
+import { Keyboard, Pressable, View } from "react-native";
 import type {
   CreateEventDraft,
   EditEventDraft,
@@ -47,6 +47,7 @@ import type { EventTitleReading } from "@/hooks/use-event-editor";
 import { calendarKey, useEventEditor } from "@/hooks/use-event-editor";
 import { useKeptState } from "@/hooks/use-kept-state";
 import { readsTitles, useEventTitleReading } from "@/hooks/use-magic-task";
+import { openLink } from "@/lib/open-link";
 import { cn } from "@/lib/utils";
 
 function EventLocationRows({
@@ -92,7 +93,7 @@ function EventLocationRows({
             accessibilityLabel="Open in Maps"
             accessibilityRole="link"
             className="size-11 items-center justify-center active:opacity-60"
-            onPress={() => Linking.openURL(mapsUrl)}
+            onPress={() => openLink(mapsUrl)}
           >
             <Icon
               as={ArrowUpRight}
@@ -320,7 +321,7 @@ function EventForm({
     location: draft.location,
   });
   const joinChip = meetingLink ? (
-    <FormChip onPress={() => Linking.openURL(meetingLink.url)}>
+    <FormChip onPress={() => openLink(meetingLink.url)}>
       {`Join ${meetingLink.label}`}
     </FormChip>
   ) : null;

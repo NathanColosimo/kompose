@@ -49,6 +49,7 @@ const link = new RPCLink({
       credentials: "omit",
       signal: withTimeLimit(init.signal, path) ?? undefined,
     });
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Expo's own Response type, with what oRPC reads from one
     return response as unknown as Response;
   },
   async headers() {

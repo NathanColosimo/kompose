@@ -14,10 +14,24 @@ export interface CalendarIdentifier {
  */
 export type VisibleCalendars = CalendarIdentifier[] | null;
 
+const isIdentifier = (value: unknown): value is CalendarIdentifier =>
+  typeof value === "object" &&
+  value !== null &&
+  "accountId" in value &&
+  typeof value.accountId === "string" &&
+  "calendarId" in value &&
+  typeof value.calendarId === "string";
+
 export const {
   valueAtom: visibleCalendarsAtom,
   settledAtom: visibleCalendarsHydratedAtom,
-} = createPersistedAtom<VisibleCalendars>("visible-calendars", null, "once");
+} = createPersistedAtom(
+  "visible-calendars",
+  null,
+  "once",
+  (value): value is VisibleCalendars =>
+    value === null || (Array.isArray(value) && value.every(isIdentifier))
+);
 
 function matchesCalendar({ accountId, calendarId }: CalendarIdentifier) {
   return (calendar: CalendarIdentifier) =>

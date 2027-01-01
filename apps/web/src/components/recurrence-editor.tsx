@@ -1,8 +1,5 @@
 import type { monthlyDayOptions } from "@kompose/state/event-recurrence-words";
-import type {
-  EventRecurrencePattern,
-  EventRecurrenceFrequency as Frequency,
-} from "@kompose/state/google-event-recurrence";
+import type { EventRecurrencePattern } from "@kompose/state/google-event-recurrence";
 import {
   DEFAULT_OCCURRENCES,
   GOOGLE_EVENT_WEEKDAYS,
@@ -38,6 +35,14 @@ import {
 } from "@/components/ui/select";
 import { formatPlainDate } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
+
+const FREQUENCIES = [
+  { label: "None", value: "none" },
+  { label: "Daily", value: "DAILY" },
+  { label: "Weekly", value: "WEEKLY" },
+  { label: "Monthly", value: "MONTHLY" },
+  { label: "Yearly", value: "YEARLY" },
+] as const;
 
 /** A whole number from 1 to `max`. Emptied to type another, it keeps the last. */
 function CountField({
@@ -118,7 +123,10 @@ export function RecurrenceEditor({
         virtualRef={{
           current: {
             getBoundingClientRect: () => {
-              const button = buttonRef.current as HTMLButtonElement;
+              const button = buttonRef.current;
+              if (!button) {
+                return new DOMRect();
+              }
               const { height, y } = button.getBoundingClientRect();
               const { width, x } = (
                 (isBeside && button.closest("[data-editor]")) ||
@@ -153,9 +161,12 @@ export function RecurrenceEditor({
       >
         <div className="flex items-center gap-2 text-xs">
           <Select
-            onValueChange={(v) =>
-              onChange(pickRecurrenceFrequency(pattern, v as Frequency))
-            }
+            onValueChange={(value) => {
+              const picked = FREQUENCIES.find((known) => known.value === value);
+              if (picked) {
+                onChange(pickRecurrenceFrequency(pattern, picked.value));
+              }
+            }}
             value={pattern.freq}
           >
             <SelectTrigger aria-label="Repeat" className="w-[110px]">
@@ -167,11 +178,11 @@ export function RecurrenceEditor({
                   Custom
                 </SelectItem>
               ) : null}
-              <SelectItem value="none">None</SelectItem>
-              <SelectItem value="DAILY">Daily</SelectItem>
-              <SelectItem value="WEEKLY">Weekly</SelectItem>
-              <SelectItem value="MONTHLY">Monthly</SelectItem>
-              <SelectItem value="YEARLY">Yearly</SelectItem>
+              {FREQUENCIES.map(({ label, value }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           {pattern.freq === "none" || pattern.freq === "custom" ? null : (
@@ -242,7 +253,7 @@ export function RecurrenceEditor({
         )}
 
         {/* With one day to choose, there's no choice. */}
-        {pattern.freq === "MONTHLY" && monthlyOptions.length > 1 && (
+        {pattern.freq === "MONTHLY" && monthlyOptions.length > 1 ? (
           <div className="space-y-2">
             <span className="text-muted-foreground text-xs">On</span>
             <div className="grid grid-cols-2 gap-1.5">
@@ -250,7 +261,7 @@ export function RecurrenceEditor({
                 <Button
                   aria-pressed={option.selected}
                   className="h-8 text-xs"
-                  key={`${option.byDay}|${option.monthDays}`}
+                  key={[...option.byDay, "|", ...option.monthDays].join(",")}
                   onClick={() =>
                     onChange({
                       ...pattern,
@@ -267,7 +278,7 @@ export function RecurrenceEditor({
               ))}
             </div>
           </div>
-        )}
+        ) : null}
       </PopoverContent>
     </Popover>
   );

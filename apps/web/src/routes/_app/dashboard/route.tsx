@@ -119,20 +119,20 @@ function DashboardLayout() {
 
     const bridge = desktopBridge();
     // As the popup sent it: the desktop app doesn't look inside.
-    const unsubscribe = bridge.onOpenTask((pick) =>
-      openPick(pick as CommandBarPick)
+    const unsubscribe = bridge.onOpenTask((pick: CommandBarPick) =>
+      openPick(pick)
     );
     // The hosted dashboard can load before a desktop update installs.
     const stopDays = bridge.onOpenCalendarDay?.((date) => {
       if (!document.querySelector(OPEN_EDITOR)) {
-        navigate({ search: { date }, to: "/dashboard" });
+        void navigate({ search: { date }, to: "/dashboard" });
       }
     });
-    bridge.setTaskListenerReady(true);
+    void bridge.setTaskListenerReady(true);
     return () => {
       stopDays?.();
       unsubscribe();
-      bridge.setTaskListenerReady(false);
+      void bridge.setTaskListenerReady(false);
     };
   }, [navigate, openPick, sessionUser]);
 
@@ -177,15 +177,13 @@ function DashboardLayout() {
     <SidebarProvider
       className="h-svh"
       data-dashboard-layout
-      style={
-        {
-          // Keep a stable left-sidebar width while the calendar region
-          // clamps itself. In a narrow window there's no room for both,
-          // so the open task panel takes the whole width (a list), and
-          // its rail icon goes back to the calendar.
-          "--sidebar-width": isNarrow ? "100vw" : SIDEBAR_LEFT_WIDTH,
-        } as React.CSSProperties
-      }
+      style={{
+        // Keep a stable left-sidebar width while the calendar region clamps
+        // itself. In a narrow window there's no room for both, so the open
+        // task panel takes the whole width (a list), and its rail icon goes
+        // back to the calendar.
+        "--sidebar-width": isNarrow ? "100vw" : SIDEBAR_LEFT_WIDTH,
+      }}
     >
       {/* DndContext wraps both sidebar (drag source) and content (drop target) */}
       <CalendarDndProvider>

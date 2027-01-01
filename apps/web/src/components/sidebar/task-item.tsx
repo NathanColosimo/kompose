@@ -42,7 +42,7 @@ function pinUntilOutside(
   const list = control.closest("[data-slot=sidebar-group-content]");
   const pinned = new AbortController();
   const unpinOutside = ({ target }: Event) => {
-    if (!list?.contains(target as Node)) {
+    if (!(target instanceof Node && list?.contains(target))) {
       pinned.abort();
       unpinRow?.();
     }

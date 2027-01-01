@@ -51,13 +51,13 @@ export function changedFields<Draft extends object>(
   shown: Draft,
   next: Draft
 ): Partial<Draft> {
-  // Object.entries and fromEntries widen the draft's keys to string.
-  return Object.fromEntries(
-    Object.entries(next).filter(
-      ([key, value]) =>
-        JSON.stringify(value) !== JSON.stringify(shown[key as keyof Draft])
-    )
-  ) as Partial<Draft>;
+  const changed: Partial<Draft> = {};
+  for (const key in next) {
+    if (JSON.stringify(next[key]) !== JSON.stringify(shown[key])) {
+      changed[key] = next[key];
+    }
+  }
+  return changed;
 }
 
 /** `typed` is the text in "Add a link". */
@@ -214,7 +214,7 @@ export function useTaskEditor({
       return;
     }
     // ✓ can beat the model's first load; wait for its reading of the title.
-    reading.resolve().then(create);
+    void reading.resolve().then(create);
   }
 
   function toggleDone() {

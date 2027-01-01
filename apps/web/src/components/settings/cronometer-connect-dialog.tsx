@@ -59,11 +59,13 @@ export function CronometerConnectDialog({
           onSubmit={(event) => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
+            // Only a file input gives anything but text.
+            const text = (name: string) => {
+              const value = fields.get(name);
+              return typeof value === "string" ? value : "";
+            };
             connect.mutate(
-              {
-                email: String(fields.get("email")),
-                password: String(fields.get("password")),
-              },
+              { email: text("email"), password: text("password") },
               {
                 onSuccess: () => {
                   setOpen(false);

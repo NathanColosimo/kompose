@@ -353,7 +353,8 @@ function correct(word: string) {
   for (let edits = 1; edits <= limit; edits += 1) {
     const match = CORRECTIONS.find(
       (candidate) =>
-        candidate[0] === word[0] && withinEdits(word, candidate, edits)
+        candidate.startsWith(word.charAt(0)) &&
+        withinEdits(word, candidate, edits)
     );
     if (match) {
       return lookup(ALIASES, match) ?? match;

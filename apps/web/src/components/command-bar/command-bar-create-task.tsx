@@ -211,7 +211,7 @@ export function CommandBarCreateTask({
     // A promise, since `mutate`'s own `onError` isn't called once the bar closes.
     createTask
       .mutateAsync(buildTaskDataFromParsed(input, linkMetaMap))
-      .catch((error: Error) => {
+      .catch((error: unknown) => {
         if (listsUnsaved) {
           setUnsaved((tasks) => new Map(tasks).set(text, errorMessage(error)));
         }
@@ -240,7 +240,7 @@ export function CommandBarCreateTask({
 
   return (
     <>
-      {suggestions && (
+      {suggestions ? (
         <CommandGroup heading="Tags">
           {suggestions.matches.map((tag) => (
             <CommandItem
@@ -255,9 +255,9 @@ export function CommandBarCreateTask({
             </CommandItem>
           ))}
         </CommandGroup>
-      )}
+      ) : null}
 
-      {isValid && (
+      {isValid ? (
         <CommandGroup className="pb-0">
           <CommandItem onSelect={handleCreate} value={createItemValue}>
             <PlusCircleIcon className="text-muted-foreground" />
@@ -265,7 +265,7 @@ export function CommandBarCreateTask({
               <span className="truncate font-medium">
                 {title || "New task from link"}
               </span>
-              {parsed.description && (
+              {parsed.description ? (
                 <span
                   className={cn(
                     "text-muted-foreground line-clamp-2 text-xs",
@@ -274,28 +274,28 @@ export function CommandBarCreateTask({
                 >
                   {parsed.description}
                 </span>
-              )}
+              ) : null}
               <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-                {parsed.startDate && (
+                {parsed.startDate ? (
                   <PreviewBadge className={smartClassName}>
                     <PlayCircleIcon />
                     {startLabel(parsed.startDate, parsed.startTime)}
                   </PreviewBadge>
-                )}
+                ) : null}
 
-                {parsed.recurrence && (
+                {parsed.recurrence ? (
                   <PreviewBadge className={smartClassName}>
                     <RepeatIcon />
                     {getTaskRecurrenceDisplayText(parsed.recurrence)}
                   </PreviewBadge>
-                )}
+                ) : null}
 
-                {parsed.dueDate && (
+                {parsed.dueDate ? (
                   <PreviewBadge className={smartClassName}>
                     <CalendarIcon />
                     Due {formatPlainDate(parsed.dueDate, DATE_FORMAT)}
                   </PreviewBadge>
-                )}
+                ) : null}
 
                 {durationMinutes !== null && (
                   <PreviewBadge className={smartClassName}>
@@ -338,7 +338,7 @@ export function CommandBarCreateTask({
             </CommandShortcut>
           </CommandItem>
         </CommandGroup>
-      )}
+      ) : null}
 
       {unsaved.size > 0 && (
         <CommandGroup heading="Not saved">

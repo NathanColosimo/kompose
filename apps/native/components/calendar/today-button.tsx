@@ -119,6 +119,7 @@ export function TodayButton({
             <Image
               color={foreground}
               size={18}
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- 1 to 31 all have one
               systemName={`${day}.calendar` as "1.calendar"}
             />
             {isBefore ? null : chevron}

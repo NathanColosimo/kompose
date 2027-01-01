@@ -37,7 +37,8 @@ export class MarkupError extends Error {
   override name = "MarkupError";
 }
 
-const LABEL_SET = new Set<string>(LABELS);
+const labelOf = (mark: string | undefined) =>
+  LABELS.find((label) => label === mark);
 
 /**
  * Parse inline markup ("[F:remind me to] [T:call mom] [S:tmrw]") into the
@@ -58,8 +59,8 @@ export function parseMarkup(marked: string): { spans: Span[]; text: string } {
       index += 1;
       continue;
     }
-    const label = marked[index + 1] ?? "";
-    if (!LABEL_SET.has(label) || marked[index + 2] !== ":") {
+    const label = labelOf(marked[index + 1]);
+    if (!label || marked[index + 2] !== ":") {
       throw new MarkupError(`Bad span opening at ${index}`);
     }
     const close = marked.indexOf("]", index + 3);
@@ -72,7 +73,7 @@ export function parseMarkup(marked: string): { spans: Span[]; text: string } {
     }
     spans.push({
       end: text.length + inner.length,
-      label: label as Label,
+      label,
       start: text.length,
       text: inner,
     });

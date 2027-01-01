@@ -1,10 +1,21 @@
-import type { DraggableSyntheticListeners } from "@dnd-kit/core";
+import type { Active, DraggableSyntheticListeners } from "@dnd-kit/core";
 import type { SyntheticEvent } from "react";
 import { Temporal } from "temporal-polyfill";
 import { clampZonedDateTime, getDayBoundsZoned } from "@/lib/temporal-utils";
-import type { DragDirection } from "./types";
+import type { DragData, DragDirection } from "./types";
 
 export const MINUTES_STEP = 15;
+
+/** What's dragged, or null once its item is gone: it can be deleted while held. */
+export function draggedItem(active: Active | null): DragData | null {
+  const data = active?.data.current;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit types it `any`, and each draggable's `satisfies DragData`
+  return data?.itemId ? (data as DragData) : null;
+}
+
+/** Where the drag began. Only a pointer can start one (`PointerSensor`). */
+export const pressPlace = (press: Event | null) =>
+  press instanceof MouseEvent ? press : { clientX: 0, clientY: 0 };
 
 /**
  * A draggable's listeners, for presses that start on the element itself.
@@ -20,11 +31,14 @@ export function ownPresses(
     return listeners;
   }
   return Object.fromEntries(
-    Object.entries(listeners).map(([name, handler]) => [
+    Object.entries(
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- typed as any function
+      listeners as Record<string, (event: SyntheticEvent) => void>
+    ).map(([name, handler]) => [
       name,
       (event: SyntheticEvent) => {
-        // A press's target is always a node; the event type says less.
         if (
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a press's target is always a node
           event.currentTarget.contains(event.target as Node) &&
           !("ctrlKey" in event && event.ctrlKey) &&
           !("pointerType" in event && event.pointerType === "touch")

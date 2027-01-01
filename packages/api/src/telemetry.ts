@@ -69,7 +69,7 @@ class ExportSpanProcessor extends BatchSpanProcessor {
     const exported = this.#exported.get(spanId);
     if (exported) {
       this.#exported.delete(spanId);
-      this.#flush().then(exported);
+      void this.#flush().then(exported);
     }
   }
 

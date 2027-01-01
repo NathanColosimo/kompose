@@ -147,7 +147,7 @@ import {
 } from "@/components/ui/select";
 import { TimePicker } from "@/components/ui/time-picker";
 import { useEditorPlace } from "@/hooks/use-editor-place";
-import { returnFocus } from "@/lib/popover-trigger";
+import { isInQuestion, returnFocus } from "@/lib/popover-trigger";
 import {
   formatTimeString,
   pickerDateToTemporal,
@@ -319,7 +319,7 @@ export function EventEditPopover({
           // A question over the editor, its own or a drop's, takes the focus.
           onInteractOutside={(e) => {
             e.preventDefault();
-            if (!(e.target as Element).closest('[role="alertdialog"]')) {
+            if (!isInQuestion(e.target)) {
               cancel();
             }
           }}
@@ -642,9 +642,10 @@ function EventEditForm({
   useHotkeys(
     "backspace, delete",
     (e) => {
-      const target = e.target as HTMLElement;
+      const { target } = e;
       // A refused save can leave this one open under the next.
       if (
+        target instanceof Element &&
         target.closest("[data-editor]")?.contains(formRef.current) &&
         !target.closest("input, textarea")
       ) {
@@ -1615,13 +1616,13 @@ function EventGuests({
                   <div className="min-w-0 wrap-anywhere">
                     <p className="select-all">
                       {guestName(guest)}
-                      {guest.self && ownCalendar && " (you)"}
+                      {guest.self && ownCalendar ? " (you)" : null}
                     </p>
-                    {guest.displayName && guest.email && (
+                    {guest.displayName && guest.email ? (
                       <p className="text-muted-foreground select-all">
                         {guest.email}
                       </p>
-                    )}
+                    ) : null}
                   </div>
                   <span className="text-muted-foreground shrink-0">
                     {guestAnswer(guest)}

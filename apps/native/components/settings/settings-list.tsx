@@ -146,7 +146,9 @@ export function SourceStatus({
   }
   return query.isError ? (
     <SettingsRow
-      onPress={() => query.refetch()}
+      onPress={() => {
+        void query.refetch();
+      }}
       title="Couldn't load sources. Tap to retry."
     />
   ) : null;

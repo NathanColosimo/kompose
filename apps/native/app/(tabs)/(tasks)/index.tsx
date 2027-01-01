@@ -170,15 +170,17 @@ function ListChips({
               onPressIn={() => React.startTransition(() => setPressed(each.id))}
               onPressOut={() => setPressed(null)}
             >
-              {"color" in each && !active && <TagGlyph size={15} tag={each} />}
-              {"color" in each && active && (
+              {"color" in each && !active ? (
+                <TagGlyph size={15} tag={each} />
+              ) : null}
+              {"color" in each && active ? (
                 // The tag's own ink is too dark to see on the dark chip.
                 <Icon
                   as={tagIconMap[each.icon]}
                   className="text-background"
                   size={15}
                 />
-              )}
+              ) : null}
               <Text className={cn("text-[15px]", active && "text-background")}>
                 {each.name}
               </Text>
@@ -394,7 +396,7 @@ function TaskListBody({
         style={!isShown && (isPressed ? UNDER_FINGER : OFF_SCREEN)}
       >
         {source.length === 0 && empty}
-        {isBuilt && source.length > 0 && (
+        {isBuilt && source.length > 0 ? (
           <TabRows
             actions={actions}
             completing={isShown ? completing : laterCompleting}
@@ -407,7 +409,7 @@ function TaskListBody({
             selected={isShown ? selected : laterSelected}
             today={today}
           />
-        )}
+        ) : null}
       </View>
     </LayoutAnimationConfig>
   );
@@ -656,9 +658,11 @@ export default function TasksScreen() {
 
   function handleRefresh() {
     setIsRefreshing(true);
-    Promise.all([tasksQuery.refetch(), tagsQuery.refetch()]).finally(() => {
-      setIsRefreshing(false);
-    });
+    void Promise.all([tasksQuery.refetch(), tagsQuery.refetch()]).finally(
+      () => {
+        setIsRefreshing(false);
+      }
+    );
   }
 
   const {
@@ -830,11 +834,11 @@ export default function TasksScreen() {
       </ScrollView>
 
       {/* The last matches can still be scrolled under the bar as they leave. */}
-      {Boolean(search) && active.items.length === 0 && (
+      {Boolean(search) && active.items.length === 0 ? (
         <View className="absolute inset-0" pointerEvents="box-none">
           {active.empty}
         </View>
-      )}
+      ) : null}
 
       <TaskComposer list={list} onShowList={showList} ref={composer} />
 

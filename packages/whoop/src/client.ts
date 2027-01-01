@@ -101,7 +101,7 @@ function fetchPage<T>(
           message: `Failed to parse JSON during ${operation}`,
           operation,
         }),
-      try: () => response.json() as Promise<unknown>,
+      try: () => response.json(),
     });
 
     const parsed = schema.safeParse(json);

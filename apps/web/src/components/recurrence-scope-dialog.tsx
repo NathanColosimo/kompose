@@ -114,7 +114,8 @@ export function RecurrenceScopeDialog<S extends RecurrenceScope>({
         // Enter on a choice confirms it. So does Cmd+Enter anywhere, as it
         // saves the editor behind, but not a delete.
         onKeyDown={(e) => {
-          const isOnChoice = (e.target as HTMLElement).role === "radio";
+          const isOnChoice =
+            e.target instanceof Element && e.target.role === "radio";
           const isAnswer = !(
             isTypedOn(e) ||
             e.repeat ||

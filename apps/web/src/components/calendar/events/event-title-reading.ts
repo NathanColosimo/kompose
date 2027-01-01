@@ -35,15 +35,18 @@ export function changedFields<T extends TemporalFormValues>(
   before: T,
   after: T
 ): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(after).filter(
-      ([field, value]) =>
-        !(
-          sameValue(before[field as keyof T], value) ||
-          (before.allDay && after.allDay && TIME_OR_MOMENT.test(field))
-        )
-    )
-  ) as Partial<T>;
+  const changed: Partial<T> = {};
+  for (const field in after) {
+    if (
+      !(
+        sameValue(before[field], after[field]) ||
+        (before.allDay && after.allDay && TIME_OR_MOMENT.test(field))
+      )
+    ) {
+      changed[field] = after[field];
+    }
+  }
+  return changed;
 }
 
 const TIME_OR_MOMENT = /(?:Time|Moment)$/u;

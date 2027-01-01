@@ -14,15 +14,13 @@ test("int8 logits stay close to the dequantized PyTorch model", () => {
   const weights = readWeights(shippedWeights());
   const tokenizer = new WordPiece(weights.vocab);
   const forward = createNetwork(weights, new Kernel());
-  const cases = parityFixture<
-    {
-      spans: number[];
-      tagList: string[];
-      tags: number[];
-      text: string;
-      viterbi: number[];
-    }[]
-  >("logits.json");
+  const cases = parityFixture("logits.json") as {
+    spans: number[];
+    tagList: string[];
+    tags: number[];
+    text: string;
+    viterbi: number[];
+  }[];
   let worst = 0;
   let decodedDifferently = 0;
   for (const expected of cases) {

@@ -19,7 +19,7 @@ export function useOpenPick() {
       }
       // The sidebar is there on every page; the calendar has its own.
       if ("event" in pick || pick.target === "calendar") {
-        navigate({ to: "/dashboard" });
+        void navigate({ to: "/dashboard" });
       }
     },
     [navigate, openPick, requestCreateEvent]

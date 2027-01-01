@@ -20,6 +20,7 @@ export const Route = createFileRoute("/docs/$")({
     if (!page) {
       throw notFound();
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- typed as any, and our own files
     const { description, title } = page._exports.frontmatter as {
       description: string;
       title: string;

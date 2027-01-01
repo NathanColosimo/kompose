@@ -74,7 +74,7 @@ export function createAppQueryClient({
             label: "retry",
             onClick: () => {
               // Retry only the failed query to avoid cascading refetches.
-              queryClient.invalidateQueries({ queryKey });
+              void queryClient.invalidateQueries({ queryKey });
             },
           },
         });

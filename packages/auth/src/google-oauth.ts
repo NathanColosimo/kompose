@@ -1,5 +1,8 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
+import { z } from "zod";
+
+const googleLinkSchema = z.object({ provider: z.literal("google") });
 
 /**
  * Linking or reconnecting a Google account always shows Google's account
@@ -24,7 +27,8 @@ export function googleLinkConsent(): BetterAuthPlugin {
             })
           ),
           matcher: (ctx) =>
-            ctx.path === "/link-social" && ctx.body?.provider === "google",
+            ctx.path === "/link-social" &&
+            googleLinkSchema.safeParse(ctx.body).success,
         },
       ],
     },

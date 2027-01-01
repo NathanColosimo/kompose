@@ -126,6 +126,7 @@ function KeyboardRow({
   children: React.ReactNode;
   shown: boolean;
 }) {
+  // oxlint-disable-next-line typescript/no-deprecated -- its replacement is another package
   const keyboard = useAnimatedKeyboard();
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: -keyboard.height.get() }],

@@ -9,14 +9,14 @@ export function formatUnknownCause(cause: unknown): string {
     return cause || "Unknown error";
   }
   if (
-    cause != null &&
     typeof cause === "object" &&
+    cause &&
     "message" in cause &&
     typeof cause.message === "string"
   ) {
     return cause.message.trim() || "Unknown error";
   }
-  return cause == null ? "Unknown error" : String(cause);
+  return "Unknown error";
 }
 
 export class WebhookRepositoryError extends Schema.TaggedError<WebhookRepositoryError>()(

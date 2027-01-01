@@ -29,8 +29,9 @@ report. Bun reads Oxlint's config, so moving to Oxlint itself takes the
   `override` modifier and `ignoreOverrideMethods`.
 - **Effect and React's `use`:** `rules-of-hooks` takes `Service.use(...)` for
   a hook, so it is off in `packages/api`.
-- **Type-aware rules** (`no-floating-promises` and others) are in the preset
-  but need `typeAware`, which is off.
+- **Type-aware rules** (`no-floating-promises` and others) need `typeAware`.
+  They take lint from 0.2 s to 1.3 s, and need the packages installed: a type
+  that can't be found counts as `any`.
 - **CSS isn't linted.** `bun lint` reads only JavaScript and TypeScript.
 - **Markdown:** `oxfmt.config.ts` skips it. The formatter pads every table
   column to its widest cell, so one edit would rewrite the whole table.

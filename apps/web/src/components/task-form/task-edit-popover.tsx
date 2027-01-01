@@ -96,7 +96,11 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { holdTop, useEditorPlace } from "@/hooks/use-editor-place";
-import { bringIntoView, returnFocus } from "@/lib/popover-trigger";
+import {
+  bringIntoView,
+  isInQuestion,
+  returnFocus,
+} from "@/lib/popover-trigger";
 import { temporalToPickerDate } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
@@ -231,7 +235,7 @@ export function TaskEditPopover({
           e.preventDefault();
           // A question about the save of a form shown over the task's own
           // takes the focus. The words in the form underneath stay.
-          if (!(e.target as Element).closest('[role="alertdialog"]')) {
+          if (!isInQuestion(e.target)) {
             // A press on empty hours leaves the focus here, so a link that's
             // only typed isn't added yet.
             if (contentRef.current?.matches(":focus-within")) {
@@ -356,8 +360,9 @@ function TaskEditForm({
   useHotkeys(
     "backspace, delete",
     (e) => {
-      const target = e.target as HTMLElement;
+      const { target } = e;
       if (
+        !(target instanceof Element) ||
         // One that can't be saved stays open under the next.
         !editorRef.current?.contains(target) ||
         target.closest("[data-steps]")
@@ -734,7 +739,7 @@ export function TaskCreateForm({
     if (magic.parse.status === "done") {
       create(magic.parse.task);
     } else {
-      magic.resolve().then(create);
+      void magic.resolve().then(create);
     }
     onClose();
   }

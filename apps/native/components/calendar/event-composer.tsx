@@ -195,7 +195,7 @@ export function EventComposer({
   function undo(event: Added) {
     added.hide();
     setIsAdded(false);
-    event.created.then((created) => {
+    void event.created.then((created) => {
       if (created) {
         deleteEvent.mutate({
           ...event.calendar,
@@ -210,7 +210,7 @@ export function EventComposer({
 
   function openAdded(event: Added) {
     added.hide();
-    event.created.then((created) => {
+    void event.created.then((created) => {
       if (created) {
         setEventEditorDraft(
           draftFromEvent({ ...event.calendar, event: created }, timeZone)

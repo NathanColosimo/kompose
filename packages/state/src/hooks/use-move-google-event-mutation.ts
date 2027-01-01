@@ -36,7 +36,7 @@ export function moveGoogleEventMutationOptions(
       _error: Error | null,
       variables: MoveEventInput & HeldSave
     ) => {
-      invalidateGoogleEventQueries(queryClient, [
+      void invalidateGoogleEventQueries(queryClient, [
         { accountId: variables.accountId, calendarId: variables.calendarId },
         {
           accountId: variables.accountId,

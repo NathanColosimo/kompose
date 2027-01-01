@@ -52,11 +52,9 @@ function defaultByDay(
 }
 
 function normalizeByDay(byDay: string[] | undefined): TaskRecurrenceDayCode[] {
-  const valid = new Set(
-    TASK_RECURRENCE_DAYS.map((day) => day.value)
-  ) as Set<TaskRecurrenceDayCode>;
+  const valid = new Set<string>(TASK_RECURRENCE_DAYS.map((day) => day.value));
   const selected = (byDay ?? []).filter((day): day is TaskRecurrenceDayCode =>
-    valid.has(day as TaskRecurrenceDayCode)
+    valid.has(day)
   );
   if (selected.length > 0) {
     return selected;

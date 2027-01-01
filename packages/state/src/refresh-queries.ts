@@ -11,6 +11,6 @@ export function refreshQueries(
 ) {
   // Cancellation reverts the read synchronously. Mark cached series stale
   // in the same turn so a newly opened editor can't reuse the old rule.
-  queryClient.cancelQueries({ queryKey });
+  void queryClient.cancelQueries({ queryKey });
   return queryClient.invalidateQueries({ queryKey, refetchType });
 }

@@ -22,5 +22,6 @@ export function useKeptState<T>(name: string, initial: T) {
     kept.set(place, found);
     return found;
   });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- made above from `initial`, but the map can't say so
   return useAtom(own as PrimitiveAtom<T>);
 }

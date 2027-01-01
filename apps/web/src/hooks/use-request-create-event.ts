@@ -20,7 +20,7 @@ export function useRequestCreateEvent() {
     setCalendarView("days");
     requestCreateEvent(Date.now());
     if (pathname !== "/dashboard") {
-      navigate({ to: "/dashboard" });
+      void navigate({ to: "/dashboard" });
     }
   }, [navigate, pathname, requestCreateEvent, setCalendarView]);
 }

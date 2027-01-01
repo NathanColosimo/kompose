@@ -58,13 +58,10 @@ export type WireTask = ReturnType<typeof parseRequest>;
 // All windows of a deploy share the same content-hashed weights.
 let loading: Promise<TaskParser> | undefined;
 
-self.addEventListener("connect", async ({ ports: [port] }) => {
-  if (!port) {
-    return;
-  }
+async function serve(port: MessagePort) {
   loading ??= fetchWeights()
     .then(createTaskParser)
-    .catch((error) => {
+    .catch((error: unknown) => {
       loading = undefined;
       throw error;
     });
@@ -82,5 +79,11 @@ self.addEventListener("connect", async ({ ports: [port] }) => {
     port.postMessage(null);
   } catch (error) {
     port.postMessage(error);
+  }
+}
+
+self.addEventListener("connect", ({ ports: [port] }) => {
+  if (port) {
+    void serve(port);
   }
 });

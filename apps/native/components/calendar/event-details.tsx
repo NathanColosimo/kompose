@@ -5,7 +5,7 @@ import { useAtomValue } from "jotai";
 import Lock from "lucide-react-native/icons/lock";
 import MapPin from "lucide-react-native/icons/map-pin";
 import type { ReactElement } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import type { EditEventDraft } from "@/components/calendar/calendar-editor-types";
 import { EventGuests, EventReply } from "@/components/calendar/event-guests";
 import { describeWhen } from "@/components/calendar/event-times";
@@ -19,6 +19,7 @@ import {
 } from "@/components/form/form";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { openLink } from "@/lib/open-link";
 
 export function EventDetails({
   calendarColor,
@@ -85,7 +86,7 @@ export function EventDetails({
                 accessibilityHint="Opens Maps"
                 accessibilityRole="link"
                 className="min-h-[52px] flex-row items-center gap-3 px-4 py-2 active:opacity-60"
-                onPress={() => Linking.openURL(mapsUrl)}
+                onPress={() => openLink(mapsUrl)}
               >
                 <Icon as={MapPin} className="text-muted-foreground" size={18} />
                 <Text className="flex-1 text-base">{location}</Text>

@@ -72,7 +72,7 @@ export async function codexJson<T>({
       const tail = await stderr.slice(Math.max(0, stderr.size - 4000)).text();
       throw new Error(`Codex failed: ${tail}`);
     }
-    return await Bun.file(output).json();
+    return (await Bun.file(output).json()) as T;
   } finally {
     await rm(dir, { force: true, recursive: true });
   }

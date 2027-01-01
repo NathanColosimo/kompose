@@ -41,6 +41,7 @@ export function pasteOneLine(event: ClipboardEvent<HTMLTextAreaElement>) {
   const text = event.clipboardData.getData("text/plain");
   if (text.includes("\n")) {
     event.preventDefault();
+    // oxlint-disable-next-line typescript/no-deprecated -- nothing else can be undone
     document.execCommand("insertText", false, oneLine(text));
   }
 }

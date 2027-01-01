@@ -13,10 +13,11 @@ export const timezoneAtom = atom<string>(getSystemTimeZone());
 
 export const currentDateAtom = atom<Temporal.PlainDate>(todayPlainDate());
 
-const { valueAtom: visibleDaysCountBaseAtom } = createPersistedAtom<number>(
+const { valueAtom: visibleDaysCountBaseAtom } = createPersistedAtom(
   "visible-days-count",
   7,
-  "until-written"
+  "until-written",
+  (value): value is number => typeof value === "number"
 );
 
 export const visibleDaysCountAtom = atom(

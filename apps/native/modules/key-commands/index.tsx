@@ -111,16 +111,13 @@ export function BlockMenu({
   // The strip a menu beside the view opens from, while it is open.
   const [beside, setBeside] = useState<number | null>(null);
   const strip = useRef<NativeBlockMenuHandle>(null);
-  const opening = useRef<{
-    reject: (error: unknown) => void;
-    resolve: () => void;
-  } | null>(null);
+  const opening = useRef<((opened?: Promise<void>) => void) | null>(null);
   const itemCount = items.length;
   useImperativeHandle(
     ref,
     () => ({
       present: () =>
-        new Promise<void>((resolve, reject) => {
+        new Promise<void>((resolve) => {
           const menu = view.current;
           // With no items (a row while tasks are selected) nothing opens,
           // so nothing would close a strip set up beside it, and the next
@@ -139,10 +136,10 @@ export function BlockMenu({
               x,
             });
             if ("beside" in place) {
-              opening.current = { reject, resolve };
+              opening.current = resolve;
               setBeside(place.beside);
             } else {
-              menu.present(place.from).then(resolve, reject);
+              resolve(menu.present(place.from));
             }
           });
         }),
@@ -151,15 +148,8 @@ export function BlockMenu({
   );
   // Once the strip is in the window: before, its menu doesn't open.
   const openBeside = () => {
-    const promise = opening.current;
-    if (!promise) {
-      return;
-    }
+    opening.current?.(strip.current?.present());
     opening.current = null;
-    (strip.current?.present() ?? Promise.resolve()).then(
-      promise.resolve,
-      promise.reject
-    );
   };
   if (!NativeBlockMenu) {
     return children;

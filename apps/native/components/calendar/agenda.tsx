@@ -501,7 +501,7 @@ function StickyHeading({
 }: ComponentProps<
   NonNullable<FlatListProps<AgendaRow>["StickyHeaderComponent"]>
 >) {
-  // Typed as any node, but the list puts its own cell here, one per heading.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- typed as any node, but the list puts its own cell here, one per heading
   const cell = children as ReactElement<{
     cellKey: string;
     index: number;

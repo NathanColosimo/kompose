@@ -11,7 +11,7 @@ import { PIXELS_PER_HOUR, SLOT_HEIGHT } from "../constants";
 import { GoogleCalendarEvent } from "../events/google-event";
 import { TaskEvent } from "../events/task-event";
 import { draggedRange } from "./drop-handlers";
-import type { DragData } from "./types";
+import { draggedItem, pressPlace } from "./helpers";
 
 /** The dragged item's block on this day, as it is if it's let go now. */
 export function DragPreview({
@@ -24,10 +24,10 @@ export function DragPreview({
   const drag = useDndContext();
   const range = draggedRange(drag);
   const segment = range && daySegment(range.start, range.end, day, timeZone);
-  if (!segment) {
+  const data = draggedItem(drag.active);
+  if (!(segment && data)) {
     return null;
   }
-  const data = drag.active?.data.current as DragData;
   const top = minutesFromMidnight(segment.segmentStart);
   const height = ((segmentEndMinutes(segment) - top) * PIXELS_PER_HOUR) / 60;
   const block = {
@@ -58,7 +58,10 @@ export function DragPreview({
 }
 
 /** Beside the pointer, inside the window. */
-const chipPlace = ({ clientX, clientY }: PointerEvent) =>
+const chipPlace = ({
+  clientX,
+  clientY,
+}: Pick<PointerEvent, "clientX" | "clientY">) =>
   `min(${clientX + 8}px, 100vw - 100% - 8px) min(${clientY + 8}px, 100vh - 100% - 8px)`;
 
 function followPointer(chip: HTMLElement | null) {
@@ -74,8 +77,8 @@ function followPointer(chip: HTMLElement | null) {
  */
 export function DragHand() {
   const drag = useDndContext();
-  const data = drag.active?.data.current as DragData | undefined;
-  if (!data?.itemId || data.direction) {
+  const data = draggedItem(drag.active);
+  if (!data || data.direction) {
     return null;
   }
   return (
@@ -94,7 +97,7 @@ export function DragHand() {
           draggedRange(drag) && "invisible"
         )}
         ref={followPointer}
-        style={{ translate: chipPlace(drag.activatorEvent as PointerEvent) }}
+        style={{ translate: chipPlace(pressPlace(drag.activatorEvent)) }}
       >
         {data.type === "task" ? data.task.title : eventTitle(data.source.event)}
       </div>

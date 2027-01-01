@@ -304,7 +304,7 @@ test("resubscribing after a reset shows no accounts while connections reload", a
   expect(store.get(googleAccountsDataAtom)).toHaveLength(2);
 
   stop();
-  client.resetQueries();
+  void client.resetQueries();
 
   const unsubscribe = subscribe();
   try {

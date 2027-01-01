@@ -32,16 +32,12 @@ function applyColorScheme(scheme: ColorSchemePreference): void {
 /**
  * Apply the preference saved by `setColorScheme`. Call once at app start.
  */
-export function restoreColorScheme() {
-  return getItemAsync(THEME_STORAGE_KEY)
-    .then((value) => {
-      if (isColorSchemePreference(value)) {
-        applyColorScheme(value);
-      }
-    })
-    .catch(() => {
-      // Keep the default theme if SecureStore is unavailable.
-    });
+export async function restoreColorScheme() {
+  // Keep the default theme if SecureStore is unavailable.
+  const saved = await getItemAsync(THEME_STORAGE_KEY).catch(() => null);
+  if (isColorSchemePreference(saved)) {
+    applyColorScheme(saved);
+  }
 }
 
 function setColorScheme(scheme: ColorSchemePreference): void {

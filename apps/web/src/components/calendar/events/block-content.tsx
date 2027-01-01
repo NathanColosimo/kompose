@@ -4,7 +4,7 @@ import {
   formatTimeRange,
 } from "@kompose/state/temporal-utils";
 import type { LucideIcon } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { Temporal } from "temporal-polyfill";
 import { formatTime } from "@/lib/temporal-utils";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,7 @@ import { PIXELS_PER_HOUR } from "../constants";
 
 /** Sets --event for the event-surface utility; falls back to the ink color. */
 export function eventColor(color: string | null | undefined) {
-  return { "--event": color ?? "var(--foreground)" } as CSSProperties;
+  return { "--event": color ?? "var(--foreground)" };
 }
 
 /**
@@ -252,7 +252,7 @@ export function BlockContent({
               : "truncate @max-[4.875rem]:whitespace-normal",
             "@max-[4.875rem]:line-clamp-[calc(var(--title-lines)-var(--checkbox,0))] @max-[2.25rem]:line-clamp-1"
           )}
-          style={{ "--title-lines": narrowTitleLines } as CSSProperties}
+          style={{ "--title-lines": narrowTitleLines }}
         >
           {/* A narrow task's checkbox stands in the first line. A word that
               doesn't fit beside it goes under it, so a line is kept free. */}

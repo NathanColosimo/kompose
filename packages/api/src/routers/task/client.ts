@@ -381,7 +381,7 @@ const readSeries = Effect.fn("readSeries")(function* (
 
 const writeSeries = Effect.fn("writeSeries")(function* (
   { remove, rows }: SeriesChange,
-  updatedAt = Temporal.Now.instant()
+  updatedAt: Temporal.Instant = Temporal.Now.instant()
 ) {
   const db = yield* Database;
   yield* db

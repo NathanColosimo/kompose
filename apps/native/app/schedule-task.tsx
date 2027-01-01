@@ -94,7 +94,7 @@ function ScheduleTask({
   const { updateTaskOrAsk } = useTaskMutations();
   const [text, setText] = useState("");
   const [slotHeight, setSlotHeight] = useState(SLOT_LINE_PT);
-  const list = useAnimatedRef<FlatList>();
+  const list = useAnimatedRef<FlatList<Row>>();
   const barOverlap = useBarOverlap();
   const query = text.trim();
 

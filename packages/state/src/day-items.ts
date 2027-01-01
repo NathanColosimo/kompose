@@ -130,19 +130,19 @@ export function daySegment(
   day: Temporal.PlainDate,
   timeZone: string
 ): DaySegment | null {
-  const { compare } = Temporal.ZonedDateTime;
   const dayStart = day.toZonedDateTime({ timeZone });
   const dayEnd = day.add({ days: 1 }).toZonedDateTime({ timeZone });
-  const point = compare(start, end) === 0;
+  const point = Temporal.ZonedDateTime.compare(start, end) === 0;
   const endsBefore = point
-    ? compare(start, dayStart) < 0
-    : compare(end, dayStart) <= 0;
-  if (endsBefore || compare(start, dayEnd) >= 0) {
+    ? Temporal.ZonedDateTime.compare(start, dayStart) < 0
+    : Temporal.ZonedDateTime.compare(end, dayStart) <= 0;
+  if (endsBefore || Temporal.ZonedDateTime.compare(start, dayEnd) >= 0) {
     return null;
   }
   return {
-    segmentEnd: compare(end, dayEnd) > 0 ? dayEnd : end,
-    segmentStart: compare(start, dayStart) < 0 ? dayStart : start,
+    segmentEnd: Temporal.ZonedDateTime.compare(end, dayEnd) > 0 ? dayEnd : end,
+    segmentStart:
+      Temporal.ZonedDateTime.compare(start, dayStart) < 0 ? dayStart : start,
   };
 }
 
@@ -394,14 +394,16 @@ export function dayItemsInOrder(day: string, items: ItemsByDay): DayItem[] {
     ...typed("task", items.tasks),
     ...typed("workout", items.workouts),
   ];
-  const { compare } = Temporal.ZonedDateTime;
   return [
     ...typed("allDay", items.allDay),
     ...typed("allDayTask", items.allDayTasks),
     ...timed.sort(
       (a, b) =>
-        compare(a.item.segmentStart, b.item.segmentStart) ||
-        compare(a.item.segmentEnd, b.item.segmentEnd)
+        Temporal.ZonedDateTime.compare(
+          a.item.segmentStart,
+          b.item.segmentStart
+        ) ||
+        Temporal.ZonedDateTime.compare(a.item.segmentEnd, b.item.segmentEnd)
     ),
   ];
 }

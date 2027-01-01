@@ -76,7 +76,7 @@ function invalidateAfterWrite(queryClient: QueryClient) {
     _error: Error | null,
     calendar: CalendarIdentifier
   ) => {
-    invalidateGoogleEventQueries(queryClient, [calendar]);
+    void invalidateGoogleEventQueries(queryClient, [calendar]);
   };
 }
 

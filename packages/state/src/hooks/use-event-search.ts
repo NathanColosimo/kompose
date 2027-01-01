@@ -25,6 +25,7 @@ function typingPause(signal: AbortSignal): Promise<void> {
     const timer = setTimeout(resolve, TYPING_PAUSE_MS);
     signal.addEventListener("abort", () => {
       clearTimeout(timer);
+      // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- a signal's reason is `any`
       reject(signal.reason);
     });
   });
@@ -74,7 +75,7 @@ export function useEventSearch(query: string, today: Temporal.PlainDate) {
       ),
       refetch: () => {
         for (const result of queries) {
-          result.refetch();
+          void result.refetch();
         }
       },
     }),

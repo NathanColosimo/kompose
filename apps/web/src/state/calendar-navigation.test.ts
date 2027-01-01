@@ -31,7 +31,7 @@ import {
 } from "./calendar-navigation";
 import { dashboardViewportWidthAtom } from "./sidebar";
 
-const date = Temporal.PlainDate.from;
+const date = (iso: string) => Temporal.PlainDate.from(iso);
 
 function storeShowing(count: number, viewportWidth: number) {
   const store = createStore();

@@ -213,14 +213,17 @@ export function repeatingTasks(
 // Postgres returns jsonb keys in its own order, and toggling a weekday in an
 // editor reorders `byDay`.
 const comparableJson = (value: unknown) =>
-  JSON.stringify(value ?? null, (_key, part) => {
+  JSON.stringify(value ?? null, (_key, part: unknown) => {
     if (Array.isArray(part)) {
-      return part.every((item) => typeof item === "string")
-        ? [...part].sort()
-        : part;
+      const list: unknown[] = part;
+      return list.every((item) => typeof item === "string")
+        ? [...list].sort()
+        : list;
     }
     return part && typeof part === "object"
-      ? Object.fromEntries(Object.entries(part).sort())
+      ? Object.fromEntries(
+          Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1))
+        )
       : part;
   });
 
@@ -229,14 +232,16 @@ export function changedFields<Fields extends object>(
   task: Fields,
   edit: Partial<Fields>
 ): Partial<Fields> {
-  // Object.entries and fromEntries widen the keys to string.
-  return Object.fromEntries(
-    Object.entries(edit).filter(
-      ([key, value]) =>
-        value !== undefined &&
-        comparableJson(value) !== comparableJson(task[key as keyof Fields])
-    )
-  ) as Partial<Fields>;
+  const changed: Partial<Fields> = {};
+  for (const key in edit) {
+    if (
+      edit[key] !== undefined &&
+      comparableJson(edit[key]) !== comparableJson(task[key])
+    ) {
+      changed[key] = edit[key];
+    }
+  }
+  return changed;
 }
 
 /** Progress belongs to one occurrence, so later days start unticked. */

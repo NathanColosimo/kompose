@@ -17,6 +17,7 @@ import { redis } from "@kompose/redis";
 import { betterAuth } from "better-auth/minimal";
 import { genericOAuth, jwt, lastLoginMethod } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
+import { z } from "zod";
 import { connectLinkedAccount, reactivateConnection } from "./connections";
 import { googleLinkConsent } from "./google-oauth";
 import { MCP_RESOURCE, MCP_SCOPE } from "./mcp";
@@ -27,6 +28,13 @@ import {
   validateSignInProvider,
 } from "./sign-in-providers";
 import { cleanUpBeforeUnlink } from "./unlink-cleanup";
+
+const whoopProfileSchema = z.object({
+  email: z.string().min(1),
+  first_name: z.string().nullish(),
+  last_name: z.string().nullish(),
+  user_id: z.number().positive(),
+});
 
 export const auth = betterAuth({
   account: {
@@ -115,24 +123,17 @@ export const auth = betterAuth({
               return null;
             }
 
-            const profile = (await response.json()) as {
-              email?: string;
-              first_name?: string;
-              last_name?: string;
-              user_id?: number;
-            };
-
-            const id = profile.user_id;
-            const email = profile.email;
-
-            if (!(id && email)) {
+            const { data: profile } = whoopProfileSchema.safeParse(
+              await response.json()
+            );
+            if (!profile) {
               return null;
             }
 
             return {
-              email,
+              email: profile.email,
               emailVerified: true,
-              id: String(id),
+              id: String(profile.user_id),
               image: undefined,
               name: [profile.first_name, profile.last_name]
                 .filter(Boolean)

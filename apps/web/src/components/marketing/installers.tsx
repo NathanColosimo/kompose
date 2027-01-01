@@ -132,13 +132,13 @@ export function Installers(downloads: Downloads) {
               );
             })}
           </ul>
-          {downloads.links.linux && (
+          {downloads.links.linux ? (
             <p>
               On Linux, integrate the AppImage with your desktop using
               AppImageLauncher so your browser can return to Kompose after
               sign-in.
             </p>
-          )}
+          ) : null}
           <a className="releases" href={downloads.releasesUrl}>
             Release notes and earlier versions <ArrowUpRight size={16} />
           </a>

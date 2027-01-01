@@ -49,10 +49,9 @@ function DesktopCommandBar() {
   const { feedback, user } = useWorkspaceSession();
   // An event found here opens as this window has it, so it has to be current.
   useRealtimeSync({ userId: user?.id });
-  const handleShowMainWindow = useCallback(
-    () => desktopBridge().showMainWindow(),
-    []
-  );
+  const handleShowMainWindow = useCallback(() => {
+    void desktopBridge().showMainWindow();
+  }, []);
   let view: "content" | "feedback" | "signed-out" = "signed-out";
   if (feedback) {
     view = "feedback";
@@ -78,7 +77,7 @@ function DesktopCommandBar() {
         // before the window hides, or the main Kompose window would flicker.
         desktopBridge()
           .dismissCommandBar()
-          .catch((error) => {
+          .catch((error: unknown) => {
             console.warn("Failed to dismiss command bar window.", error);
           });
       }
@@ -108,7 +107,7 @@ function DesktopCommandBar() {
       }
       desktopBridge()
         .resizeCommandBar(height)
-        .catch((error) => {
+        .catch((error: unknown) => {
           console.warn("Failed to resize command bar window.", error);
         });
     });
@@ -138,10 +137,10 @@ function DesktopCommandBar() {
           key={timesOpened}
           listsUnsaved
           onPick={(pick) => {
-            // The desktop app hands it to the main window without reading it.
             desktopBridge()
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the desktop app hands it to the main window without reading it
               .openTask(pick as DesktopTaskSelection)
-              .catch((error) => {
+              .catch((error: unknown) => {
                 console.warn("Failed to open a pick in Kompose.", error);
               });
           }}

@@ -39,7 +39,7 @@ const YEAR_SECS = 365 * 86_400;
 
 /** Parse YouTube's duration form, e.g. PT1H2M10S, or P1W2DT6H for a long video. */
 function parseIsoDuration(iso: string): number {
-  const groups = iso.match(ISO_DURATION_PATTERN)?.groups;
+  const groups = ISO_DURATION_PATTERN.exec(iso)?.groups;
   const amount = (unit: string) => Number(groups?.[unit] ?? 0);
   const days = amount("weeks") * 7 + amount("days");
   const total =

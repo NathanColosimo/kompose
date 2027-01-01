@@ -3,13 +3,12 @@ import { RRuleTemporal } from "rrule-temporal";
 import { Temporal } from "temporal-polyfill";
 import { RECURRENCE_DAYS } from "./recurrence-days";
 
+/** The ones the repeat editors offer. */
+const FREQUENCIES = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 export type EventRecurrenceFrequency =
   | "none"
   | "custom"
-  | "DAILY"
-  | "WEEKLY"
-  | "MONTHLY"
-  | "YEARLY";
+  | (typeof FREQUENCIES)[number];
 
 type EventRecurrenceEnd =
   | { type: "none" }
@@ -57,11 +56,7 @@ export function parseGoogleEventRecurrenceRule(
       dtstart: RULE_REFERENCE,
       temporal: Temporal,
     }).options();
-    let freq: EventRecurrenceFrequency = "custom";
-    if (["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(options.freq)) {
-      // These are the four frequencies the editors offer.
-      freq = options.freq as EventRecurrenceFrequency;
-    }
+    const freq = FREQUENCIES.find((known) => known === options.freq);
     const until = UNTIL_PART.exec(rule.slice(6))?.[1];
     let end: EventRecurrenceEnd = { type: "none" };
     if (until) {
@@ -72,7 +67,7 @@ export function parseGoogleEventRecurrenceRule(
     return {
       byDay: options.byDay ?? [],
       end,
-      freq,
+      freq: freq ?? "custom",
       interval: options.interval ?? 1,
       monthDays: (options.byMonthDay ?? []).map(String),
     };
@@ -207,11 +202,10 @@ export function weeklySelection(byDay: string[], start: Temporal.PlainDate) {
   const days = byDay.length > 0 ? byDay : [weekdayCodeOf(start)];
   return {
     days,
-    toggle(day: string) {
-      return days.includes(day)
+    toggle: (day: string) =>
+      days.includes(day)
         ? days.filter((value) => value !== day)
-        : weekOrdered([...days, day]);
-    },
+        : weekOrdered([...days, day]),
   };
 }
 

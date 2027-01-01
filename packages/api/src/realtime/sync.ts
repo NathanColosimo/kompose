@@ -62,7 +62,7 @@ export async function* createUserSyncEventIterator(
 
   subscriber.on("message", (_channel, message) => {
     try {
-      const data = JSON.parse(message);
+      const data: unknown = JSON.parse(message);
       if (data === streamId) {
         close();
         return;

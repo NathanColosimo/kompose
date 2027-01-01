@@ -27,7 +27,7 @@ import {
   moveSubtaskInsideParent,
   parentRangeMessage,
 } from "@kompose/api/routers/task/subtasks";
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient, UseQueryResult } from "@tanstack/react-query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { atom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo, useState } from "react";
@@ -57,7 +57,7 @@ export function refreshAfterLastWrite(queryClient: QueryClient) {
   // Not returned: the write would stay pending until the refetch ends,
   // so the list guard would discard its result.
   if (queryClient.isMutating({ mutationKey: TASK_WRITE_KEY }) === 1) {
-    refreshQueries(queryClient, TASKS_QUERY_KEY);
+    void refreshQueries(queryClient, TASKS_QUERY_KEY);
   }
 }
 
@@ -78,27 +78,35 @@ export const taskQuestionAtom = atom<TaskQuestion | null>(null);
 /** The last thing done, if it can be taken back. The web's Ctrl+Z reads it. */
 export const lastChangeAtom = atom<{ takeBack: () => void } | null>(null);
 
-interface UseTasksQueryOptions<T> {
+interface TasksQueryOptions {
   refetchOnMount?: boolean | "always";
   refetchOnWindowFocus?: boolean | "always";
+}
+
+interface TasksQuerySelect<T> {
   /**
    * The part of the list the caller reads. A caller that reads only `data`
    * is drawn again only when that part changes.
    */
-  select?: (tasks: Task[]) => T;
+  select: (tasks: Task[]) => T;
 }
 
 /** One for every render, or what's worked out from it would run each time. */
 const NO_TASKS: Task[] = [];
 
-/** `T` is `Task[]` without a `select`, which a default can't tell the type. */
-const everyTask = <T>(tasks: Task[]) => tasks as T;
+const everyTask = (tasks: Task[]) => tasks;
 
-export function useTasksQuery<T = Task[]>({
+export function useTasksQuery<T>(
+  options: TasksQueryOptions & TasksQuerySelect<T>
+): UseQueryResult<T>;
+export function useTasksQuery(
+  options?: TasksQueryOptions & { select?: never }
+): UseQueryResult<Task[]>;
+export function useTasksQuery({
   // Not written out here, where it makes React Compiler skip the hook.
   select = everyTask,
   ...options
-}: UseTasksQueryOptions<T> = {}) {
+}: TasksQueryOptions & Partial<TasksQuerySelect<unknown>> = {}) {
   const { orpc } = useStateConfig();
   return useQuery({
     ...tasksQueryOptions(orpc),
@@ -325,7 +333,7 @@ export function useTaskMutations() {
       if (scope !== "this") {
         return {};
       }
-      queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+      void queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       const now = Temporal.Now.instant();
       const updated: Task = {
         ...next,
@@ -529,7 +537,7 @@ function useBlockWrite<Input extends BlockWrite>(
       if (outside.length > 0) {
         throw new Error(parentRangeMessage(next, outside));
       }
-      queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
+      void queryClient.cancelQueries({ queryKey: TASKS_QUERY_KEY });
       changeTasks(queryClient, () =>
         tasks.map((task) => (task === previous ? next : task))
       );
@@ -571,7 +579,7 @@ export function useAddTime(task: Task, parent?: Task) {
     block:
       (input && "blocks" in input ? input.blocks.at(-1) : input?.block) ?? null,
     error,
-    setBlock(block: BlockSlot | null) {
+    setBlock: (block: BlockSlot | null) => {
       if (!block) {
         setInput(null);
         return;
@@ -596,7 +604,7 @@ export function useAddTime(task: Task, parent?: Task) {
     },
     /** Closes the form. A save the server refuses opens it again with the
      * same entry, unless a new one has started. */
-    submit() {
+    submit: () => {
       if (input) {
         setInput(null);
         addTime

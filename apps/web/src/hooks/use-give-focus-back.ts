@@ -10,7 +10,7 @@ export function useGiveFocusBack() {
   const cameFrom = useRef<HTMLElement>(null);
   return {
     /** For `onCloseAutoFocus`. */
-    giveBack(event: Event) {
+    giveBack: (event: Event) => {
       returnFocus(event, cameFrom.current);
       // The next question may open with the focus nowhere.
       cameFrom.current = null;
@@ -19,7 +19,7 @@ export function useGiveFocusBack() {
      * For `onFocus`, and for `onBlur`: a menu that closes for the dialog hands
      * the focus to its row, and the dialog takes it back.
      */
-    remember({ currentTarget, relatedTarget }: FocusEvent<HTMLElement>) {
+    remember: ({ currentTarget, relatedTarget }: FocusEvent<HTMLElement>) => {
       if (
         relatedTarget instanceof HTMLElement &&
         !currentTarget.contains(relatedTarget)

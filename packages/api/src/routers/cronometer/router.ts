@@ -7,6 +7,7 @@ import { CronometerService } from "./service";
 const os = authed.cronometer;
 
 export const cronometerRouter = {
+  // oxlint-disable-next-line typescript/no-unsafe-argument -- oRPC types a limiter's output `any`
   connect: os.connect.use(signInRateLimit).effect(function* ({
     context,
     errors,

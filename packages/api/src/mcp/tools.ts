@@ -37,10 +37,7 @@ const update = {
 };
 
 /** Exposes an app procedure as an MCP tool, keeping its schemas and middleware. */
-function tool<T extends AnyProcedure>(
-  procedure: T,
-  meta: Parameters<typeof mcp.tool>[0]
-) {
+function tool(procedure: AnyProcedure, meta: Parameters<typeof mcp.tool>[0]) {
   return new DecoratedProcedure(procedure["~orpc"]).meta(mcp.tool(meta));
 }
 

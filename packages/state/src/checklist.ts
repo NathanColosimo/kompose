@@ -113,6 +113,7 @@ export function showWhileSaving(
       const next = sameItems(shown, sent) ? untouched : [...shown, ...back];
       return next ? { ...rest, checklist: next } : rest;
     });
+  // oxlint-disable-next-line promise/prefer-catch, promise/catch-or-return -- `catch` answers a refusal a step later, while the editor resizes
   write.then(
     () => answer(),
     () => answer(before, item && [item])

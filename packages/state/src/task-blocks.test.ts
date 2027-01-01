@@ -8,7 +8,7 @@ import {
 } from "./task-blocks";
 import { hourBlock } from "./task-fixtures.test";
 
-const date = Temporal.PlainDate.from;
+const date = (iso: string) => Temporal.PlainDate.from(iso);
 const nineAm = Temporal.PlainTime.from("09:00");
 const mondayNoon = Temporal.ZonedDateTime.from(
   "2026-12-14T12:00[America/New_York]"

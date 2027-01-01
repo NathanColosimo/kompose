@@ -31,6 +31,7 @@ type AppRuntime = ManagedRuntime.ManagedRuntime<AppServices, never>;
 
 // Vite re-evaluates modules on reload; reuse the runtime so each reload
 // doesn't open another Postgres pool.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- nothing else sets it
 const globalForRuntime = globalThis as { komposeAppRuntime?: AppRuntime };
 
 export const appRuntime: AppRuntime =
