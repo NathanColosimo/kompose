@@ -67,7 +67,7 @@
     "build:desktop": "turbo run build --filter=@kompose/electron",
     "db:check": "bun run --cwd packages/db db:check",
     "db:down": "turbo run db:down -F @kompose/db",
-    "db:generate": "turbo run db:generate -F @kompose/db",
+    "db:generate": "bun run --cwd packages/db db:generate",
     "db:migrate": "turbo run db:migrate -F @kompose/db",
     "db:push": "turbo run db:push -F @kompose/db",
     "db:start": "turbo run db:start -F @kompose/db",

@@ -1,7 +1,6 @@
 import type { KnipConfig } from "knip";
 
 const config: KnipConfig = {
-  ignore: [".agents/**"],
   // Every package is imported only inside this repo, so an export of a package
   // entry file that nothing imports is unused too.
   includeEntryExports: true,
