@@ -109,6 +109,7 @@ import {
   EditorTitle,
   EditorValue,
   HUNG,
+  focusEditor,
   pasteOneLine,
   rowsOf,
   saveOnEnter,
@@ -1319,7 +1320,10 @@ function MeetingLine({
         aria-label="Remove Google Meet"
         autoFocus
         className={EDITOR_ASIDE}
-        onClick={onRemove}
+        onClick={({ currentTarget }) => {
+          focusEditor(currentTarget);
+          onRemove();
+        }}
       >
         Remove
       </EditorValue>

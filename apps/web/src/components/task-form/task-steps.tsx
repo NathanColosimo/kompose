@@ -45,6 +45,7 @@ import {
   EditorFold,
   EditorLine,
   HUNG,
+  focusEditor,
   pasteOneLine,
   rowsOf,
 } from "@/components/editor-line";
@@ -333,7 +334,10 @@ export function TaskSteps({
             <button
               aria-label={`Remove ${row.text}`}
               className={cn(ACTION, "-mr-1.5")}
-              onClick={() => change(without(row.key), adding)}
+              onClick={({ currentTarget }) => {
+                focusEditor(currentTarget);
+                change(without(row.key), adding);
+              }}
               title="Remove"
               type="button"
             >

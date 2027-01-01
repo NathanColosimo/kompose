@@ -65,6 +65,10 @@ export function saveOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
   }
 }
 
+/** The keys go to the editor once the button pressed is gone. */
+export const focusEditor = (button: HTMLElement) =>
+  button.closest<HTMLElement>("[data-editor]")?.focus({ preventScroll: true });
+
 export function EditorTitle({
   example,
   noteId,
