@@ -587,7 +587,9 @@ export const TaskRow = React.memo(function TaskRowInner({
     >
       <View
         className={selected ? "bg-secondary" : surface}
-        onTouchStart={isBuilt ? undefined : touch}
+        // Not taken off once built: without it React Native moves what's inside
+        // to another parent, which ends the hold that opens the menu.
+        onTouchStart={touch}
       >
         <Link asChild href={`/task/${task.id}`} onPress={held.hold}>
           <Link.Trigger>
