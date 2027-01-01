@@ -379,7 +379,25 @@ export function isElapsedOffset(tokens: Token[]): boolean {
   return offset !== null && tokens.length === offset.length;
 }
 
-/** The unit an offset counts in, "business days" included. */
+/** The end of a range: "to 3" in "2 to 3 days", "or two" in "a week or two". */
+function offsetRangeEnd(
+  tokens: Token[],
+  i: number,
+  ...joins: string[]
+): Read<number> {
+  const end = is(tokens[i], ...joins) ? amountAt(tokens, i + 1) : null;
+  if (!end) {
+    return null;
+  }
+  const length = 1 + end.length;
+  const unit = unitAt(tokens, i + length);
+  // A range of hours gives no time, so "in 2 or 3 hours" stays in the title.
+  return is(tokens[i], "or") && (unit === "hour" || unit === "minute")
+    ? null
+    : read(end.value, length);
+}
+
+/** The unit an offset counts in, "business days" and "week or two" included. */
 function offsetUnitAt(
   tokens: Token[],
   i: number
@@ -388,23 +406,9 @@ function offsetUnitAt(
     return read("businessDay", 2);
   }
   const unit = unitAt(tokens, i);
-  return unit && read(unit);
-}
-
-/** The end of a range of hours or minutes: "to 3 hours" in "in 2 to 3 hours". */
-function offsetRangeEnd(
-  tokens: Token[],
-  i: number
-): Read<{ unit: "hour" | "minute"; upper: number }> {
-  const upper = is(tokens[i], "to", "-", "–") ? amountAt(tokens, i + 1) : null;
-  if (!upper) {
-    return null;
-  }
-  const at = i + 1 + upper.length;
-  const unit = unitAt(tokens, at);
-  return unit === "hour" || unit === "minute"
-    ? read({ unit, upper: upper.value }, at + 1 - i)
-    : null;
+  return (
+    unit && read(unit, 1 + (offsetRangeEnd(tokens, i + 1, "or")?.length ?? 0))
+  );
 }
 
 /** "in 2 weeks", "3 days from now", "in an hour and a half", "a fortnight". */
@@ -415,14 +419,8 @@ function readOffset(tokens: Token[], i: number): Read<Offset> {
     return null;
   }
   let at = i + lead + (amount?.length ?? 0);
-  const range = lead && amount && offsetRangeEnd(tokens, at);
-  if (range) {
-    const { unit, upper } = range.value;
-    return read(
-      { type: "offset", unit, amount: amount.value, upper },
-      at - i + range.length
-    );
-  }
+  const upper = amount && offsetRangeEnd(tokens, at, "to", "-", "–", "or");
+  at += upper?.length ?? 0;
   const unit = offsetUnitAt(tokens, at);
   if (!unit) {
     return null;
@@ -439,7 +437,7 @@ function readOffset(tokens: Token[], i: number): Read<Offset> {
   if (!(lead || tailCue)) {
     return null;
   }
-  const spec = toOffset(value, unit.value);
+  const spec = toOffset(value, unit.value, upper?.value);
   return spec && read(spec, at - i + (tailCue?.length ?? 0));
 }
 
@@ -448,10 +446,15 @@ const elapsedSuffix = phraseTable([
   [OFFSET_TAIL.single, true],
 ]);
 
+/** A range is its first day. Of hours, its end can be on the day after. */
 function toOffset(
   amount: number,
-  unit: Unit | "fortnight" | "businessDay"
+  unit: Unit | "fortnight" | "businessDay",
+  upper?: number
 ): Offset | null {
+  if (upper !== undefined && (unit === "hour" || unit === "minute")) {
+    return { amount, type: "offset", unit, upper };
+  }
   if (unit === "fortnight") {
     return toOffset(amount * 14, "day");
   }
@@ -1735,8 +1738,9 @@ function readClause(
   if (readLastMonthDay(tokens, phrase, i + to)) {
     return read("range", 1 + to);
   }
-  // "after 2 days" is an offset. "after 2" is a clock.
-  const offset = is(tokens[i], "after") && readOffset(tokens, i);
+  // "after 2 days" and "2 to 3 days from now" are offsets. "after 2" and
+  // "2 to 3" are clocks.
+  const offset = readOffset(tokens, i);
   if (offset) {
     return readDayClause(tokens, i, phrase, marker, offset);
   }
@@ -2171,7 +2175,6 @@ function readDay(tokens: Token[], i: number, through: boolean): Read<DaySpec> {
     readHoliday(tokens, i) ??
     readNthOfMonth(tokens, i) ??
     readCalendarDate(tokens, i) ??
-    readOffset(tokens, i) ??
     readPeriod(tokens, i) ??
     readMonthDay(tokens, i) ??
     namedMonth(

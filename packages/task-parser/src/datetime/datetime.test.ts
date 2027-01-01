@@ -251,6 +251,12 @@ describe("resolveWhen", () => {
     // Elapsed clock offsets.
     ["in a quarter of a fortnight", "2026-10-30", "23:30"],
     ["in 1½ to 2 hours", "2026-10-27", null],
+    // The first day of a range, and never 2 to 3 PM today.
+    ["in 2 to 3 days", "2026-10-29", null],
+    ["in 2-3 weeks", "2026-11-10", null],
+    ["2 or 3 days from now", "2026-10-29", null],
+    ["in a week or two", "2026-11-03", null],
+    ["2 or 3 hours from now", "2026-10-27", "14:30"],
     ["in 3.5 hrs", "2026-10-27", "15:00"],
     ["2h from now", "2026-10-27", "13:30"],
     // Dotted numbers in clock and date contexts.
@@ -297,6 +303,7 @@ describe("resolveWhen", () => {
     "feb 29 2027",
     "the 31st of next month",
     "in 1.5 months",
+    "in 15 or 20 minutes",
     "3.5 hrs",
     "at 9.60",
     "32.03",
