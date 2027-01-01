@@ -106,6 +106,7 @@ import { useTaskLinkMetadata } from "@/lib/use-task-link-metadata";
 import { cn } from "@/lib/utils";
 import type {
   CalendarCreateFormInterop,
+  CalendarCreateHandover,
   CalendarCreateSharedFields,
 } from "../calendar/event-creation/create-form-shared";
 import {
@@ -739,20 +740,33 @@ export function TaskCreateForm({
 
   useSaveKey(formRef, showsNewItem !== false);
   useImperativeHandle(createInteropRef, () => ({
-    applySharedFields(fields: CalendarCreateSharedFields) {
-      setInitial(
-        buildTaskCreateValues({
-          // An event has none to hand over, so the task keeps its own.
-          checklist: values.checklist,
-          title: fields.title,
-          description: fields.description,
-          ...taskStartFromSharedFields(fields),
-          durationMinutes: fields.durationMinutes,
-        })
-      );
-      setEdits({});
+    applySharedFields({ setByHand, ...fields }: CalendarCreateHandover) {
+      const next = buildTaskCreateValues({
+        // An event has none to hand over, so the task keeps its own.
+        checklist: values.checklist,
+        title: fields.title,
+        description: fields.description,
+        ...taskStartFromSharedFields(fields),
+        durationMinutes: fields.durationMinutes,
+      });
+      setInitial(next);
+      setEdits({
+        ...(setByHand.startDate && { startDate: next.startDate }),
+        ...(setByHand.startTime && { startTime: next.startTime }),
+        ...(setByHand.durationMinutes && {
+          durationMinutes: next.durationMinutes,
+        }),
+      });
     },
-    getSharedFields: () => getSharedFieldsFromTaskValues(values),
+    getSharedFields: () => ({
+      ...getSharedFieldsFromTaskValues(values),
+      setByHand: {
+        durationMinutes: edits.durationMinutes !== undefined,
+        // Cleared, an event still starts somewhere.
+        startDate: Boolean(edits.startDate),
+        startTime: Boolean(edits.startTime),
+      },
+    }),
     leave() {
       // Leaving its field adds a link that's only typed. After a press on
       // another item, the focus is in that one's editor and stays there.

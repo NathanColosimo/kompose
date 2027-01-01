@@ -51,34 +51,6 @@ export function changedFields<T extends TemporalFormValues>(
 
 const TIME_OR_MOMENT = /(?:Time|Moment)$/u;
 
-const TIME_FIELDS = [
-  "endDate",
-  "endTime",
-  "startDate",
-  "startTime",
-] as const satisfies readonly (keyof WhenValues)[];
-
-/**
- * The hand-set times after the task tab hands `values` back to a form that
- * showed `shown`: the ones set here that came back as they were, and the
- * ones changed there. The rest (all day, the repeat, which the task tab
- * doesn't keep) the title reads again.
- */
-export function editsAfterTaskTab(
-  edits: Partial<WhenValues>,
-  shown: WhenValues,
-  values: WhenValues
-): Partial<WhenValues> {
-  const changed = changedFields(shown, values);
-  return Object.fromEntries(
-    TIME_FIELDS.filter(
-      (field) =>
-        field in changed ||
-        (field in edits && sameValue(edits[field], values[field]))
-    ).map((field) => [field, values[field]])
-  );
-}
-
 const pickerTime = (value: Temporal.PlainTime | null, kept: string) =>
   value ? value.toString({ smallestUnit: "minute" }) : kept;
 
@@ -115,11 +87,14 @@ function valuesOf(times: EventTimes, base: WhenValues): WhenValues {
 export function readEventForm<T extends WhenValues>({
   base,
   edits,
+  lengthByHand,
   now,
   read,
 }: {
   base: T;
   edits: Partial<T>;
+  /** In minutes. It wins over one in the title. */
+  lengthByHand?: number | null;
   /** In the app's time zone. */
   now: Temporal.ZonedDateTime;
   read: ParsedTask | null;
@@ -129,9 +104,13 @@ export function readEventForm<T extends WhenValues>({
     allDay: base.allDay,
     recurrence: base.recurrence,
   };
+  const onDay = read && readOnDay(read, times, now);
   const { draft, title } = readEventTitle(
     times,
-    read && readOnDay(read, times, now),
+    onDay && {
+      ...onDay,
+      durationMinutes: lengthByHand ?? onDay.durationMinutes,
+    },
     now.timeZoneId
   );
   const fromTitle = { ...base, ...(title && valuesOf(draft, base)) };

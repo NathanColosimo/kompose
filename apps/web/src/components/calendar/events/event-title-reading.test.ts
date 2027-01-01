@@ -11,11 +11,7 @@ import {
 } from "@/lib/temporal-utils";
 import { endDateFor, moveEventFormStart } from "./event-edit-utils";
 import type { WhenValues } from "./event-title-reading";
-import {
-  changedFields,
-  editsAfterTaskTab,
-  readEventForm,
-} from "./event-title-reading";
+import { changedFields, readEventForm } from "./event-title-reading";
 
 // A Wednesday.
 const now = Temporal.ZonedDateTime.from(
@@ -45,11 +41,16 @@ function shown(values: WhenValues) {
   };
 }
 
-function reading(marked: string, edits: Partial<WhenValues> = {}) {
+function reading(
+  marked: string,
+  edits: Partial<WhenValues> = {},
+  lengthByHand?: number
+) {
   const { spans, text } = parseMarkup(marked);
   const { title, values } = readEventForm({
     base: slot,
     edits,
+    lengthByHand,
     read: parsedTask(text, now, spans, [], []),
     now,
   });
@@ -163,6 +164,13 @@ describe("readEventForm", () => {
     ).toMatchObject({ repeat: ["RRULE:FREQ=DAILY"], title: "Lunch" });
   });
 
+  test("a length set by hand wins over the title's, and goes along with the start", () => {
+    expect(reading("[T:Lunch] [S:Friday 2pm] [M:45m]", {}, 120)).toMatchObject({
+      end: "2026-12-04 16:00",
+      start: "2026-12-04 14:00",
+    });
+  });
+
   test("an end set before the start by hand stays, for the form to flag", () => {
     expect(reading("[T:Lunch]", { endTime: "14:00" })).toMatchObject({
       end: "2026-12-02 14:00",
@@ -221,42 +229,6 @@ describe("an end picked by hand", () => {
     expect(
       afterPicks(endAt("23:00"), () => ({ endDate: day("2026-12-06") }))
     ).toMatchObject({ end: "2026-12-06 23:00", start: "2026-12-04 19:00" });
-  });
-});
-
-describe("editsAfterTaskTab", () => {
-  const shownHere: WhenValues = {
-    ...slot,
-    recurrence: ["RRULE:FREQ=WEEKLY"],
-    startTime: "14:00",
-  };
-  const handedBack: WhenValues = {
-    ...shownHere,
-    endMoment: undefined,
-    recurrence: [],
-    startMoment: undefined,
-  };
-
-  test("keeps a time set by hand that came back as it was", () => {
-    expect(
-      editsAfterTaskTab({ startTime: "14:00" }, shownHere, handedBack)
-    ).toEqual({ startTime: "14:00" });
-  });
-
-  test("takes a time changed on the task tab as set by hand", () => {
-    expect(
-      editsAfterTaskTab({}, shownHere, { ...handedBack, startTime: "16:00" })
-    ).toEqual({ startTime: "16:00" });
-  });
-
-  test("leaves the repeat the task tab dropped to the title", () => {
-    expect(
-      editsAfterTaskTab(
-        { recurrence: ["RRULE:FREQ=WEEKLY"] },
-        shownHere,
-        handedBack
-      )
-    ).toEqual({});
   });
 });
 
