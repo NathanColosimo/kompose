@@ -13,6 +13,13 @@ export function returnFocus(event: Event, trigger: HTMLElement | null) {
 export const isInQuestion = (target: EventTarget | null) =>
   target instanceof Element && target.closest('[role="alertdialog"]') !== null;
 
+/**
+ * Whether a key or the focus is in the command bar, which opens over an editor.
+ * By where it is: a pick closes the bar before the editor hears of its key.
+ */
+export const isInCommandBar = (target: EventTarget | null) =>
+  target instanceof Element && target.closest("[data-command-bar]") !== null;
+
 /** Scrolls an item that a search opened into view, unless its start is there. */
 export function bringIntoView(item: HTMLElement | null) {
   let list = item?.parentElement;

@@ -77,6 +77,7 @@ export function CommandBarContent({
   return (
     <Command
       className={className}
+      data-command-bar=""
       label="Command bar"
       onKeyDown={(event) => {
         // Tab completes a tag. The field is all that takes the focus here, and

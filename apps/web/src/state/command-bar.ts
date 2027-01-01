@@ -34,12 +34,34 @@ export type CommandBarPick =
 export const commandBarTextAtom = atom("");
 
 /** The picked event, while its editor is open on the calendar. */
-export const pickedEventAtom = atom<PickedEvent | null>(null);
+export const pickedEventAtom = atom<
+  (PickedEvent & { requestId: string }) | null
+>(null);
+
+/** More than one while an editor fades out and the next one is open. */
+const openEventEditors = new Set<() => void>();
+
+/**
+ * The bar opens over an event's editor, and a pick takes its place. Left open,
+ * it would keep its own days shown. Returns what an effect cleans up with.
+ */
+export function leaveOnPick(leave: () => void) {
+  openEventEditors.add(leave);
+  return () => {
+    openEventEditors.delete(leave);
+  };
+}
 
 /** Shows the day or the list that a pick is in, and opens its editor there. */
 export const openPickAtom = atom(null, (get, set, pick: CommandBarPick) => {
+  for (const leave of openEventEditors) {
+    leave();
+  }
   // Left in, an event's editor comes back whenever its day does.
-  set(pickedEventAtom, "event" in pick ? pick.event : null);
+  set(
+    pickedEventAtom,
+    "event" in pick ? { ...pick.event, requestId: crypto.randomUUID() } : null
+  );
   if ("newEvent" in pick) {
     return;
   }

@@ -25,7 +25,8 @@ command bar.
   toast. If the edits saved but the move to another calendar that followed
   didn't, the toast says that instead, and Save tries again. The mutations'
   side of this is `HeldSave`; see [state.md](./state.md#events).
-- **Cancel, Escape and a click outside discard the edits.**
+- **Cancel, Escape and a click outside discard the edits,** and so does a
+  pick in the command bar. Opening the bar doesn't: it goes over the editor.
 - **A form whose times can't be saved is stopped on every path** (Save,
   Cmd+Enter, the create popover's Save), and says why. The check and its
   words are shared with the iPhone app (`eventSaveBlockedReason`).

@@ -89,6 +89,7 @@ import type {
 } from "react";
 import {
   useDeferredValue,
+  useEffect,
   useId,
   useImperativeHandle,
   useRef,
@@ -149,7 +150,12 @@ import {
 } from "@/components/ui/select";
 import { TimePicker } from "@/components/ui/time-picker";
 import { useEditorPlace } from "@/hooks/use-editor-place";
-import { isInQuestion, returnFocus } from "@/lib/popover-trigger";
+import { useSaveKey } from "@/hooks/use-save-key";
+import {
+  isInCommandBar,
+  isInQuestion,
+  returnFocus,
+} from "@/lib/popover-trigger";
 import {
   formatTimeString,
   pickerDateToTemporal,
@@ -157,6 +163,7 @@ import {
 } from "@/lib/temporal-utils";
 import { useMagicTask } from "@/lib/use-magic-task";
 import { cn } from "@/lib/utils";
+import { leaveOnPick } from "@/state/command-bar";
 import type {
   CalendarCreateFormInterop,
   CalendarCreateSharedFields,
@@ -319,9 +326,15 @@ export function EventEditPopover({
             cancel();
           }}
           // A question over the editor, its own or a drop's, takes the focus.
+          // So does the command bar, under which the edits are kept.
           onInteractOutside={(e) => {
             e.preventDefault();
-            if (!isInQuestion(e.target)) {
+            if (
+              !(
+                isInQuestion(e.target) ||
+                (readOnlyReason === null && isInCommandBar(e.target))
+              )
+            ) {
               cancel();
             }
           }}
@@ -517,6 +530,7 @@ function EventEditForm({
   const now = useAtomValue(nowZonedDateTimeAtom);
   const timeZone = now.timeZoneId;
   const calendars = useAtomValue(googleCalendarsDataAtom);
+  useEffect(() => leaveOnPick(onCancel));
   const { updateEvent } = useGoogleEventMutations();
   const moveEvent = useMoveGoogleEventMutation();
   // An occurrence's repeat is its series'.
@@ -658,14 +672,7 @@ function EventEditForm({
   // Not behind a question over the editor, where Cmd+Enter would re-ask and
   // drop the choice made in it.
   const takesKeys = !(isAskingDelete || isAskingScope || isSaving);
-  useHotkeys(
-    "mod+enter",
-    (e) => {
-      e.preventDefault();
-      formRef.current?.requestSubmit();
-    },
-    { enabled: takesKeys, enableOnFormTags: true }
-  );
+  useSaveKey(formRef, takesKeys);
   // Backspace is the Mac's delete key.
   useHotkeys(
     "backspace, delete",
@@ -890,14 +897,7 @@ export function EventCreateForm({
   };
 
   const formRef = useRef<HTMLFormElement>(null);
-  useHotkeys(
-    "mod+enter",
-    (e) => {
-      e.preventDefault();
-      formRef.current?.requestSubmit();
-    },
-    { enabled: showsNewItem, enableOnFormTags: true }
-  );
+  useSaveKey(formRef, showsNewItem);
 
   return (
     <form

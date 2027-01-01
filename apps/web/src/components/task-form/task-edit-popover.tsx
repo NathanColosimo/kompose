@@ -6,10 +6,7 @@ import type {
   UpdateScope,
 } from "@kompose/api/routers/task/contract";
 import { changedFields, repeatDays } from "@kompose/api/routers/task/series";
-import {
-  commandBarOpenAtom,
-  commandBarTaskOpenRequestAtom,
-} from "@kompose/state/atoms/command-bar";
+import { commandBarTaskOpenRequestAtom } from "@kompose/state/atoms/command-bar";
 import { todayPlainDateAtom } from "@kompose/state/atoms/current-date";
 import { NEW_TAG_KEY } from "@kompose/state/atoms/tags";
 import { savesAtOnce, showWhileSaving } from "@kompose/state/checklist";
@@ -97,6 +94,7 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { holdTop, useEditorPlace } from "@/hooks/use-editor-place";
+import { useSaveKey } from "@/hooks/use-save-key";
 import {
   bringIntoView,
   isInQuestion,
@@ -474,20 +472,9 @@ function TaskEditForm({
     }
   };
 
-  useHotkeys(
-    "mod+enter",
-    (e) => {
-      e.preventDefault();
-      formRef.current?.requestSubmit();
-    },
-    // Not behind a dialog over the editor, where it would re-ask and drop
-    // the choice made in it.
-    {
-      enabled: shortcutsEnabled,
-      enableOnFormTags: true,
-    },
-    [shortcutsEnabled]
-  );
+  // Not behind a dialog over the editor, where it would re-ask and drop
+  // the choice made in it.
+  useSaveKey(formRef, shortcutsEnabled);
 
   return (
     <form
@@ -670,7 +657,6 @@ export function TaskCreateForm({
   showsNewItem?: boolean;
 }) {
   const submitted = useRef(false);
-  const isBarOpen = useAtomValue(commandBarOpenAtom);
   const { createTask } = useTaskMutations();
   const { tagsQuery } = useTags();
   const [initial, setInitial] = useState(() =>
@@ -751,16 +737,7 @@ export function TaskCreateForm({
     onClose();
   }
 
-  useHotkeys(
-    "mod+enter",
-    (e) => {
-      e.preventDefault();
-      formRef.current?.requestSubmit();
-    },
-    // Not behind the command bar, where the key is meant for what's in it.
-    { enabled: showsNewItem !== false && !isBarOpen, enableOnFormTags: true },
-    [isBarOpen, showsNewItem]
-  );
+  useSaveKey(formRef, showsNewItem !== false);
   useImperativeHandle(createInteropRef, () => ({
     applySharedFields(fields: CalendarCreateSharedFields) {
       setInitial(
