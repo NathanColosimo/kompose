@@ -40,6 +40,30 @@ export function newTaskDraft(
   };
 }
 
+function isSavable({
+  draft,
+  edits,
+  scheduleError,
+  task,
+  title,
+}: {
+  draft: TaskDraft;
+  edits: TaskEdits;
+  scheduleError: string | null;
+  task: Task | null;
+  title: string;
+}) {
+  // A repeat counts from a start day. One day of a saved one can be without,
+  // in the Inbox.
+  const { recurrence } = task ? edits : draft;
+  return Boolean(
+    title &&
+    draft.durationMinutes > 0 &&
+    (draft.startDate || !recurrence) &&
+    !scheduleError
+  );
+}
+
 /** Only what the user has set by hand. */
 export type TaskEdits = Partial<TaskDraft>;
 
@@ -157,12 +181,13 @@ export function useTaskEditor({
   }
 
   const savedTitle = resolvedTitle(draft, read);
-  const canSave = Boolean(
-    savedTitle &&
-    draft.durationMinutes > 0 &&
-    (draft.startDate || !(task ? edits : draft).recurrence) &&
-    !scheduleError
-  );
+  const canSave = isSavable({
+    draft,
+    edits,
+    scheduleError,
+    task,
+    title: savedTitle,
+  });
   const hasChanges = task
     ? Object.keys(editedFields(task, written)).length > 0
     : JSON.stringify(

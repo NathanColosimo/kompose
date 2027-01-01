@@ -23,6 +23,7 @@ import {
   todayPlainDateAtom,
 } from "@kompose/state/atoms/current-date";
 import { normalizedGoogleColorsAtomFamily } from "@kompose/state/atoms/google-colors";
+import type { CalendarWithSource } from "@kompose/state/atoms/google-data";
 import { googleCalendarsDataAtom } from "@kompose/state/atoms/google-data";
 import { mergeEventEdits } from "@kompose/state/event-reading";
 import {
@@ -110,6 +111,7 @@ import {
   pasteOneLine,
   rowsOf,
   saveOnEnter,
+  useLineOrWord,
 } from "@/components/editor-line";
 import { RecurrenceEditor } from "@/components/recurrence-editor";
 import { RecurrenceScopeDialog } from "@/components/recurrence-scope-dialog";
@@ -460,6 +462,35 @@ function eventFormValues({
   };
 }
 
+/** The fields that say when it is. */
+const TIME_FIELDS = [
+  "allDay",
+  "endDate",
+  "endTime",
+  "startDate",
+  "startTime",
+] as const satisfies (keyof EventFormValues)[];
+
+const selectedCalendar = (
+  calendars: CalendarWithSource[],
+  { selectedAccountId, selectedCalendarId }: EventFormValues
+) =>
+  calendars.find(
+    ({ accountId, calendar }) =>
+      accountId === selectedAccountId && calendar.id === selectedCalendarId
+  )?.calendar;
+
+function defaultSaveScope(
+  { recurringEventId }: GoogleEvent,
+  { calendarMoved, patternChanged }: EventSaveChanges
+): RecurrenceScope {
+  // Only a whole series can move to another calendar.
+  if (!recurringEventId || calendarMoved) {
+    return "all";
+  }
+  return patternChanged ? "following" : "this";
+}
+
 function EventEditForm({
   accountId,
   calendarId,
@@ -531,10 +562,7 @@ function EventEditForm({
     source: savedRecurrence,
   });
   const calendarTimeZone =
-    calendars.find(
-      (c) =>
-        c.accountId === accountId && c.calendar.id === values.selectedCalendarId
-    )?.calendar.timeZone ?? timeZone;
+    selectedCalendar(calendars, values)?.timeZone ?? timeZone;
   const times = buildTemporalPayload(
     values,
     isRecurring || values.recurrence.length > 0 ? calendarTimeZone : undefined
@@ -564,11 +592,11 @@ function EventEditForm({
     seriesRuleLoaded: Boolean(event.recurrence?.length || series.ruleReady),
   };
   const disabledScopes = eventSaveDisabledScopes(scopeChanges);
-  let defaultScope: RecurrenceScope = "all";
-  if (event.recurringEventId && !selectedCalendarId) {
-    defaultScope = patternChanged ? "following" : "this";
-  }
-  const scope = chosenScope(pickedScope, defaultScope, disabledScopes);
+  const scope = chosenScope(
+    pickedScope,
+    defaultSaveScope(event, scopeChanges),
+    disabledScopes
+  );
 
   // Not in the `try`: React Compiler skips a component that has it there.
   const moveFailureMessage = isChanged
@@ -718,11 +746,7 @@ function EventEditForm({
         options={RECURRENCE_SCOPE_OPTIONS}
         // The same line a drop on the grid shows, when its times change.
         subject={
-          changed.startDate ||
-          changed.startTime ||
-          changed.endDate ||
-          changed.endTime ||
-          changed.allDay !== undefined
+          TIME_FIELDS.some((field) => field in changed)
             ? eventScopeSubject(edited, dateMoved, timeZone)
             : undefined
         }
@@ -774,11 +798,7 @@ export function EventCreateForm({
       : null;
   const titleNoteId = useId();
   const blockedReason = formBlockedReason(values, [], now.timeZoneId);
-  const calendarTimeZone = calendars.find(
-    (c) =>
-      c.accountId === values.selectedAccountId &&
-      c.calendar.id === values.selectedCalendarId
-  )?.calendar.timeZone;
+  const calendarTimeZone = selectedCalendar(calendars, values)?.timeZone;
 
   const minutes = pickerDateToTemporal(values.startDate)
     .toPlainDateTime(values.startTime)
@@ -950,35 +970,26 @@ function EventFields({
   titleNoteId?: string;
   values: EventFormValues;
 }) {
-  const calendars = useAtomValue(googleCalendarsDataAtom);
-  const calendarIndex = calendars.findIndex(
-    ({ accountId, calendar }) =>
-      accountId === values.selectedAccountId &&
-      calendar.id === values.selectedCalendarId
-  );
   const [showsEndDay, setShowsEndDay] = useState(false);
   const [showsPlace, setShowsPlace] = useState(false);
-  // While its editor is open, the repeat stays the word it was opened from.
-  const [hadRepeat, setHadRepeat] = useState<boolean | null>(null);
+  const isRuleUnavailable = series?.ruleUnavailable === true;
+  const { hasLine: repeats, ...repeatBox } = useLineOrWord(
+    values.recurrence.length > 0 || isRuleUnavailable
+  );
   // A change made while the series loads would keep its old rule.
-  if (hadRepeat !== null && series?.ruleUnavailable) {
-    setHadRepeat(null);
+  if (repeatBox.isOpen && isRuleUnavailable) {
+    repeatBox.onOpenChange(false);
   }
   const endRef = useRef<HTMLButtonElement>(null);
   const { meetingLink, notesLink } = eventLinks({ ...event, ...values });
   const isMeetingAsked = Boolean(values.conferenceData?.createRequest);
   const hasPlace = showsPlace || values.location !== "";
-  const repeats =
-    hadRepeat ??
-    (values.recurrence.length > 0 || series?.ruleUnavailable === true);
-  // A line once it's set, and until then a word after the lines. The key keeps
-  // what's pressed when its word becomes a line.
+  // The key keeps what's pressed when its word becomes a line.
   const repeat = (
     <EventRepeat
-      isOpen={hadRepeat !== null}
+      {...repeatBox}
       key="repeat"
       onChange={(recurrence) => onChange({ recurrence })}
-      onOpenChange={(opens) => setHadRepeat(opens ? repeats : null)}
       series={series}
       showsRule={repeats}
       timeZone={seriesTimeZone}
@@ -990,7 +1001,6 @@ function EventFields({
     <>
       <div className="relative">
         <EventColor
-          calendarColor={calendars[calendarIndex]?.calendar.backgroundColor}
           onChange={(colorId) => onChange({ colorId })}
           values={values}
         />
@@ -1017,20 +1027,12 @@ function EventFields({
             {blockedReason}
           </p>
         ) : null}
-        {meetingLink ? <JoinLine leads={joinLeads} link={meetingLink} /> : null}
-        {isMeetingAsked && !meetingLink ? (
-          <EditorLine icon={<Video />}>
-            Google Meet
-            <EditorValue
-              aria-label="Remove Google Meet"
-              autoFocus
-              className={EDITOR_ASIDE}
-              onClick={() => onChange({ conferenceData: undefined })}
-            >
-              Remove
-            </EditorValue>
-          </EditorLine>
-        ) : null}
+        <MeetingLine
+          isAsked={isMeetingAsked}
+          leads={joinLeads}
+          link={meetingLink}
+          onRemove={() => onChange({ conferenceData: undefined })}
+        />
         {hasPlace ? (
           <EditorLine className="flex-nowrap items-start" icon={<MapPin />}>
             <EventPlace
@@ -1060,51 +1062,11 @@ function EventFields({
           {notesLink ? <OpenLink href={notesLink} /> : null}
         </EditorLine>
         {repeats ? repeat : null}
-        <EditorLine icon={<CalendarDays />}>
-          <Select
-            onValueChange={(index) => {
-              const { accountId, calendar } = calendars[Number(index)];
-              onChange({
-                selectedAccountId: accountId,
-                selectedCalendarId: calendar.id,
-              });
-            }}
-            value={String(calendarIndex)}
-          >
-            <SelectTrigger
-              aria-label="Calendar"
-              className="hover:bg-muted dark:hover:bg-muted -ml-1.5 h-7 max-w-[calc(100%+0.75rem)] border-0 bg-transparent px-1.5 text-sm disabled:opacity-100 dark:bg-transparent [&>svg]:hidden"
-            >
-              {/* Its color is beside the title. */}
-              <SelectValue>
-                {calendars[calendarIndex]?.calendar.summary}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {calendars.map(({ accountId, calendar }, index) =>
-                canWriteCalendar(calendar.accessRole) &&
-                // Google can't move an event to another account.
-                (!event || accountId === values.selectedAccountId) ? (
-                  <SelectItem
-                    key={`${accountId}::${calendar.id}`}
-                    value={String(index)}
-                  >
-                    <span
-                      aria-hidden
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{
-                        background: pastelizeColor(calendar.backgroundColor),
-                      }}
-                    />
-                    <span className="truncate">
-                      {calendar.summary ?? "Calendar"}
-                    </span>
-                  </SelectItem>
-                ) : null
-              )}
-            </SelectContent>
-          </Select>
-        </EditorLine>
+        <EventCalendar
+          onChange={onChange}
+          staysInAccount={event !== undefined}
+          values={values}
+        />
         {/* The words start a line of their own, under it. */}
         <EditorLine className="h-0" icon={<Plus />} />
         {values.allDay ? null : (
@@ -1147,6 +1109,66 @@ function EventFields({
         )}
       </div>
     </>
+  );
+}
+
+/** The calendar it's in, to pick another. */
+function EventCalendar({
+  onChange,
+  staysInAccount,
+  values,
+}: Pick<ComponentProps<typeof EventFields>, "onChange" | "values"> & {
+  /** Google can't move a saved event to another account. */
+  staysInAccount: boolean;
+}) {
+  const calendars = useAtomValue(googleCalendarsDataAtom);
+  const selected = selectedCalendar(calendars, values);
+  const calendarIndex = calendars.findIndex(
+    ({ calendar }) => calendar === selected
+  );
+  return (
+    <EditorLine icon={<CalendarDays />}>
+      <Select
+        onValueChange={(index) => {
+          const { accountId, calendar } = calendars[Number(index)];
+          onChange({
+            selectedAccountId: accountId,
+            selectedCalendarId: calendar.id,
+          });
+        }}
+        value={String(calendarIndex)}
+      >
+        <SelectTrigger
+          aria-label="Calendar"
+          className="hover:bg-muted dark:hover:bg-muted -ml-1.5 h-7 max-w-[calc(100%+0.75rem)] border-0 bg-transparent px-1.5 text-sm disabled:opacity-100 dark:bg-transparent [&>svg]:hidden"
+        >
+          {/* Its color is beside the title. */}
+          <SelectValue>{selected?.summary}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {calendars.map(({ accountId, calendar }, index) =>
+            canWriteCalendar(calendar.accessRole) &&
+            (!staysInAccount || accountId === values.selectedAccountId) ? (
+              <SelectItem
+                key={`${accountId}::${calendar.id}`}
+                value={String(index)}
+              >
+                <span
+                  aria-hidden
+                  className="size-2.5 shrink-0 rounded-full"
+                  style={{
+                    background: pastelizeColor(calendar.backgroundColor),
+                  }}
+                />
+                <span className="truncate">
+                  {calendar.summary ?? "Calendar"}
+                </span>
+              </SelectItem>
+            ) : null
+          )}
+        </SelectContent>
+      </Select>
+    </EditorLine>
   );
 }
 
@@ -1271,6 +1293,36 @@ function EventWhen({
   );
 }
 
+function MeetingLine({
+  isAsked,
+  leads,
+  link,
+  onRemove,
+}: {
+  /** Google makes its Meet link when the event is saved. */
+  isAsked: boolean;
+  leads: boolean;
+  link: MeetingLink | null;
+  onRemove: () => void;
+}) {
+  if (link) {
+    return <JoinLine leads={leads} link={link} />;
+  }
+  return isAsked ? (
+    <EditorLine icon={<Video />}>
+      Google Meet
+      <EditorValue
+        aria-label="Remove Google Meet"
+        autoFocus
+        className={EDITOR_ASIDE}
+        onClick={onRemove}
+      >
+        Remove
+      </EditorValue>
+    </EditorLine>
+  ) : null;
+}
+
 function JoinLine({ leads, link }: { leads: boolean; link: MeetingLink }) {
   return (
     <EditorLine className="my-1" icon={<Video />}>
@@ -1302,17 +1354,17 @@ function isCallNow(event: GoogleEvent, now: Temporal.ZonedDateTime) {
 }
 
 function EventColor({
-  calendarColor,
   onChange,
-  values: { colorId, selectedAccountId },
+  values,
 }: {
-  calendarColor?: string;
   /** None is the calendar's. */
   onChange: (colorId: string | undefined) => void;
   values: EventFormValues;
 }) {
+  const { colorId } = values;
+  const calendars = useAtomValue(googleCalendarsDataAtom);
   const palette = useAtomValue(
-    normalizedGoogleColorsAtomFamily(selectedAccountId)
+    normalizedGoogleColorsAtomFamily(values.selectedAccountId)
   )?.event;
   return (
     <Popover>
@@ -1330,7 +1382,8 @@ function EventColor({
             className="size-3.5 rounded-full"
             style={{
               background: resolveGoogleEventColors({
-                calendarBackgroundColor: calendarColor,
+                calendarBackgroundColor: selectedCalendar(calendars, values)
+                  ?.backgroundColor,
                 colorId,
                 palette,
               }).background,

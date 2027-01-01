@@ -260,26 +260,27 @@ for (const row of matrix) {
             expectedDestination
           );
 
+          const listIf = (isListed: boolean) => (isListed ? [task] : []);
           const sections = getTaskSections([task], ctx);
-          expect(sections.inboxTasks).toEqual(!done && row.inbox ? [task] : []);
+          expect(sections.inboxTasks).toEqual(listIf(!done && row.inbox));
           expect(sections.plannedTasks).toEqual(
-            expectedSection === "planned" ? [task] : []
+            listIf(expectedSection === "planned")
           );
           expect(sections.unplannedTasks).toEqual(
-            expectedSection === "unplanned" ? [task] : []
+            listIf(expectedSection === "unplanned")
           );
           expect(sections.overdueTasks).toEqual(
-            expectedSection === "overdue" ? [task] : []
+            listIf(expectedSection === "overdue")
           );
           expect(sections.doneTasks).toEqual(
-            expectedSection === "done" ? [task] : []
+            listIf(expectedSection === "done")
           );
 
           const tagged = getTagTaskSections([task], tag.id, ctx);
           const tagOverdue = !done && row.todaySections[dueIndex] === "overdue";
-          expect(tagged.doneTasks).toEqual(done ? [task] : []);
-          expect(tagged.overdueTasks).toEqual(tagOverdue ? [task] : []);
-          expect(tagged.todoTasks).toEqual(done || tagOverdue ? [] : [task]);
+          expect(tagged.doneTasks).toEqual(listIf(done));
+          expect(tagged.overdueTasks).toEqual(listIf(tagOverdue));
+          expect(tagged.todoTasks).toEqual(listIf(!(done || tagOverdue)));
 
           // Opening a sidebar result must mount the task even if another day
           // was selected when the search started.

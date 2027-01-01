@@ -277,6 +277,51 @@ function recurrenceToSend(
   return changed ? draft.recurrence : undefined;
 }
 
+/**
+ * An occurrence carries no rule of its own: until the user changes the
+ * repeat, the form's is its series', which can load after the page opens.
+ */
+function recurrenceToShow(
+  draft: EventDraft,
+  seriesRecurrence: string[],
+  ruleUnavailable: boolean
+): string[] {
+  const followsSeries =
+    draft.mode === "edit" &&
+    draft.sourceEvent.recurringEventId &&
+    !ruleUnavailable &&
+    !draft.recurrenceEdited;
+  return followsSeries ? seriesRecurrence : draft.recurrence;
+}
+
+/** What the user may do with an event. A new one is on no calendar yet. */
+function accessTo(draft: EventDraft, calendars: CalendarOption[]) {
+  if (draft.mode === "create") {
+    return { ownCalendar: false, readOnlyReason: null };
+  }
+  const source = calendars.find(
+    (option) => option.calendarId === draft.sourceCalendar.calendarId
+  );
+  return {
+    /** The calendar the event is on, whatever is picked in the menu. */
+    ownCalendar: source?.accessRole === "owner",
+    readOnlyReason: calendarEventEditBlockReason(
+      draft.sourceEvent,
+      source?.accessRole
+    ),
+  };
+}
+
+/** Switching to timed and back leaves the default clocks on an all-day draft. */
+function withoutDefaultClocks(draft: EventDraft): EventDraft {
+  return draft.mode === "edit" &&
+    draft.allDay &&
+    draft.startTime?.equals(DEFAULT_START_TIME) &&
+    draft.endTime?.equals(DEFAULT_END_TIME)
+    ? { ...draft, startTime: null, endTime: null }
+    : draft;
+}
+
 // The page has closed by the time a write fails, so these say what didn't
 // happen rather than what's still in the editor.
 const CREATE_FAILED = "Couldn't create the event.";
@@ -366,14 +411,11 @@ export function useEventEditor({
     event: sourceEvent ?? null,
   });
   const seriesRecurrence = series.data?.recurrence ?? [];
-  // An occurrence carries no rule of its own: until the user changes the
-  // repeat, the form's is its series', which can load after the page opens.
-  const recurrence =
-    sourceEvent?.recurringEventId &&
-    !series.ruleUnavailable &&
-    !draft.recurrenceEdited
-      ? seriesRecurrence
-      : draft.recurrence;
+  const recurrence = recurrenceToShow(
+    draft,
+    seriesRecurrence,
+    series.ruleUnavailable
+  );
   const repeatRule = getPrimaryRecurrenceRule(recurrence);
   const repeatPattern = parseGoogleEventRecurrenceRule(repeatRule);
 
@@ -418,18 +460,7 @@ export function useEventEditor({
       })),
     value: calendarKey(draft.calendar),
   };
-  const sourceCalendarOption =
-    draft.mode === "edit"
-      ? calendarOptions.find(
-          (option) => option.calendarId === draft.sourceCalendar.calendarId
-        )
-      : undefined;
-  const readOnlyReason = sourceEvent
-    ? calendarEventEditBlockReason(
-        sourceEvent,
-        sourceCalendarOption?.accessRole
-      )
-    : null;
+  const { ownCalendar, readOnlyReason } = accessTo(draft, calendarOptions);
 
   // An existing event keeps its own zone (Google repeats a series in its
   // start's zone); a new one takes the app's.
@@ -532,19 +563,11 @@ export function useEventEditor({
 
   const needsScope = sourceEvent !== undefined && eventNeedsScope(sourceEvent);
 
-  // Switching to timed and back leaves the default clocks on an all-day draft.
-  const draftForComparison =
-    initialDraft.mode === "edit" &&
-    draft.allDay &&
-    draft.startTime?.equals(DEFAULT_START_TIME) &&
-    draft.endTime?.equals(DEFAULT_END_TIME)
-      ? { ...draft, startTime: null, endTime: null }
-      : draft;
   // A start put back leaves an `endMoment`: what counts is the end it sends.
   const shownAndSent = (from: EventDraft) =>
     JSON.stringify([{ ...from, endMoment: undefined }, timesOf(from)]);
   const hasChanges =
-    shownAndSent(draftForComparison) !== shownAndSent(initialDraft);
+    shownAndSent(withoutDefaultClocks(draft)) !== shownAndSent(initialDraft);
   const sent = payloadOf(draft);
   const blockedReason = eventSaveBlockedReason(sent, seriesTimeZone);
   const canSave = savedTitle.length > 0 && !blockedReason && hasChanges;
@@ -647,8 +670,7 @@ export function useEventEditor({
     canSave,
     draft,
     hasChanges,
-    /** The calendar the event is on, whatever is picked in the menu. */
-    ownCalendar: sourceCalendarOption?.accessRole === "owner",
+    ownCalendar,
     readOnlyReason,
     repeat: {
       day: repeatDay,

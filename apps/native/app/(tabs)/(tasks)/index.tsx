@@ -534,9 +534,66 @@ function TasksHeader({
   );
 }
 
+/** Opens what a widget's link asks for: a list, or a new task's form. */
+function useWidgetLink(
+  composerRef: React.RefObject<TaskComposerHandle | null>,
+  tagsQuery: ReturnType<typeof useTags>["tagsQuery"]
+) {
+  const router = useRouter();
+  const pane = useWorkspacePane();
+  const showList = useSetAtom(showListAtom);
+  const timeZone = getSystemTimeZone();
+  const link = useLocalSearchParams<{
+    compose?: string;
+    start?: string;
+    tag?: string;
+    view?: string;
+  }>();
+  const isLinkReady =
+    Boolean(link.compose || link.view) && !(link.tag && tagsQuery.isPending);
+  React.useEffect(() => {
+    if (!isLinkReady) {
+      return;
+    }
+    // Cleared once read, so the same link works again.
+    router.setParams({
+      compose: undefined,
+      start: undefined,
+      tag: undefined,
+      view: undefined,
+    });
+    // Hidden, the sidebar would take the link out of sight.
+    if (pane && !pane.sidebarShown) {
+      pane.toggleSidebar();
+    }
+    if (link.view === "today") {
+      showList("today");
+    }
+    const linked = newTaskFromLink(
+      { compose: link.compose, start: link.start, tag: link.tag },
+      Temporal.Now.zonedDateTimeISO(timeZone),
+      tagsQuery.data?.map((tag) => tag.id) ?? []
+    );
+    if (linked) {
+      composerRef.current?.open(linked);
+    }
+  }, [
+    composerRef,
+    isLinkReady,
+    link.compose,
+    link.start,
+    link.tag,
+    link.view,
+    pane,
+    router,
+    showList,
+    tagsQuery.data,
+    timeZone,
+  ]);
+}
+
 export default function TasksScreen() {
   const refreshTint = useColor("refreshTint");
-  const timeZone = getSystemTimeZone();
   const today = useAtomValue(todayPlainDateAtom);
   const router = useRouter();
 
@@ -555,7 +612,7 @@ export default function TasksScreen() {
   const itemCountRef = React.useRef(0);
   const committedList = React.useRef(list);
   const pane = useWorkspacePane();
-  const inSidebar = pane?.role === "sidebar";
+  const inSidebar = useWorkspaceRole() === "sidebar";
   React.useLayoutEffect(() => {
     if (committedList.current !== list) {
       committedList.current = list;
@@ -606,52 +663,7 @@ export default function TasksScreen() {
     },
   });
 
-  // A widget's link. Its params are cleared once read, so it works again.
-  const link = useLocalSearchParams<{
-    compose?: string;
-    start?: string;
-    tag?: string;
-    view?: string;
-  }>();
-  const isLinkReady =
-    Boolean(link.compose || link.view) && !(link.tag && tagsQuery.isPending);
-  React.useEffect(() => {
-    if (!isLinkReady) {
-      return;
-    }
-    router.setParams({
-      compose: undefined,
-      start: undefined,
-      tag: undefined,
-      view: undefined,
-    });
-    // Hidden, the sidebar would take the link out of sight.
-    if (pane && !pane.sidebarShown) {
-      pane.toggleSidebar();
-    }
-    if (link.view === "today") {
-      showList("today");
-    }
-    const linked = newTaskFromLink(
-      { compose: link.compose, start: link.start, tag: link.tag },
-      Temporal.Now.zonedDateTimeISO(timeZone),
-      tagsQuery.data?.map((tag) => tag.id) ?? []
-    );
-    if (linked) {
-      composer.current?.open(linked);
-    }
-  }, [
-    isLinkReady,
-    link.compose,
-    link.start,
-    link.tag,
-    link.view,
-    pane,
-    router,
-    showList,
-    tagsQuery.data,
-    timeZone,
-  ]);
+  useWidgetLink(composer, tagsQuery);
 
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const isOffline = useAtomValue(isOfflineAtom);

@@ -7,6 +7,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const idOf = (item: unknown) => (isRecord(item) ? item.id : undefined);
 
+const isSameTime = (old: unknown, next: unknown) =>
+  (old instanceof Temporal.Instant &&
+    next instanceof Temporal.Instant &&
+    old.equals(next)) ||
+  (old instanceof Temporal.PlainDate &&
+    next instanceof Temporal.PlainDate &&
+    old.equals(next)) ||
+  (old instanceof Temporal.PlainTime &&
+    next instanceof Temporal.PlainTime &&
+    old.equals(next));
+
 /**
  * What a refetch left unchanged keeps the object it had, so nothing reading
  * it draws again. TanStack's own `replaceEqualDeep` does this for plain JSON
@@ -42,15 +53,5 @@ export function keepUnchanged(old: unknown, next: unknown): unknown {
     }
     return same ? old : kept;
   }
-  return (old instanceof Temporal.Instant &&
-    next instanceof Temporal.Instant &&
-    old.equals(next)) ||
-    (old instanceof Temporal.PlainDate &&
-      next instanceof Temporal.PlainDate &&
-      old.equals(next)) ||
-    (old instanceof Temporal.PlainTime &&
-      next instanceof Temporal.PlainTime &&
-      old.equals(next))
-    ? old
-    : next;
+  return isSameTime(old, next) ? old : next;
 }

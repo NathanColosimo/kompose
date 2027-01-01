@@ -127,18 +127,17 @@ export function buildGoogleEventRecurrenceRule(
     return baseRule ?? null;
   }
 
-  const base = baseRule
+  const previous: Partial<ReturnType<RRuleTemporal["options"]>> = baseRule
     ? new RRuleTemporal({
         rruleString: baseRule,
         dtstart: RULE_REFERENCE,
         temporal: Temporal,
-      })
-    : undefined;
-  const previous = base?.options();
-  const frequencyChanged = previous?.freq !== freq;
+      }).options()
+    : {};
+  const frequencyChanged = previous.freq !== freq;
   const daysChanged =
-    byDay.join(",") !== (previous?.byDay ?? []).join(",") ||
-    monthDays.join(",") !== (previous?.byMonthDay ?? []).join(",");
+    byDay.join(",") !== (previous.byDay ?? []).join(",") ||
+    monthDays.join(",") !== (previous.byMonthDay ?? []).join(",");
   const until =
     end.type === "until"
       ? new RRuleTemporal({
@@ -149,16 +148,16 @@ export function buildGoogleEventRecurrenceRule(
       : undefined;
   const rule = new RRuleTemporal({
     ...previous,
-    dtstart: previous?.dtstart ?? RULE_REFERENCE,
+    dtstart: previous.dtstart ?? RULE_REFERENCE,
     temporal: Temporal,
     freq,
     interval,
     byDay: weekOrdered(byDay),
     byMonthDay: monthDays.map(Number),
-    byMonth: frequencyChanged ? undefined : previous?.byMonth,
-    byYearDay: frequencyChanged ? undefined : previous?.byYearDay,
-    byWeekNo: frequencyChanged ? undefined : previous?.byWeekNo,
-    bySetPos: frequencyChanged || daysChanged ? undefined : previous?.bySetPos,
+    byMonth: frequencyChanged ? undefined : previous.byMonth,
+    byYearDay: frequencyChanged ? undefined : previous.byYearDay,
+    byWeekNo: frequencyChanged ? undefined : previous.byWeekNo,
+    bySetPos: frequencyChanged || daysChanged ? undefined : previous.bySetPos,
     count: end.type === "count" ? end.count : undefined,
     until,
   })

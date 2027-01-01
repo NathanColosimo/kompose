@@ -16,7 +16,7 @@ import type { AllDayEventDrag } from "./drop-saves";
 import { eventDropTimes } from "./drop-saves";
 
 /** A repeating event's series loads while it is `held`: the question its drop asks needs it. */
-export function useEventDrag(held: GoogleEventSource | null) {
+export function useEventDrag(held: GoogleEventSource | null | undefined) {
   const timeZone = useAtomValue(timezoneAtom);
   const {
     updateEvent: { mutate },

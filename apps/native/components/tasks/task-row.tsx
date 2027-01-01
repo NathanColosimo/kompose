@@ -284,6 +284,32 @@ export function taskStepDetail(task: Task, subtasks: SubtaskFacts | undefined) {
   };
 }
 
+/** `day` has passed with the task still to do. */
+const isLate = (
+  day: Temporal.PlainDate,
+  today: Temporal.PlainDate,
+  isDone: boolean
+) => !isDone && Temporal.PlainDate.compare(day, today) < 0;
+
+function PlannedDay({
+  isDayListed = false,
+  isDone,
+  task: { dueDate, startDate, startTime },
+  today,
+}: {
+  isDayListed: boolean | undefined;
+  isDone: boolean;
+  task: Task;
+  today: Temporal.PlainDate;
+}) {
+  const plan =
+    startDate &&
+    formatPlan({ dueDate, startDate, startTime }, today, isDayListed);
+  return plan ? (
+    <TaskDetail danger={isLate(startDate, today, isDone)}>{plan}</TaskDetail>
+  ) : null;
+}
+
 function TaskDetails({
   asked,
   isDayListed,
@@ -298,9 +324,9 @@ function TaskDetails({
 }: {
   /** The block to ask about: "Worked today?". */
   asked: TaskBlock | null;
-  isDayListed: boolean;
+  isDayListed: boolean | undefined;
   isDone: boolean;
-  isUnderDone: boolean;
+  isUnderDone: boolean | undefined;
   onWorked: () => void;
   search: string;
   subtasks: SubtaskFacts | undefined;
@@ -317,13 +343,6 @@ function TaskDetails({
         tags.filter((tag) => lineWith(tag.name, search)).map((tag) => tag.id)
       )
     : undefined;
-  const { dueDate, startDate, startTime } = task;
-  const plan =
-    startDate &&
-    !isUnderDone &&
-    formatPlan({ dueDate, startDate, startTime }, today, isDayListed);
-  const isLate = (day: Temporal.PlainDate) =>
-    !isDone && Temporal.PlainDate.compare(day, today) < 0;
   return (
     <View className="flex-row items-center gap-2.5">
       {asked ? (
@@ -342,12 +361,17 @@ function TaskDetails({
         {matches?.size
           ? tagDetails(tags, size, { ids: matches, search })
           : null}
-        {plan && !asked ? (
-          <TaskDetail danger={isLate(startDate)}>{plan}</TaskDetail>
-        ) : null}
-        {dueDate ? (
-          <TaskDetail danger={isLate(dueDate)}>
-            {formatDue(dueDate, today)}
+        {asked || isUnderDone ? null : (
+          <PlannedDay
+            isDayListed={isDayListed}
+            isDone={isDone}
+            task={task}
+            today={today}
+          />
+        )}
+        {task.dueDate ? (
+          <TaskDetail danger={isLate(task.dueDate, today, isDone)}>
+            {formatDue(task.dueDate, today)}
           </TaskDetail>
         ) : null}
         {duration ? (
@@ -444,8 +468,8 @@ export const TaskRow = React.memo(function TaskRowInner({
   completing,
   hasButtons,
   hiddenTagId,
-  isDayListed = false,
-  isUnderDone = false,
+  isDayListed,
+  isUnderDone,
   onShowButtons,
   search,
   selected,

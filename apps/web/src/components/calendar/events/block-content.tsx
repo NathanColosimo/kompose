@@ -147,6 +147,7 @@ export function BlockContent({
   title,
   uncoveredMinutes = Number.POSITIVE_INFINITY,
 }: BlockContentProps) {
+  const startShown = shownStart ?? start;
   const drawnMinutes = Math.round(end.since(start).total({ unit: "minutes" }));
   const minutes = Math.min(drawnMinutes, uncoveredMinutes);
   const isCovered = minutes < drawnMinutes;
@@ -172,7 +173,7 @@ export function BlockContent({
         >
           <span className={cn(titleClass, "max-w-full truncate")}>{title}</span>
           <span className={cn("shrink-0 tabular-nums", META)}>
-            {formatTime(shownStart ?? start)}
+            {formatTime(startShown)}
           </span>
           <span className={cn("contents in-data-dragged:hidden", META)}>
             {detailsInline}
@@ -184,7 +185,7 @@ export function BlockContent({
   }
 
   const isTall = minutes >= 60;
-  const timeRange = formatTimeRange(shownStart ?? start, shownEnd ?? end);
+  const timeRange = formatTimeRange(startShown, shownEnd ?? end);
   // From 45 minutes (60px) a two-line title still leaves room for the time.
   const hasTwoTitleLines = minutes >= 45;
   // All 16px lines a narrow block has room for, with 23px for its edges and
@@ -286,7 +287,7 @@ export function BlockContent({
               META
             )}
           >
-            {formatClockTime(shownStart ?? start)}
+            {formatClockTime(startShown)}
           </span>
         ) : null}
         {detailsBelowTime}

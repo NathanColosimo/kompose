@@ -1,4 +1,5 @@
 import type { Temporal } from "temporal-polyfill";
+import type { DaySpec } from "./datetime/grammar";
 import {
   hasWeekdayList,
   isElapsedOffset,
@@ -408,6 +409,10 @@ const NAME_GOES_ON_PATTERN = new RegExp(`^(?:${NOUN_GOES_ON})\\b`, "iu");
 const CLAUSE_PATTERN = /^(?:that|which|who|whose)\b(?!['’]|\s+one\b)/iu;
 const SAME_LINE_PATTERN = /^[^\S\n]*$/u;
 
+/** `span` when it's the title, with only `gap` before or after it on its line. */
+const titleAcross = (gap: string, span: Span | undefined) =>
+  span?.label === "T" && SAME_LINE_PATTERN.test(gap) ? span : null;
+
 /**
  * Words the title makes no sense without: the noun in "[F:A task] for Sam to
  * look at", and a note that only finishes the title's sentence ("the door
@@ -415,30 +420,27 @@ const SAME_LINE_PATTERN = /^[^\S\n]*$/u;
  */
 function completesTitle(spans: Span[], index: number, text: string) {
   const span = spans[index];
+  if (!span) {
+    return false;
+  }
   const previous = spans[index - 1];
   const next = spans[index + 1];
-  const beforeTitle =
-    span &&
-    next?.label === "T" &&
-    SAME_LINE_PATTERN.test(text.slice(span.end, next.start));
-  const afterTitle =
-    span &&
-    previous?.label === "T" &&
-    SAME_LINE_PATTERN.test(text.slice(previous.end, span.start));
-  if (span?.label === "F") {
-    const noun = beforeTitle && TASK_NOUN_PATTERN.exec(span.text);
-    // "Maybe call Sam", "call Sam maybe friday", "call Sam friday maybe".
-    const inTitle =
-      afterTitle || (next?.label ?? fieldAt(spans, index)) === "T";
-    return (
-      (noun && (noun.groups?.goesOn || NAME_GOES_ON_PATTERN.test(next.text))) ||
-      (inTitle && !(span.text.includes(" ") || FILLER_PATTERN.test(span.text)))
-    );
+  const before = titleAcross(text.slice(previous?.end, span.start), previous);
+  const after = titleAcross(text.slice(span.end, next?.start), next);
+  if (span.label === "D") {
+    return before && (after || CLAUSE_PATTERN.test(span.text));
   }
+  if (span.label !== "F") {
+    return false;
+  }
+  const noun = after && TASK_NOUN_PATTERN.exec(span.text);
+  if (noun && (noun.groups?.goesOn || NAME_GOES_ON_PATTERN.test(after.text))) {
+    return true;
+  }
+  // "Maybe call Sam", "call Sam maybe friday", "call Sam friday maybe".
+  const inTitle = before || (next?.label ?? fieldAt(spans, index)) === "T";
   return (
-    span?.label === "D" &&
-    afterTitle &&
-    (beforeTitle || CLAUSE_PATTERN.test(span.text))
+    inTitle && !(span.text.includes(" ") || FILLER_PATTERN.test(span.text))
   );
 }
 
@@ -587,6 +589,17 @@ const MEAL_TIME_PATTERN = /^[\s-]+(?:time|break|hour)\b/iu;
 const ORDINAL_PATTERN = /\b(?:first|second|third)\s*$/iu;
 const ENDING_PATTERN = /(?:^|\s)(?:until|'?till?|to)\s.*$/iu;
 
+/** The meal in a start or a repeat, unless it only says when ("at lunch"). */
+function mealIn(span: Span, text: string) {
+  const meal =
+    span.label === "S" || span.label === "R"
+      ? MEAL_PATTERN.exec(span.text)
+      : null;
+  return meal && !MEAL_CUE_PATTERN.test(text.slice(0, span.start + meal.index))
+    ? meal
+    : null;
+}
+
 /**
  * "Lunch friday" in one start: the meal is the title, or the end of the one
  * right before it ("Team lunch friday"). Lunch says noon too, unless the rest
@@ -599,11 +612,8 @@ function splitMeal(
   next: Span | undefined,
   text: string
 ): Span[] {
-  const meal = MEAL_PATTERN.exec(span.text);
-  if (
-    !(meal && (span.label === "S" || span.label === "R")) ||
-    MEAL_CUE_PATTERN.test(text.slice(0, span.start + meal.index))
-  ) {
+  const meal = mealIn(span, text);
+  if (!meal) {
     return [span];
   }
   const before = span.text.slice(0, meal.index);
@@ -687,6 +697,20 @@ export function withOneOnOne(spans: Span[], text: string) {
 const HOW_OFTEN_PATTERN =
   /(?:dai|week|fortnight|month|quarter|year|night|hour)ly$/iu;
 
+/** The words a span starts with, or is, that are the title's or the note's. */
+function proseStart(spans: Span[], index: number, text: string) {
+  const span = spans[index];
+  if (!span) {
+    return;
+  }
+  return (
+    (spans[index - 1]?.label === "T" &&
+      titlePrefix(span, spans[index + 1], text)) ||
+    (span.label === "T" && HASH_PATTERN.test(span.text) && span.text) ||
+    namePrefix(spans, index)
+  );
+}
+
 /**
  * The model's spans as the fields read them: ranges joined, whatever
  * is the title's put back in it, a stretch the model read as a repeat made
@@ -738,19 +762,14 @@ export function prepareSpans(original: Span[], text: string) {
       spans[i] = { ...span, label: "T" };
       continue;
     }
-    const previous = spans[i - 1];
-    const prefix =
-      span &&
-      ((previous?.label === "T" && titlePrefix(span, spans[i + 1], text)) ||
-        (span.label === "T" && HASH_PATTERN.test(span.text) && span.text) ||
-        namePrefix(spans, i));
-    if (!prefix) {
+    const prefix = proseStart(spans, i, text);
+    if (!(span && prefix)) {
       continue;
     }
     // With the "for" of "Run for [M:half a mile]".
     const end = span.start + prefix.length;
     const words = text
-      .slice(previous?.end ?? span.start, end)
+      .slice(spans[i - 1]?.end ?? span.start, end)
       .replace(OPENING_PATTERN, "");
     spans[i] = {
       end,
@@ -814,7 +833,7 @@ function collectOffset(
   const first = spans[index];
   if (
     !first ||
-    (first.label !== "S" && first.label !== "M") ||
+    !"SM".includes(first.label) ||
     // The noon that "lunch" says has no words of its own.
     first.start === first.end
   ) {
@@ -828,7 +847,7 @@ function collectOffset(
     const last = spans[at];
     if (
       !last ||
-      (last.label !== "S" && last.label !== "M" && last.label !== "R") ||
+      !"SMR".includes(last.label) ||
       (at > index && !ELAPSED_JOINER.test(text.slice(previous.end, last.start)))
     ) {
       break;
@@ -896,6 +915,11 @@ function cleanField(text: string) {
 const BEFORE_DEADLINE = /^\s+before\s+$/iu;
 const POSSESSIVE_DAY = /^(?<day>\S+?)['’]s(?:\s+(?<event>.+))?$/iu;
 const POSSESSIVE_GAP = /^['’]s\s+$/iu;
+const POSSESSIVE_DAY_TYPES = new Set<DaySpec["type"]>([
+  "date",
+  "relative",
+  "weekday",
+]);
 
 /** "before Friday’s review" keeps "before review" even if the model
  * included the name in the deadline. "before today’s 3 pm" is just a time. */
@@ -916,11 +940,7 @@ function deadlineContext(
     return "";
   }
   const day = readWhen(name?.day ?? due.text).phrase.day;
-  if (
-    day?.type !== "weekday" &&
-    day?.type !== "relative" &&
-    day?.type !== "date"
-  ) {
+  if (!(day && POSSESSIVE_DAY_TYPES.has(day.type))) {
     return "";
   }
   if (!name?.event) {
@@ -1046,23 +1066,25 @@ function lunchUntil(spans: Span[], now: Temporal.ZonedDateTime, text: string) {
   });
 }
 
+function spansToRead(
+  original: Span[],
+  now: Temporal.ZonedDateTime,
+  text: string
+) {
+  // "Friday 1:1" may go on as "friday 1:15".
+  const named = text.endsWith(" 1:1") ? original : withOneOnOne(original, text);
+  return lunchUntil(prepareSpans(named, text), now, text);
+}
+
 function collectFields(
   original: Span[],
   now: Temporal.ZonedDateTime,
   text: string
 ) {
-  const spans = lunchUntil(
-    prepareSpans(
-      // "Friday 1:1" may go on as "friday 1:15".
-      text.endsWith(" 1:1") ? original : withOneOnOne(original, text),
-      text
-    ),
-    now,
-    text
-  );
+  const spans = spansToRead(original, now, text);
   const hasStart = spans.some(({ label }) => label === "S");
   const elapsed =
-    (hasStart || spans.some(({ label }) => label === "M")) &&
+    spans.some(({ label }) => label === "S" || label === "M") &&
     ELAPSED_CUE.test(text.normalize("NFKC"));
   const prose = { D: "", M: "", R: "", T: "" };
   const schedule: Record<"S" | "U", Schedule> = {
@@ -1215,6 +1237,51 @@ function titleAndNote(
   };
 }
 
+/**
+ * The "now" a deadline is read against. One that is only a clock ("tomorrow
+ * 2pm, due 4pm") is on the task's own day, `anchor`.
+ */
+function dueReference(
+  { duePieces, startPieces }: ReturnType<typeof collectFields>,
+  anchor: ReturnType<typeof resolveWhen>,
+  /** The repeat's words, when `anchor` is a repeat's first day. */
+  repeatText: string,
+  now: Temporal.ZonedDateTime
+) {
+  if (!(anchor && isClockOnly(duePieces.phrase))) {
+    return now;
+  }
+  // An explicit start can make this an overnight task. A default day-part
+  // time cannot move the deadline to a different day.
+  const clock =
+    anchor.time && repeatText
+      ? readWhen(`${repeatText} ${startPieces.text}`).phrase.time
+      : startPieces.phrase.time;
+  return anchor.date.toZonedDateTime({
+    plainTime: clock && anchor.time ? anchor.time : undefined,
+    timeZone: now.timeZoneId,
+  });
+}
+
+/** The deadline, counted from the task's own day when it comes after it. */
+function resolveDue(
+  fields: ReturnType<typeof collectFields>,
+  anchor: ReturnType<typeof resolveWhen>,
+  repeatText: string,
+  now: Temporal.ZonedDateTime
+) {
+  const { duePieces } = fields;
+  const due = resolvePieces(
+    duePieces,
+    dueReference(fields, anchor, repeatText, now)
+  );
+  return due &&
+    anchor &&
+    isDueNext(duePieces.phrase.day, due.date, anchor.date, now.toPlainDate())
+    ? resolvePieces(duePieces, anchor.date.toZonedDateTime(now.timeZoneId))
+    : due;
+}
+
 /** Resolve labelled spans into task fields. Dates resolve against `now`. */
 export function resolveFields({
   defaultDay,
@@ -1244,27 +1311,7 @@ export function resolveFields({
     : weekdayList(startPieces, now);
   const start = repeat && !repeatText ? null : resolvePieces(startPieces, now);
   const anchor = repeat ?? start;
-  // An explicit start can make this an overnight task. A default day-part
-  // time cannot move the deadline to a different day.
-  let dueFrom = now;
-  if (anchor && isClockOnly(duePieces.phrase)) {
-    const clock =
-      repeat?.time && repeatText
-        ? readWhen(`${repeatText} ${startPieces.text}`).phrase.time
-        : startPieces.phrase.time;
-    dueFrom = anchor.date.toZonedDateTime({
-      plainTime: clock && anchor.time ? anchor.time : undefined,
-      timeZone: now.timeZoneId,
-    });
-  }
-  let due = resolvePieces(duePieces, dueFrom);
-  if (
-    due &&
-    anchor &&
-    isDueNext(duePieces.phrase.day, due.date, anchor.date, now.toPlainDate())
-  ) {
-    due = resolvePieces(duePieces, anchor.date.toZonedDateTime(now.timeZoneId));
-  }
+  const due = resolveDue(fields, anchor, repeat ? repeatText : "", now);
 
   return {
     allDay: takesWholeDays(anchor),

@@ -112,6 +112,26 @@ function onDay<T extends Pick<TaskSelect, "dueDate" | "startDate">>(
   };
 }
 
+/** Of a rule's days in order: those around today, and the next. */
+function aroundToday<Row extends { startDate: Temporal.PlainDate }>(
+  tasks: Row[],
+  today: Temporal.PlainDate
+) {
+  // Where the user is, it can be the day before or after.
+  const yesterday = today.subtract({ days: 1 });
+  const tomorrow = today.add({ days: 1 });
+  const near = tasks.filter(
+    (task) => Temporal.PlainDate.compare(task.startDate, yesterday) >= 0
+  );
+  const next = near.findIndex(
+    (task) => Temporal.PlainDate.compare(task.startDate, tomorrow) >= 0
+  );
+  if (near.length === 0) {
+    return tasks.slice(-1);
+  }
+  return next === -1 ? near : near.slice(0, next + 1);
+}
+
 /**
  * The tasks a list shows for a row: a rule's days, without those that have a
  * row (`taken`, by ID), or the task itself. Start dates asked for replace
@@ -175,19 +195,7 @@ export function listedTasks<
   if (!searches || dueDateMax || dueDateMin || startDateMax || startDateMin) {
     return tasks;
   }
-  // Where the user is, it can be the day before or after.
-  const yesterday = today.subtract({ days: 1 });
-  const tomorrow = today.add({ days: 1 });
-  const near = tasks.filter(
-    (task) => Temporal.PlainDate.compare(task.startDate, yesterday) >= 0
-  );
-  const next = near.findIndex(
-    (task) => Temporal.PlainDate.compare(task.startDate, tomorrow) >= 0
-  );
-  if (near.length === 0) {
-    return tasks.slice(-1);
-  }
-  return next === -1 ? near : near.slice(0, next + 1);
+  return aroundToday(tasks, today);
 }
 
 /** The days of repeating tasks from `first` to `last` that don't have a row. */
@@ -399,6 +407,20 @@ function onNewPattern(
   ];
 }
 
+/** What changes on a row whose series moves by `move`. Its own dates stay. */
+function inMovedSeries(
+  { originalDate, recurrence, startDate }: SeriesRow,
+  move: Temporal.Duration
+): Pick<SeriesRow, "originalDate" | "recurrence"> {
+  return {
+    originalDate: originalDate?.add(move) ?? null,
+    recurrence:
+      recurrence && startDate
+        ? movedPattern(recurrence, startDate, startDate.add(move))
+        : recurrence,
+  };
+}
+
 /**
  * Changes one day of a series and every later one. `edit` holds only fields
  * that change. `status` and ticks only ever change on `task`, and a new pattern
@@ -443,20 +465,13 @@ export function editFollowing(
     const next = {
       ...row,
       ...fields,
+      ...inMovedSeries(row, move),
       ...(itemsChange && { checklist: unticked(checklist) }),
-      originalDate: row.originalDate?.add(move) ?? null,
       seriesMasterId,
     };
     if (datesChange && row.startDate) {
       next.startDate = row.startDate.add(move);
       next.dueDate = dueAfter && next.startDate.add(dueAfter);
-    }
-    if (row.recurrence && row.startDate) {
-      next.recurrence = movedPattern(
-        row.recurrence,
-        row.startDate,
-        row.startDate.add(move)
-      );
     }
     rows.push(next);
   }

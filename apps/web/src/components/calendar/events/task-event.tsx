@@ -14,7 +14,7 @@ import { formatTimeRange } from "@kompose/state/temporal-utils";
 import { useAtomValue } from "jotai";
 import { CircleCheck, CircleDashed } from "lucide-react";
 import type { RefObject } from "react";
-import { memo, useCallback, useRef } from "react";
+import { memo, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { tagInk } from "../../tags/tag-glyph";
 import { TaskActionMenu } from "../../task-form/task-action-menu";
@@ -125,6 +125,42 @@ export function BlockStatus({
   );
 }
 
+function DoneCheckbox({
+  task,
+  visibleMinutes,
+}: {
+  task: Task;
+  visibleMinutes: number;
+}) {
+  const { updateTaskOrAsk } = useTaskMutations();
+  const isDone = task.status === "done";
+  return (
+    <span
+      className={cn(
+        "relative z-10 flex shrink-0",
+        visibleMinutes >= 30 && "mt-px",
+        visibleMinutes < 60
+          ? "@max-[5.5rem]:hidden"
+          : "@max-[5.5rem]:absolute @max-[2.25rem]:hidden"
+      )}
+    >
+      <Checkbox
+        aria-label={`Done: ${task.title}`}
+        checked={isDone}
+        className="border-foreground/60 size-3.5 cursor-pointer"
+        onClick={(event) => {
+          event.stopPropagation();
+          updateTaskOrAsk({
+            id: task.id,
+            scope: "this",
+            task: { status: isDone ? "todo" : "done" },
+          });
+        }}
+      />
+    </span>
+  );
+}
+
 export const TaskEvent = memo(function TaskEventInner({
   block,
   task,
@@ -177,24 +213,10 @@ export const TaskEvent = memo(function TaskEventInner({
     id: `${dragId}-resize-end`,
   });
 
-  const { updateTaskOrAsk } = useTaskMutations();
   const now = useAtomValue(nowZonedDateTimeAtom);
   const state = block && blockState(block, now);
   const onClickCapture = useBlockFeedback(task.blocks);
   const editorButtonRef = useRef<HTMLButtonElement>(null);
-
-  const handleStatusToggle = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      const newStatus = task.status === "done" ? "todo" : "done";
-      updateTaskOrAsk({
-        id: task.id,
-        scope: "this",
-        task: { status: newStatus },
-      });
-    },
-    [task.id, task.status, updateTaskOrAsk]
-  );
 
   const segmentDurationMinutes = Math.round(
     segmentEnd.since(segmentStart).total({ unit: "minutes" })
@@ -233,22 +255,7 @@ export const TaskEvent = memo(function TaskEventInner({
           {/* The narrowest blocks, and narrow ones under an hour, give the
             checkbox's room to the title; the editor has Done too. */}
           {block ? null : (
-            <span
-              className={cn(
-                "relative z-10 flex shrink-0",
-                !isShort && "mt-px",
-                visibleMinutes < 60
-                  ? "@max-[5.5rem]:hidden"
-                  : "@max-[5.5rem]:absolute @max-[2.25rem]:hidden"
-              )}
-            >
-              <Checkbox
-                aria-label={`Done: ${task.title}`}
-                checked={isDone}
-                className="border-foreground/60 size-3.5 cursor-pointer"
-                onClick={handleStatusToggle}
-              />
-            </span>
+            <DoneCheckbox task={task} visibleMinutes={visibleMinutes} />
           )}
           <div className="grid h-full min-w-0 flex-1 grid-rows-[minmax(0,1fr)]">
             <PopoverTrigger asChild>

@@ -44,6 +44,11 @@ export function withEventEdits(
       draft.endMoment ??= moved.endMoment;
     }
   }
+  return withoutEarlyEnd(draft, timeZone);
+}
+
+/** `draft` with an end that is before its start moved up to the start. */
+function withoutEarlyEnd(draft: EventDraft, timeZone: string): EventDraft {
   const endDate =
     Temporal.PlainDate.compare(draft.endDate, draft.startDate) < 0
       ? draft.startDate

@@ -5,6 +5,7 @@ import type {
   KeyboardEvent,
   ReactNode,
 } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -133,6 +134,20 @@ export function EditorValue({ className, ...props }: ComponentProps<"button">) {
       {...props}
     />
   );
+}
+
+/**
+ * For a value that has a line once it's set, and until then is a word after the
+ * lines. While its box is open it stays where that was opened from.
+ */
+export function useLineOrWord(isSet: boolean) {
+  const [hadLine, setHadLine] = useState<boolean | null>(null);
+  const hasLine = hadLine ?? isSet;
+  return {
+    hasLine,
+    isOpen: hadLine !== null,
+    onOpenChange: (opens: boolean) => setHadLine(opens ? hasLine : null),
+  };
 }
 
 /** "Show 3 done" or "Hide", at the end of a line that counts them. */

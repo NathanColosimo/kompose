@@ -549,9 +549,9 @@ interface Context {
   today: Temporal.PlainDate;
 }
 
-/** A one-off phrase: its day (today when only a time is named) and time. */
-function resolveOnce(phrase: Phrase, context: Context): When | null {
-  const { end, local, time } = context;
+/** The day of a one-off phrase: today or tomorrow when only a time is named. */
+function onceDate(phrase: Phrase, context: Context) {
+  const { local, time } = context;
   const named = context.date ?? context.start;
   if (!(named || time)) {
     return null;
@@ -580,6 +580,16 @@ function resolveOnce(phrase: Phrase, context: Context): When | null {
     Temporal.PlainTime.compare(time, local.toPlainTime()) < 0
   ) {
     date = date.add({ days: 1 });
+  }
+  return date;
+}
+
+/** A one-off phrase: its day and time, or its range of days. */
+function resolveOnce(phrase: Phrase, context: Context): When | null {
+  const { end, time } = context;
+  const date = onceDate(phrase, context);
+  if (!date) {
+    return null;
   }
   const lastDay = phrase.lastDay && resolveDay(phrase.lastDay, date);
   if (lastDay && Temporal.PlainDate.compare(lastDay, date) > 0) {
@@ -651,6 +661,27 @@ function firstOccurrence(
   return soonest;
 }
 
+/**
+ * A repeat with the day named beside it as its day ("monthly" and "the
+ * 15th"). Null when that isn't a day this repeat can take.
+ */
+function repeatOnDay(
+  repeat: RepeatSpec,
+  day: DaySpec | undefined
+): RepeatSpec | null {
+  if (repeat.freq === "MONTHLY") {
+    if (day?.type === "monthDay" && repeat.byMonthDay === undefined) {
+      return { ...repeat, byMonthDay: day.day };
+    }
+    return day?.type === "monthRule" ? { ...repeat, monthRule: day } : null;
+  }
+  return repeat.freq === "WEEKLY" &&
+    day?.type === "weekday" &&
+    !repeat.byDay.length
+    ? { ...repeat, byDay: [day.weekday] }
+    : null;
+}
+
 function resolveRepeat(
   phrase: Phrase,
   repeat: RepeatSpec,
@@ -658,36 +689,20 @@ function resolveRepeat(
   repeatCutoff?: Temporal.PlainTime | null
 ): When {
   const { date, end, local, start, time, today } = context;
-  const { day } = phrase;
-  const rule = { ...repeat };
+  const onDay = repeatOnDay(repeat, phrase.day);
+  const rule = onDay ?? { ...repeat };
   const cutoff = time ?? repeatCutoff;
   const earliest =
     cutoff && Temporal.PlainTime.compare(cutoff, local.toPlainTime()) < 0
       ? today.add({ days: 1 })
       : today;
-  let from = start ?? earliest;
   const yearly = rule.freq === "YEARLY" ? (date ?? start) : null;
-  if (
-    rule.freq === "MONTHLY" &&
-    day?.type === "monthDay" &&
-    rule.byMonthDay === undefined
-  ) {
-    rule.byMonthDay = day.day;
-  } else if (rule.freq === "MONTHLY" && day?.type === "monthRule") {
-    rule.monthRule = day;
-  } else if (
-    rule.freq === "WEEKLY" &&
-    day?.type === "weekday" &&
-    !rule.byDay.length
-  ) {
-    rule.byDay = [day.weekday];
-  } else if (date && !start && !yearly) {
-    from = date;
-  }
+  // A named day that isn't the repeat's is where it starts.
+  const from = start ?? (onDay || yearly ? null : date) ?? earliest;
   if (rule.freq === "MONTHLY" && !rule.byDay.length) {
     rule.byMonthDay ??= from.day;
   }
-  const named = phrase.start ?? day;
+  const named = phrase.start ?? phrase.day;
   // A day in the past stays when its year is typed.
   const stays = named && "year" in named && named.year;
   const first = firstOccurrence(rule, from, yearly, stays ? from : earliest);

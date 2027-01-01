@@ -203,7 +203,7 @@ export function useSidebarButton() {
  * `TabTitle` (the calendar's agenda). Draws nothing outside the workspace's
  * main column.
  */
-export function SidebarToggle({ leading }: { leading: ReactElement[] }) {
+export function SidebarToggle({ leading }: { leading?: ReactElement[] }) {
   const button = useSidebarButton();
   if (useWorkspacePane()?.role !== "main" || !button) {
     return null;
@@ -440,6 +440,31 @@ function useWorkspaceShortcuts(
   );
 }
 
+/**
+ * The columns' widths, how much of the calendar they leave in view, and how
+ * much is `covered` on the right, by the inspector or a Duo's strip of
+ * buttons (`strip` points wide).
+ */
+function columnWidths(
+  windowWidth: number,
+  strip: number,
+  sidebar: { overlay: boolean; shown: boolean },
+  inspectorOpen: boolean
+) {
+  const sideWidth = sidebarWidth(windowWidth);
+  const besideWidth = sidebar.shown && !sidebar.overlay ? sideWidth : 0;
+  const inspectorWidth = inspectorOpen ? sideWidth + strip : 0;
+  // What the inspector leaves of the calendar; in a narrow window it is
+  // drawn over the calendar, which keeps the window's width.
+  const calendarWidth =
+    windowWidth -
+    besideWidth -
+    (isNarrowWindow(windowWidth) ? 0 : inspectorWidth);
+  const covered = Math.max(inspectorWidth, strip);
+  const shownWidth = windowWidth - besideWidth - covered;
+  return { besideWidth, calendarWidth, covered, shownWidth, sideWidth };
+}
+
 interface TabsProps {
   jumpTo: (tab: string) => void;
 }
@@ -501,21 +526,12 @@ function WorkspaceContent({
   }, [calendarIsPlaceholder, focused, jumpTo, tabInUse]);
 
   const { isDarkColorScheme } = useColorScheme();
-  const sideWidth = sidebarWidth(window.width);
   const inspectorOpen = use(InspectorOpenContext);
   const sidebar = useSidebar(window.width, inspectorOpen);
   const buttonsSettled = useButtonsSettled(window.width, listDrawn);
-  const besideWidth = sidebar.shown && !sidebar.overlay ? sideWidth : 0;
   const { right: strip } = useSafeAreaInsets();
-  const inspectorWidth = inspectorOpen ? sideWidth + strip : 0;
-  // What the inspector leaves of the calendar; in a narrow window it is
-  // drawn over the calendar, which keeps the window's width.
-  const calendarWidth =
-    window.width -
-    besideWidth -
-    (isNarrowWindow(window.width) ? 0 : inspectorWidth);
-  const covered = Math.max(inspectorWidth, strip);
-  const shownWidth = window.width - besideWidth - covered;
+  const { besideWidth, calendarWidth, covered, shownWidth, sideWidth } =
+    columnWidths(window.width, strip, sidebar, inspectorOpen);
   const sidebarRight = useSharedValue(0);
   useEffect(() => {
     sidebarRight.set(sidebar.shown ? sideWidth : 0);
