@@ -61,7 +61,7 @@ function monthRuleDate(spec: MonthRule, from: Temporal.PlainDate) {
   const occurrences = (inMonth: Temporal.PlainDate) =>
     spec.nths
       .map((nth) => occurrenceInMonth(inMonth, nth, spec.day))
-      .sort(Temporal.PlainDate.compare);
+      .sort((a, b) => Temporal.PlainDate.compare(a, b));
   const days = occurrences(month);
   const upcoming = days.find((date) => !before(date, from));
   if (upcoming) {
@@ -645,7 +645,9 @@ function firstOccurrence(
     }
     return date;
   });
-  const [soonest = first] = next.sort(Temporal.PlainDate.compare);
+  const [soonest = first] = next.sort((a, b) =>
+    Temporal.PlainDate.compare(a, b)
+  );
   return soonest;
 }
 

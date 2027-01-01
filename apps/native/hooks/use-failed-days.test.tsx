@@ -10,7 +10,7 @@ import { render } from "@/test/render";
 import type { CalendarView } from "./use-failed-days";
 import { useFailedDays } from "./use-failed-days";
 
-const day = Temporal.PlainDate.from;
+const day = (iso: string) => Temporal.PlainDate.from(iso);
 const november = monthWindows(day("2026-11-01"), day("2026-11-01"), "UTC");
 
 let days: ReturnType<typeof useFailedDays>;

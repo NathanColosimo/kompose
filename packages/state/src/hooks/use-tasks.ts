@@ -579,7 +579,7 @@ export function useAddTime(task: Task, parent?: Task) {
     block:
       (input && "blocks" in input ? input.blocks.at(-1) : input?.block) ?? null,
     error,
-    setBlock(block: BlockSlot | null) {
+    setBlock: (block: BlockSlot | null) => {
       if (!block) {
         setInput(null);
         return;
@@ -604,7 +604,7 @@ export function useAddTime(task: Task, parent?: Task) {
     },
     /** Closes the form. A save the server refuses opens it again with the
      * same entry, unless a new one has started. */
-    submit() {
+    submit: () => {
       if (input) {
         setInput(null);
         addTime

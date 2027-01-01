@@ -632,12 +632,13 @@ export default function CalendarTab() {
   const showAgendaDays = useCallback(
     (first: Temporal.PlainDate, last: Temporal.PlainDate) => {
       agendaShownDaysRef.current = { first, last };
-      const { compare } = Temporal.PlainDate;
       const now = todayPlainDate(store.get(timezoneAtom));
-      if (compare(now, first) < 0) {
+      if (Temporal.PlainDate.compare(now, first) < 0) {
         setAgendaTodayWay("up");
       } else {
-        setAgendaTodayWay(compare(now, last) > 0 ? "down" : null);
+        setAgendaTodayWay(
+          Temporal.PlainDate.compare(now, last) > 0 ? "down" : null
+        );
       }
     },
     [store]

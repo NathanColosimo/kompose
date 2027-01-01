@@ -202,11 +202,10 @@ export function weeklySelection(byDay: string[], start: Temporal.PlainDate) {
   const days = byDay.length > 0 ? byDay : [weekdayCodeOf(start)];
   return {
     days,
-    toggle(day: string) {
-      return days.includes(day)
+    toggle: (day: string) =>
+      days.includes(day)
         ? days.filter((value) => value !== day)
-        : weekOrdered([...days, day]);
-    },
+        : weekOrdered([...days, day]),
   };
 }
 

@@ -3,7 +3,7 @@ import { Temporal } from "temporal-polyfill";
 import { mayTouchDays } from "./use-day-items";
 
 test("a task shows on a day it has a block, whichever block its row copies", () => {
-  const date = Temporal.PlainDate.from;
+  const date = (iso: string) => Temporal.PlainDate.from(iso);
   const block = (id: string, day: string, done: boolean) => ({
     durationMinutes: 60,
     id,

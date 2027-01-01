@@ -300,22 +300,26 @@ export default defineConfig({
     "promise/prefer-await-to-callbacks": "off", // It flags any `callback`.
     "react/hook-use-state": "off", // A value made once has no setter.
     "react/jsx-handler-names": "off",
-    // It flags apostrophes in text, and Bun 1.5.0 takes no options for it.
+    // It flags apostrophes in text. A stray `}` or `>` is a syntax error anyway.
     "react/no-unescaped-entities": "off",
     "typescript/consistent-return": "off", // An effect may have no cleanup.
     "typescript/non-nullable-type-assertion-style": "off", // It asks for `!`.
     // For objects `||` and `??` are the same. On text we mean `||`: an empty
     // title takes the fallback.
     "typescript/prefer-nullish-coalescing": "off",
+    // It would make a component that returns its `children` async.
     "typescript/promise-function-async": "off",
-    // It flags `if (title)` where the title can also be null, which we mean.
+    // It looks for a 0 taken as missing, but our times are Temporal objects, so
+    // midnight isn't 0. It flags `list?.length`, and calls a needed check of
+    // `list[0]` always true in the apps, which read an index as never missing.
     "typescript/strict-boolean-expressions": "off",
     // no-misused-promises covers promises. It adds timer and toast IDs.
     "typescript/strict-void-return": "off",
-    "typescript/unbound-method": "off", // It flags `sort(PlainDate.compare)`.
     "unicorn/no-await-expression-member": "off",
-    "unicorn/prefer-number-coercion": "off", // It would turn "16px" into NaN.
-    "unicorn/throw-new-error": "off", // Effect's TaggedError isn't thrown.
+    // It would turn "16px" into NaN, and "" into 0.
+    "unicorn/prefer-number-coercion": "off",
+    // It flags Effect's `TaggedError`. Types catch a missing `new`.
+    "unicorn/throw-new-error": "off",
 
     // Our code doesn't follow these yet.
     complexity: "off",

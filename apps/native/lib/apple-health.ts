@@ -101,7 +101,9 @@ export async function syncAppleHealth(
   }
   const startDate =
     readFrom ??
-    metrics.map(({ date }) => date).sort(Temporal.PlainDate.compare)[0];
+    metrics
+      .map(({ date }) => date)
+      .sort((a, b) => Temporal.PlainDate.compare(a, b))[0];
   // One write, so a history is stored in full or not at all.
   await orpc.days.write({
     endDate: today,

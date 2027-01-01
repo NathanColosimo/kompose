@@ -542,7 +542,7 @@ export class WhoopService extends Context.Service<WhoopService>()(
               ]
             : []),
           ...(stored ? [stored.date.subtract({ days: 1 }), stored.date] : []),
-        ].sort(Temporal.PlainDate.compare);
+        ].sort((a, b) => Temporal.PlainDate.compare(a, b));
         const [start] = days;
         const end = days.at(-1);
         return start && end ? { end, start } : undefined;
