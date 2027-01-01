@@ -194,12 +194,23 @@ function withoutRefused(
   const tasks = current.tasks.flatMap((task) =>
     task === then.get(task.id) ? (before.get(task.id) ?? []) : task
   );
-  // One it deleted goes back under the task it was under.
+  const placeOf = ({ id }: Task) => tasks.findIndex((task) => task.id === id);
+  // One it deleted goes back under the nearest still there that it was under.
+  // With none, it was on top, where a task added since may be now.
   for (const [index, task] of previous.tasks.entries()) {
-    if (!(then.has(task.id) || tasks.some(({ id }) => id === task.id))) {
-      const above = previous.tasks[index - 1]?.id;
-      tasks.splice(tasks.findIndex(({ id }) => id === above) + 1, 0, task);
+    if (then.has(task.id) || placeOf(task) !== -1) {
+      continue;
     }
+    const above = previous.tasks
+      .slice(0, index)
+      .map(placeOf)
+      .findLast((other) => other !== -1);
+    const below = previous.tasks
+      .slice(index + 1)
+      .map(placeOf)
+      .find((other) => other !== -1);
+    const place = above === undefined ? below : above + 1;
+    tasks.splice(place ?? tasks.length, 0, task);
   }
   const taken = current.repeats.taken.filter(
     (id) =>

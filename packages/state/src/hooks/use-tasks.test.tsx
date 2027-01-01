@@ -530,14 +530,19 @@ test("a refused save takes back only its own change, not what was done after it"
     call.mockReturnValueOnce(promise);
   }
   const client = await setup(call);
-  const [tea, bread, eggs] = ["Tea", "Bread", "Eggs"].map((title) => ({
-    ...task,
-    id: uuidv7(),
-    status: "todo",
-    tags: [],
-    title,
-  }));
-  client.setQueryData(TASKS_QUERY_KEY, listOf([tea, bread, eggs]));
+  const [eggs, yolk, tea, bread] = ["Eggs", "Yolk", "Tea", "Bread"].map(
+    (title) => ({
+      ...task,
+      id: uuidv7(),
+      status: "todo",
+      tags: [],
+      title,
+    })
+  );
+  client.setQueryData(
+    TASKS_QUERY_KEY,
+    listOf([eggs, { ...yolk, parentTaskId: eggs?.id }, tea, bread])
+  );
   const shown = () =>
     cachedTasks(client)?.map(({ status, title }) => `${title} ${status}`);
   await act(() => {
@@ -551,9 +556,10 @@ test("a refused save takes back only its own change, not what was done after it"
   const refuse = (index: number) =>
     act(() => saves[index]?.reject(new ORPCError("INTERNAL_SERVER_ERROR")));
   await refuse(0);
-  expect(shown()).toEqual(["Milk todo", "Tea todo", "Bread done", "Eggs todo"]);
+  const restored = ["Milk todo", "Eggs todo", "Yolk todo", "Tea todo"];
+  expect(shown()).toEqual([...restored, "Bread done"]);
   await refuse(1);
-  expect(shown()).toEqual(["Milk todo", "Tea todo", "Bread todo", "Eggs todo"]);
+  expect(shown()).toEqual([...restored, "Bread todo"]);
   expect(client.getQueryData<TaskList>(TASKS_QUERY_KEY)?.repeats.taken).toEqual(
     []
   );
