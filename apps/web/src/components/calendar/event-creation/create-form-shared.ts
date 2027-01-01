@@ -11,9 +11,15 @@ export interface CalendarCreateSharedFields {
   title: string;
 }
 
+/** What one tab hands to the other. */
+export interface CalendarCreateHandover extends CalendarCreateSharedFields {
+  /** What wins over the title, which the other tab reads again. */
+  setByHand: Record<"durationMinutes" | "startDate" | "startTime", boolean>;
+}
+
 export interface CalendarCreateFormInterop {
-  applySharedFields: (fields: CalendarCreateSharedFields) => void;
-  getSharedFields: () => CalendarCreateSharedFields;
+  applySharedFields: (fields: CalendarCreateHandover) => void;
+  getSharedFields: () => CalendarCreateHandover;
   /** Escape or a press outside adds a task that has a title. */
   leave?: () => void;
 }

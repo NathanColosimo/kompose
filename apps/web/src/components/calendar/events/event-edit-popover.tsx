@@ -63,7 +63,7 @@ import {
 } from "@kompose/state/recurrence-scope-options";
 import { savedSeriesRecurrence } from "@kompose/state/series-edit";
 import { formatClockTime, formatDayLabel } from "@kompose/state/temporal-utils";
-import type { TagOption } from "@kompose/task-parser/parser";
+import type { ParsedTask, TagOption } from "@kompose/task-parser/parser";
 import { useAtom, useAtomValue } from "jotai";
 import {
   ArrowUpRight,
@@ -159,7 +159,7 @@ import { useMagicTask } from "@/lib/use-magic-task";
 import { cn } from "@/lib/utils";
 import type {
   CalendarCreateFormInterop,
-  CalendarCreateSharedFields,
+  CalendarCreateHandover,
 } from "../event-creation/create-form-shared";
 import { useShowNewItem } from "../event-creation/create-form-shared";
 import {
@@ -178,11 +178,7 @@ import {
   moveEventFormStart,
   saveFacts,
 } from "./event-edit-utils";
-import {
-  changedFields,
-  editsAfterTaskTab,
-  readEventForm,
-} from "./event-title-reading";
+import { changedFields, readEventForm } from "./event-title-reading";
 import { recurringDeleteAtom } from "./recurring-delete-dialog";
 
 interface EventEditPopoverProps {
@@ -783,14 +779,14 @@ export function EventCreateForm({
     eventFormValues({ accountId, calendarId, end, start })
   );
   const [edits, setEdits] = useState<Partial<EventFormValues>>({});
+  // From the Task tab, which has a length where this form has an end. So the
+  // end goes along when the title then moves the start.
+  const [lengthByHand, setLengthByHand] = useState<number | null>(null);
   const text = (edits.summary ?? base.summary).trim();
   const { parse, resolve } = useMagicTask(text, NO_TAGS);
-  const { title, values } = readEventForm({
-    base,
-    edits,
-    now,
-    read: parse.task,
-  });
+  const readForm = (read: ParsedTask | null) =>
+    readEventForm({ base, edits, lengthByHand, now, read });
+  const { title, values } = readForm(parse.task);
   // A capital letter alone isn't worth showing.
   const readTitle =
     title && title.toLowerCase() !== parse.task?.text.toLowerCase()
@@ -816,17 +812,14 @@ export function EventCreateForm({
     startTime: values.allDay ? "" : values.startTime,
     title: readTitle ?? values.summary,
   });
-  // The values handed to the Task tab: a reading that lands while it's open
-  // isn't what the Task tab hands back.
-  const handedToTask = useRef<EventFormValues | null>(null);
   useImperativeHandle(createInteropRef, () => ({
-    applySharedFields(fields: CalendarCreateSharedFields) {
+    applySharedFields({ setByHand, ...fields }: CalendarCreateHandover) {
       const startDate = fields.startDate ?? base.startDate;
       const startTime = fields.startTime || base.startTime;
       const nextEnd = pickerDateToTemporal(startDate)
         .toPlainDateTime(startTime)
         .add({ minutes: fields.durationMinutes });
-      const next: EventFormValues = {
+      setBase({
         allDay: false,
         description: fields.description,
         endDate: temporalToPickerDate(nextEnd.toPlainDate()),
@@ -838,21 +831,32 @@ export function EventCreateForm({
         startDate,
         startTime,
         summary: fields.title,
-      };
-      setBase(next);
-      setEdits(editsAfterTaskTab(edits, handedToTask.current ?? values, next));
+      });
+      setEdits({
+        ...(setByHand.startDate && { startDate }),
+        ...(setByHand.startTime && { startTime }),
+      });
+      setLengthByHand(
+        setByHand.durationMinutes ? fields.durationMinutes : null
+      );
     },
-    getSharedFields() {
-      handedToTask.current = values;
-      return shared;
-    },
+    getSharedFields: () => ({
+      ...shared,
+      setByHand: {
+        durationMinutes: Boolean(
+          lengthByHand || edits.endDate || edits.endTime
+        ),
+        startDate: Boolean(edits.startDate),
+        startTime: Boolean(edits.startTime),
+      },
+    }),
   }));
 
   const write = async () => {
     // Save can beat the reading of the title just typed, but doesn't wait
     // for the model's first download.
     const read = parse.status === "reading" ? await resolve() : parse.task;
-    const final = readEventForm({ base, edits, now, read });
+    const final = readForm(read);
     const summary = (final.title ?? text).trim();
     // The form says why it's blocked.
     if (!summary || formBlockedReason(final.values, [], now.timeZoneId)) {
