@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { tagTable } from "@kompose/db/schema/tag";
 import { Temporal } from "temporal-polyfill";
 import { uuidv7 } from "uuidv7";
-import type { TaskChanges } from "./contract";
 import { repeatingTasks } from "./series";
 import { newUser } from "./user-fixture.test";
 
@@ -430,20 +429,24 @@ describe.skipIf(!process.env.DATABASE_URL)("repeating tasks", () => {
     const { byDay, on, update } = await newSeries();
     const before = await byDay();
     const id = await on("2026-12-15");
-    const edit = (task: TaskChanges) =>
-      update({ id, scope: "following", task });
     // No such day, and how a calendar file writes one.
     for (const until of ["2027-02-30", "20270131T235959Z"]) {
       // oxlint-disable-next-line no-await-in-loop -- Each on the same series
       await expect(
-        edit({ recurrence: { freq: "DAILY", interval: 1, until } })
+        update({
+          id,
+          scope: "following",
+          task: { recurrence: { freq: "DAILY", interval: 1, until } },
+        })
       ).rejects.toMatchObject({
         code: "BAD_REQUEST",
         data: { issues: [{ path: ["task", "recurrence", "until"] }] },
       });
     }
     // Postgres refuses this title once the days it replaces are deleted.
-    await expect(edit({ title: "Swim\0" })).rejects.toThrow();
+    await expect(
+      update({ id, scope: "following", task: { title: "Swim\0" } })
+    ).rejects.toThrow();
     expect(await byDay()).toEqual(before);
   });
 
