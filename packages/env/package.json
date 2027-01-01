@@ -10,7 +10,7 @@
     }
   },
   "scripts": {
-    "type-check": "tsc --noEmit"
+    "type-check": "bun check --threads=1"
   },
   "dependencies": {
     "@t3-oss/env-core": "catalog:",

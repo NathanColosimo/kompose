@@ -20,7 +20,7 @@
     "db:studio": "drizzle-kit studio --verbose --port 4984",
     "db:watch": "docker compose up",
     "redis:studio": "open -a 'Redis Insight'",
-    "type-check": "tsc --noEmit"
+    "type-check": "bun check --threads=1"
   },
   "dependencies": {
     "@effect/opentelemetry": "catalog:",

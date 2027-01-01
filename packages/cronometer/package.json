@@ -7,7 +7,7 @@
   },
   "scripts": {
     "lint": "biome check .",
-    "type-check": "tsc --noEmit"
+    "type-check": "bun check --threads=1"
   },
   "dependencies": {
     "effect": "catalog:",

@@ -11,7 +11,7 @@
   },
   "scripts": {
     "test": "bun test --isolate src",
-    "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
+    "type-check": "bun check --threads=1 && bun check --threads=1 -p tsconfig.test.json"
   },
   "dependencies": {
     "@better-auth/core": "catalog:",
