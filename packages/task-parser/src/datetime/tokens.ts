@@ -408,7 +408,7 @@ export function tokenize(text: string): Token[] {
     return tokens;
   }
   const normalized = normalizeText(text);
-  scan: for (let index = 0; index < normalized.length; ) {
+  scan: for (let index = 0; index < normalized.length;) {
     if (normalized[index] === " ") {
       index += 1;
       continue;

@@ -13,12 +13,12 @@ import searchDark from "./screens/search-dark.webp";
 import searchLight from "./screens/search-light.webp";
 import taskDark from "./screens/task-dark.webp";
 import taskLight from "./screens/task-light.webp";
-import weekDark from "./screens/week-dark.webp";
 import weekDark1440 from "./screens/week-dark-1440.webp";
 import weekDark2320 from "./screens/week-dark-2320.webp";
-import weekLight from "./screens/week-light.webp";
+import weekDark from "./screens/week-dark.webp";
 import weekLight1440 from "./screens/week-light-1440.webp";
 import weekLight2320 from "./screens/week-light-2320.webp";
+import weekLight from "./screens/week-light.webp";
 import widgetsDark from "./screens/widgets-ios-dark.webp";
 import widgetsLight from "./screens/widgets-ios-light.webp";
 

@@ -292,7 +292,10 @@ export type AddBlockInput = Input<"addBlock">;
 export type UpdateBlockInput = Input<"updateBlock">;
 export type DeleteBlockInput = Input<"deleteBlock">;
 export type BlockWrite =
-  SplitTaskInput | AddBlockInput | UpdateBlockInput | DeleteBlockInput;
+  | SplitTaskInput
+  | AddBlockInput
+  | UpdateBlockInput
+  | DeleteBlockInput;
 /** A block's place on the calendar. */
 export type BlockSlot = Pick<
   TaskBlock,

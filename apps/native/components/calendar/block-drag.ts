@@ -254,7 +254,8 @@ export interface CarriedBar {
 }
 
 export type CarriedFrom =
-  (TimedBlock & { segmentStart: Temporal.ZonedDateTime }) | CarriedBar;
+  | (TimedBlock & { segmentStart: Temporal.ZonedDateTime })
+  | CarriedBar;
 
 export function carriedTimes(
   from: TimedBlock | CarriedBar,

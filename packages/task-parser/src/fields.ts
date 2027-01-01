@@ -528,8 +528,8 @@ function onceNotRepeat(spans: Span[], text: string) {
   ) {
     return spans;
   }
-  return spans.map(
-    (span): Span => (span.label === "R" ? { ...span, label: "S" } : span)
+  return spans.map((span): Span =>
+    span.label === "R" ? { ...span, label: "S" } : span
   );
 }
 
@@ -699,11 +699,10 @@ export function prepareSpans(original: Span[], text: string) {
   )
     ? [...original].sort((a, b) => a.start - b.start)
     : original;
-  const typed = ordered.map(
-    (span): Span =>
-      span.end === text.length && "SUR".includes(span.label)
-        ? { ...span, text: finishName(span.text) }
-        : span
+  const typed = ordered.map((span): Span =>
+    span.end === text.length && "SUR".includes(span.label)
+      ? { ...span, text: finishName(span.text) }
+      : span
   );
   // Replace spans in flatMap's new array to leave the model output intact.
   const spans = joinRanges(onceNotRepeat(typed, text), text)

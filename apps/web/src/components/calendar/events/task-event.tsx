@@ -15,7 +15,6 @@ import { useAtomValue } from "jotai";
 import { CircleCheck, CircleDashed } from "lucide-react";
 import type { RefObject } from "react";
 import { memo, useCallback, useRef } from "react";
-
 import { cn } from "@/lib/utils";
 import { tagInk } from "../../tags/tag-glyph";
 import { TaskActionMenu } from "../../task-form/task-action-menu";

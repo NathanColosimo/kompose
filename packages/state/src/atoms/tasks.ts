@@ -2,9 +2,9 @@ import type { AppRouterClient } from "@kompose/api/routers/index";
 import type { Task, TaskList } from "@kompose/api/routers/task/contract";
 import type { QueryClient, QueryFunctionContext } from "@tanstack/react-query";
 import { atom } from "jotai";
-import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
 import { atomWithQuery } from "jotai-tanstack-query";
+import { selectAtom } from "jotai/utils";
 import { getStateConfig } from "../config";
 
 export const TASK_WRITE_KEY = ["tasks", "write"] as const;

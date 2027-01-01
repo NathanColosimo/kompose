@@ -1,5 +1,4 @@
 import "../global.css";
-
 import type { StateConfig } from "@kompose/state/config";
 import { errorMessage } from "@kompose/state/errors";
 import { StateProvider } from "@kompose/state/state-provider";

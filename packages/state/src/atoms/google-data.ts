@@ -4,9 +4,9 @@ import type {
 } from "@kompose/google-cal/schema";
 import { keepPreviousData, replaceEqualDeep } from "@tanstack/react-query";
 import { atom } from "jotai";
-import { selectAtom } from "jotai/utils";
 import { atomFamily } from "jotai-family";
 import { atomWithQuery } from "jotai-tanstack-query";
+import { selectAtom } from "jotai/utils";
 import { getStateConfig } from "../config";
 import { hasFailedToLoad } from "../failed-queries";
 import { getGoogleCalendarsQueryKey } from "../google-calendar-query-keys";

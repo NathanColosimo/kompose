@@ -11,8 +11,10 @@ import { useColor } from "@/hooks/use-color";
 import { cn } from "@/lib/utils";
 import { BORDER_RADIUS } from "@/theme/globals";
 
-interface CheckboxProps
-  extends Omit<ViewProps, "children" | "className" | "hitSlop" | "style"> {
+interface CheckboxProps extends Omit<
+  ViewProps,
+  "children" | "className" | "hitSlop" | "style"
+> {
   /**
    * The tap asks first and may be cancelled, so the circle waits for
    * `checked` to change rather than drawing the tap.

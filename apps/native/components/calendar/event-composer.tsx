@@ -255,9 +255,9 @@ export function EventComposer({
     savedTitle !== summary.trim() &&
     Boolean(
       reading.parse.task?.allDay ||
-        reading.parse.task?.spans.some(
-          ({ label }) => label === "S" || label === "M"
-        )
+      reading.parse.task?.spans.some(
+        ({ label }) => label === "S" || label === "M"
+      )
     );
   const repeatWords = repeat.read && repeat.words;
   const { notice } = added;

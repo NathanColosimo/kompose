@@ -1,7 +1,6 @@
 {
   "name": "kompose",
   "private": true,
-  "type": "module",
   "workspaces": {
     "packages": [
       "apps/*",
@@ -62,6 +61,7 @@
       "zod": "^4.6.7"
     }
   },
+  "type": "module",
   "scripts": {
     "build": "turbo run build",
     "build:desktop": "turbo run build --filter=@kompose/electron",
@@ -78,11 +78,20 @@
     "dev:desktop": "turbo run dev --filter=@kompose/electron",
     "dev:native": "turbo run dev -F native",
     "dev:web": "turbo run dev db:studio -F web -F @kompose/db",
-    "fix": "biome check --write .",
+    "fix": "biome check --write . && bun fmt",
     "knip": "knip",
     "package:desktop": "turbo run package --filter=@kompose/electron",
     "portless:proxy": "sudo portless proxy start --https --tld dev",
     "type-check": "turbo run type-check"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@effect/language-service": "^0.87.5",
+    "@types/bun": "^1.5.0",
+    "knip": "^6.59.0",
+    "turbo": "^2.11.18",
+    "typescript": "catalog:",
+    "ultracite": "8.4.3"
   },
   "overrides": {
     "@effect/sql-pg": "4.2.3",
@@ -93,15 +102,6 @@
     "react-dom": "19.3.1",
     "react-native": "0.88.2",
     "react-native-screens": "4.31.0"
-  },
-  "devDependencies": {
-    "@biomejs/biome": "2.6.12",
-    "@effect/language-service": "^0.87.5",
-    "@types/bun": "^1.5.0",
-    "knip": "^6.59.0",
-    "turbo": "^2.11.18",
-    "typescript": "catalog:",
-    "ultracite": "8.4.3"
   },
   "packageManager": "bun@1.5.0",
   "packageExtensions": {

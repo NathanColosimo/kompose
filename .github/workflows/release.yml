@@ -4,7 +4,7 @@ name: Release
 # target last shipped: migrations and web first, then mobile and desktop.
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   # If the upload to Apple timed out, check TestFlight before retrying.
   # Apple may already have the build even though its tag never moved.
   workflow_dispatch:
@@ -180,7 +180,7 @@ jobs:
     name: Mobile
     permissions:
       contents: write
-    needs: [ changes, web ]
+    needs: [changes, web]
     if: ${{ !cancelled() && (needs.web.result == 'success' || needs.web.result == 'skipped') && needs.changes.outputs.mobile == 'true' }}
     # OTA updates don't need macOS, and Linux runners start sooner.
     runs-on: ${{ needs.changes.outputs.ios-build == 'true' && 'xcode-27' || 'ubuntu-latest' }}
@@ -330,7 +330,7 @@ jobs:
     name: Desktop
     permissions:
       contents: write
-    needs: [ changes, web ]
+    needs: [changes, web]
     if: ${{ !cancelled() && (needs.web.result == 'success' || needs.web.result == 'skipped') && needs.changes.outputs.desktop == 'true' }}
     # Keep version selection, all three builds and publication in one turn.
     concurrency:

@@ -20,9 +20,40 @@
     "ultracite/biome/react",
     "ultracite/biome/tanstack"
   ],
+  "formatter": {
+    "enabled": false
+  },
+  "css": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "graphql": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "html": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "json": {
+    "formatter": {
+      "enabled": false
+    }
+  },
   "markdown": {
     "formatter": {
       "enabled": false
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "off",
+        "useSortedPackageJson": "off"
+      }
     }
   },
   "overrides": [
