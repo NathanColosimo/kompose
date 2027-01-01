@@ -59,7 +59,7 @@ export function createAppQueryClient({
       },
     }),
     queryCache: new QueryCache({
-      onError: (error, query) => {
+      onError: (error) => {
         if (isUnauthorized(error)) {
           recheckSession(authClient.$store.atoms.session.get());
           return;
@@ -68,15 +68,19 @@ export function createAppQueryClient({
           return;
         }
 
-        const queryKey = query.queryKey;
-        toast.error(errorMessage(error), {
+        const message = errorMessage(error);
+        toast.error(message, {
           action: {
             label: "retry",
             onClick: () => {
-              // Retry only the failed query to avoid cascading refetches.
-              void queryClient.invalidateQueries({ queryKey });
+              // Only what failed, to avoid cascading refetches.
+              void queryClient.invalidateQueries({
+                predicate: ({ state }) => state.status === "error",
+              });
             },
           },
+          // Every calendar is its own query, and they fail together.
+          id: message,
         });
       },
     }),
