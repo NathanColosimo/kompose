@@ -1,12 +1,9 @@
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { defineConfig } from "drizzle-kit";
-
-const configDir = fileURLToPath(new URL(".", import.meta.url));
 
 // Local CLI runs use the web app's .env when DATABASE_URL isn't provided.
 if (!process.env.DATABASE_URL) {
-  process.loadEnvFile(resolve(configDir, "../../apps/web/.env"));
+  process.loadEnvFile(path.resolve(import.meta.dirname, "../../apps/web/.env"));
 }
 
 export default defineConfig({

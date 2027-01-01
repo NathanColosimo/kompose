@@ -25,7 +25,7 @@ function show(view: CalendarView, picked: string, count = 1) {
   store.set(timezoneAtom, "UTC");
   store.set(stateConfigAtom, {
     orpc: createORPCClient<AppRouterClient>({
-      call: () => new Promise<never>(() => undefined),
+      call: () => Promise.withResolvers<never>().promise,
     }),
   });
   store.set(visibleCalendarsAtom, [

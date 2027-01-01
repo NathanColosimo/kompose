@@ -5,11 +5,11 @@ import { fetchText, publicOnlyLookup } from "./fetch";
 
 describe("publicOnlyLookup", () => {
   const lookup = (hostname: string) =>
-    new Promise<unknown>((resolve, reject) =>
+    new Promise<unknown>((resolve, reject) => {
       publicOnlyLookup(hostname, { all: true }, (error, addresses) =>
         error ? reject(error) : resolve(addresses)
-      )
-    );
+      );
+    });
 
   test("passes public addresses through", async () => {
     expect(await lookup("8.8.8.8")).toEqual([

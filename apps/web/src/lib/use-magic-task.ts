@@ -17,7 +17,7 @@ function loadParser() {
   );
   // A worker whose script can't load only fires `error`; the port never
   // hears, so without this `load` would wait forever.
-  const failedToStart = new Promise<never>((_, reject) => {
+  const failedToStart = new Promise<never>((_resolve, reject) => {
     worker.addEventListener(
       "error",
       () => reject(new Error("The task parser worker failed to start")),

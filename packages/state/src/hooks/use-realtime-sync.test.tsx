@@ -118,8 +118,10 @@ async function setup() {
   };
   renderer = undefined;
   await render();
-  const send = (event: SyncEvent = { type: "keepalive", payload: {} }) =>
-    act(() => streams.at(-1)?.enqueue(event));
+  const send = (event?: SyncEvent) =>
+    act(() =>
+      streams.at(-1)?.enqueue(event ?? { type: "keepalive", payload: {} })
+    );
   const advance = async (ms: number) => {
     await act(() => {
       vi.advanceTimersByTime(ms);
@@ -393,7 +395,7 @@ test("times out stalled headers and restarts the timeout and backoff on a keepal
   const { advance, call, send, streams } = await setup();
   call.mockImplementationOnce(
     (_path, _input, { signal }) =>
-      new Promise((_, reject) => {
+      new Promise((_resolve, reject) => {
         signal?.addEventListener("abort", () => reject(signal.reason));
       })
   );

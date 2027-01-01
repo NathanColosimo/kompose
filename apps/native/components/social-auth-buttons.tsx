@@ -21,7 +21,7 @@ export function SocialAuthButtons({
 }) {
   const lastUsedMethod = authClient.getLastUsedLoginMethod();
   const lastUsed = providers.find(({ id }) => id === lastUsedMethod);
-  const signIn = useMutation<void, unknown, SocialProvider>({
+  const signIn = useMutation<unknown, unknown, SocialProvider>({
     mutationFn: async (provider) => {
       // Expo resolves normally on cancellation, without a session.
       const { error } = await authClient.signIn.social({

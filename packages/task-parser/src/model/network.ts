@@ -74,7 +74,7 @@ function tagSimilarity(
     scores.fill(0);
     return;
   }
-  tagPositions.forEach((position, index) => {
+  for (const [index, position] of tagPositions.entries()) {
     const end = tagPositions[index + 1] ?? rows.length;
     const tag = new Float32Array(words.cols);
     for (let t = position + 1; t < end; t += 1) {
@@ -93,7 +93,7 @@ function tagSimilarity(
     }
     scores[2 * index] = first;
     scores[2 * index + 1] = (first + second + third) / 3;
-  });
+  }
 }
 
 function embedding(weights: Weights, kernel: Kernel) {
@@ -114,7 +114,7 @@ function embedding(weights: Weights, kernel: Kernel) {
   return (input: Encoded, wordRows: Float32Array[] | null) => {
     const { cols: width } = words;
     const x = kernel.view(kernel.scratch, input.ids.length * width);
-    input.ids.forEach((id, t) => {
+    for (const [t, id] of input.ids.entries()) {
       // encode appends all five features with each token ID.
       const special = input.specials[t] as number;
       const word = special > 0 ? specials(special) : row(words, id);
@@ -133,7 +133,7 @@ function embedding(weights: Weights, kernel: Kernel) {
           (flag[i] as number) +
           (position[i] as number);
       }
-    });
+    }
     return kernel.scratch;
   };
 }
@@ -213,17 +213,17 @@ export function createNetwork(weights: Weights, kernel: Kernel) {
     tagSimilarity(words, wordRows, input, scores);
     const states = tagFeatures(scores.byteOffset, count);
     const encoded = kernel.view(x, n * dim);
-    input.tagPositions.forEach((position, i) => {
+    for (const [i, position] of input.tagPositions.entries()) {
       addInPlace(
         states.subarray(i * dim, (i + 1) * dim),
         encoded.subarray(position * dim, (position + 1) * dim)
       );
-    });
+    }
     const hidden = tagHidden(states.byteOffset, count);
     for (let i = 0; i < hidden.length; i += 1) {
       const v = hidden[i] as number;
       hidden[i] =
-        0.5 * v * (1 + Math.tanh(GELU_C * (v + 0.044_715 * v * v * v)));
+        0.5 * v * (1 + Math.tanh(GELU_C * (v + 0.044715 * v * v * v)));
     }
     return { spans, tags: tagOut(hidden.byteOffset, count).slice() };
   };

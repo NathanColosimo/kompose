@@ -26,15 +26,17 @@ export const publicOnlyLookup: LookupFunction = (hostname, options, callback) =>
     const [first] = addresses ?? [];
     if (error || !first) {
       callback(error ?? new Error(`No addresses for ${hostname}`), "");
-    } else if (
-      !addresses.every((entry) => isPublicRoutableHost(entry.address))
-    ) {
-      callback(new Error(`${hostname} resolves to a non-public address`), "");
-    } else if (options.all) {
-      callback(null, addresses);
-    } else {
-      callback(null, first.address, first.family);
+      return;
     }
+    if (!addresses.every((entry) => isPublicRoutableHost(entry.address))) {
+      callback(new Error(`${hostname} resolves to a non-public address`), "");
+      return;
+    }
+    if (options.all) {
+      callback(null, addresses);
+      return;
+    }
+    callback(null, first.address, first.family);
   });
 
 const MAX_REDIRECTS = 5;

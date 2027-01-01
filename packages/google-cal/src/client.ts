@@ -285,6 +285,34 @@ function getOccurrenceStart({
   return Effect.succeed(new Date(iso));
 }
 
+const parseWatchChannelResponse = (response: unknown) =>
+  Effect.gen(function* () {
+    const channel = yield* parseResponse(
+      z.object({
+        expiration: z.string().optional(),
+        id: z.string().min(1),
+        resourceId: z.string().min(1),
+      }),
+      response
+    );
+
+    return {
+      expiration: channel.expiration,
+      resourceId: channel.resourceId,
+    } satisfies GoogleWatchChannelResult;
+  });
+
+const requireRecurringEvent = (event: Event) => {
+  if (event.recurringEventId || event.recurrence?.length) {
+    return Effect.void;
+  }
+  return Effect.fail(
+    new GoogleApiError({
+      cause: new Error("Cannot use recurrence scope for a non-recurring event"),
+    })
+  );
+};
+
 /**
  * A script or test that calls this reaches the real Google unless it sets
  * `GOOGLE_CALENDAR_BASE_URL` or replaces `fetch` first.
@@ -307,9 +335,9 @@ export function makeGoogleCalendarService(
   const listCalendarIds = Effect.fn("GoogleCalendar.listCalendarIds")(
     function* () {
       const calendars = yield* listCalendars();
-      return Array.from(
-        new Set(calendars.map((calendar) => calendar.id).filter(Boolean))
-      );
+      return [
+        ...new Set(calendars.map((calendar) => calendar.id).filter(Boolean)),
+      ];
     }
   );
 
@@ -358,23 +386,6 @@ export function makeGoogleCalendarService(
       catch: (cause) => new GoogleApiError({ cause }),
     });
   });
-
-  const parseWatchChannelResponse = (response: unknown) =>
-    Effect.gen(function* () {
-      const channel = yield* parseResponse(
-        z.object({
-          expiration: z.string().optional(),
-          id: z.string().min(1),
-          resourceId: z.string().min(1),
-        }),
-        response
-      );
-
-      return {
-        expiration: channel.expiration,
-        resourceId: channel.resourceId,
-      } satisfies GoogleWatchChannelResult;
-    });
 
   const watchCalendarList = Effect.fn("GoogleCalendar.watchCalendarList")(
     function* (channel: GoogleWatchChannelInput) {
@@ -699,7 +710,7 @@ export function makeGoogleCalendarService(
         // event, as it never heard that its last save made it a series. A drag
         // to all day or back isn't one: it only writes the end date anew.
         const occurrence =
-          !event.start.date === !currentEvent.start.date &&
+          Boolean(event.start.date) === Boolean(currentEvent.start.date) &&
           event.recurrence?.some(
             (line) => !currentEvent.recurrence?.includes(line)
           )
@@ -731,19 +742,6 @@ export function makeGoogleCalendarService(
         return scope satisfies never;
     }
   });
-
-  const requireRecurringEvent = (event: Event) => {
-    if (event.recurringEventId || event.recurrence?.length) {
-      return Effect.void;
-    }
-    return Effect.fail(
-      new GoogleApiError({
-        cause: new Error(
-          "Cannot use recurrence scope for a non-recurring event"
-        ),
-      })
-    );
-  };
 
   const deleteEventFollowing = (calendarId: string, currentEvent: Event) =>
     Effect.gen(function* () {

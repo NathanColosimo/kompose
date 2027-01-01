@@ -457,7 +457,9 @@ test("a write made offline fails at once instead of waiting for the connection",
           () => "failed"
         ),
         // Long enough for a rejected write to settle; a paused one never does.
-        new Promise((resolve) => setTimeout(() => resolve("waiting"), 50)),
+        new Promise((resolve) => {
+          setTimeout(() => resolve("waiting"), 50);
+        }),
       ]);
     const results = routes.map((route) => {
       const { orpc } = stubbedServer(queryClient, route, offline);

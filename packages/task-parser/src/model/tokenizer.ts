@@ -10,7 +10,7 @@ const ASCII = /^[\t\n\r -~]*$/u;
 const DROPPED = /[\uFFFD\p{Cc}\p{Cf}]/u;
 const MARKS = /\p{Mn}/gu;
 const CJK =
-  /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{2a6df}\u{2a700}-\u{2b73f}\u{2b740}-\u{2b81f}\u{2b820}-\u{2ceaf}\u{2f800}-\u{2fa1f}]/u;
+  /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u{20000}-\u{2A6DF}\u{2A700}-\u{2B73F}\u{2B740}-\u{2B81F}\u{2B820}-\u{2CEAF}\u{2F800}-\u{2FA1F}]/u;
 // The pre-tokenizer isolates ASCII symbols, Unicode punctuation and CJK.
 const isolated =
   /[!-/:-@[-`{-~\p{P}]/u.source.slice(1, -1) + CJK.source.slice(1, -1);
@@ -44,10 +44,7 @@ export class WordPiece {
   readonly #unk: number;
 
   constructor(vocab: string[]) {
-    this.#vocab = new Map();
-    vocab.forEach((token, id) => {
-      this.#vocab.set(token, id);
-    });
+    this.#vocab = new Map(vocab.map((token, id) => [token, id]));
     this.#unk = this.#vocab.get("[UNK]") ?? 1;
   }
 

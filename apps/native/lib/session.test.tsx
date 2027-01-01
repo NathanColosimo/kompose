@@ -31,7 +31,7 @@ mock.module("@/lib/auth-client", () => ({
 }));
 const deletion = Promise.withResolvers<Response>();
 // Keep both lists pending so the first render cannot be masked by a refresh.
-const pending = new Promise<never>(() => undefined);
+const pending = Promise.withResolvers<never>().promise;
 mock.module("@/lib/env", () => ({
   env: { EXPO_PUBLIC_SERVER_URL: "https://fixture.invalid" },
 }));

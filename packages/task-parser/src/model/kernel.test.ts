@@ -56,7 +56,7 @@ function reference() {
 /** x · Wᵀ + bias through a kernel (placing takes the matrix's data). */
 function kernelLinear(binary: string) {
   const module = instantiateKernel(binary);
-  assert(module, "Invalid WebAssembly kernel");
+  assert.ok(module, "Invalid WebAssembly kernel");
   const kernel = new Kernel(module);
   const linear = kernel.linear({ ...weight }, bias);
   kernel.view(kernel.scratch, x.length).set(x);
@@ -77,7 +77,7 @@ describe("int8 kernel", () => {
   // The phone compiles kernel.c itself, so stale WebAssembly would make the
   // web and the phone disagree.
   test("the WebAssembly is built from the current kernel.c", () => {
-    const source = readFileSync(new URL("kernel.c", import.meta.url));
+    const source = readFileSync(new URL("./kernel.c", import.meta.url));
     expect(createHash("sha256").update(source).digest("hex")).toBe(
       KERNEL_SOURCE_SHA256
     );
@@ -97,10 +97,10 @@ describe("int8 kernel", () => {
     const got = kernelLinear(KERNEL_WASM);
     let worst = 0;
     let largest = 0;
-    expected.forEach((value, i) => {
+    for (const [i, value] of expected.entries()) {
       worst = Math.max(worst, Math.abs(value - (got[i] as number)));
       largest = Math.max(largest, Math.abs(value));
-    });
+    }
     // Each activation is off by at most half a step of (max − min) / 126.
     expect(worst / largest).toBeLessThan(0.02);
   });

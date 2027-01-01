@@ -97,7 +97,6 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
   const details = useMemo(() => eventDetails(event), [event]);
 
   const eventCard = (
-    // Not a <button>, which can't hold the lock tooltip (see openOnEnterOrSpace).
     <div
       className={cn(
         "group pointer-events-auto relative rounded-md pt-px",
@@ -113,6 +112,7 @@ export const GoogleCalendarEvent = memo(function GoogleCalendarEventInner({
       // so it isn't announced as unavailable.
       aria-disabled={false}
       onKeyDown={openOnEnterOrSpace}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- A <button> can't hold the lock tooltip (see openOnEnterOrSpace)
       role="button"
       tabIndex={0}
     >

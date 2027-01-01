@@ -24,9 +24,9 @@ export const Route = createFileRoute("/_app")({
 function AppPending() {
   return (
     <main className="flex min-h-svh items-center justify-center p-6 text-center text-sm">
-      <p className="animate-[appears_200ms_1s_backwards]" role="status">
+      <output className="animate-[appears_200ms_1s_backwards]">
         Loading your workspace…
-      </p>
+      </output>
     </main>
   );
 }

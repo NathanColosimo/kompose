@@ -164,7 +164,7 @@ export function createGoogleEventMutationOptions(
 ) {
   return {
     networkMode: HELD_WRITE_NETWORK_MODE,
-    mutationFn: async ({
+    mutationFn: ({
       failureMessage: _failureMessage,
       ...variables
     }: CreateEventInput & HeldSave) =>
@@ -240,7 +240,7 @@ export function updateGoogleEventMutationOptions(
 ) {
   return {
     networkMode: HELD_WRITE_NETWORK_MODE,
-    mutationFn: async (variables: UpdateGoogleEventVariables) =>
+    mutationFn: (variables: UpdateGoogleEventVariables) =>
       orpc.googleCal.events.update({
         accountId: variables.accountId,
         calendarId: variables.calendarId,
@@ -319,7 +319,7 @@ export function deleteGoogleEventMutationOptions(
 ) {
   return {
     networkMode: HELD_WRITE_NETWORK_MODE,
-    mutationFn: async ({
+    mutationFn: ({
       failureMessage: _failureMessage,
       ...variables
     }: DeleteEventInput & HeldSave) => orpc.googleCal.events.delete(variables),

@@ -34,7 +34,7 @@ function expectDated(text: string, start: string[], end: string[]) {
 
 /** ICU uses narrow and thin spaces; compare with plain ones. */
 const range = (start: string, end: string) =>
-  formatTimeRange(at(start), at(end)).replace(/\s/gu, " ");
+  formatTimeRange(at(start), at(end)).replaceAll(/\s/gu, " ");
 
 describe("formatTimeRange", () => {
   test("drops minutes when both ends are on the hour", () => {

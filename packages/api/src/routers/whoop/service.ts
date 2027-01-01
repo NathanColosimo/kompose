@@ -31,7 +31,7 @@ const WHOOP_PLUGIN = "whoop" satisfies PluginId;
 const WHOOP_PROVIDER = "whoop" satisfies PluginProvider;
 /** How many days before today the first sync starts. */
 const BACKFILL_DAYS = 90;
-const KILOCALORIES_PER_KILOJOULE = 0.239_006;
+const KILOCALORIES_PER_KILOJOULE = 0.239006;
 
 /** One WHOOP webhook: a record of a WHOOP user was updated or deleted. */
 interface WhoopChange {
@@ -68,7 +68,7 @@ function recordLookup(type: string) {
     case "recovery.updated":
       return "getSleep";
     default:
-      return;
+      return null;
   }
 }
 
@@ -350,6 +350,9 @@ function groupRawDataByDay(params: {
   return [...byDay.values()];
 }
 
+const startOfDayUtc = (date: Temporal.PlainDate) =>
+  date.toZonedDateTime("UTC").toInstant();
+
 export class WhoopService extends Context.Service<WhoopService>()(
   "WhoopService",
   {
@@ -410,8 +413,6 @@ export class WhoopService extends Context.Service<WhoopService>()(
         // begins the evening before, and the user can be east of UTC) and
         // up to a day after it ends. Days at the edges of the window come
         // back incomplete, so only the days asked for are stored.
-        const startOfDayUtc = (date: Temporal.PlainDate) =>
-          date.toZonedDateTime("UTC").toInstant();
         const fetchParams = {
           end: startOfDayUtc(endDate.add({ days: 2 })),
           start: startOfDayUtc(startDate.subtract({ days: 1 })),

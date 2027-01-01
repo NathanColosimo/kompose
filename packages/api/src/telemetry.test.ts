@@ -40,7 +40,7 @@ test("a caller's unsampled traceparent doesn't hide its request span", async () 
     .end();
   await heldFor[0];
 
-  expect(exports.join()).toContain("webhook call");
+  expect(exports.join(",")).toContain("webhook call");
 });
 
 // Vercel freezes an instance once the response is sent, unless it was asked
@@ -55,5 +55,5 @@ test("the instance is held from a request's start until its span is exported", a
 
   request.end();
   await heldFor[0];
-  expect(exports.join()).toContain("held request");
+  expect(exports.join(",")).toContain("held request");
 });

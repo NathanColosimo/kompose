@@ -90,6 +90,10 @@ function toGoogleDateTime(dateTime: Temporal.ZonedDateTime): string {
   });
 }
 
+// Compare the same ISO values as the server, including all-day dates.
+const startInstant = (start: GoogleEvent["start"]) =>
+  Date.parse(start.dateTime ?? start.date ?? "");
+
 /** The server updates the master for "all", and for "following" on the
  * first occurrence. A drop on another day offers neither. */
 export function googleDropScopes(
@@ -115,10 +119,7 @@ export function googleDropScopes(
     return standard;
   }
   const original = event.originalStartTime ?? event.start;
-  // Compare the same ISO values as the server, including all-day dates.
-  const instant = (start: GoogleEvent["start"]) =>
-    Date.parse(start.dateTime ?? start.date ?? "");
-  const first = instant(original) <= instant(master.start);
+  const first = startInstant(original) <= startInstant(master.start);
   // The day in the series' own zone can change even when the drop stays on
   // the same displayed day.
   const seriesStart = first ? master.start : original;

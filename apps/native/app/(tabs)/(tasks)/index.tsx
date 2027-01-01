@@ -582,8 +582,9 @@ export default function TasksScreen() {
     if (!isLoaded || isWaiting || drawnLists >= lists.length) {
       return;
     }
-    const timer = setTimeout(() =>
-      React.startTransition(() => setDrawnLists(drawnLists + 1))
+    const timer = setTimeout(
+      () => React.startTransition(() => setDrawnLists(drawnLists + 1)),
+      0
     );
     return () => clearTimeout(timer);
   }, [drawnLists, isLoaded, isWaiting, lists.length]);

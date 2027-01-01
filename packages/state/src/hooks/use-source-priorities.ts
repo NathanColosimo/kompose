@@ -24,7 +24,7 @@ export function useSourceEditor(scope: SourceScope, onSaved: () => void) {
   const [draft, setDraft] = useState<PluginId[]>();
   const { current, defaults, metrics } = scope;
   const order = draft ?? current ?? defaults;
-  const isDefault = order.join() === defaults.join();
+  const isDefault = order.join(",") === defaults.join(",");
 
   const save = useMutation({
     mutationFn: () =>
@@ -38,7 +38,7 @@ export function useSourceEditor(scope: SourceScope, onSaved: () => void) {
   const rows = order.map((id, index) => {
     const name = pluginName(id);
     function move(offset: number) {
-      const next = order.slice();
+      const next = [...order];
       next.splice(index, 1);
       next.splice(index + offset, 0, id);
       setDraft(next);
@@ -56,7 +56,7 @@ export function useSourceEditor(scope: SourceScope, onSaved: () => void) {
     rows,
     apply: () => save.mutate(undefined, { onSuccess: onSaved }),
     applyLabel: metrics.length > 1 ? `Apply to all ${metrics.length}` : "Save",
-    canApply: !save.isPending && order.join() !== current?.join(),
+    canApply: !save.isPending && order.join(",") !== current?.join(","),
     defaultLabel: defaults.map(pluginName).join(" → "),
     error: save.error ? errorMessage(save.error) : null,
     canReset: !(save.isPending || isDefault),

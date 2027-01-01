@@ -83,7 +83,7 @@ test.each(["update", "delete"])(
     // The rename is never answered, so only the rollback can be what keeps it.
     const call = mock()
       .mockReturnValueOnce(pending.promise)
-      .mockReturnValue(new Promise(() => undefined));
+      .mockReturnValue(Promise.withResolvers<never>().promise);
     const { cached, tasks } = await setup(call);
 
     await act(async () => {
@@ -92,7 +92,9 @@ test.each(["update", "delete"])(
           ? tags.updateTag.mutateAsync({ id: work.id, color: "rose" })
           : tags.deleteTag.mutateAsync(work.id);
       tags.updateTag.mutate({ id: home.id, name: renamed.name });
-      await new Promise((shown) => setTimeout(shown));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
       const changed =
         operation === "update" ? [{ ...work, color: "rose" }] : [];
       expect(cached()).toEqual([...changed, renamed]);
@@ -119,7 +121,7 @@ test("a failed rename keeps a recolor of the same tag made after it", async () =
   const call = mock()
     .mockReturnValueOnce(pending.promise)
     .mockResolvedValueOnce(recolored)
-    .mockReturnValue(new Promise(() => undefined));
+    .mockReturnValue(Promise.withResolvers<never>().promise);
   const { cached, tasks } = await setup(call);
 
   await act(async () => {
@@ -139,7 +141,7 @@ test("a failed rename keeps a recolor of the same tag made after it", async () =
 test("a save's answer doesn't take back a later edit of the tag that is still to be sent", async () => {
   const call = mock()
     .mockResolvedValueOnce({ ...work, name: "Office" })
-    .mockReturnValue(new Promise(() => undefined));
+    .mockReturnValue(Promise.withResolvers<never>().promise);
   const { cached } = await setup(call);
 
   await act(async () => {
@@ -176,7 +178,9 @@ test("a task save that answers while a rename is on its way leaves the new name 
       scope: "this",
       task: { title: "Call" },
     });
-    await new Promise((answered) => setTimeout(answered));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
   expect(tasks()?.[0]).toEqual({ id: "tagged", tags: [home, renamed] });
   expect(listReads()).toBe(0);
@@ -185,7 +189,9 @@ test("a task save that answers while a rename is on its way leaves the new name 
   await act(async () => {
     onServer = renamed;
     rename.resolve(renamed);
-    await new Promise((read) => setTimeout(read));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
   expect(listReads()).toBe(1);
   expect(tasks()?.[0]).toEqual({ id: "tagged", tags: [home, renamed] });

@@ -77,7 +77,7 @@ function createHarness(saved: { accountId: string; calendarId: string }[]) {
       call: (path, input) => {
         requests.push({ input, path: path.join(".") });
         // Keep every request pending; the query cache supplies the results.
-        return new Promise<never>(() => undefined);
+        return Promise.withResolvers<never>().promise;
       },
     }),
   });

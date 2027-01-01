@@ -387,7 +387,7 @@ export function FormTextArea({
         maxFontSizeMultiplier={props.maxFontSizeMultiplier}
       >
         {/* The zero-width space gives an empty last line its height. */}
-        {`${props.value || props.placeholder || ""}\u200b`}
+        {`${props.value || props.placeholder || ""}\u200B`}
       </Text>
       <TextInput
         // Android's field has room of its own, and centres its text.

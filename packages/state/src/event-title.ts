@@ -118,6 +118,17 @@ const DIGIT_PATTERN = /\d/u;
 const WORD_PATTERN = /\S+/gu;
 const LUNCH_PATTERN = /^lunch(?:time)?$/iu;
 
+// Lunch names its own hour but is still the event's name.
+const saysWhen = (text: string) => {
+  const { phrase } = readWhen(text);
+  return (
+    DIGIT_PATTERN.test(text) ||
+    phrase.day ||
+    phrase.repeat ||
+    (phrase.time && !LUNCH_PATTERN.test(text.trim()))
+  );
+};
+
 /**
  * The title in a span the model read wholly as when: "Standup" in
  * "[S:Standup on Christmas Day]", the words before the date; else those after
@@ -132,16 +143,6 @@ function titleInWhen(span: Span, now: Temporal.ZonedDateTime): string {
     return (
       String(read?.date) === String(full?.date) &&
       JSON.stringify(read?.recurrence) === JSON.stringify(full?.recurrence)
-    );
-  };
-  // Lunch names its own hour but is still the event's name.
-  const saysWhen = (text: string) => {
-    const { phrase } = readWhen(text);
-    return (
-      DIGIT_PATTERN.test(text) ||
-      phrase.day ||
-      phrase.repeat ||
-      (phrase.time && !LUNCH_PATTERN.test(text.trim()))
     );
   };
   const words = [...span.text.matchAll(WORD_PATTERN)];

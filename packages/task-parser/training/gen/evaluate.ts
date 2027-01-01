@@ -78,7 +78,7 @@ function closeEnough(
   let shared = 0;
   for (const word of a) {
     const index = b.indexOf(word);
-    if (index >= 0) {
+    if (index !== -1) {
       shared += 1;
       b.splice(index, 1);
     }

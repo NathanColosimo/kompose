@@ -25,8 +25,8 @@ export function consentOptions(submit: typeof authClient.oauth2.consent) {
   return mutationOptions({
     networkMode: "always",
     mutationFn: async (accept: boolean) => {
-      const result = await submit({ accept }).catch((cause) => {
-        throw new Error(RETRY_MESSAGE, { cause });
+      const result = await submit({ accept }).catch((error) => {
+        throw new Error(RETRY_MESSAGE, { cause: error });
       });
       const message = extractAuthErrorMessage(result);
       if (message || !result.data?.url) {

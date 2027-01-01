@@ -14,11 +14,15 @@ export function googleLinkConsent(): BetterAuthPlugin {
     hooks: {
       before: [
         {
-          handler: createAuthMiddleware(async () => ({
-            context: {
-              body: { additionalParams: { prompt: "select_account consent" } },
-            },
-          })),
+          handler: createAuthMiddleware(() =>
+            Promise.resolve({
+              context: {
+                body: {
+                  additionalParams: { prompt: "select_account consent" },
+                },
+              },
+            })
+          ),
           matcher: (ctx) =>
             ctx.path === "/link-social" && ctx.body?.provider === "google",
         },

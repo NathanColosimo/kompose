@@ -102,8 +102,7 @@ function weekLines(byColumn: Map<string, MonthBar>[]) {
     string,
     { bar: MonthBar; first: number; last: number }
   >();
-  // oxlint-disable-next-line unicorn/no-array-for-each -- needs the index
-  byColumn.forEach((dayItems, column) => {
+  for (const [column, dayItems] of byColumn.entries()) {
     for (const [key, bar] of dayItems) {
       const item = found.get(key);
       if (item) {
@@ -112,7 +111,7 @@ function weekLines(byColumn: Map<string, MonthBar>[]) {
         found.set(key, { bar, first: column, last: column });
       }
     }
-  });
+  }
   const placed = [...found.entries()]
     .map(([key, item]) => ({ ...item, key, line: 0 }))
     .sort((a, b) => a.first - b.first || b.last - a.last);

@@ -8,7 +8,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import z from "zod";
+import { z } from "zod";
 import { account, user } from "./auth";
 import { createdAtColumn, instant, updatedAtColumn } from "./temporal";
 

@@ -679,7 +679,7 @@ const applySubtaskRules = Effect.fn("applySubtaskRules")(function* (
 });
 
 export class TaskService extends Context.Service<TaskService>()("TaskService", {
-  make: Effect.gen(function* () {
+  make: Effect.sync(() => {
     const createTask = Effect.fn("TaskService.createTask")(function* (
       userId: string,
       input: TaskInsertInput

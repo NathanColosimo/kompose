@@ -25,8 +25,8 @@ function addImplicitDays(
   }
   if (
     options.freq === "YEARLY" &&
-    options.byMonth?.join() === String(start.month) &&
-    options.byMonthDay?.join() === String(start.day)
+    options.byMonth?.join(",") === String(start.month) &&
+    options.byMonthDay?.join(",") === String(start.day)
   ) {
     options.byMonth = undefined;
     options.byMonthDay = undefined;
@@ -104,7 +104,7 @@ interface MonthlyDayOption {
   selected: boolean;
 }
 
-const sameList = (a: string[], b: string[]) => a.join() === b.join();
+const sameList = (a: string[], b: string[]) => a.join(",") === b.join(",");
 const BY_SET_POS = /(?:^|;)BYSETPOS=(?<position>-?\d)(?:;|$)/u;
 
 /**

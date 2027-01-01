@@ -506,6 +506,7 @@ function useBlockWrite<Input extends BlockWrite>(
       }
       const plan = planBlockWrite(previous, input);
       if (typeof plan === "string") {
+        // oxlint-disable-next-line unicorn/prefer-type-error -- A string is why the plan was refused
         throw new Error(plan);
       }
       const next = {

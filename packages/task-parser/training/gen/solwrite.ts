@@ -173,7 +173,10 @@ function pickWriter() {
     tags =
       random() < 0.3 ? [...own, ...pick(random, tagSets).slice(0, 2)] : own;
   }
-  return { persona, tagList: [...new Set(tags)].sort(() => random() - 0.5) };
+  return {
+    persona,
+    tagList: [...new Set(tags)].toSorted(() => random() - 0.5),
+  };
 }
 
 const dir = `${ROOT}data/raw/${name}/`;

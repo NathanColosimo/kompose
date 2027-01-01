@@ -786,10 +786,11 @@ function namedMonth(
     : result;
 }
 
+const nthAt = (token: Token | undefined) =>
+  is(token, "final") ? -1 : ordinalAt(token, true);
+
 /** "1st and 3rd", "last", "2nd & final": the ordinals of a month rule. */
 function ordinalListAt(tokens: Token[], i: number): Read<number[]> {
-  const nthAt = (token: Token | undefined) =>
-    is(token, "final") ? -1 : ordinalAt(token, true);
   let at = i;
   const nths: number[] = [];
   while (true) {
@@ -913,7 +914,7 @@ function readHoliday(tokens: Token[], i: number): Read<Holiday> {
 
 const holidayAt = phraseTable(
   Object.entries(HOLIDAYS).map(([name, rule]) => [
-    name.replace(/[^ |]+/gu, (w) => `${w}|${w}s`),
+    name.replaceAll(/[^ |]+/gu, (w) => `${w}|${w}s`),
     rule,
   ])
 );

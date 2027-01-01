@@ -28,7 +28,7 @@ const MILE_REGIONS = new Set(["LR", "MM", "US"]);
 const METERS_PER_MILE = 1609.344;
 /** A region subtag, such as the "US" in "en-US". */
 const REGION_PATTERN = /^[A-Z]{2}$/u;
-const FEET_PER_METER = 3.280_84;
+const FEET_PER_METER = 3.28084;
 
 /**
  * Whether to show miles and feet, from the locale's region ("en-US"). Read
@@ -170,5 +170,5 @@ export function heartRateZones(
       time: zoneTime(value),
       zone,
     }))
-    .reverse();
+    .toReversed();
 }

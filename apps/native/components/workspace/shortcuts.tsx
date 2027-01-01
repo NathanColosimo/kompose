@@ -100,7 +100,7 @@ export function useShortcuts(handlers: Handlers, alone = false) {
     latest.current = handlers;
   });
   // The keys are set again when the ids change, not for each new function.
-  const ids = Object.keys(handlers).join();
+  const ids = Object.keys(handlers).join(",");
   useEffect(() => {
     const screen = {
       alone,

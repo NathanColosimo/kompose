@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { Temporal } from "temporal-polyfill";
-import z from "zod";
+import { z } from "zod";
 import {
   CronometerApiError,
   CronometerSessionExpiredError,
@@ -96,10 +96,10 @@ function post<T, E>(
   schema: z.ZodType<T>,
   refusal: (reason: string) => E | undefined
 ): Effect.Effect<T, CronometerApiError | E> {
-  return Effect.gen(function* () {
-    const fail = (message: string, status: number | null, cause: unknown) =>
-      new CronometerApiError({ cause, message, operation, status });
+  const fail = (message: string, status: number | null, cause: unknown) =>
+    new CronometerApiError({ cause, message, operation, status });
 
+  return Effect.gen(function* () {
     const response = yield* Effect.tryPromise({
       catch: (cause) => fail(`Network error during ${operation}`, null, cause),
       try: () =>

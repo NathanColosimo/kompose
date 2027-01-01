@@ -157,6 +157,12 @@ export function recurrenceAfterSplit(
 
 type Times = Pick<Event, "end" | "start">;
 
+const zoned = ({ dateTime }: Event["start"], zone: string) =>
+  Temporal.Instant.from(dateTime ?? "").toZonedDateTimeISO(zone);
+/** Comparable: a day, or an instant whatever zone it was written in. */
+const moment = ({ date, dateTime }: Event["start"]) =>
+  date ?? Date.parse(dateTime ?? "");
+
 /**
  * When a series is, from a save of one of its occurrences. Editors always send
  * a time. If it's still the occurrence's own, the series keeps its own: that
@@ -169,8 +175,6 @@ export function seriesTimes(
   occurrence: Event,
   edited: Times
 ): Times {
-  const zoned = ({ dateTime }: Event["start"], zone: string) =>
-    Temporal.Instant.from(dateTime ?? "").toZonedDateTimeISO(zone);
   const dayOf = (time: Event["start"], zone: string) =>
     time.date
       ? Temporal.PlainDate.from(time.date)
@@ -183,8 +187,6 @@ export function seriesTimes(
   const own = master.start.timeZone ?? edited.start.timeZone ?? "UTC";
   const timeZone = daysMoved(own).blank ? own : (edited.start.timeZone ?? own);
 
-  const moment = ({ date, dateTime }: Event["start"]) =>
-    date ?? Date.parse(dateTime ?? "");
   const isKept =
     moment(edited.start) === moment(occurrence.start) &&
     moment(edited.end) === moment(occurrence.end);

@@ -12,19 +12,17 @@ interface EditedFields {
   summary: string;
 }
 
+const textChange = (next: string | undefined, previous: string | undefined) =>
+  (next?.trim() ?? "") === (previous?.trim() ?? "")
+    ? undefined
+    : (next?.trim() ?? "");
+
 /** Send only edited details so an occurrence's own values stay local. */
 export function seriesEditFields(params: {
   edited: EditedFields;
   occurrence: GoogleEvent;
 }): Omit<EditedFields, "summary"> & { summary?: string } {
   const { edited, occurrence } = params;
-  const textChange = (
-    next: string | undefined,
-    previous: string | undefined
-  ) =>
-    (next?.trim() ?? "") === (previous?.trim() ?? "")
-      ? undefined
-      : (next?.trim() ?? "");
   return {
     colorId: textChange(edited.colorId, occurrence.colorId),
     conferenceData:

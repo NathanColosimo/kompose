@@ -113,8 +113,8 @@ export function parsedTask(
   }
   chosen.sort((a, b) => b.confidence - a.confidence);
   // With no other title, "#taxes" and "@dentist" that are no tag are words of it.
-  const keys = chosen.map((tag) => tagKey(tag.name));
-  const isTag = ({ text: name }: Span) => keys.includes(tagKey(name));
+  const keys = new Set(chosen.map((tag) => tagKey(tag.name)));
+  const isTag = ({ text: name }: Span) => keys.has(tagKey(name));
   // Beside a title, "#newtag" is one of its words.
   const read = spans.some(({ label }) => label === "T")
     ? spans.map((span): Span =>

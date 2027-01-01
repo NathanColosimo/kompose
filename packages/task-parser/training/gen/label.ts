@@ -14,7 +14,7 @@ if (!name) {
 const rawDir = `${ROOT}data/raw/${name}/`;
 const outDir = `${ROOT}data/final/${name}/`;
 await mkdir(outDir, { recursive: true });
-const guide = await readFile(`${ROOT}SPEC.md`, "utf8");
+const guide = await readFile(`${ROOT}SPEC.md`, "utf-8");
 
 interface Label {
   marked: string;
@@ -83,7 +83,7 @@ ${items.map(({ text, tagList, votes }, index) => `Item ${index + 1}\n  tags list
 function voteKey({ label: { tags }, spans }: Vote) {
   return JSON.stringify([
     spans.filter((s) => s.label !== "F").map((s) => [s.label, s.start, s.end]),
-    [...new Set(tags.map((tag) => tag.toLowerCase()))].sort(),
+    [...new Set(tags.map((tag) => tag.toLowerCase()))].toSorted(),
   ]);
 }
 

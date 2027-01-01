@@ -228,7 +228,7 @@ export function EventRepeatRows(props: RepeatRowsProps) {
   }
 
   const { days: weekdays, toggle } = weeklySelection(pattern.byDay, repeat.day);
-  const weekdaysOnly = weekOrdered(weekdays).join() === WORKWEEK.join();
+  const weekdaysOnly = weekOrdered(weekdays).join(",") === WORKWEEK.join(",");
   const monthlyOptions = monthlyDayOptions(pattern, repeat.rule, repeat.day);
   return (
     <>

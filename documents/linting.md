@@ -15,12 +15,13 @@ report. Bun reads Oxlint's config, so moving to Oxlint itself takes the
 
 ## Important configuration choices
 
-- **A preset rule that our code doesn't follow is off,** unless Biome, which
-  we used before, enforced the same thing and Bun's version gets our code
-  right. The list is at the end of `oxlint.config.ts`, and each rule on it can
-  be turned on by itself.
-- **`unicorn/no-array-sort` must stay off.** It asks for `toSorted`, which
-  closes the phone app. Our own ban on `toSorted` is in the same file.
+- **Turn a rule off only when it is wrong for this code,** or a matter of
+  taste, and say why beside it. Code that breaks a useful rule is code to fix.
+  The end of `oxlint.config.ts` lists the rules that are off for good, then
+  the ones our code doesn't follow yet.
+- **`unicorn/no-array-sort` must stay off in the phone app and the packages.**
+  It asks for `toSorted`, which closes the phone app. Our own ban on
+  `toSorted` is in the same file. `toReversed` is safe.
 - **Related Effect classes:** keep cohesive error and service declarations
   together. Six exact modules are exempt from `max-classes-per-file`; the rule
   stays enabled elsewhere.

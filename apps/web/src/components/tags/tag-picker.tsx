@@ -36,7 +36,7 @@ export function TagPicker({
   // "work" is Work before Homework.
   const found = tags
     .filter((tag) => tag.name.toLowerCase().includes(typed))
-    .sort(
+    .toSorted(
       (a, b) =>
         Number(b.name.toLowerCase().startsWith(typed)) -
         Number(a.name.toLowerCase().startsWith(typed))

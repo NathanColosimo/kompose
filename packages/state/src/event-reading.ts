@@ -160,7 +160,7 @@ function daysInARow({ recurrence: repeat, spans, startTime }: ParsedTask) {
     const named =
       FIRST_WEEKDAY_PATTERN.exec(schedule)?.groups?.day?.toUpperCase();
     const first = WEEKDAY_CODES.indexOf(named ?? "");
-    return first < 0 ? null : { count: 7, weekday: first + 1 };
+    return first === -1 ? null : { count: 7, weekday: first + 1 };
   }
   // A single run has exactly one day whose predecessor is absent.
   const starts = WEEKDAY_CODES.filter(

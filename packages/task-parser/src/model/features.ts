@@ -180,9 +180,9 @@ export function viterbi(encoded: Encoded, logits: Float32Array): number[] {
   let next = new Float64Array(TAG_COUNT);
   let last = 0; // Virtual O before the first text token.
   best[last] = 0;
-  encoded.offsets.forEach(([start], position) => {
+  for (const [position, [start]] of encoded.offsets.entries()) {
     if (start < 0 || encoded.specials[position] === URL) {
-      return;
+      continue;
     }
     positions.push(position);
     const offset = position * TAG_COUNT;
@@ -205,7 +205,7 @@ export function viterbi(encoded: Encoded, logits: Float32Array): number[] {
     best = next;
     next = previous;
     last = bestTag;
-  });
+  }
   for (let i = positions.length - 1; i >= 0; i -= 1) {
     const position = positions[i] as number;
     result[position] = last;
@@ -222,14 +222,14 @@ export function decodeSpans(
 ): Span[] {
   const spans: Span[] = [];
   let lastToken = -1;
-  encoded.offsets.forEach(([start, end], index) => {
+  for (const [index, [start, end]] of encoded.offsets.entries()) {
     const tag = predictions[index] ?? 0;
     if (start < 0 || encoded.specials[index] === URL || tag === 0) {
-      return;
+      continue;
     }
     const label = BIO_LABELS[Math.floor((tag - 1) / 2)];
     if (!label) {
-      return;
+      continue;
     }
     const last = spans.at(-1);
     // WordPiece offsets never include trailing whitespace.
@@ -245,7 +245,7 @@ export function decodeSpans(
       spans.push({ end, label, start, text: text.slice(start, end) });
     }
     lastToken = index;
-  });
+  }
   // When the model stops before the text does, all that follows the last title
   // or note it read carries that on, around the links, so no words are lost.
   const last = spans.findLast(({ label }) => label === "T" || label === "D");

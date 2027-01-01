@@ -98,14 +98,9 @@ function postToLinkMeta(
   const voiceover = post.audio_items?.find((a) => a.type === "voiceover");
   const wordCount = post.wordcount ?? 0;
 
-  let durationSeconds: number;
-  if (voiceover?.duration) {
-    durationSeconds = roundToNearest15Min(voiceover.duration);
-  } else {
-    durationSeconds = roundToNearest15Min(
-      Math.ceil((wordCount / WORDS_PER_MINUTE) * 60)
-    );
-  }
+  const durationSeconds = roundToNearest15Min(
+    voiceover?.duration || Math.ceil((wordCount / WORDS_PER_MINUTE) * 60)
+  );
 
   return {
     authorName: publication.name,

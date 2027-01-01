@@ -142,7 +142,7 @@ export function taskRecurrenceRule(value: TaskRecurrence): string {
   return [
     `RRULE:FREQ=${value.freq}`,
     `INTERVAL=${value.interval}`,
-    value.freq === "WEEKLY" && `BYDAY=${weekOrdered(value.byDay).join()}`,
+    value.freq === "WEEKLY" && `BYDAY=${weekOrdered(value.byDay).join(",")}`,
     value.freq === "MONTHLY" && `BYMONTHDAY=${value.byMonthDay}`,
     value.until && `UNTIL=${value.until.replaceAll("-", "")}`,
     value.count && `COUNT=${value.count}`,

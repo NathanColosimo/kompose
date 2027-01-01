@@ -1,4 +1,4 @@
-import z from "zod";
+import { z } from "zod";
 
 export const GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID = "__calendar_list__";
 

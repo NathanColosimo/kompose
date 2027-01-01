@@ -112,7 +112,7 @@ export function searchRows({
     ? [
         ...coming,
         { key: "earlier", type: "earlier" },
-        ...earlier.reverse().flat(),
+        ...earlier.toReversed().flat(),
       ]
     : coming;
 }

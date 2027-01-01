@@ -52,6 +52,8 @@ export default defineConfig({
             property: "toSorted",
           },
         ],
+        // It asks for toSorted.
+        "unicorn/no-array-sort": "off",
       },
     },
     {
@@ -86,20 +88,49 @@ export default defineConfig({
               "ImportExpression[source.value=/^lucide-react-native(\\u002Ficons)?$/]",
           },
         ],
-        // Expo's config files are CommonJS, and tests load React DOM late.
-        "unicorn/prefer-module": "off",
       },
     },
     {
       // Signing in sets a handful of cookies one by one. An inline comment
       // would change the desktop fingerprint and ship a desktop release.
-      files: ["apps/electron/src/main.ts"],
-      rules: { "no-await-in-loop": "off" },
+      files: ["apps/electron/**"],
+      rules: {
+        "no-await-in-loop": "off",
+        "unicorn/consistent-function-scoping": "off",
+        "unicorn/import-style": "off",
+      },
     },
     {
-      // Effect's `Service.use(...)` is not React's `use`.
+      // Expo reads its config files as CommonJS, and a test loads some modules
+      // late, after its mocks.
+      files: [
+        "apps/native/**/*.config.js",
+        "apps/native/**/*.test.tsx",
+        "apps/native/test/render.ts",
+      ],
+      rules: { "node/global-require": "off", "unicorn/prefer-module": "off" },
+    },
+    {
+      // Effect's `Service.use(...)` is not React's `use`, and its
+      // `Effect.filter(list, check)` is not an array's.
       files: ["packages/api/**"],
-      rules: { "react-hooks/rules-of-hooks": "off" },
+      rules: {
+        "react-hooks/rules-of-hooks": "off",
+        "unicorn/no-array-method-this-argument": "off",
+      },
+    },
+    {
+      // `act` waits only for an async callback, `withResolvers<void>()` is a
+      // promise with no value, a helper reads best beside the test that uses it,
+      // and a test sends values through JSON on purpose.
+      files: ["**/*.test.{ts,tsx}"],
+      rules: {
+        "node/callback-return": "off",
+        "require-await": "off",
+        "typescript/no-invalid-void-type": "off",
+        "unicorn/consistent-function-scoping": "off",
+        "unicorn/prefer-structured-clone": "off",
+      },
     },
     {
       // They copy an object with a few fixed keys, not a growing list. Bun
@@ -111,13 +142,27 @@ export default defineConfig({
       rules: { "oxc/no-accumulating-spread": "off" },
     },
     {
-      // The model's loops need each item's index.
+      // It copies typed arrays, which a spread would turn into plain ones.
       files: ["packages/task-parser/src/model/**"],
-      rules: { "unicorn/no-array-for-each": "off" },
+      rules: { "unicorn/prefer-spread": "off" },
     },
     {
+      // These talk through a MessagePort. It has no origin to name, and setting
+      // `onmessage` is what starts it.
+      files: ["packages/task-parser/src/worker{,-client}.ts"],
+      rules: {
+        "unicorn/prefer-add-event-listener": "off",
+        "unicorn/require-post-message-target-origin": "off",
+      },
+    },
+    {
+      // Its random numbers come from 32-bit arithmetic.
       files: ["packages/task-parser/training/**"],
-      rules: { "no-await-in-loop": "off", "no-bitwise": "off" },
+      rules: {
+        "no-await-in-loop": "off",
+        "no-bitwise": "off",
+        "unicorn/prefer-math-trunc": "off",
+      },
     },
     {
       files: [
@@ -134,114 +179,59 @@ export default defineConfig({
   rules: {
     "class-methods-use-this": ["error", { ignoreOverrideMethods: true }],
     eqeqeq: ["error", "always", { null: "ignore" }],
-    "no-eq-null": "off",
+    "func-names": ["error", "always", { generators: "never" }],
+    "func-style": ["error", "declaration", { allowArrowFunctions: true }],
     "no-labels": ["error", { allowLoop: true }],
     "no-restricted-syntax": ["error", ...bannedSyntax],
+    "no-undef-init": "error",
     // Functions and types may be used above their declaration.
     "no-use-before-define": [
       "error",
       { functions: false, typedefs: false, variables: false },
     ],
     "prefer-arrow-callback": ["error", { allowNamedFunctions: true }],
+    "react/jsx-pascal-case": ["error", { allowAllCaps: true }],
     "react/no-array-index-key": "error",
     "react/no-unknown-property": "error",
     "react/no-unstable-nested-components": ["error", { allowAsProps: true }],
-    "no-undef-init": "error",
     "unicorn/no-useless-undefined": [
       "error",
       { checkArguments: false, checkArrowFunctionBody: false },
     ],
+    // An `if` whose branches each do something reads better as an `if`.
+    "unicorn/prefer-ternary": ["error", "only-single-line"],
+    // Bundlers find a worker file only by its `./`.
+    "unicorn/relative-url-style": ["error", "always"],
+    "unicorn/switch-case-braces": ["error", "avoid"],
 
-    // Asks for toSorted, which closes the phone app (see above).
-    "unicorn/no-array-sort": "off",
-
-    // Wrong about Effect: `Schema.TaggedError(...)` makes a class and throws
-    // nothing, and a generator may have nothing to yield or no name.
-    "func-names": "off",
-    "require-yield": "off",
-    "unicorn/throw-new-error": "off",
-
-    // Wrong about code we have: `async () => fn()` turns a throw into a
-    // rejection, `return` in a `default` case, `Promise.withResolvers<void>()`,
-    // `string & {}`, copies of typed arrays, messages to a worker, `<p
-    // role="status">`, and the long fractions in color-mix.ts.
-    "jsx-a11y/prefer-tag-over-role": "off",
-    "no-useless-return": "off",
-    "require-await": "off",
-    "typescript/ban-types": "off",
-    "typescript/no-invalid-void-type": "off",
-    "unicorn/numeric-separators-style": "off",
-    "unicorn/prefer-spread": "off",
-    "unicorn/require-post-message-target-origin": "off",
-
-    // Not how this code is written. Biome had no such rules, had them off, or
-    // only warned about something close (complexity).
-    complexity: "off",
-    "func-style": "off",
-    "import/no-named-as-default": "off",
-    "import/no-named-as-default-member": "off",
+    // Off for good: each is wrong here, or only a matter of taste.
+    "no-eq-null": "off", // `== null` covers undefined too, as eqeqeq allows.
     "no-inline-comments": "off",
-    "no-promise-executor-return": "off",
-    "node/callback-return": "off",
-    "node/global-require": "off",
     "prefer-destructuring": "off",
+    "promise/avoid-new": "off", // Events and timers need `new Promise`.
+    "promise/prefer-await-to-callbacks": "off", // It flags any `callback`.
+    "react/hook-use-state": "off", // A value made once has no setter.
+    "react/jsx-handler-names": "off",
+    "react/no-unescaped-entities": "off", // It flags apostrophes in text.
+    "unicorn/no-await-expression-member": "off",
+    "unicorn/prefer-number-coercion": "off", // It would turn "16px" into NaN.
+    "unicorn/throw-new-error": "off", // Effect's TaggedError isn't thrown.
+
+    // Our code doesn't follow these yet.
+    complexity: "off",
     "promise/always-return": "off",
-    "promise/avoid-new": "off",
     "promise/catch-or-return": "off",
     "promise/no-callback-in-promise": "off",
     "promise/no-promise-in-callback": "off",
-    "promise/param-names": "off",
-    "promise/prefer-await-to-callbacks": "off",
     "promise/prefer-catch": "off",
-    "react/hook-use-state": "off",
-    "react/jsx-handler-names": "off",
-    "react/jsx-no-constructed-context-values": "off",
-    "react/jsx-pascal-case": "off",
-    "react/no-clone-element": "off",
-    "react/no-object-type-as-default-prop": "off",
-    "react/no-unescaped-entities": "off",
-    "unicorn/catch-error-name": "off",
-    "unicorn/consistent-assert": "off",
-    "unicorn/consistent-existence-index-check": "off",
-    "unicorn/consistent-function-scoping": "off",
-    "unicorn/custom-error-definition": "off",
-    "unicorn/escape-case": "off",
-    "unicorn/explicit-timer-delay": "off",
-    "unicorn/import-style": "off",
-    "unicorn/no-array-method-this-argument": "off",
-    "unicorn/no-array-reduce": "off",
-    "unicorn/no-array-reverse": "off",
-    "unicorn/no-await-expression-member": "off",
-    "unicorn/no-confusing-array-with": "off",
-    "unicorn/no-hex-escape": "off",
-    "unicorn/no-magic-array-flat-depth": "off",
-    "unicorn/no-negation-in-equality-check": "off",
-    "unicorn/no-object-as-default-parameter": "off",
-    "unicorn/no-useless-fallback-in-spread": "off",
-    "unicorn/prefer-add-event-listener": "off",
-    "unicorn/prefer-code-point": "off",
-    "unicorn/prefer-default-parameters": "off",
-    "unicorn/prefer-event-target": "off",
-    "unicorn/prefer-import-meta-properties": "off",
-    "unicorn/prefer-math-trunc": "off",
-    "unicorn/prefer-number-coercion": "off",
-    "unicorn/prefer-set-has": "off",
-    "unicorn/prefer-string-replace-all": "off",
-    "unicorn/prefer-structured-clone": "off",
-    "unicorn/prefer-ternary": "off",
-    "unicorn/prefer-type-error": "off",
-    "unicorn/relative-url-style": "off",
-    "unicorn/require-array-join-separator": "off",
-    "unicorn/switch-case-braces": "off",
-    "unicorn/text-encoding-identifier-case": "off",
-
-    // React Compiler's checks. Where one fails, the compiler skips that
-    // component, or in the web app, which doesn't use it, nothing happens.
     "react/globals": "off",
     "react/immutability": "off",
     "react/incompatible-library": "off",
+    "react/jsx-no-constructed-context-values": "off",
     "react/memo-dependencies": "off",
+    "react/no-clone-element": "off",
     "react/no-deriving-state-in-effects": "off",
+    "react/no-object-type-as-default-prop": "off",
     "react/preserve-manual-memoization": "off",
     "react/refs": "off",
     "react/rule-suppression": "off",

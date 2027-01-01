@@ -21,7 +21,7 @@ export function matchParts(text: string, search: string): TextPart[] {
   let index = 0;
   for (const character of text) {
     // Folding ASCII only changes its case, so skip `normalize`, which is slow.
-    folded += character < "\x80" ? character.toLowerCase() : fold(character);
+    folded += character < "\u0080" ? character.toLowerCase() : fold(character);
     while (from.length < folded.length) {
       from.push(index);
     }

@@ -7,14 +7,14 @@ import type { ChecklistItem, Task } from "@kompose/api/routers/task/contract";
  */
 export function taskSteps(
   { checklist }: Pick<Task, "checklist">,
-  subtasks = { done: 0, total: 0 }
+  subtasks?: { done: number; total: number }
 ): { done: number; total: number } | null {
-  const total = checklist.length + subtasks.total;
+  const total = checklist.length + (subtasks?.total ?? 0);
   if (total === 0) {
     return null;
   }
   return {
-    done: checklist.filter((item) => item.done).length + subtasks.done,
+    done: checklist.filter((item) => item.done).length + (subtasks?.done ?? 0),
     total,
   };
 }
@@ -24,18 +24,19 @@ export interface ItemRow extends ChecklistItem {
   key: string;
 }
 
+const countText = (list: ChecklistItem[], text: string) =>
+  list.filter((item) => item.text === text).length;
+
 let lastKey = 0;
 /** An item that was in `before` keeps its key there. */
 export function rowsFor(
   items: ChecklistItem[],
   before: ItemRow[] = []
 ): ItemRow[] {
-  const count = (list: ChecklistItem[], text: string) =>
-    list.filter((item) => item.text === text).length;
   // Only their order tells items with the same words apart, so when one of
   // them came or went, none is known to be the one it was.
   const known = before.filter(
-    ({ text }) => count(before, text) === count(items, text)
+    ({ text }) => countText(before, text) === countText(items, text)
   );
   return items.map((item) => {
     const row = known.find(({ text }) => text === item.text);
@@ -50,7 +51,7 @@ export function rowsFor(
 
 /** An item is one line: pasted line breaks become spaces. */
 export function oneLine(text: string): string {
-  return text.replace(/\s*\n\s*/gu, " ").trimStart();
+  return text.replaceAll(/\s*\n\s*/gu, " ").trimStart();
 }
 
 /**

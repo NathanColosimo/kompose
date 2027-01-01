@@ -57,7 +57,7 @@ export function ignoreRelease() {
   );
   // The click follows the release at once. A lost release ends with a press.
   for (const type of ["pointerup", "pointerdown"]) {
-    window.addEventListener(type, () => setTimeout(() => released.abort()), {
+    window.addEventListener(type, () => setTimeout(() => released.abort(), 0), {
       capture: true,
       signal: released.signal,
     });

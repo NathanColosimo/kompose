@@ -471,7 +471,7 @@ test("an item made a subtask leaves the checklist at once, and comes back if it'
 });
 
 test("an add taken back without a connection leaves the list at once", async () => {
-  const call = mock(() => new Promise(() => undefined));
+  const call = mock(() => new Promise(mock()));
   const client = await setup(call);
   client.setQueryData(TASKS_QUERY_KEY, listOf([]));
   await act(() => {

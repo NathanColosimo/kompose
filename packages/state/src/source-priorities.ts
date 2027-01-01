@@ -46,7 +46,7 @@ function scope(id: string, title: string, choices: SourcePriority[]) {
   let summary = "Mixed priorities";
   if (current) {
     summary = current.map(pluginName).join(" → ");
-    if (current.join() === defaults.join()) {
+    if (current.join(",") === defaults.join(",")) {
       summary += " · Default";
     }
   }
@@ -69,7 +69,7 @@ function scope(id: string, title: string, choices: SourcePriority[]) {
   return {
     choices,
     current,
-    editorKey: [metrics.join(), defaults.join()].join("/"),
+    editorKey: [metrics.join(","), defaults.join(",")].join("/"),
     defaults,
     id,
     metrics,

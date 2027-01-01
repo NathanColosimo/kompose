@@ -60,12 +60,13 @@ function startsWords(title: string | undefined, text: string) {
     .every((word) => words.includes(` ${word}`));
 }
 
+const dayOf = (task?: Task) => task?.startDate?.toString() ?? "";
+
 /**
  * A repeating task only on its next day, or its days would fill the list. One
  * of them without a date is listed as any other task.
  */
 function withoutLaterRepeats(tasks: Task[], today: Temporal.PlainDate) {
-  const dayOf = (task?: Task) => task?.startDate?.toString() ?? "";
   const next = new Map<string, Task>();
   for (const task of tasks) {
     const other = next.get(task.seriesMasterId ?? "");

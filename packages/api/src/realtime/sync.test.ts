@@ -6,6 +6,7 @@ import type { createUserSyncEventIterator } from "./sync";
 async function subscribe(
   options?: Parameters<typeof createUserSyncEventIterator>[1]
 ) {
+  // oxlint-disable-next-line unicorn/prefer-event-target -- Redis clients are EventEmitters
   const subscriber = Object.assign(new EventEmitter(), {
     disconnect: mock(),
     subscribe: mock(),

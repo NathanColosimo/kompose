@@ -6,6 +6,9 @@ import {
   SafeAreaInsetsContext,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import calendarIcon from "@/assets/icons/calendar.png";
+import settingsIcon from "@/assets/icons/settings.png";
+import tasksIcon from "@/assets/icons/tasks.png";
 import { useColor } from "@/hooks/use-color";
 import { PaneSizeContext } from "@/lib/layout";
 
@@ -45,22 +48,16 @@ export default function TabLayout() {
         >
           <NativeTabs.Trigger name="(tasks)" {...room}>
             <NativeTabs.Trigger.Label>Tasks</NativeTabs.Trigger.Label>
-            <NativeTabs.Trigger.Icon
-              src={require("@/assets/icons/tasks.png")}
-            />
+            <NativeTabs.Trigger.Icon src={tasksIcon} />
           </NativeTabs.Trigger>
           {/* Tapped again it goes to now. Going to the top first, it jumped. */}
           <NativeTabs.Trigger name="(calendar)" {...room} disableScrollToTop>
             <NativeTabs.Trigger.Label>Calendar</NativeTabs.Trigger.Label>
-            <NativeTabs.Trigger.Icon
-              src={require("@/assets/icons/calendar.png")}
-            />
+            <NativeTabs.Trigger.Icon src={calendarIcon} />
           </NativeTabs.Trigger>
           <NativeTabs.Trigger name="(settings)" {...room}>
             <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
-            <NativeTabs.Trigger.Icon
-              src={require("@/assets/icons/settings.png")}
-            />
+            <NativeTabs.Trigger.Icon src={settingsIcon} />
           </NativeTabs.Trigger>
         </NativeTabs>
       </PaneSizeContext>

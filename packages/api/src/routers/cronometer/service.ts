@@ -98,6 +98,100 @@ const decryptCredential = (credential: string | null) =>
     )
   );
 
+/**
+ * Runs `use` with the connection's session. When Cronometer has ended
+ * the session, signs in again with the stored password, stores the new
+ * session, and runs `use` once more. A connection whose password
+ * Cronometer no longer accepts, or whose credential can't be read,
+ * becomes `needs-reauth`.
+ */
+const withSession = <A, R>(
+  connection: CronometerConnection,
+  use: (
+    session: CronometerSession
+  ) => Effect.Effect<A, CronometerApiError | CronometerSessionExpiredError, R>
+) =>
+  Effect.gen(function* () {
+    const db = yield* Database;
+    const thisConnection = eq(connectionTable.id, connection.id);
+    const { password, ...session } = yield* decryptCredential(
+      connection.credential
+    ).pipe(
+      Effect.tapError(() =>
+        db
+          .update(connectionTable)
+          .set({ status: "needs-reauth" })
+          .where(thisConnection)
+          .pipe(Effect.orDie)
+      )
+    );
+    // Holds the connection's row while it signs in, so syncs whose
+    // session ended together sign in once: the others wait, then use
+    // what the first one stored, a session or a refused password.
+    const renew = db.transaction((tx) =>
+      Effect.gen(function* () {
+        const [stored] = yield* tx
+          .select({
+            credential: connectionTable.credential,
+            status: connectionTable.status,
+          })
+          .from(connectionTable)
+          .where(thisConnection)
+          .for("update");
+        if (stored?.status !== "active") {
+          return new CronometerSignInError({
+            reason: "invalid-credentials",
+          });
+        }
+        if (stored.credential !== connection.credential) {
+          const { password: _, ...renewed } = yield* decryptCredential(
+            stored.credential
+          );
+          return renewed;
+        }
+        const renewed = yield* signIn({
+          email: connection.email ?? "",
+          password,
+        }).pipe(
+          // Returned, not failed, so the transaction commits it.
+          Effect.catchTag("CronometerSignInError", (refused) =>
+            tx
+              .update(connectionTable)
+              .set({ status: "needs-reauth" })
+              .where(thisConnection)
+              .pipe(Effect.as(refused))
+          )
+        );
+        if (renewed instanceof CronometerSignInError) {
+          return renewed;
+        }
+        yield* tx
+          .update(connectionTable)
+          .set({
+            credential: yield* encryptCredential({
+              password,
+              ...renewed,
+            }),
+          })
+          .where(thisConnection);
+        return renewed;
+      })
+    );
+    return yield* use(session).pipe(
+      Effect.catchTag("CronometerSessionExpiredError", () =>
+        Effect.gen(function* () {
+          const renewed = yield* renew.pipe(
+            Effect.catchTag("SqlError", Effect.die)
+          );
+          if (renewed instanceof CronometerSignInError) {
+            return yield* renewed;
+          }
+          return yield* use(renewed);
+        })
+      )
+    );
+  });
+
 export class CronometerService extends Context.Service<CronometerService>()(
   "CronometerService",
   {
@@ -161,104 +255,6 @@ export class CronometerService extends Context.Service<CronometerService>()(
           .pipe(Effect.orDie);
         yield* publishToUser(userId, { payload: {}, type: "days" });
       });
-
-      /**
-       * Runs `use` with the connection's session. When Cronometer has ended
-       * the session, signs in again with the stored password, stores the new
-       * session, and runs `use` once more. A connection whose password
-       * Cronometer no longer accepts, or whose credential can't be read,
-       * becomes `needs-reauth`.
-       */
-      const withSession = <A, R>(
-        connection: CronometerConnection,
-        use: (
-          session: CronometerSession
-        ) => Effect.Effect<
-          A,
-          CronometerApiError | CronometerSessionExpiredError,
-          R
-        >
-      ) =>
-        Effect.gen(function* () {
-          const db = yield* Database;
-          const thisConnection = eq(connectionTable.id, connection.id);
-          const { password, ...session } = yield* decryptCredential(
-            connection.credential
-          ).pipe(
-            Effect.tapError(() =>
-              db
-                .update(connectionTable)
-                .set({ status: "needs-reauth" })
-                .where(thisConnection)
-                .pipe(Effect.orDie)
-            )
-          );
-          // Holds the connection's row while it signs in, so syncs whose
-          // session ended together sign in once: the others wait, then use
-          // what the first one stored, a session or a refused password.
-          const renew = db.transaction((tx) =>
-            Effect.gen(function* () {
-              const [stored] = yield* tx
-                .select({
-                  credential: connectionTable.credential,
-                  status: connectionTable.status,
-                })
-                .from(connectionTable)
-                .where(thisConnection)
-                .for("update");
-              if (stored?.status !== "active") {
-                return new CronometerSignInError({
-                  reason: "invalid-credentials",
-                });
-              }
-              if (stored.credential !== connection.credential) {
-                const { password: _, ...renewed } = yield* decryptCredential(
-                  stored.credential
-                );
-                return renewed;
-              }
-              const renewed = yield* signIn({
-                email: connection.email ?? "",
-                password,
-              }).pipe(
-                // Returned, not failed, so the transaction commits it.
-                Effect.catchTag("CronometerSignInError", (refused) =>
-                  tx
-                    .update(connectionTable)
-                    .set({ status: "needs-reauth" })
-                    .where(thisConnection)
-                    .pipe(Effect.as(refused))
-                )
-              );
-              if (renewed instanceof CronometerSignInError) {
-                return renewed;
-              }
-              yield* tx
-                .update(connectionTable)
-                .set({
-                  credential: yield* encryptCredential({
-                    password,
-                    ...renewed,
-                  }),
-                })
-                .where(thisConnection);
-              return renewed;
-            })
-          );
-          return yield* use(session).pipe(
-            Effect.catchTag("CronometerSessionExpiredError", () =>
-              Effect.gen(function* () {
-                const renewed = yield* renew.pipe(
-                  Effect.catchTag("SqlError", Effect.die)
-                );
-                if (renewed instanceof CronometerSignInError) {
-                  return yield* renewed;
-                }
-                return yield* use(renewed);
-              })
-            )
-          );
-        });
 
       /**
        * Reads a connection's days from Cronometer and stores them in place

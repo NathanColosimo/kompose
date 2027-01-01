@@ -82,6 +82,11 @@ const refreshExpiring = Effect.fn("OAuthTokens.refreshExpiring")(function* (
     return;
   }
 
+  const encrypt = (token: string) =>
+    Effect.promise(
+      async () => (await setTokenUtil(token, request.authContext)) ?? token
+    );
+
   const outcome = yield* db.transaction((tx) =>
     Effect.gen(function* () {
       const [account] = yield* tx
@@ -99,13 +104,14 @@ const refreshExpiring = Effect.fn("OAuthTokens.refreshExpiring")(function* (
       if (!storedRefreshToken) {
         return yield* Effect.fail(tokenError("Account has no refresh token"));
       }
-      const refreshToken = yield* Effect.promise(async () =>
-        decryptOAuthToken(storedRefreshToken, request.authContext)
+      const refreshToken = yield* Effect.promise(
+        async () =>
+          await decryptOAuthToken(storedRefreshToken, request.authContext)
       );
 
       const tokens = yield* Effect.tryPromise({
         catch: (cause) => tokenError("Token refresh failed", cause),
-        try: async () => provider.refreshAccessToken?.(refreshToken),
+        try: async () => await provider.refreshAccessToken?.(refreshToken),
       }).pipe(
         Effect.catchIf(
           (error) => revokedGrantSchema.safeParse(error.cause).success,
@@ -128,10 +134,6 @@ const refreshExpiring = Effect.fn("OAuthTokens.refreshExpiring")(function* (
         );
       }
 
-      const encrypt = (token: string) =>
-        Effect.promise(
-          async () => (await setTokenUtil(token, request.authContext)) ?? token
-        );
       // The same columns Better Auth's refresh writes. It leaves `scope`
       // alone too: a refresh can grant fewer scopes than the first consent.
       yield* tx

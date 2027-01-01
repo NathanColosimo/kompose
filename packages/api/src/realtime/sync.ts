@@ -28,7 +28,9 @@ export const publishToUser = Effect.fn("sync.publish")(
         redis.publish(getUserSyncChannel(userId), JSON.stringify(event)),
     });
   },
-  Effect.catch((message) => Effect.logError("SYNC_PUBLISH_ERROR", { message }))
+  Effect.catch((error) =>
+    Effect.logError("SYNC_PUBLISH_ERROR", { message: error })
+  )
 );
 
 /** Any instance can get this call, so the stream's own channel carries it. */
