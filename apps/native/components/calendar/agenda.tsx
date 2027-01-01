@@ -88,7 +88,10 @@ import {
 } from "./day-column";
 import { visibleMonthsTitle } from "./visible-months";
 
-/** Room for "12:30 PM" at the largest text size the time takes. */
+/**
+ * Room for "10:00 AM" at the largest text size the time takes. A longer one
+ * ("10:00 p.m.") moves its row's title over.
+ */
 const TIME_WIDTH_PT = 68;
 const MAX_TIME_TEXT_SCALE = 1.2;
 /** The colour bar's column, as wide as a task's done circle. */
@@ -275,7 +278,7 @@ function ItemRow({
             className="text-muted-foreground text-[13px] leading-[22px]"
             maxFontSizeMultiplier={MAX_TIME_TEXT_SCALE}
             numberOfLines={1}
-            style={{ width: TIME_WIDTH_PT }}
+            style={{ minWidth: TIME_WIDTH_PT }}
           >
             {formatPlainTime(start.toPlainTime())}
           </Text>
