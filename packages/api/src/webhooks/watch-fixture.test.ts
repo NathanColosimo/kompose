@@ -6,8 +6,16 @@ import { Temporal } from "temporal-polyfill";
 import { googleAccountValues } from "../lib/google-account-fixture.test";
 import { createTestUser } from "../routers/user-fixture.test";
 
-// Importing the app runtime would open an unused Redis connection.
-mock.module("@kompose/redis", () => ({ createSubscriber: mock(), redis: {} }));
+// Importing the app runtime would open a Redis connection. This one is empty.
+mock.module("@kompose/redis", () => ({
+  createSubscriber: mock(),
+  redis: {
+    get: () => Promise.resolve(null),
+    publish: () => Promise.resolve(0),
+    scan: () => Promise.resolve(["0", []]),
+    set: () => Promise.resolve("OK"),
+  },
+}));
 
 export async function createWatchAccount() {
   const { appRuntime, db, id: userId } = await createTestUser();

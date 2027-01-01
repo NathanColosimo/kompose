@@ -13,6 +13,10 @@ import { GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID } from "../realtime/events";
 import { publishToUser } from "../realtime/sync";
 import { GoogleCalendarCacheService } from "../routers/google-cal/cache";
 import {
+  syncAccountCalendars,
+  syncCalendarEvents,
+} from "../routers/google-cal/sync";
+import {
   formatUnknownCause,
   WebhookAuthError,
   WebhookRepositoryError,
@@ -265,12 +269,14 @@ export const handleGoogleNotification = Effect.fn(
         calendarId: config.calendarId,
       });
       yield* cache.invalidateAllEvents(userId, accountId, config.calendarId);
-      return yield* publish(config.calendarId);
+      yield* publish(config.calendarId);
+      return yield* syncCalendarEvents(accountId, config.calendarId);
     case "google-calendar-list":
       yield* Effect.log("WEBHOOK_CALENDAR_LIST_CHANGED", fields);
       yield* cache.invalidateCalendars(userId, accountId);
       yield* publish(GOOGLE_CALENDAR_LIST_SYNC_CALENDAR_ID);
-      return yield* refreshAccount({ accountId, userId });
+      yield* refreshAccount({ accountId, userId });
+      return yield* syncAccountCalendars(accountId);
     default:
       config satisfies never;
   }
